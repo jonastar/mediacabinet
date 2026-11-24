@@ -134,7 +134,7 @@ impl ScanService {
     }
 
     /// Roots that have been scanned before: the ones to rescan and watch.
-    async fn known_roots(&self) -> Result<Vec<(i64, String, i64)>, sqlx::Error> {
+    pub async fn known_roots(&self) -> Result<Vec<(i64, String, i64)>, sqlx::Error> {
         sqlx::query_as(
             "SELECT r.id, r.path, max(t.requested_at) FROM library_root r
              JOIN task t ON t.root_id = r.id AND t.kind = 'scan' GROUP BY r.id",

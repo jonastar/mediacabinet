@@ -86,3 +86,29 @@
   font: inherit;
   font-weight: 600;
 }
+
+.more:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.request {
+  order: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 760px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.request > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+}

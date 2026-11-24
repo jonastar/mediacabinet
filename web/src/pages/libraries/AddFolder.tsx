@@ -188,6 +188,15 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
               value={template.value}
               onChange={(value, valid) => setTemplate({ value, valid })}
             />
+            {!readOnly && (
+              <p className={styles.muted}>
+                {!library.roots.some((r) => !r.read_only)
+                  ? `This becomes ${library.name}’s layout, which folders added later can follow.`
+                  : template.value === library.layout_template
+                    ? `Same as ${library.name}’s layout, so the folder follows it.`
+                    : `Differs from ${library.name}’s layout (${library.layout_template}), so the folder keeps its own where they differ.`}
+              </p>
+            )}
           </div>
           <div className={styles.block}>
             <span className={styles.label}>Writing</span>

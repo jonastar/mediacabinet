@@ -54,6 +54,12 @@ export const WantedIcon = () => (
   </svg>
 )
 
+export const FlagIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 20 20" {...line}>
+    <path d="M5 17.5v-15M5 3.5h10l-2.5 3.5L15 10.5H5" />
+  </svg>
+)
+
 export const ReviewIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
     <path d="M4 10.5l3.5 3.5L16 5.5" />

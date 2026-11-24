@@ -10,6 +10,14 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Manage is its own mode with a grouped sidebar (Content, Libraries, Server); each library has a page with tabs, and jobs such as Scan, Import and Organise are header buttons. Old Manage links still work.
+- Folder layouts are set once per library (`layout_template` on libraries); each folder follows it or overrides the folder or file part (`inherit_top`, `inherit_file` on roots). Upgrading takes the library's layout from the folder new items go to; folders that differ keep theirs as overrides, and no file is renamed.
+- Layout previews use your own files (`library_id`, `root_id` on `POST /api/templates/check`).
+- New Manage pages list gaps (`GET /api/gaps`) and missing files (`GET /api/missing-files`).
+- Tasks started together show as one row, and Schedules shows what runs on its own, with Run now (`GET /api/tasks/schedules`, `POST /api/tasks/run`).
+- Users, sign-in providers and integrations have new pages; a new Sonarr & Radarr key is filled into the URLs to copy.
+- Requests and Flagged show what's coming, with examples; asking for titles and reporting problems aren't built yet.
+
 ## 2026.1.0 (2026-11-22)
 
 The first release: a self-hosted library manager and streaming server for movies

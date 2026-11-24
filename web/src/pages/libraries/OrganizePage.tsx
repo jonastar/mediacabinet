@@ -8,11 +8,10 @@ import {
   type PlannedMove,
 } from '../../api/client'
 import { useApi } from '../../api/useApi'
-import { BackIcon } from '../../components/Icons'
-import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
 import { LOCALE } from '../../core/locale'
 import { navigate, useQueryParam } from '../../lib/router'
+import { ManageFrame } from '../manage/ui'
 import { NotFoundPage } from '../NotFoundPage'
 import { useLibraries } from './useLibraries'
 import styles from './Libraries.module.css'
@@ -309,49 +308,42 @@ export function OrganizePage({ libraryId }: { libraryId: number }) {
   const base = `/manage/libraries/${library.id}/organize`
 
   return (
-    <div className={styles.page}>
-      <div className={styles.inner}>
-        <Link to={`/manage/libraries/${library.id}`} className={styles.back}>
-          <BackIcon />
-          {library.name}
-        </Link>
-        <div className={styles.heading}>
-          <h1>Organise</h1>
-          <p className={styles.lead}>
-            Rename and move files to match their folder’s layout. Untick anything you want to leave
-            where it is. Read-only folders are never changed.
-          </p>
-        </div>
-        {writable.length === 0 ? (
-          <p className={styles.muted}>
-            Every folder of {library.name} is read-only, so there’s nothing Organise may change.
-          </p>
-        ) : (
-          <>
-            <label className={styles.field} htmlFor="organize-scope">
-              Look at
-              <select
-                id="organize-scope"
-                className={styles.input}
-                value={rootId ?? ''}
-                onChange={(e) =>
-                  navigate(e.target.value ? `${base}?root=${e.target.value}` : base, {
-                    replace: true,
-                  })
-                }
-              >
-                <option value="">Every folder of {library.name}</option>
-                {writable.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.path}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Plan key={rootId ?? 'all'} library={library} rootId={rootId} />
-          </>
-        )}
-      </div>
-    </div>
+    <ManageFrame
+      title="Organise"
+      back={{ to: `/manage/libraries/${library.id}`, label: library.name }}
+      subtitle={
+        'Rename and move files to match their folder’s layout. Untick anything you want to leave where it is. Read-only folders are never changed.'
+      }
+    >
+      {writable.length === 0 ? (
+        <p className={styles.muted}>
+          Every folder of {library.name} is read-only, so there’s nothing Organise may change.
+        </p>
+      ) : (
+        <>
+          <label className={styles.field} htmlFor="organize-scope">
+            Look at
+            <select
+              id="organize-scope"
+              className={styles.input}
+              value={rootId ?? ''}
+              onChange={(e) =>
+                navigate(e.target.value ? `${base}?root=${e.target.value}` : base, {
+                  replace: true,
+                })
+              }
+            >
+              <option value="">Every folder of {library.name}</option>
+              {writable.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.path}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Plan key={rootId ?? 'all'} library={library} rootId={rootId} />
+        </>
+      )}
+    </ManageFrame>
   )
 }

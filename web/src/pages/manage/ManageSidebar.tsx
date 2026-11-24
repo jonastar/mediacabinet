@@ -1,0 +1,129 @@
+import { useEffect, useState } from 'react'
+import { BackIcon } from '../../components/Icons'
+import { Link } from '../../components/Link'
+import { UserMenu } from '../../components/UserMenu'
+import { LOCALE } from '../../core/locale'
+import { useLibraries } from '../libraries/useLibraries'
+import { LIBRARIES_CHANGED_EVENT } from './events'
+import { useCounts } from './useCounts'
+import styles from './ManageSidebar.module.css'
+
+type BadgeTone = 'teal' | 'coral' | 'amber' | 'plain' | 'quiet'
+
+interface Item {
+  to: string
+  label: string
+  count?: number
+  tone?: BadgeTone
+  countTitle?: string
+}
+
+function isCurrent(to: string, path: string) {
+  return to === '/manage' ? path === to : path === to || path.startsWith(`${to}/`)
+}
+
+function SidebarItem({ item, path }: { item: Item; path: string }) {
+  return (
+    <Link
+      to={item.to}
+      className={styles.item}
+      aria-current={isCurrent(item.to, path) ? 'page' : undefined}
+    >
+      <span className={styles.label}>{item.label}</span>
+      {item.count ? (
+        <span className={`${styles.badge} ${styles[item.tone ?? 'plain']}`} title={item.countTitle}>
+          {item.count.toLocaleString(LOCALE)}
+        </span>
+      ) : null}
+    </Link>
+  )
+}
+
+/** The sidebar while in Manage, in place of the main one. */
+export function ManageSidebar({ path }: { path: string }) {
+  const counts = useCounts()
+  const libraries = useLibraries()
+  // On narrow screens the items fold away, and again after going somewhere.
+  const [openAt, setOpenAt] = useState<string | null>(null)
+  const open = openAt === path
+  const { reload } = libraries
+  useEffect(() => {
+    window.addEventListener(LIBRARIES_CHANGED_EVENT, reload)
+    return () => window.removeEventListener(LIBRARIES_CHANGED_EVENT, reload)
+  }, [reload])
+
+  const a = counts.attention
+  // Requests and flags have no counts until they're built.
+  const content: Item[] = [
+    { to: '/manage', label: 'Overview' },
+    { to: '/manage/requests', label: 'Requests' },
+    { to: '/manage/flagged', label: 'Flagged' },
+    { to: '/manage/review', label: 'Review queue', count: counts.review, tone: 'amber' },
+    { to: '/manage/wanted', label: 'Wanted' },
+    { to: '/manage/gaps', label: 'Gaps', count: a?.gap_series, countTitle: 'Series with gaps' },
+  ]
+  if (a?.missing_files || path === '/manage/missing') {
+    content.push({ to: '/manage/missing', label: 'Files missing', count: a?.missing_files })
+  }
+  const server: Item[] = [
+    { to: '/manage/tasks', label: 'Tasks & schedules' },
+    {
+      to: '/manage/users',
+      label: 'Users & sign-in',
+      count: counts.waiting,
+      tone: 'amber',
+      countTitle: `${counts.waiting} waiting to be let in`,
+    },
+    { to: '/manage/integrations', label: 'Integrations' },
+  ]
+
+  return (
+    <nav aria-label="Manage" className={styles.sidebar}>
+      <Link to="/" className={styles.back}>
+        <BackIcon />
+        Back to watching
+      </Link>
+      <div className={styles.title}>Manage</div>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-expanded={open}
+        onClick={() => setOpenAt(open ? null : path)}
+      >
+        Manage <span aria-hidden="true">{open ? '▴' : '▾'}</span>
+      </button>
+      <div className={`${styles.items} ${open ? '' : styles.closed}`}>
+        <span className={styles.group}>Content</span>
+        {content.map((item) => (
+          <SidebarItem key={item.to} item={item} path={path} />
+        ))}
+        <span className={styles.group}>Libraries</span>
+        {libraries.data?.map((l) => (
+          <SidebarItem
+            key={l.id}
+            path={path}
+            item={{
+              to: `/manage/libraries/${l.id}`,
+              label: l.name,
+              count: l.roots.reduce((n, r) => n + r.files.present, 0),
+              tone: 'quiet',
+              countTitle: 'Files',
+            }}
+          />
+        ))}
+        <Link
+          to="/manage/libraries/new"
+          className={`${styles.item} ${styles.add}`}
+          aria-current={path === '/manage/libraries/new' ? 'page' : undefined}
+        >
+          + New library
+        </Link>
+        <span className={styles.group}>Server</span>
+        {server.map((item) => (
+          <SidebarItem key={item.to} item={item} path={path} />
+        ))}
+      </div>
+      <UserMenu path={path} />
+    </nav>
+  )
+}

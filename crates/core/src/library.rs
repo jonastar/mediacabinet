@@ -9,6 +9,7 @@ use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 use crate::events;
+use crate::layout::inherit::{self, STORED_LAYOUT, StoredLayout};
 use crate::layout::{self, Incoming, LibraryKind, Placement, Template, TemplatePiece, WritePolicy};
 
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +36,8 @@ pub struct Library {
     pub name: String,
     /// `tv`, `movies` or `folders`.
     pub kind: String,
+    /// The layout its folders follow, unless they override it.
+    pub layout_template: String,
     pub roots: Vec<Root>,
     /// A folder whose finished videos are imported on their own.
     pub inbox_path: Option<String>,
@@ -76,7 +79,12 @@ pub struct Root {
     pub write_policy: String,
     /// Media Cabinet never writes here.
     pub read_only: bool,
+    /// The layout that applies, whether its own or inherited.
     pub layout_template: String,
+    /// The part up to the item folder comes from the library.
+    pub inherits_top: bool,
+    /// The part below the item folder comes from the library.
+    pub inherits_file: bool,
     /// The template split for display.
     pub template_pieces: Vec<TemplatePiece>,
     /// New series and movies of the library go to this root.
@@ -97,7 +105,8 @@ struct RootRow {
     library_id: i64,
     path: String,
     write_policy: String,
-    layout_template: String,
+    #[sqlx(flatten)]
+    layout: StoredLayout,
     is_import_target: bool,
     offline_since: Option<i64>,
 }
@@ -157,16 +166,21 @@ fn check_policy(kind: LibraryKind, policy: WritePolicy) -> Result<(), LibraryErr
     Ok(())
 }
 
+/// Id, name, kind, inbox and layout.
+type LibraryRow = (i64, String, String, Option<String>, Option<String>);
+
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
-    let libraries: Vec<(i64, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, name, kind, inbox_path FROM library ORDER BY name COLLATE NOCASE, id",
+    let libraries: Vec<LibraryRow> = sqlx::query_as(
+        "SELECT id, name, kind, inbox_path, layout_template FROM library ORDER BY name COLLATE NOCASE, id",
     )
     .fetch_all(pool)
     .await?;
-    let roots: Vec<RootRow> = sqlx::query_as(
-        "SELECT id, library_id, path, write_policy, layout_template, is_import_target, offline_since
-         FROM library_root ORDER BY is_import_target DESC, path",
-    )
+    let roots: Vec<RootRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT r.id, r.library_id, r.path, r.write_policy, {STORED_LAYOUT},
+                r.is_import_target, r.offline_since
+         FROM library_root r JOIN library l ON l.id = r.library_id
+         ORDER BY r.is_import_target DESC, r.path"
+    )))
     .fetch_all(pool)
     .await?;
     let counts: Vec<(i64, String, i64)> = sqlx::query_as(
@@ -213,11 +227,13 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
 
     let kinds: HashMap<i64, LibraryKind> = libraries
         .iter()
-        .map(|(id, _, k, _)| (*id, kind_of(k)))
+        .map(|(id, _, k, ..)| (*id, kind_of(k)))
         .collect();
     let mut by_library: HashMap<i64, Vec<Root>> = HashMap::new();
     for r in roots {
-        let pieces = Template::parse(&r.layout_template, kinds[&r.library_id])
+        let kind = kinds[&r.library_id];
+        let template = r.layout.effective(kind);
+        let pieces = Template::parse(&template, kind)
             .map(|t| t.pieces())
             .unwrap_or_default();
         let online = is_dir(&r.path).await;
@@ -232,16 +248,20 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
             path: r.path,
             read_only: r.write_policy == WritePolicy::ReadOnly.as_str(),
             write_policy: r.write_policy,
-            layout_template: r.layout_template,
+            layout_template: template,
+            inherits_top: r.layout.inherit_top,
+            inherits_file: r.layout.inherit_file,
             is_import_target: r.is_import_target,
             offline_since: r.offline_since,
         });
     }
     Ok(libraries
         .into_iter()
-        .map(|(id, name, kind, inbox_path)| Library {
+        .map(|(id, name, kind, inbox_path, layout)| Library {
             id,
             name,
+            layout_template: layout
+                .unwrap_or_else(|| kind_of(&kind).default_template().to_string()),
             kind,
             inbox_path,
             roots: by_library.remove(&id).unwrap_or_default(),
@@ -293,6 +313,36 @@ pub async fn rename(pool: &SqlitePool, id: i64, name: &str) -> Result<Library, L
     if done.rows_affected() == 0 {
         return Err(LibraryError::NotFound);
     }
+    get(pool, id).await
+}
+
+/// Changes the layout a library's folders follow. Files stay where they are until
+/// Organise is run.
+pub async fn set_layout(
+    pool: &SqlitePool,
+    id: i64,
+    template: &str,
+) -> Result<Library, LibraryError> {
+    let library = get(pool, id).await?;
+    let kind = kind_of(&library.kind);
+    if kind == LibraryKind::Folders {
+        return invalid("A folder library has no layout to choose: it shows folders as they are.");
+    }
+    let template = Template::parse(template, kind).map_err(|e| LibraryError::Invalid(e.0))?;
+    let mut tx = crate::db::begin_write(pool).await?;
+    sqlx::query("UPDATE library SET layout_template = ? WHERE id = ?")
+        .bind(template.source())
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    for root in library
+        .roots
+        .iter()
+        .filter(|r| r.inherits_top || r.inherits_file)
+    {
+        events::emit(&mut tx, events::ROOT_CHANGED, json!({ "root_id": root.id })).await?;
+    }
+    tx.commit().await?;
     get(pool, id).await
 }
 
@@ -471,11 +521,12 @@ pub async fn add_root(
     library_id: i64,
     new: NewRoot<'_>,
 ) -> Result<Root, LibraryError> {
-    let kind: String = sqlx::query_scalar("SELECT kind FROM library WHERE id = ?")
-        .bind(library_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or(LibraryError::NotFound)?;
+    let (kind, library_template): (String, Option<String>) =
+        sqlx::query_as("SELECT kind, layout_template FROM library WHERE id = ?")
+            .bind(library_id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or(LibraryError::NotFound)?;
     let template = Template::parse(new.layout_template, kind_of(&kind))
         .map_err(|e| LibraryError::Invalid(e.0))?;
     let policy = WritePolicy::parse(new.write_policy).ok_or_else(|| {
@@ -487,8 +538,24 @@ pub async fn add_root(
         return invalid(NEW_ITEMS_READ_ONLY);
     }
     let path = check_folder(pool, new.path, None).await?;
+    let kind = kind_of(&kind);
+    let follows = kind != LibraryKind::Folders && policy != WritePolicy::ReadOnly;
+    // The first folder that can be renamed sets the library's layout.
+    let adopt = follows && library_template.is_none();
+    let own = inherit::split(&template.source(), kind);
+    let library_layout = match &library_template {
+        Some(t) if follows => inherit::split(t, kind),
+        _ => own.clone(),
+    };
 
     let mut tx = crate::db::begin_write(pool).await?;
+    if adopt {
+        sqlx::query("UPDATE library SET layout_template = ? WHERE id = ?")
+            .bind(template.source())
+            .bind(library_id)
+            .execute(&mut *tx)
+            .await?;
+    }
     if new.is_import_target {
         sqlx::query("UPDATE library_root SET is_import_target = 0 WHERE library_id = ?")
             .bind(library_id)
@@ -496,13 +563,16 @@ pub async fn add_root(
             .await?;
     }
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO library_root (library_id, path, write_policy, layout_template, is_import_target)
-         VALUES (?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO library_root
+             (library_id, path, write_policy, layout_template, inherit_top, inherit_file, is_import_target)
+         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(library_id)
     .bind(path.to_string_lossy().into_owned())
     .bind(policy.as_str())
     .bind(template.source())
+    .bind(follows && own.0 == library_layout.0)
+    .bind(follows && own.1 == library_layout.1)
     .bind(new.is_import_target)
     .fetch_one(&mut *tx)
     .await?;
@@ -530,7 +600,13 @@ pub struct RootChanges<'a> {
     pub write_policy: Option<&'a str>,
     /// Applied after `write_policy`: true makes it read-only, false writable.
     pub read_only: Option<bool>,
+    /// Its own layout: a part that differs from the library's becomes an override.
     pub layout_template: Option<&'a str>,
+    /// Takes the part up to the item folder from the library, or (false) keeps it
+    /// as the folder's own.
+    pub inherit_top: Option<bool>,
+    /// The same for the part below the item folder.
+    pub inherit_file: Option<bool>,
     pub is_import_target: Option<bool>,
 }
 
@@ -555,6 +631,35 @@ pub async fn update_root(
     };
     let policy = with_read_only(policy, changes.read_only);
     check_policy(kind_of(&library.kind), policy)?;
+    let kind = kind_of(&library.kind);
+    let read_only = policy == WritePolicy::ReadOnly;
+    if read_only && (changes.inherit_top == Some(true) || changes.inherit_file == Some(true)) {
+        return invalid("A read-only folder keeps its own layout, since its files can't change.");
+    }
+    let before = inherit::split(&current.layout_template, kind);
+    let after = inherit::split(&template, kind);
+    let from_library = inherit::split(&library.layout_template, kind);
+    // Read-only folders keep what they had. Made writable again, a folder follows
+    // its library wherever the two already agree.
+    let inherits = |asked: Option<bool>, had: bool, before: &str, after: &str, library: &str| {
+        let keeps = had && after == before;
+        let rejoins = current.read_only && after == library;
+        !read_only && asked.unwrap_or(keeps || rejoins)
+    };
+    let inherit_top = inherits(
+        changes.inherit_top,
+        current.inherits_top,
+        &before.0,
+        &after.0,
+        &from_library.0,
+    );
+    let inherit_file = inherits(
+        changes.inherit_file,
+        current.inherits_file,
+        &before.1,
+        &after.1,
+        &from_library.1,
+    );
     let import_target = changes.is_import_target.unwrap_or(current.is_import_target);
     if import_target && policy == WritePolicy::ReadOnly {
         return invalid(NEW_ITEMS_READ_ONLY);
@@ -568,10 +673,13 @@ pub async fn update_root(
             .await?;
     }
     sqlx::query(
-        "UPDATE library_root SET write_policy = ?, layout_template = ?, is_import_target = ? WHERE id = ?",
+        "UPDATE library_root SET write_policy = ?, layout_template = ?, inherit_top = ?, inherit_file = ?,
+             is_import_target = ? WHERE id = ?",
     )
     .bind(policy.as_str())
     .bind(&template)
+    .bind(inherit_top)
+    .bind(inherit_file)
     .bind(import_target)
     .bind(id)
     .execute(&mut *tx)

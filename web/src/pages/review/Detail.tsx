@@ -6,6 +6,7 @@ import {
   type LibraryKind,
   type PathPiece,
 } from '../../api/client'
+import { ActionMenu } from '../manage/ui'
 import { barColor, pct } from './confidence'
 import type { Entry } from './entries'
 import { EpisodePicker, SearchPicker } from './Pickers'
@@ -15,6 +16,8 @@ interface Fact {
   k: string
   v: string
   src: string
+  /** It's why the match is uncertain. */
+  warn?: boolean
 }
 
 function PathLine({ pieces }: { pieces: PathPiece[] }) {
@@ -34,7 +37,7 @@ function Facts({ facts }: { facts: Fact[] }) {
   return (
     <div className={styles.facts}>
       {facts.map((f) => (
-        <div key={f.k} className={styles.fact}>
+        <div key={f.k} className={`${styles.fact} ${f.warn ? styles.factWarn : ''}`}>
           <span className={styles.factKey}>{f.k}</span>
           <span className={styles.factValue}>{f.v}</span>
           <span className={styles.factSource}>{f.src}</span>
@@ -93,6 +96,7 @@ function Candidates({
 
 function fileFacts(f: FileReview): Fact[] {
   const p = f.parsed
+  const reason = f.candidates[0]?.reason ?? ''
   const facts: Fact[] = [
     {
       k: 'Series',
@@ -112,12 +116,23 @@ function fileFacts(f: FileReview): Fact[] {
     facts.push({ k: 'Number', v: p.absolute.join(', '), src: 'filename parser' })
   }
   if (p.episode_title) {
-    facts.push({ k: 'Episode title', v: p.episode_title, src: 'filename parser' })
+    facts.push({
+      k: 'Episode title',
+      v: p.episode_title,
+      src: 'filename parser',
+      warn: reason.includes('differs'),
+    })
   }
   if (f.duration_seconds) {
     const d = f.duration_seconds
     const runtime = d < 90 ? `${Math.round(d)} s` : `${Math.round(d / 60)} min`
-    facts.push({ k: 'Runtime', v: runtime, src: 'ffprobe' })
+    const expected = reason.match(/runtime \d+ min, expected (\d+) min/)?.[1]
+    facts.push({
+      k: 'Runtime',
+      v: expected ? `${runtime} · expected ${expected}` : runtime,
+      src: 'ffprobe',
+      warn: expected != null,
+    })
   }
   if (p.edition) {
     facts.push({ k: 'Edition', v: p.edition, src: 'filename parser' })
@@ -276,27 +291,31 @@ export function Detail({
             {mode === 'candidates' ? 'Search for another match' : 'Back to candidates'}
           </button>
         )}
-        {entry.kind !== 'folder' && (
-          <button
-            type="button"
-            className={styles.button}
-            disabled={busy}
-            onClick={() => act(() => api.ignoreFile(entry.file.file_id))}
-          >
-            Ignore this file
-          </button>
-        )}
-        {ignorable && (
-          <button
-            type="button"
-            className={styles.button}
-            title={`Ignore every file in ${ignorable.path}, now and later. Undo below the queue.`}
-            disabled={busy}
-            onClick={() => act(() => api.ignoreFolder(ignorable.root, ignorable.path))}
-          >
-            {entry.kind === 'folder' ? 'Ignore this folder' : 'Ignore its folder'}
-          </button>
-        )}
+        <ActionMenu
+          label="Ignore ▾"
+          start
+          disabled={busy}
+          actions={[
+            ...(entry.kind !== 'folder'
+              ? [
+                  {
+                    label: 'This file',
+                    onClick: () => act(() => api.ignoreFile(entry.file.file_id)),
+                  },
+                ]
+              : []),
+            ...(ignorable
+              ? [
+                  {
+                    label: entry.kind === 'folder' ? 'This folder' : 'Its folder',
+                    title: `Ignore every file in ${ignorable.path}, now and later. Undo below the queue.`,
+                    onClick: () => act(() => api.ignoreFolder(ignorable.root, ignorable.path)),
+                  },
+                ]
+              : []),
+          ]}
+        />
+        <span className={styles.after}>The next one opens after you decide</span>
       </div>
     </section>
   )

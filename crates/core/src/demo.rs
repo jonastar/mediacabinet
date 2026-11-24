@@ -47,8 +47,18 @@ pub async fn seed(pool: &SqlitePool, media_dir: &Path, now: i64) -> Result<(), D
     s.exec("INSERT INTO library (id, name, kind) VALUES (1, 'TV Shows', 'tv')")
         .await?;
     let template = "{series}/Season {season:00}/{filename}";
+    sqlx::query("UPDATE library SET layout_template = ? WHERE id = 1")
+        .bind(template)
+        .execute(&mut *s.conn)
+        .await?;
     let tv = s.root(&tv_root, template, "adaptive", true).await?;
     let old = s.root(&old_root, template, "read_only", false).await?;
+
+    s.exec(
+        "UPDATE library_root SET inherit_top = 1, inherit_file = 1
+         WHERE write_policy <> 'read_only'",
+    )
+    .await?;
 
     kitsune_road(&mut s, tv, old).await?;
     for show in OTHER_SHOWS {

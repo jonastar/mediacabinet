@@ -472,3 +472,119 @@ async fn concurrent_scans_of_several_roots_dont_lock_each_other_out() {
         .unwrap();
     assert_eq!(links, 24);
 }
+
+#[tokio::test]
+async fn folders_follow_the_librarys_layout_or_override_it() {
+    let (dir, pool) = db().await;
+    let tv = library::create(&pool, "TV", "tv").await.unwrap();
+    let first = folder(dir.path(), "first", &[]);
+    let second = folder(dir.path(), "second", &[]);
+    let nas = folder(dir.path(), "nas", &[]);
+
+    // The first writable folder sets the library's layout; one that agrees in a part follows it.
+    let a = library::add_root(
+        &pool,
+        tv.id,
+        NewRoot {
+            layout_template: "{series}/S{season:00}/{filename}",
+            ..new_root(&first)
+        },
+    )
+    .await
+    .unwrap();
+    assert!(a.inherits_top && a.inherits_file);
+    let library = library::get(&pool, tv.id).await.unwrap();
+    assert_eq!(library.layout_template, "{series}/S{season:00}/{filename}");
+    let b = library::add_root(
+        &pool,
+        tv.id,
+        NewRoot {
+            layout_template: "{genre}/{series}/S{season:00}/{filename}",
+            ..new_root(&second)
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!b.inherits_top && b.inherits_file);
+    let c = library::add_root(
+        &pool,
+        tv.id,
+        NewRoot {
+            read_only: Some(true),
+            ..new_root(&nas)
+        },
+    )
+    .await
+    .unwrap();
+    assert!(
+        !c.inherits_top && !c.inherits_file,
+        "read-only never follows"
+    );
+
+    // A change to the library reaches the inherited parts only.
+    library::set_layout(&pool, tv.id, "{letter}/{series}/{filename}")
+        .await
+        .unwrap();
+    let layout = |id| {
+        let pool = pool.clone();
+        async move { library::root(&pool, id).await.unwrap().layout_template }
+    };
+    assert_eq!(layout(a.id).await, "{letter}/{series}/{filename}");
+    assert_eq!(layout(b.id).await, "{genre}/{series}/{filename}");
+    assert_eq!(layout(c.id).await, "{series}/Season {season:00}/{filename}");
+
+    // Overriding starts from the library's value; resetting goes back to it.
+    let inherit = |top| RootChanges {
+        inherit_top: Some(top),
+        ..Default::default()
+    };
+    let a = library::update_root(&pool, a.id, inherit(false))
+        .await
+        .unwrap();
+    assert_eq!(a.layout_template, "{letter}/{series}/{filename}");
+    assert!(!a.inherits_top && a.inherits_file);
+    library::set_layout(&pool, tv.id, "{series}/{filename}")
+        .await
+        .unwrap();
+    assert_eq!(layout(a.id).await, "{letter}/{series}/{filename}");
+    library::update_root(&pool, a.id, inherit(true))
+        .await
+        .unwrap();
+    assert_eq!(layout(a.id).await, "{series}/{filename}");
+
+    // Read-only keeps the layout it had, and follows again once writable.
+    let read_only = |on| RootChanges {
+        read_only: Some(on),
+        ..Default::default()
+    };
+    let a = library::update_root(&pool, a.id, read_only(true))
+        .await
+        .unwrap();
+    assert!(!a.inherits_top && !a.inherits_file);
+    let err = library::update_root(&pool, a.id, inherit(true))
+        .await
+        .unwrap_err();
+    assert!(message(err).contains("read-only"));
+    let a = library::update_root(&pool, a.id, read_only(false))
+        .await
+        .unwrap();
+    assert!(a.inherits_top && a.inherits_file);
+
+    // A whole template overrides the parts that differ.
+    let b = library::update_root(
+        &pool,
+        b.id,
+        RootChanges {
+            layout_template: Some("{genre}/{series}/{series} {season}x{episode}.{ext}"),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!b.inherits_top && !b.inherits_file);
+
+    let err = library::set_layout(&pool, tv.id, "{movie}/{filename}")
+        .await
+        .unwrap_err();
+    assert!(message(err).contains("{movie} doesn't belong"));
+}

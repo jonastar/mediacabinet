@@ -28,6 +28,7 @@ import {
   HealthTiles,
   MetaLine,
 } from './detail/DetailHeader'
+import { ReportButton } from '../components/ReportProblem'
 import detail from './detail/Detail.module.css'
 import { facts } from './detail/metadata'
 import { Neighbour, NoNeighbour } from './detail/Neighbour'
@@ -272,6 +273,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
             {played ? 'Mark unwatched' : 'Mark watched'}
           </button>
         )}
+        {!manage && available && <ReportButton title={e.title} className={detail.secondary} />}
       </div>
 
       {manage && (

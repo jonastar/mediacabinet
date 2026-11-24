@@ -284,6 +284,17 @@ Design: `docs/people.md`.
 - [ ] Search people by name
 - [ ] Choose artwork in Edit mode: pick a poster or backdrop from all of TMDB's images for a movie or series, kept across refreshes like a locked field (TMDB's top backdrop for many movies is the poster's key art laid out wide)
 
+## Manage redesign, requests and flags
+
+- [x] Manage as its own mode: grouped sidebar, library pages with tabs, jobs as header buttons
+- [x] Library layouts that folders inherit or override, part by part (`docs/library-management.md`)
+- [x] Overview counts that link to their lists; Gaps and Files missing pages
+- [x] Task history grouped by run; Schedules with Run now
+- [x] UI placeholders with sample data for Requests, Flagged and what viewers see (`web/src/lib/reports.ts`)
+- [ ] Requests: make, approve or decline, rules per server and user, approved ones in Wanted, webhook events, My requests
+- [ ] Flags: report from the player and title pages, fix actions, resolve or dismiss, webhook events
+- [ ] Telling users when a request is available or a flag is resolved
+
 ## After v1
 
 - Jellyfin-compatible API so existing apps work

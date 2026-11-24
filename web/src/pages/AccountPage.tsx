@@ -341,6 +341,16 @@ function OwnAccount() {
             </>
           )}
         </section>
+        {!user.is_guest && (
+          // TODO: list them, with where each has got to.
+          <section className={styles.panel} aria-labelledby="requests">
+            <h2 id="requests">My requests</h2>
+            <p className={styles.muted}>
+              Titles you’ve asked for and where they’ve got to will be listed here. Requests aren’t
+              built yet.
+            </p>
+          </section>
+        )}
         <section className={styles.panel} aria-labelledby="privacy">
           <h2 id="privacy">Privacy</h2>
           <label className={styles.check}>

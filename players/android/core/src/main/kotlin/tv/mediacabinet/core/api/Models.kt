@@ -211,6 +211,10 @@ data class CheckReport(
 data class CheckTemplate(
     /** `tv`, `movies` or `folders`. */
     val kind: String,
+    /** Uses this library's files as the examples, when it has any matched. */
+    @SerialName("library_id") val libraryId: Long? = null,
+    /** Only this root's files; needs `library_id`. */
+    @SerialName("root_id") val rootId: Long? = null,
     val template: String,
 )
 
@@ -654,6 +658,17 @@ data class FolderVideo(
     @SerialName("file_name") val fileName: String,
 )
 
+/** A series with episodes missing before ones it has. */
+@Serializable
+data class GapSeries(
+    /** The missing episodes, in the default ordering. */
+    val episodes: List<EpisodeRef> = emptyList(),
+    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("series_id") val seriesId: Long,
+    val title: String,
+    val year: Long? = null,
+)
+
 @Serializable
 data class GuessedEpisode(
     val id: Long,
@@ -967,6 +982,8 @@ data class Library(
     val kind: String,
     /** The last metadata refresh of the whole library. */
     @SerialName("last_refresh") val lastRefresh: ScanRun? = null,
+    /** The layout its folders follow, unless they override it. */
+    @SerialName("layout_template") val layoutTemplate: String,
     val name: String,
     /** Set while the library's metadata is refreshed; filled in by whoever runs tasks. */
     val refreshing: RefreshProgress? = null,
@@ -1103,6 +1120,34 @@ data class MinAppVersions(
     val apple: String,
     val tizen: String,
     val webos: String,
+)
+
+/** A file a scan no longer finds. */
+@Serializable
+data class MissingFile(
+    @SerialName("file_id") val fileId: Long,
+    /** What it's a file of, when it's matched. */
+    @SerialName("item_id") val itemId: Long? = null,
+    @SerialName("last_seen") val lastSeen: Long,
+    @SerialName("library_id") val libraryId: Long,
+    @SerialName("library_name") val libraryName: String,
+    /** Relative to the root. */
+    val path: String,
+    @SerialName("root_id") val rootId: Long,
+    /** The folder was unreachable on its last scan. */
+    @SerialName("root_offline") val rootOffline: Boolean = false,
+    @SerialName("root_path") val rootPath: String,
+    /** For episodes. */
+    @SerialName("series_id") val seriesId: Long? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    val title: String? = null,
+)
+
+@Serializable
+data class MissingFiles(
+    /** At most 500. */
+    val files: List<MissingFile> = emptyList(),
+    val total: Long,
 )
 
 @Serializable
@@ -1772,6 +1817,8 @@ data class Removed(
 data class RenameLibrary(
     /** The library's inbox folder, outside every library folder; empty to have none. */
     @SerialName("inbox_path") val inboxPath: String? = null,
+    /** The layout the library's folders follow. No file is renamed until Organise is run. */
+    @SerialName("layout_template") val layoutTemplate: String? = null,
     val name: String? = null,
 )
 
@@ -1788,9 +1835,14 @@ data class ReviewQueue(
 data class Root(
     val files: FileCounts,
     val id: Long,
+    /** The part below the item folder comes from the library. */
+    @SerialName("inherits_file") val inheritsFile: Boolean = false,
+    /** The part up to the item folder comes from the library. */
+    @SerialName("inherits_top") val inheritsTop: Boolean = false,
     /** New series and movies of the library go to this root. */
     @SerialName("is_import_target") val isImportTarget: Boolean = false,
     @SerialName("last_scan") val lastScan: ScanRun? = null,
+    /** The layout that applies, whether its own or inherited. */
     @SerialName("layout_template") val layoutTemplate: String,
     @SerialName("library_id") val libraryId: Long,
     /** When a scan last found it unreachable; cleared by a successful scan. */
@@ -1809,6 +1861,12 @@ data class Root(
      * it, the policy only decides how an API import names files when it doesn't say.
      */
     @SerialName("write_policy") val writePolicy: String,
+)
+
+@Serializable
+data class RunTasks(
+    /** `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`. */
+    val kind: String,
 )
 
 @Serializable
@@ -1844,6 +1902,24 @@ data class ScanRun(
 data class ScanStarted(
     /** False when a scan was already running; one more runs after it. */
     val started: Boolean = false,
+)
+
+/** Work that starts on its own. */
+@Serializable
+data class Schedule(
+    /**
+     * Seconds between runs, or between checks for something to do. None when it
+     * runs after something else, or is off.
+     */
+    @SerialName("interval_seconds") val intervalSeconds: Long? = null,
+    /** As in a task's `kind`. */
+    val kind: String,
+    /** When it runs, or checks, next. */
+    @SerialName("next_at") val nextAt: Long? = null,
+    /** Why it can't run, when it can't. */
+    val unavailable: String? = null,
+    /** Also runs when a folder changes. */
+    val watches: Boolean = false,
 )
 
 @Serializable
@@ -2217,12 +2293,23 @@ data class TaskSummary(
 )
 
 @Serializable
+data class TasksRequested(
+    /** How many folders or libraries it was asked of. */
+    val requested: Long,
+)
+
+@Serializable
 data class TemplateCheck(
     /** What's wrong, when it isn't valid. */
     val error: String? = null,
-    /** Sample files placed by the template as a new item, when valid. */
+    /**
+     * Files placed by the template as a new item, when valid: the library's own when
+     * asked for and it has any, samples otherwise.
+     */
     val examples: List<LayoutExample> = emptyList(),
     val pieces: List<TemplatePiece> = emptyList(),
+    /** The examples are the library's own files. */
+    @SerialName("real_files") val realFiles: Boolean = false,
     /** The normalised template, when valid. */
     val template: String? = null,
     val valid: Boolean = false,
@@ -2301,7 +2388,15 @@ value class TransferMode(val value: String) {
 
 @Serializable
 data class UpdateRoot(
+    /** The same for the part below that folder. */
+    @SerialName("inherit_file") val inheritFile: Boolean? = null,
+    /**
+     * True takes the part up to the series or movie folder from the library; false keeps
+     * the current one as the folder's own. Read-only folders always keep their own.
+     */
+    @SerialName("inherit_top") val inheritTop: Boolean? = null,
     @SerialName("is_import_target") val isImportTarget: Boolean? = null,
+    /** The folder's own layout: a part that differs from the library's becomes an override. */
     @SerialName("layout_template") val layoutTemplate: String? = null,
     /** Media Cabinet never writes here. Turning it off makes the root writable. */
     @SerialName("read_only") val readOnly: Boolean? = null,

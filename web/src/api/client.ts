@@ -111,6 +111,11 @@ export type FolderVideo = Schemas['FolderVideo']
 export type TaskSummary = Schemas['TaskSummary']
 export type TaskDetail = Schemas['TaskDetail']
 export type TaskPage = Schemas['TaskPage']
+export type Schedule = Schemas['Schedule']
+export type GapSeries = Schemas['GapSeries']
+export type MissingFiles = Schemas['MissingFiles']
+export type MissingFile = Schemas['MissingFile']
+export type Attention = Schemas['Attention']
 
 export interface PlayChoice {
   file_id?: number
@@ -177,6 +182,9 @@ export interface NewRoot {
 export interface RootChanges {
   read_only?: boolean
   layout_template?: string
+  /** Takes the part up to the item folder from the library, or keeps it as its own. */
+  inherit_top?: boolean
+  inherit_file?: boolean
   is_import_target?: boolean
 }
 
@@ -251,6 +259,8 @@ export const api = {
     request<Library>('POST', '/api/libraries', { name, kind }),
   renameLibrary: (id: number, name: string) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { name }),
+  setLibraryLayout: (id: number, template: string) =>
+    request<Library>('PATCH', `/api/libraries/${id}`, { layout_template: template }),
   /** An empty path clears the inbox. */
   setInbox: (id: number, path: string) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { inbox_path: path }),
@@ -264,6 +274,11 @@ export const api = {
     request<{ started: boolean }>('POST', `/api/libraries/${id}/thumbnails`),
   tasks: (q: TasksQuery = {}) => request<TaskPage>('GET', `/api/tasks?${query(q)}`),
   task: (id: number) => request<TaskDetail>('GET', `/api/tasks/${id}`),
+  schedules: () => request<Schedule[]>('GET', '/api/tasks/schedules'),
+  /** Runs a kind of task on every folder or library it applies to. */
+  runTasks: (kind: string) => request<{ requested: number }>('POST', '/api/tasks/run', { kind }),
+  gaps: () => request<GapSeries[]>('GET', '/api/gaps'),
+  missingFiles: () => request<MissingFiles>('GET', '/api/missing-files'),
   cancelTask: (id: number) => request<void>('POST', `/api/tasks/${id}/cancel`),
   addRoot: (libraryId: number, root: NewRoot) =>
     request<Root>('POST', `/api/libraries/${libraryId}/roots`, root),
@@ -273,8 +288,12 @@ export const api = {
   scanRoot: (id: number) => request<{ started: boolean }>('POST', `/api/roots/${id}/scan`),
   propose: (path: string, kind: LibraryKind) =>
     request<FolderProposal>('POST', '/api/folders/propose', { path, kind }),
-  checkTemplate: (template: string, kind: LibraryKind) =>
-    request<TemplateCheck>('POST', '/api/templates/check', { template, kind }),
+  /** With a library, the examples are its own files, or those of one of its roots. */
+  checkTemplate: (
+    template: string,
+    kind: LibraryKind,
+    files: { library_id?: number; root_id?: number } = {},
+  ) => request<TemplateCheck>('POST', '/api/templates/check', { template, kind, ...files }),
   folders: (path: string) =>
     request<FolderListing>('GET', `/api/folders?path=${encodeURIComponent(path)}`),
   review: () => request<ReviewQueue>('GET', '/api/review'),

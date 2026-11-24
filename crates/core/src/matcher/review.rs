@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 
 use super::{MatchSettings, link, match_root, store_location};
 use crate::events;
+use crate::layout::inherit::{STORED_LAYOUT, StoredLayout};
 use crate::layout::{self, LibraryKind, Template, TemplateRole};
 use crate::metadata::Provider;
 use crate::metadata::import::{import_movie, import_series};
@@ -127,26 +128,25 @@ fn pieces(template: Option<&Template>, path: &str) -> Vec<PathPiece> {
 struct RootInfo {
     id: i64,
     path: String,
-    layout_template: String,
+    #[sqlx(flatten)]
+    layout: StoredLayout,
     kind: String,
 }
 
 async fn roots(
     pool: &SqlitePool,
 ) -> Result<HashMap<i64, (RootInfo, Option<Template>)>, sqlx::Error> {
-    let rows: Vec<RootInfo> = sqlx::query_as(
-        "SELECT r.id, r.path, r.layout_template, l.kind FROM library_root r JOIN library l ON l.id = r.library_id",
-    )
+    let rows: Vec<RootInfo> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT r.id, r.path, {STORED_LAYOUT}, l.kind
+         FROM library_root r JOIN library l ON l.id = r.library_id"
+    )))
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
         .map(|r| {
-            let t = Template::parse(
-                &r.layout_template,
-                LibraryKind::parse(&r.kind).unwrap_or(LibraryKind::Tv),
-            )
-            .ok();
+            let kind = LibraryKind::parse(&r.kind).unwrap_or(LibraryKind::Tv);
+            let t = Template::parse(&r.layout.effective(kind), kind).ok();
             (r.id, (r, t))
         })
         .collect())

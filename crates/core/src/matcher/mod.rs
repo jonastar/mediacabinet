@@ -31,6 +31,7 @@ use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 use crate::events;
+use crate::layout::inherit::{STORED_LAYOUT, StoredLayout};
 use crate::layout::{self, LibraryKind, Template};
 use crate::metadata::import::{import_movie, import_series};
 use crate::metadata::{MetadataError, Provider, SearchResult};
@@ -108,6 +109,14 @@ pub async fn match_root(
     match_root_with_progress(pool, root_id, provider, settings, |_, _| ()).await
 }
 
+#[derive(sqlx::FromRow)]
+struct RootRow {
+    path: String,
+    #[sqlx(flatten)]
+    layout: StoredLayout,
+    kind: String,
+}
+
 /// `match_root`, calling `progress(done, total)` as folders are matched.
 pub async fn match_root_with_progress(
     pool: &SqlitePool,
@@ -116,17 +125,18 @@ pub async fn match_root_with_progress(
     settings: MatchSettings,
     progress: impl Fn(usize, usize),
 ) -> Result<MatchReport, MatchError> {
-    let (root_path, template, kind): (String, String, String) = sqlx::query_as(
-        "SELECT r.path, r.layout_template, l.kind FROM library_root r
-         JOIN library l ON l.id = r.library_id WHERE r.id = ?",
-    )
+    let root: RootRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT r.path, {STORED_LAYOUT}, l.kind FROM library_root r
+         JOIN library l ON l.id = r.library_id WHERE r.id = ?"
+    )))
     .bind(root_id)
     .fetch_optional(pool)
     .await?
     .ok_or(MatchError::RootNotFound(root_id))?;
-    let kind = LibraryKind::parse(&kind).unwrap_or(LibraryKind::Tv);
-    let template = Template::parse(&template, kind).map_err(|e| MatchError::Template(e.0))?;
-    let root_path = PathBuf::from(root_path);
+    let kind = LibraryKind::parse(&root.kind).unwrap_or(LibraryKind::Tv);
+    let template = Template::parse(&root.layout.effective(kind), kind)
+        .map_err(|e| MatchError::Template(e.0))?;
+    let root_path = PathBuf::from(root.path);
     let mut report = MatchReport::default();
 
     let files: Vec<FileRow> = sqlx::query_as(

@@ -10,7 +10,9 @@ import {
   SkipForwardIcon,
   TracksIcon,
   VolumeIcon,
+  FlagIcon,
 } from '../components/Icons'
+import { ReportDialog } from '../components/ReportProblem'
 import { playbackCaps } from '../core/caps'
 import { clock } from '../core/labels'
 import { needsNewStream } from '../core/tracks'
@@ -81,6 +83,7 @@ export function PlayerPage({ id }: { id: number }) {
   const [waiting, setWaiting] = useState(true)
   const [muted, setMuted] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const [idle, setIdle] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [countdown, setCountdown] = useState<number | null>(null)
@@ -610,12 +613,30 @@ export function PlayerPage({ id }: { id: number }) {
           <button
             type="button"
             className={styles.icon}
+            aria-label="Report a problem"
+            onClick={() => {
+              videoRef.current?.pause()
+              setReporting(true)
+            }}
+          >
+            <FlagIcon />
+          </button>
+          <button
+            type="button"
+            className={styles.icon}
             aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
             onClick={toggleFullscreen}
           >
             <FullscreenIcon on={fullscreen} />
           </button>
         </div>
+        {reporting && (
+          <ReportDialog
+            title={heading?.main ?? 'this'}
+            position={clock(position)}
+            onClose={() => setReporting(false)}
+          />
+        )}
         {menuOpen && plan && (
           <TracksMenu
             plan={plan}

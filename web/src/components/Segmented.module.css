@@ -17,6 +17,11 @@
   cursor: pointer;
 }
 
+.option:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Separate pills; the selected one is filled with the accent. */
 .pills {
   gap: 6px;

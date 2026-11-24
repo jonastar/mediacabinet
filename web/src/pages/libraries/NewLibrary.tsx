@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { api, type Library, type LibraryKind } from '../../api/client'
 import { Segmented } from '../../components/Segmented'
+import { navigate } from '../../lib/router'
+import { ManageFrame } from '../manage/ui'
 import styles from './Libraries.module.css'
 
 const PLACEHOLDERS: Record<LibraryKind, string> = {
@@ -9,13 +11,21 @@ const PLACEHOLDERS: Record<LibraryKind, string> = {
   folders: 'Home Videos',
 }
 
-export function NewLibrary({
-  onCreated,
-  onCancel,
-}: {
-  onCreated: (l: Library) => void
-  onCancel?: () => void
-}) {
+/** Making a library; its folders are added on its own page, which opens next. */
+export function NewLibraryPage() {
+  return (
+    <ManageFrame
+      title="New library"
+      subtitle="A library holds one kind of media and can span several folders."
+    >
+      <NewLibrary
+        onCreated={(l) => navigate(`/manage/libraries/${l.id}/folders?add=1`, { replace: true })}
+      />
+    </ManageFrame>
+  )
+}
+
+function NewLibrary({ onCreated }: { onCreated: (l: Library) => void }) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<LibraryKind>('tv')
   const [error, setError] = useState<string | null>(null)
@@ -30,11 +40,7 @@ export function NewLibrary({
   }
 
   return (
-    <section aria-labelledby="new-library" className={styles.panel}>
-      <h2 id="new-library">New library</h2>
-      <p className={styles.muted}>
-        A library holds one kind of media and can span several folders.
-      </p>
+    <section aria-label="New library" className={styles.panel}>
       <label className={styles.field}>
         Name
         <input
@@ -78,11 +84,6 @@ export function NewLibrary({
         >
           Create library
         </button>
-        {onCancel && (
-          <button type="button" className={styles.button} onClick={onCancel}>
-            Cancel
-          </button>
-        )}
       </div>
     </section>
   )

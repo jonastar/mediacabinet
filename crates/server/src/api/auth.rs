@@ -74,6 +74,8 @@ const ADMIN_READS: &[&str] = &[
     "/api/folders",
     "/api/metadata/",
     "/api/tasks",
+    "/api/gaps",
+    "/api/missing-files",
 ];
 
 /// Changes any signed-in user may make.

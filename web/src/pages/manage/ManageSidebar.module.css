@@ -1,0 +1,163 @@
+.sidebar {
+  flex: 1 1 260px;
+  max-width: 280px;
+  padding: 20px 14px;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+.title {
+  padding: 4px 12px 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.toggle {
+  display: none;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.group {
+  padding: 18px 12px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.item:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.item[aria-current='page'] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-sidebar));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add {
+  color: var(--accent-hover);
+}
+
+.badge {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.teal,
+.coral,
+.amber {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.teal {
+  background: var(--accent-hover);
+}
+
+.coral {
+  background: var(--state-missing-text);
+}
+
+.amber {
+  background: var(--state-attention);
+}
+
+.plain {
+  color: var(--text-secondary);
+}
+
+.quiet {
+  color: var(--text-muted);
+}
+
+@media (min-width: 801px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+}
+
+/* Above the page, the items fold away behind the title. */
+@media (max-width: 800px) {
+  .sidebar {
+    flex: 1 1 100%;
+    max-width: none;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+  }
+
+  .title {
+    display: none;
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--touch-target);
+    padding: 0 12px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+  }
+
+  .closed {
+    display: none;
+  }
+}

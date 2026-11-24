@@ -21,7 +21,8 @@ use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
 use crate::events;
-use crate::layout::{self, Incoming, LibraryKind, Template, WritePolicy};
+use crate::layout::inherit::{STORED_LAYOUT, StoredLayout};
+use crate::layout::{self, Incoming, LayoutExample, LibraryKind, Template, WritePolicy};
 use crate::parse::parse;
 use crate::scan::{self, Found};
 
@@ -176,7 +177,8 @@ struct RootRow {
     id: i64,
     path: String,
     write_policy: String,
-    layout_template: String,
+    #[sqlx(flatten)]
+    layout: StoredLayout,
     kind: String,
 }
 
@@ -186,29 +188,34 @@ impl RootRow {
     }
 
     fn template(&self) -> Result<Template, OrganizeError> {
-        Template::parse(
-            &self.layout_template,
-            LibraryKind::parse(&self.kind).unwrap_or(LibraryKind::Tv),
-        )
-        .map_err(|e| OrganizeError::Invalid(e.0))
+        let kind = LibraryKind::parse(&self.kind).unwrap_or(LibraryKind::Tv);
+        Template::parse(&self.layout.effective(kind), kind).map_err(|e| OrganizeError::Invalid(e.0))
     }
 }
 
-const ROOT_SELECT: &str = "SELECT r.id, r.path, r.write_policy, r.layout_template, l.kind
-     FROM library_root r JOIN library l ON l.id = r.library_id";
+fn root_select() -> String {
+    format!(
+        "SELECT r.id, r.path, r.write_policy, {STORED_LAYOUT}, l.kind
+         FROM library_root r JOIN library l ON l.id = r.library_id"
+    )
+}
 
 async fn root(pool: &SqlitePool, id: i64) -> Result<RootRow, OrganizeError> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{ROOT_SELECT} WHERE r.id = ?")))
-        .bind(id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or(OrganizeError::NotFound)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{} WHERE r.id = ?",
+        root_select()
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(OrganizeError::NotFound)
 }
 
 /// The root of `library` new items go to (stored as its import target).
 async fn import_target(pool: &SqlitePool, library: i64) -> Result<RootRow, OrganizeError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{ROOT_SELECT} WHERE l.id = ? AND r.is_import_target AND r.write_policy <> 'read_only'"
+        "{} WHERE l.id = ? AND r.is_import_target AND r.write_policy <> 'read_only'",
+        root_select()
     )))
     .bind(library)
     .fetch_optional(pool)
@@ -768,6 +775,58 @@ async fn series_folder_preview(
         .join("/"))
 }
 
+fn file_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or(path).to_string()
+}
+
+/// Token values for a file of an item, with what only its name tells.
+async fn file_values(
+    pool: &SqlitePool,
+    item: i64,
+    name: &str,
+) -> Result<HashMap<&'static str, String>, OrganizeError> {
+    let mut v = values(pool, item).await?;
+    let parsed = parse(name);
+    if let Some(res) = parsed.resolution {
+        v.insert("resolution", res);
+    }
+    if let Some(e) = parsed.edition {
+        v.insert("edition", e);
+    }
+    Ok(v)
+}
+
+/// What `template` does with a few real files, each of another title, as if the
+/// titles were new. Empty when there are no matched files to show.
+pub async fn layout_examples(
+    pool: &SqlitePool,
+    template: &Template,
+    library: i64,
+    only_root: Option<i64>,
+) -> Result<Vec<LayoutExample>, OrganizeError> {
+    let files: Vec<(i64, String, i64)> = sqlx::query_as(
+        "SELECT min(f.id), f.relative_path, l.item_id
+         FROM media_file f JOIN file_link l ON l.file_id = f.id JOIN item i ON i.id = l.item_id
+         JOIN library_root r ON r.id = f.root_id
+         WHERE r.library_id = ?1 AND (?2 IS NULL OR r.id = ?2) AND f.status = 'present'
+         GROUP BY coalesce(i.parent_id, i.id) ORDER BY 1 LIMIT 2",
+    )
+    .bind(library)
+    .bind(only_root)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::new();
+    for (_, path, item) in files {
+        let name = file_name(&path);
+        let incoming = Incoming {
+            values: file_values(pool, item, &name).await?,
+            filename: &name,
+        };
+        out.push(layout::example(template, &incoming));
+    }
+    Ok(out)
+}
+
 /// Plans renaming one series' or movie's files to the layout, grouped by root.
 /// With `store`, a series with no folder on a root gets one stored, as applying
 /// needs; a preview leaves the database alone.
@@ -825,20 +884,8 @@ async fn plan_item(
             ("series", false) => Some(series_folder_preview(pool, top, &r).await?),
             _ => None,
         };
-        let mut v = values(pool, f.item_id).await?;
-        let name = f
-            .relative_path
-            .rsplit('/')
-            .next()
-            .unwrap_or(&f.relative_path)
-            .to_string();
-        let parsed = parse(&name);
-        if let Some(res) = parsed.resolution {
-            v.insert("resolution", res);
-        }
-        if let Some(e) = parsed.edition {
-            v.insert("edition", e);
-        }
+        let name = file_name(&f.relative_path);
+        let v = file_values(pool, f.item_id, &name).await?;
         let placed = layout::place(
             WritePolicy::Managed,
             &template,

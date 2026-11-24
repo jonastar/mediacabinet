@@ -6,6 +6,7 @@ import { MoviePoster, Poster } from '../components/Poster'
 import { Failed, Loading } from '../components/Status'
 import { episodeLabel } from '../lib/format'
 import { useMode } from '../lib/prefs'
+import { REQUESTS_TODO } from '../lib/reports'
 import { navigate, useQueryParam } from '../lib/router'
 import styles from './Page.module.css'
 
@@ -42,6 +43,20 @@ export function SearchPage() {
       {results.error && <Failed error={results.error} onRetry={results.reload} />}
       {q && !r && !results.error && <Loading label="Searching…" />}
       {empty && <p className={styles.muted}>Nothing in the library matches “{q}”.</p>}
+      {r && (
+        // TODO: look the title up and request it, with which seasons for a show.
+        <section className={styles.request} aria-label="Request">
+          <span>
+            <b>Not what you’re looking for?</b>
+            <span className={styles.muted}>
+              Ask for a title that isn’t on this server. An admin decides.
+            </span>
+          </span>
+          <button type="button" className={styles.more} disabled title={REQUESTS_TODO}>
+            Request a title
+          </button>
+        </section>
+      )}
       {r && r.series.length > 0 && (
         <section className={styles.section}>
           <h2>TV Shows</h2>

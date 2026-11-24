@@ -232,26 +232,32 @@ pub fn examples(template: &Template, kind: super::LibraryKind) -> Vec<LayoutExam
                     .map(|(k, v)| (k, v.to_string()))
                     .collect(),
             };
-            let folder = template
-                .render_segments(0..template.item_index + 1, &incoming.values)
-                .map(|parts| parts.join("/"));
-            let placed = place(WritePolicy::Managed, template, None, None, &incoming);
-            match (folder, placed) {
-                (Ok(folder), Ok(placed)) => LayoutExample {
-                    filename: filename.to_string(),
-                    folder: Some(folder),
-                    path: placed.path,
-                    problem: None,
-                },
-                (folder, placed) => LayoutExample {
-                    filename: filename.to_string(),
-                    folder: folder.as_ref().ok().cloned(),
-                    path: None,
-                    problem: placed.err().or(folder.err()).map(|e| e.0),
-                },
-            }
+            example(template, &incoming)
         })
         .collect()
+}
+
+/// A file placed by `template` as a new item, renamed to the layout.
+pub fn example(template: &Template, incoming: &Incoming<'_>) -> LayoutExample {
+    let filename = incoming.filename.to_string();
+    let folder = template
+        .render_segments(0..template.item_index + 1, &incoming.values)
+        .map(|parts| parts.join("/"));
+    let placed = place(WritePolicy::Managed, template, None, None, incoming);
+    match (folder, placed) {
+        (Ok(folder), Ok(placed)) => LayoutExample {
+            filename,
+            folder: Some(folder),
+            path: placed.path,
+            problem: None,
+        },
+        (folder, placed) => LayoutExample {
+            filename,
+            folder: folder.as_ref().ok().cloned(),
+            path: None,
+            problem: placed.err().or(folder.err()).map(|e| e.0),
+        },
+    }
 }
 
 #[cfg(test)]

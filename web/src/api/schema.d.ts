@@ -721,6 +721,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every series with episodes missing before ones it has, with those episodes. */
+        get: operations["gap_series"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1384,6 +1401,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/missing-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Files the last scans didn't find. */
+        get: operations["missing_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/movies": {
         parameters: {
             query?: never;
@@ -1993,6 +2027,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs a kind of task now, on every folder or library it applies to. */
+        post: operations["run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the server does on its own, and when it does it next. */
+        get: operations["schedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks/{id}": {
         parameters: {
             query?: never;
@@ -2377,6 +2445,16 @@ export interface components {
         CheckTemplate: {
             /** @description `tv`, `movies` or `folders`. */
             kind: string;
+            /**
+             * Format: int64
+             * @description Uses this library's files as the examples, when it has any matched.
+             */
+            library_id?: number | null;
+            /**
+             * Format: int64
+             * @description Only this root's files; needs `library_id`.
+             */
+            root_id?: number | null;
             template: string;
         };
         /** @description The parts of a request that shape the decision. */
@@ -2739,6 +2817,18 @@ export interface components {
         FolderVideo: components["schemas"]["MovieSummary"] & {
             file_name: string;
         };
+        /** @description A series with episodes missing before ones it has. */
+        GapSeries: {
+            /** @description The missing episodes, in the default ordering. */
+            episodes: components["schemas"]["EpisodeRef"][];
+            /** Format: int64 */
+            library_id?: number | null;
+            /** Format: int64 */
+            series_id: number;
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
         GuessedEpisode: {
             /** Format: int64 */
             id: number;
@@ -3019,6 +3109,8 @@ export interface components {
             /** @description `tv`, `movies` or `folders`. */
             kind: string;
             last_refresh?: components["schemas"]["ScanRun"] | null;
+            /** @description The layout its folders follow, unless they override it. */
+            layout_template: string;
             name: string;
             refreshing?: components["schemas"]["RefreshProgress"] | null;
             roots: components["schemas"]["Root"][];
@@ -3138,6 +3230,41 @@ export interface components {
             apple: string;
             tizen: string;
             webos: string;
+        };
+        /** @description A file a scan no longer finds. */
+        MissingFile: {
+            /** Format: int64 */
+            file_id: number;
+            /**
+             * Format: int64
+             * @description What it's a file of, when it's matched.
+             */
+            item_id?: number | null;
+            /** Format: int64 */
+            last_seen: number;
+            /** Format: int64 */
+            library_id: number;
+            library_name: string;
+            /** @description Relative to the root. */
+            path: string;
+            /** Format: int64 */
+            root_id: number;
+            /** @description The folder was unreachable on its last scan. */
+            root_offline: boolean;
+            root_path: string;
+            /**
+             * Format: int64
+             * @description For episodes.
+             */
+            series_id?: number | null;
+            series_title?: string | null;
+            title?: string | null;
+        };
+        MissingFiles: {
+            /** @description At most 500. */
+            files: components["schemas"]["MissingFile"][];
+            /** Format: int64 */
+            total: number;
         };
         /** @enum {string} */
         Mode: "direct" | "remux" | "transcode";
@@ -3695,6 +3822,8 @@ export interface components {
         RenameLibrary: {
             /** @description The library's inbox folder, outside every library folder; empty to have none. */
             inbox_path?: string | null;
+            /** @description The layout the library's folders follow. No file is renamed until Organise is run. */
+            layout_template?: string | null;
             name?: string | null;
         };
         ReviewQueue: {
@@ -3708,9 +3837,14 @@ export interface components {
             files: components["schemas"]["FileCounts"];
             /** Format: int64 */
             id: number;
+            /** @description The part below the item folder comes from the library. */
+            inherits_file: boolean;
+            /** @description The part up to the item folder comes from the library. */
+            inherits_top: boolean;
             /** @description New series and movies of the library go to this root. */
             is_import_target: boolean;
             last_scan?: components["schemas"]["ScanRun"] | null;
+            /** @description The layout that applies, whether its own or inherited. */
             layout_template: string;
             /** Format: int64 */
             library_id: number;
@@ -3732,6 +3866,10 @@ export interface components {
              *     it, the policy only decides how an API import names files when it doesn't say.
              */
             write_policy: string;
+        };
+        RunTasks: {
+            /** @description `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`. */
+            kind: string;
         };
         ScanProgress: {
             /**
@@ -3765,6 +3903,26 @@ export interface components {
         ScanStarted: {
             /** @description False when a scan was already running; one more runs after it. */
             started: boolean;
+        };
+        /** @description Work that starts on its own. */
+        Schedule: {
+            /**
+             * Format: int64
+             * @description Seconds between runs, or between checks for something to do. None when it
+             *     runs after something else, or is off.
+             */
+            interval_seconds?: number | null;
+            /** @description As in a task's `kind`. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description When it runs, or checks, next.
+             */
+            next_at?: number | null;
+            /** @description Why it can't run, when it can't. */
+            unavailable?: string | null;
+            /** @description Also runs when a folder changes. */
+            watches: boolean;
         };
         SearchResult: {
             id: string;
@@ -4129,12 +4287,21 @@ export interface components {
             /** @description What asked for it: `added`, `manual`, `scheduled` or `watch`. */
             trigger: string;
         };
+        TasksRequested: {
+            /** @description How many folders or libraries it was asked of. */
+            requested: number;
+        };
         TemplateCheck: {
             /** @description What's wrong, when it isn't valid. */
             error?: string | null;
-            /** @description Sample files placed by the template as a new item, when valid. */
+            /**
+             * @description Files placed by the template as a new item, when valid: the library's own when
+             *     asked for and it has any, samples otherwise.
+             */
             examples: components["schemas"]["LayoutExample"][];
             pieces: components["schemas"]["TemplatePiece"][];
+            /** @description The examples are the library's own files. */
+            real_files: boolean;
             /** @description The normalised template, when valid. */
             template?: string | null;
             valid: boolean;
@@ -4184,7 +4351,15 @@ export interface components {
         /** @enum {string} */
         TransferMode: "hardlink" | "copy" | "move";
         UpdateRoot: {
+            /** @description The same for the part below that folder. */
+            inherit_file?: boolean | null;
+            /**
+             * @description True takes the part up to the series or movie folder from the library; false keeps
+             *     the current one as the folder's own. Read-only folders always keep their own.
+             */
+            inherit_top?: boolean | null;
             is_import_target?: boolean | null;
+            /** @description The folder's own layout: a part that differs from the library's becomes an override. */
             layout_template?: string | null;
             /** @description Media Cabinet never writes here. Turning it off makes the root writable. */
             read_only?: boolean | null;
@@ -5741,6 +5916,25 @@ export interface operations {
             };
         };
     };
+    gap_series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapSeries"][];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -7170,6 +7364,25 @@ export interface operations {
             };
         };
     };
+    missing_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MissingFiles"];
+                };
+            };
+        };
+    };
     list_movies: {
         parameters: {
             query?: {
@@ -8476,6 +8689,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskPage"];
+                };
+            };
+        };
+    };
+    run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunTasks"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksRequested"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    schedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"][];
                 };
             };
         };

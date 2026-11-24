@@ -6,7 +6,7 @@ People can try a server without an account: "Continue as guest" on the login pag
 
 ## Turning it on
 
-Manage → Users → Sign-in → **Let people continue as a guest**, or `CABINET_GUEST_ACCESS=true`. The env var wins, and makes the switch read-only. Guests can't get in until the server has been set up, so there's always an admin who can turn it off again.
+Manage → Users & sign-in → Login page → **Let people continue as a guest**, or `CABINET_GUEST_ACCESS=true`. The env var wins, and makes the switch read-only. Guests can't get in until the server has been set up, so there's always an admin who can turn it off again.
 
 Turning it off signs out every guest and removes them, from the switch or by restarting without it.
 
@@ -21,7 +21,7 @@ A guest:
 - can approve a TV's pairing code at `/pair`, which signs the TV in as the same guest;
 - can't change their name, email, password or privacy setting, or link another account (`PATCH /api/me`, `/api/me/logins` and linking are refused);
 - has no password, so nobody can sign in as them again once their sessions end;
-- isn't listed in Manage → Users. The Sign-in section shows how many there are.
+- isn't listed in Manage → Users & sign-in. The Login page section shows how many there are.
 
 Signing in as a guest isn't logged in activity: on a public server it would bury everything else.
 

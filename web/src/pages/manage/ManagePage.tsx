@@ -1,117 +1,96 @@
 import { useEffect } from 'react'
-import { api } from '../../api/client'
-import { useApi } from '../../api/useApi'
-import { Link } from '../../components/Link'
-import { match } from '../../lib/router'
-import { LibrariesPage } from '../LibrariesPage'
-import { LibraryDetail } from '../libraries/LibraryDetail'
+import { match, navigate } from '../../lib/router'
 import { ImportPage } from '../libraries/ImportPage'
+import { LibraryPage } from '../libraries/LibraryPage'
+import { NewLibraryPage } from '../libraries/NewLibrary'
 import { OrganizePage } from '../libraries/OrganizePage'
-import { RootDetail } from '../libraries/RootDetail'
+import { isLibraryTab } from '../libraries/tabs'
 import { NotFoundPage } from '../NotFoundPage'
 import { ReviewPage } from '../ReviewPage'
-import { SettingsPage } from '../SettingsPage'
 import { WantedPage } from '../WantedPage'
+import { FlaggedPage } from './FlaggedPage'
+import { GapsPage } from './GapsPage'
+import { IntegrationsPage } from './IntegrationsPage'
+import { MissingPage } from './MissingPage'
 import { Overview } from './Overview'
+import { RequestsPage } from './RequestsPage'
 import { TaskInspector, TasksPage } from './TasksPage'
-import { USERS_CHANGED_EVENT, UsersPage } from './UsersPage'
-import styles from './Manage.module.css'
-import usersStyles from './Users.module.css'
+import { UsersPage } from './UsersPage'
 
-const TABS = [
-  { to: '/manage', label: 'Overview' },
-  { to: '/manage/wanted', label: 'Wanted' },
-  { to: '/manage/review', label: 'Review queue' },
-  { to: '/manage/libraries', label: 'Libraries & roots' },
-  { to: '/manage/tasks', label: 'Tasks' },
-  { to: '/manage/users', label: 'Users' },
-  { to: '/manage/settings', label: 'Settings' },
-]
+const isId = (id: string) => /^\d+$/.test(id)
 
-function isCurrent(to: string, path: string) {
-  return to === '/manage' ? path === to : path === to || path.startsWith(`${to}/`)
+/** Where pages of the old Manage tabs went. */
+const MOVED: Record<string, string> = {
+  '/manage/libraries': '/manage',
+  '/manage/settings': '/manage/integrations',
 }
 
-function Section({ path }: { path: string }) {
-  if (path === '/manage') {
-    return <Overview />
+function Redirect({ to }: { to: string }) {
+  useEffect(() => navigate(to + window.location.search, { replace: true }), [to])
+  return null
+}
+
+/** Everything admins look after, under `/manage`; the sidebar leads to each part. */
+export function ManagePage({ path: given }: { path: string }) {
+  const path = given.replace(/\/+$/, '') || '/manage'
+  if (MOVED[path]) {
+    return <Redirect to={MOVED[path]} />
   }
-  if (path === '/manage/wanted') {
-    return <WantedPage />
-  }
-  if (path === '/manage/review') {
-    return <ReviewPage />
-  }
-  if (path === '/manage/tasks') {
-    return <TasksPage />
+  switch (path) {
+    case '/manage':
+      return <Overview />
+    case '/manage/requests':
+      return <RequestsPage />
+    case '/manage/flagged':
+      return <FlaggedPage />
+    case '/manage/review':
+      return <ReviewPage />
+    case '/manage/wanted':
+      return <WantedPage />
+    case '/manage/gaps':
+      return <GapsPage />
+    case '/manage/missing':
+      return <MissingPage />
+    case '/manage/tasks':
+      return <TasksPage />
+    case '/manage/users':
+      return <UsersPage />
+    case '/manage/integrations':
+      return <IntegrationsPage />
+    case '/manage/libraries/new':
+      return <NewLibraryPage />
   }
   const task = match('/manage/tasks/:id', path)
-  if (task && /^\d+$/.test(task.id)) {
+  if (task && isId(task.id)) {
     return <TaskInspector key={task.id} id={Number(task.id)} />
   }
-  if (path === '/manage/users') {
-    return <UsersPage />
-  }
-  if (path === '/manage/settings') {
-    return <SettingsPage />
-  }
-  if (path === '/manage/libraries') {
-    return <LibrariesPage />
-  }
   const library = match('/manage/libraries/:id', path)
-  if (library && /^\d+$/.test(library.id)) {
-    return <LibraryDetail key={library.id} id={Number(library.id)} />
+  if (library && isId(library.id)) {
+    return <LibraryPage key={library.id} id={Number(library.id)} tab="folders" />
   }
-  const organize = match('/manage/libraries/:id/organize', path)
-  if (organize && /^\d+$/.test(organize.id)) {
-    return <OrganizePage key={organize.id} libraryId={Number(organize.id)} />
-  }
-  const importing = match('/manage/libraries/:id/import', path)
-  if (importing && /^\d+$/.test(importing.id)) {
-    return <ImportPage key={importing.id} libraryId={Number(importing.id)} />
+  const part = match('/manage/libraries/:id/:part', path)
+  if (part && isId(part.id)) {
+    const id = Number(part.id)
+    if (part.part === 'organize') {
+      return <OrganizePage key={id} libraryId={id} />
+    }
+    if (part.part === 'import') {
+      return <ImportPage key={id} libraryId={id} />
+    }
+    if (isLibraryTab(part.part)) {
+      return <LibraryPage key={id} id={id} tab={part.part} />
+    }
   }
   const root = match('/manage/libraries/:library/roots/:id', path)
-  if (root && /^\d+$/.test(root.library) && /^\d+$/.test(root.id)) {
-    return <RootDetail key={root.id} libraryId={Number(root.library)} id={Number(root.id)} />
+  if (root && isId(root.library) && isId(root.id)) {
+    return (
+      <LibraryPage
+        key={root.library}
+        id={Number(root.library)}
+        tab="folders"
+        openRoot={Number(root.id)}
+      />
+    )
   }
   return <NotFoundPage />
-}
-
-/** How many people are waiting to be let in. */
-function useWaiting() {
-  const users = useApi('users', api.users)
-  const { reload } = users
-  useEffect(() => {
-    window.addEventListener(USERS_CHANGED_EVENT, reload)
-    return () => window.removeEventListener(USERS_CHANGED_EVENT, reload)
-  }, [reload])
-  return users.data?.filter((u) => u.status === 'pending').length ?? 0
-}
-
-/** Everything admins look after, one tab per section; under `/manage`. */
-export function ManagePage({ path }: { path: string }) {
-  const current = path.replace(/\/+$/, '') || '/manage'
-  const waiting = useWaiting()
-  return (
-    <>
-      <nav aria-label="Manage" className={styles.tabs}>
-        {TABS.map((t) => (
-          <Link
-            key={t.to}
-            to={t.to}
-            className={styles.tab}
-            aria-current={isCurrent(t.to, current) ? 'page' : undefined}
-          >
-            {t.label}
-            {t.to === '/manage/users' && waiting > 0 && (
-              <span className={usersStyles.tabCount} title={`${waiting} waiting to be let in`}>
-                {waiting}
-              </span>
-            )}
-          </Link>
-        ))}
-      </nav>
-      <Section path={current} />
-    </>
-  )
 }

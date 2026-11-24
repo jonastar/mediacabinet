@@ -5,10 +5,11 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use cabinet_core::tasks::Cancel;
+use cabinet_core::metadata::MetadataError;
 use cabinet_core::tasks::history::{TaskDetail, TaskFilter, TaskPage};
-use serde::Deserialize;
-use utoipa::IntoParams;
+use cabinet_core::tasks::{Cancel, Kind, Scope, Trigger};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
 use super::error::ErrorBody;
@@ -84,4 +85,128 @@ pub async fn cancel(
             Err(ApiError::Conflict("This task has already finished.".into()))
         }
     }
+}
+
+/// Work that starts on its own.
+#[derive(Serialize, ToSchema)]
+pub struct Schedule {
+    /// As in a task's `kind`.
+    kind: String,
+    /// Seconds between runs, or between checks for something to do. None when it
+    /// runs after something else, or is off.
+    interval_seconds: Option<i64>,
+    /// When it runs, or checks, next.
+    next_at: Option<i64>,
+    /// Also runs when a folder changes.
+    watches: bool,
+    /// Why it can't run, when it can't.
+    unavailable: Option<String>,
+}
+
+/// What the server does on its own, and when it does it next.
+#[utoipa::path(get, path = "/tasks/schedules", tag = "tasks", responses((status = 200, body = Vec<Schedule>)))]
+pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedule>>, ApiError> {
+    let s = &state.schedules;
+    let now = cabinet_core::catalog::now();
+    let tick = |every: i64| now + every - (now - s.started_at).rem_euclid(every);
+    let scan = (s.scan > 0).then_some(s.scan);
+    let last_scans = state.scans.known_roots().await?;
+    let next_scan = scan.and_then(|every| {
+        let next = last_scans.iter().map(|(.., last)| last + every).min()?;
+        Some(next.max(now))
+    });
+    let inboxes: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM library WHERE inbox_path IS NOT NULL")
+            .fetch_one(&state.db)
+            .await?;
+    let no_provider =
+        (!state.provider.is_configured()).then(|| MetadataError::NotConfigured.to_string());
+    let schedule = |kind: Kind, interval_seconds: Option<i64>| Schedule {
+        kind: kind.as_str().into(),
+        next_at: interval_seconds.map(tick),
+        interval_seconds,
+        watches: false,
+        unavailable: None,
+    };
+    let mut out = vec![
+        Schedule {
+            next_at: next_scan,
+            watches: s.watch,
+            ..schedule(Kind::Scan, scan)
+        },
+        Schedule {
+            unavailable: no_provider.clone(),
+            next_at: no_provider.is_none().then(|| tick(s.metadata)),
+            ..schedule(Kind::MetadataRefresh, Some(s.metadata))
+        },
+        schedule(Kind::Artwork, Some(s.artwork)),
+        schedule(Kind::Thumbnails, None),
+    ];
+    if inboxes > 0 {
+        out.push(schedule(Kind::Inbox, Some(s.inbox)));
+    }
+    Ok(Json(out))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct RunTasks {
+    /// `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`.
+    kind: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct TasksRequested {
+    /// How many folders or libraries it was asked of.
+    requested: usize,
+}
+
+/// Runs a kind of task now, on every folder or library it applies to.
+#[utoipa::path(
+    post,
+    path = "/tasks/run",
+    tag = "tasks",
+    request_body = RunTasks,
+    responses(
+        (status = 202, body = TasksRequested),
+        (status = 400, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn run(
+    State(state): State<AppState>,
+    Json(body): Json<RunTasks>,
+) -> Result<(StatusCode, Json<TasksRequested>), ApiError> {
+    let kind = Kind::parse(&body.kind)
+        .ok_or_else(|| ApiError::BadRequest("There's no task of that kind.".into()))?;
+    let ids = match kind {
+        Kind::Scan => "SELECT id FROM library_root ORDER BY id",
+        Kind::MetadataRefresh => {
+            if !state.provider.is_configured() {
+                return Err(ApiError::Unavailable(
+                    MetadataError::NotConfigured.to_string(),
+                ));
+            }
+            "SELECT id FROM library WHERE kind <> 'folders' ORDER BY id"
+        }
+        Kind::Thumbnails => "SELECT id FROM library WHERE kind <> 'tv' ORDER BY id",
+        Kind::Artwork => "SELECT id FROM library WHERE kind <> 'folders' ORDER BY id",
+        Kind::Inbox => "SELECT id FROM library WHERE inbox_path IS NOT NULL ORDER BY id",
+    };
+    let ids: Vec<i64> = sqlx::query_scalar(ids).fetch_all(&state.db).await?;
+    for id in &ids {
+        if kind == Kind::Scan {
+            state.scans.request(*id, Trigger::Manual).await?;
+        } else {
+            state
+                .tasks
+                .request(kind, Scope::Library(*id), Trigger::Manual)
+                .await?;
+        }
+    }
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(TasksRequested {
+            requested: ids.len(),
+        }),
+    ))
 }

@@ -160,6 +160,11 @@
   color: var(--text);
 }
 
+/* At the foot of the Manage sidebar, which has nothing pinned above it. */
+nav[aria-label='Manage'] > .user {
+  margin-top: auto;
+}
+
 .main {
   flex: 999 1 560px;
   min-width: 0;

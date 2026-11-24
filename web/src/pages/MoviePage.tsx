@@ -20,6 +20,7 @@ import {
   seriesTone,
 } from '../lib/format'
 import { crewNames } from '../lib/people'
+import { ReportButton } from '../components/ReportProblem'
 import { useMode } from '../lib/prefs'
 import { itemPath, useCanonicalPath } from '../lib/router'
 import { DetailArtwork, DetailHeader, MetaLine } from './detail/DetailHeader'
@@ -309,6 +310,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
               >
                 {played ? 'Mark unwatched' : 'Mark watched'}
               </button>
+              <ReportButton title={m.title} className={detail.secondary} />
             </>
           ) : (
             <span className={detail.notice}>

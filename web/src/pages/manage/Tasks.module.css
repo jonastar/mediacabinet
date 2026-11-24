@@ -1,24 +1,10 @@
-.columns {
-  display: flex;
-  flex-direction: column;
-  gap: 32px;
-}
-
 .section {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.section h1,
-.inspectorHead h1 {
-  margin: 0;
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.section h2 {
+.section h2:not(.day) {
   margin: 0;
   font-size: 18px;
   font-weight: 700;
@@ -41,17 +27,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.select {
-  min-height: 40px;
-  padding: 0 10px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-control);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
 }
 
 .list {
@@ -154,22 +129,6 @@
 .failed {
   background: color-mix(in srgb, var(--state-missing) 16%, transparent);
   color: var(--state-missing-text);
-}
-
-.inspectorHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.taskId {
-  color: var(--text-muted);
-  font-weight: 600;
-}
-
-.cancel {
-  margin-left: auto;
 }
 
 .facts {
@@ -297,4 +256,38 @@
   border-radius: 12px;
   background: var(--surface);
   font-size: 12.5px;
+}
+
+.day {
+  margin: 8px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Runs that started together; opens to each of them. */
+.group > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.group > .list {
+  margin: 6px 0 6px 18px;
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+}
+
+.chevron {
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.group[open] .chevron {
+  transform: rotate(90deg);
 }

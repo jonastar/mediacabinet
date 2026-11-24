@@ -22,3 +22,20 @@ export function splitTemplate(template: string, kind: LibraryKind) {
 }
 
 export const joinTemplate = (above: string, below: string) => (below ? `${above}/${below}` : above)
+
+/** Up to and including the item folder, or below it. */
+export type Part = 'above' | 'below'
+
+/** A layout being edited. */
+export interface LayoutDraft {
+  above: string
+  below: string
+  aboveValid: boolean
+  belowValid: boolean
+}
+
+export function layoutDraft(template: string, kind: LibraryKind): LayoutDraft {
+  return { ...splitTemplate(template, kind), aboveValid: true, belowValid: true }
+}
+
+export const draftTemplate = (d: LayoutDraft) => joinTemplate(d.above, d.below)

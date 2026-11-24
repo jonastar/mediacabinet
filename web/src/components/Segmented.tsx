@@ -5,6 +5,8 @@ export interface Option<T extends string> {
   value: T
   label: string
   icon?: ReactNode
+  disabled?: boolean
+  title?: string
 }
 
 interface Props<T extends string> {
@@ -31,6 +33,8 @@ export function Segmented<T extends string>({
           type="button"
           className={styles.option}
           aria-pressed={o.value === value}
+          disabled={o.disabled}
+          title={o.title}
           onClick={() => onChange(o.value)}
         >
           {o.icon}

@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "2026.1.0-dev"
+    "version": "2026.2.0-dev"
   },
   "paths": {
     "/api/activity": {
@@ -1893,6 +1893,29 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/gaps": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Every series with episodes missing before ones it has, with those episodes.",
+        "operationId": "gap_series",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GapSeries"
+                  }
                 }
               }
             }
@@ -3849,6 +3872,26 @@
         }
       }
     },
+    "/api/missing-files": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Files the last scans didn't find.",
+        "operationId": "missing_files",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingFiles"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/movies": {
       "get": {
         "tags": [
@@ -5594,6 +5637,77 @@
         }
       }
     },
+    "/api/tasks/run": {
+      "post": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "Runs a kind of task now, on every folder or library it applies to.",
+        "operationId": "run",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunTasks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasksRequested"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/schedules": {
+      "get": {
+        "tags": [
+          "tasks"
+        ],
+        "summary": "What the server does on its own, and when it does it next.",
+        "operationId": "schedules",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Schedule"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tasks/{id}": {
       "get": {
         "tags": [
@@ -6871,6 +6985,22 @@
             "type": "string",
             "description": "`tv`, `movies` or `folders`."
           },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Uses this library's files as the examples, when it has any matched."
+          },
+          "root_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only this root's files; needs `library_id`."
+          },
           "template": {
             "type": "string"
           }
@@ -7949,6 +8079,45 @@
           }
         ]
       },
+      "GapSeries": {
+        "type": "object",
+        "description": "A series with episodes missing before ones it has.",
+        "required": [
+          "series_id",
+          "title",
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EpisodeRef"
+            },
+            "description": "The missing episodes, in the default ordering."
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "series_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "GuessedEpisode": {
         "type": "object",
         "required": [
@@ -8846,6 +9015,7 @@
           "id",
           "name",
           "kind",
+          "layout_template",
           "roots"
         ],
         "properties": {
@@ -8874,6 +9044,10 @@
                 "type": "null"
               }
             ]
+          },
+          "layout_template": {
+            "type": "string",
+            "description": "The layout its folders follow, unless they override it."
           },
           "name": {
             "type": "string"
@@ -9252,6 +9426,100 @@
           },
           "webos": {
             "type": "string"
+          }
+        }
+      },
+      "MissingFile": {
+        "type": "object",
+        "description": "A file a scan no longer finds.",
+        "required": [
+          "file_id",
+          "path",
+          "root_id",
+          "root_path",
+          "library_id",
+          "library_name",
+          "last_seen",
+          "root_offline"
+        ],
+        "properties": {
+          "file_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What it's a file of, when it's matched."
+          },
+          "last_seen": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "library_name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to the root."
+          },
+          "root_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "root_offline": {
+            "type": "boolean",
+            "description": "The folder was unreachable on its last scan."
+          },
+          "root_path": {
+            "type": "string"
+          },
+          "series_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For episodes."
+          },
+          "series_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MissingFiles": {
+        "type": "object",
+        "required": [
+          "total",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingFile"
+            },
+            "description": "At most 500."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -11148,6 +11416,13 @@
             ],
             "description": "The library's inbox folder, outside every library folder; empty to have none."
           },
+          "layout_template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The layout the library's folders follow. No file is renamed until Organise is run."
+          },
           "name": {
             "type": [
               "string",
@@ -11195,6 +11470,8 @@
           "write_policy",
           "read_only",
           "layout_template",
+          "inherits_top",
+          "inherits_file",
           "template_pieces",
           "is_import_target",
           "online",
@@ -11207,6 +11484,14 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "inherits_file": {
+            "type": "boolean",
+            "description": "The part below the item folder comes from the library."
+          },
+          "inherits_top": {
+            "type": "boolean",
+            "description": "The part up to the item folder comes from the library."
           },
           "is_import_target": {
             "type": "boolean",
@@ -11223,7 +11508,8 @@
             ]
           },
           "layout_template": {
-            "type": "string"
+            "type": "string",
+            "description": "The layout that applies, whether its own or inherited."
           },
           "library_id": {
             "type": "integer",
@@ -11269,6 +11555,18 @@
           "write_policy": {
             "type": "string",
             "description": "`managed`, `adaptive` or `read_only`. Superseded by `read_only`: apart from\nit, the policy only decides how an API import names files when it doesn't say."
+          }
+        }
+      },
+      "RunTasks": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`."
           }
         }
       },
@@ -11364,6 +11662,47 @@
           "started": {
             "type": "boolean",
             "description": "False when a scan was already running; one more runs after it."
+          }
+        }
+      },
+      "Schedule": {
+        "type": "object",
+        "description": "Work that starts on its own.",
+        "required": [
+          "kind",
+          "watches"
+        ],
+        "properties": {
+          "interval_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds between runs, or between checks for something to do. None when it\nruns after something else, or is off."
+          },
+          "kind": {
+            "type": "string",
+            "description": "As in a task's `kind`."
+          },
+          "next_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it runs, or checks, next."
+          },
+          "unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it can't run, when it can't."
+          },
+          "watches": {
+            "type": "boolean",
+            "description": "Also runs when a folder changes."
           }
         }
       },
@@ -12494,12 +12833,26 @@
           }
         }
       },
+      "TasksRequested": {
+        "type": "object",
+        "required": [
+          "requested"
+        ],
+        "properties": {
+          "requested": {
+            "type": "integer",
+            "description": "How many folders or libraries it was asked of.",
+            "minimum": 0
+          }
+        }
+      },
       "TemplateCheck": {
         "type": "object",
         "required": [
           "valid",
           "pieces",
-          "examples"
+          "examples",
+          "real_files"
         ],
         "properties": {
           "error": {
@@ -12514,13 +12867,17 @@
             "items": {
               "$ref": "#/components/schemas/LayoutExample"
             },
-            "description": "Sample files placed by the template as a new item, when valid."
+            "description": "Files placed by the template as a new item, when valid: the library's own when\nasked for and it has any, samples otherwise."
           },
           "pieces": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TemplatePiece"
             }
+          },
+          "real_files": {
+            "type": "boolean",
+            "description": "The examples are the library's own files."
           },
           "template": {
             "type": [
@@ -12690,6 +13047,20 @@
       "UpdateRoot": {
         "type": "object",
         "properties": {
+          "inherit_file": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The same for the part below that folder."
+          },
+          "inherit_top": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "True takes the part up to the series or movie folder from the library; false keeps\nthe current one as the folder's own. Read-only folders always keep their own."
+          },
           "is_import_target": {
             "type": [
               "boolean",
@@ -12700,7 +13071,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The folder's own layout: a part that differs from the library's becomes an override."
           },
           "read_only": {
             "type": [

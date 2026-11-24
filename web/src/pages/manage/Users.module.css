@@ -9,69 +9,11 @@
   vertical-align: middle;
 }
 
-.logins {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.login {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px 2px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.unlink {
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.unlink:hover {
-  background: var(--surface);
-  color: var(--state-missing-text);
-}
-
-/* A provider's form opens under its row, full width. */
-.full {
-  flex-basis: 100%;
-}
-
-/* Adding: a card in the panel. Editing: under the provider's row, which is already a card. */
+/* In a side panel. */
 .form {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 20px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.full .form {
-  margin-top: 4px;
-  padding: 18px 0 2px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-}
-
-.formTitle {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 800;
 }
 
 .form > *,
@@ -366,14 +308,64 @@
   cursor: pointer;
 }
 
-.tabCount {
-  margin-left: 6px;
-  min-width: 20px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 12px;
-  font-weight: 800;
-  text-align: center;
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.person > :last-child {
+  flex: 0 1 auto;
+}
+
+.avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-hover);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.choice {
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.choice:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.jump {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-control);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.jump:hover {
+  color: var(--text);
 }

@@ -10,6 +10,7 @@ use cabinet_core::library::{
     self, FolderListing, Library, NewRoot, PlacementExample, Root, RootChanges,
 };
 use cabinet_core::metadata::refresh::RefreshProgress;
+use cabinet_core::organize;
 use cabinet_core::scan::{self, StoredProbe};
 use cabinet_core::tasks::{Kind, Scope, Trigger};
 use serde::{Deserialize, Serialize};
@@ -108,6 +109,8 @@ pub struct RenameLibrary {
     name: Option<String>,
     /// The library's inbox folder, outside every library folder; empty to have none.
     inbox_path: Option<String>,
+    /// The layout the library's folders follow. No file is renamed until Organise is run.
+    layout_template: Option<String>,
 }
 
 #[utoipa::path(
@@ -133,6 +136,10 @@ pub async fn rename_library(
     if let Some(inbox) = &body.inbox_path {
         changed = library::set_inbox(&state.db, id, Some(inbox)).await?;
         fields.push("inbox_path");
+    }
+    if let Some(template) = &body.layout_template {
+        changed = library::set_layout(&state.db, id, template).await?;
+        fields.push("layout_template");
     }
     if !fields.is_empty() {
         let name = Some(changed.name.as_str());
@@ -276,7 +283,13 @@ pub struct UpdateRoot {
     write_policy: Option<String>,
     /// Media Cabinet never writes here. Turning it off makes the root writable.
     read_only: Option<bool>,
+    /// The folder's own layout: a part that differs from the library's becomes an override.
     layout_template: Option<String>,
+    /// True takes the part up to the series or movie folder from the library; false keeps
+    /// the current one as the folder's own. Read-only folders always keep their own.
+    inherit_top: Option<bool>,
+    /// The same for the part below that folder.
+    inherit_file: Option<bool>,
     is_import_target: Option<bool>,
 }
 
@@ -300,6 +313,8 @@ pub async fn update_root(
         ("write_policy", body.write_policy.is_some()),
         ("read_only", body.read_only.is_some()),
         ("layout_template", body.layout_template.is_some()),
+        ("inherit_top", body.inherit_top.is_some()),
+        ("inherit_file", body.inherit_file.is_some()),
         ("is_import_target", body.is_import_target.is_some()),
     ];
     let fields: Vec<&str> = given.iter().filter(|f| f.1).map(|f| f.0).collect();
@@ -310,6 +325,8 @@ pub async fn update_root(
             write_policy: body.write_policy.as_deref(),
             read_only: body.read_only,
             layout_template: body.layout_template.as_deref(),
+            inherit_top: body.inherit_top,
+            inherit_file: body.inherit_file,
             is_import_target: body.is_import_target,
         },
     )
@@ -505,6 +522,10 @@ pub struct CheckTemplate {
     template: String,
     /// `tv`, `movies` or `folders`.
     kind: String,
+    /// Uses this library's files as the examples, when it has any matched.
+    library_id: Option<i64>,
+    /// Only this root's files; needs `library_id`.
+    root_id: Option<i64>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -515,8 +536,11 @@ pub struct TemplateCheck {
     /// The normalised template, when valid.
     template: Option<String>,
     pieces: Vec<TemplatePiece>,
-    /// Sample files placed by the template as a new item, when valid.
+    /// Files placed by the template as a new item, when valid: the library's own when
+    /// asked for and it has any, samples otherwise.
     examples: Vec<LayoutExample>,
+    /// The examples are the library's own files.
+    real_files: bool,
 }
 
 /// Validates a layout template and splits it for display, for live editing.
@@ -528,23 +552,38 @@ pub struct TemplateCheck {
     responses((status = 200, body = TemplateCheck), (status = 400, body = ErrorBody))
 )]
 pub async fn check_template(
+    State(state): State<AppState>,
     Json(body): Json<CheckTemplate>,
 ) -> Result<Json<TemplateCheck>, ApiError> {
     let kind = kind(&body.kind)?;
     Ok(Json(match Template::parse(&body.template, kind) {
-        Ok(t) => TemplateCheck {
-            valid: true,
-            error: None,
-            template: Some(t.source()),
-            pieces: t.pieces(),
-            examples: layout::examples(&t, kind),
-        },
+        Ok(t) => {
+            let real = match body.library_id {
+                Some(library) => {
+                    organize::layout_examples(&state.db, &t, library, body.root_id).await?
+                }
+                None => Vec::new(),
+            };
+            TemplateCheck {
+                valid: true,
+                error: None,
+                template: Some(t.source()),
+                pieces: t.pieces(),
+                real_files: !real.is_empty(),
+                examples: if real.is_empty() {
+                    layout::examples(&t, kind)
+                } else {
+                    real
+                },
+            }
+        }
         Err(e) => TemplateCheck {
             valid: false,
             error: Some(e.0),
             template: None,
             pieces: Vec::new(),
             examples: Vec::new(),
+            real_files: false,
         },
     }))
 }

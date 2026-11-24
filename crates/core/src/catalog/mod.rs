@@ -289,6 +289,45 @@ pub struct ComingUp {
     pub episode: EpisodeRef,
 }
 
+/// A series with episodes missing before ones it has.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct GapSeries {
+    pub series_id: i64,
+    pub title: String,
+    pub year: Option<i64>,
+    pub library_id: Option<i64>,
+    /// The missing episodes, in the default ordering.
+    pub episodes: Vec<EpisodeRef>,
+}
+
+/// A file a scan no longer finds.
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct MissingFile {
+    pub file_id: i64,
+    /// Relative to the root.
+    pub path: String,
+    pub root_id: i64,
+    pub root_path: String,
+    pub library_id: i64,
+    pub library_name: String,
+    pub last_seen: i64,
+    /// The folder was unreachable on its last scan.
+    pub root_offline: bool,
+    /// What it's a file of, when it's matched.
+    pub item_id: Option<i64>,
+    pub title: Option<String>,
+    /// For episodes.
+    pub series_id: Option<i64>,
+    pub series_title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct MissingFiles {
+    pub total: i64,
+    /// At most 500.
+    pub files: Vec<MissingFile>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, ToSchema)]
 pub struct Attention {
     pub review: i64,
@@ -1063,6 +1102,65 @@ impl From<FileRow> for LinkedFile {
             pinned: r.pinned,
         }
     }
+}
+
+/// Series with gaps, by title. Counted in the default ordering, the same for every user.
+pub async fn gap_series(pool: &SqlitePool, now: i64) -> Result<Vec<GapSeries>, CatalogError> {
+    let mut conn = pool.acquire().await?;
+    let mut out = Vec::new();
+    for id in series_ids(&mut conn, None).await? {
+        let loaded = Loaded::load(&mut conn, id, None, now).await?;
+        let views = views(&mut conn, id, None).await?;
+        let default = resolve(&mut conn, &loaded, &views, None).await?;
+        let availability: Vec<Availability> = default
+            .entries
+            .iter()
+            .map(|(id, _)| loaded.availability(&loaded.episodes[id]))
+            .collect();
+        let gaps = rules::gaps(&availability, &counts_for_gaps(&default.entries));
+        let episodes: Vec<EpisodeRef> = default
+            .entries
+            .iter()
+            .zip(gaps)
+            .filter(|(_, gap)| *gap)
+            .map(|((id, n), _)| loaded.episode_ref(&loaded.episodes[id], n.clone()))
+            .collect();
+        if !episodes.is_empty() {
+            let summary = loaded.summary(&default.numbers());
+            out.push(GapSeries {
+                series_id: id,
+                title: summary.title,
+                year: summary.year,
+                library_id: summary.library_id,
+                episodes,
+            });
+        }
+    }
+    out.sort_by_key(|s| s.title.to_lowercase());
+    Ok(out)
+}
+
+/// Files the last scans didn't find, by path.
+pub async fn missing_files(pool: &SqlitePool) -> Result<MissingFiles, sqlx::Error> {
+    let total = sqlx::query_scalar("SELECT count(*) FROM media_file WHERE status = 'missing'")
+        .fetch_one(pool)
+        .await?;
+    let files = sqlx::query_as(
+        "SELECT f.id AS file_id, f.relative_path AS path, r.id AS root_id, r.path AS root_path,
+                l.id AS library_id, l.name AS library_name, f.last_seen,
+                r.offline_since IS NOT NULL AS root_offline,
+                i.id AS item_id, i.title, s.id AS series_id, s.title AS series_title
+         FROM media_file f
+         JOIN library_root r ON r.id = f.root_id
+         JOIN library l ON l.id = r.library_id
+         LEFT JOIN item i ON i.id = (SELECT min(item_id) FROM file_link WHERE file_id = f.id)
+         LEFT JOIN item s ON s.id = i.parent_id
+         WHERE f.status = 'missing'
+         ORDER BY l.name, r.path, f.relative_path LIMIT 500",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(MissingFiles { total, files })
 }
 
 pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home, CatalogError> {

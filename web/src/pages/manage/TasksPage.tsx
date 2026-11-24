@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError, type TaskSummary } from '../../api/client'
+import { api, ApiError, type Schedule, type TaskPage, type TaskSummary } from '../../api/client'
 import { useApi } from '../../api/useApi'
-import { BackIcon } from '../../components/Icons'
 import { Link } from '../../components/Link'
 import { Progress } from '../../components/Progress'
 import { Failed, Loading } from '../../components/Status'
-import { ago, dayTimeLabel } from '../../lib/format'
+import { ago, dayTimeLabel, shortDay } from '../../lib/format'
+import { groupBy } from '../../lib/groupBy'
+import { useQueryParam } from '../../lib/router'
 import { NotFoundPage } from '../NotFoundPage'
-import buttons from '../libraries/Libraries.module.css'
-import manage from './Manage.module.css'
+import { groupScope, groupTasks, worst } from './taskGroups'
+import { ManageFrame, SubTabs } from './ui'
+import ui from './ui.module.css'
 import styles from './Tasks.module.css'
 import { LOCALE } from '../../core/locale'
 
@@ -128,8 +130,259 @@ function TaskRow({ task: t }: { task: TaskSummary }) {
   )
 }
 
-/** Everything the server does in the background: what's on now, and what happened. */
+/** One run, or several that started together, opening to each. */
+export function TaskGroupRow({ group }: { group: TaskSummary[] }) {
+  if (group.length === 1) {
+    return <TaskRow task={group[0]} />
+  }
+  const t = worst(group)
+  const seconds = Math.max(
+    0,
+    Math.max(...group.map((x) => x.finished_at ?? 0)) -
+      Math.min(...group.map((x) => x.started_at ?? x.requested_at)),
+  )
+  return (
+    <li>
+      <details className={styles.group}>
+        <summary className={styles.row}>
+          <span className={styles.rowMain}>
+            <span className={styles.rowTitle}>
+              <StateBadge task={t} />
+              <strong>{KINDS[t.kind] ?? t.kind}</strong>
+              <span className={styles.scope}>{groupScope(group)}</span>
+              <span className={styles.chevron} aria-hidden="true">
+                ›
+              </span>
+            </span>
+            {t.error && <span className={styles.detail}>{t.error}</span>}
+          </span>
+          <span className={styles.when}>
+            {TRIGGERS[t.trigger] ?? t.trigger} ·{' '}
+            {ago(group[0].finished_at ?? group[0].requested_at)} · {took(seconds)}
+          </span>
+        </summary>
+        <ul className={styles.list}>
+          {group.map((x) => (
+            <TaskRow key={x.id} task={x} />
+          ))}
+        </ul>
+      </details>
+    </li>
+  )
+}
+
+const dayOf = (t: TaskSummary) => new Date((t.finished_at ?? t.requested_at) * 1000).toDateString()
+
+function dayLabel(day: string) {
+  const start = new Date(new Date().toDateString()).getTime()
+  const days = Math.round((start - new Date(day).getTime()) / 86_400_000)
+  if (days === 0) {
+    return 'Today'
+  }
+  return days === 1 ? 'Yesterday' : shortDay(new Date(day).getTime() / 1000)
+}
+
+function History({
+  tasks,
+  kind,
+  setKind,
+  state,
+  setState,
+  onMore,
+}: {
+  tasks: TaskPage
+  kind: string
+  setKind: (kind: string) => void
+  state: string
+  setState: (state: string) => void
+  onMore: () => void
+}) {
+  const days = groupBy(groupTasks(tasks.finished), (g) => dayOf(g[0]))
+  return (
+    <section aria-label="History" className={styles.section}>
+      <div className={styles.historyHead}>
+        <p className={ui.muted}>Runs that started together are one row. Open it to see each.</p>
+        <div className={styles.filters}>
+          <select
+            aria-label="Kind"
+            className={ui.select}
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+          >
+            <option value="">All kinds</option>
+            {Object.entries(KINDS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Result"
+            className={ui.select}
+            value={state}
+            onChange={(e) => setState(e.target.value)}
+          >
+            <option value="">All results</option>
+            <option value="ok">Finished</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+      {tasks.finished.length === 0 && <div className={ui.empty}>No tasks here yet.</div>}
+      {[...days.entries()].map(([day, groups]) => (
+        <div key={day} className={styles.section}>
+          <h2 className={styles.day}>{dayLabel(day)}</h2>
+          <ul className={styles.list}>
+            {groups.map((g) => (
+              // By its oldest run, so an open group stays open as runs join it.
+              <TaskGroupRow key={g[g.length - 1].id} group={g} />
+            ))}
+          </ul>
+        </div>
+      ))}
+      {tasks.has_more && (
+        <button
+          type="button"
+          className={`${ui.button} ${ui.small} ${styles.more}`}
+          onClick={onMore}
+        >
+          Show more
+        </button>
+      )}
+    </section>
+  )
+}
+
+const SCHEDULE_NAMES: Record<string, string> = {
+  scan: 'Scan all folders',
+  inbox: 'Look in inboxes',
+}
+
+function interval(seconds: number) {
+  const minutes = Math.round(seconds / 60)
+  const hours = minutes / 60
+  if (minutes >= 60 && Number.isInteger(hours)) {
+    return hours === 1 ? 'Every hour' : `Every ${hours} h`
+  }
+  return minutes === 1 ? 'Every minute' : `Every ${minutes} min`
+}
+
+function runsWhen(s: Schedule) {
+  switch (s.kind) {
+    case 'scan':
+      if (!s.interval_seconds) {
+        return s.watches ? 'When a folder changes' : 'Only when asked'
+      }
+      return interval(s.interval_seconds) + (s.watches ? ', plus watching for changes' : '')
+    case 'metadata_refresh':
+      return 'Continuing shows daily, the rest weekly'
+    case 'artwork':
+      return s.interval_seconds
+        ? `${interval(s.interval_seconds)}, when there’s any to download`
+        : 'After scans'
+    case 'thumbnails':
+      return 'After each scan, paused while a converted stream plays'
+    default:
+      return s.interval_seconds ? interval(s.interval_seconds) : '—'
+  }
+}
+
+function nextRun(s: Schedule, now = Date.now() / 1000) {
+  if (s.unavailable) {
+    return s.unavailable.slice(0, 1).toUpperCase() + s.unavailable.slice(1)
+  }
+  if (s.next_at == null) {
+    return '—'
+  }
+  const minutes = Math.round((s.next_at - now) / 60)
+  if (minutes < 1) {
+    return 'Any moment'
+  }
+  return minutes < 60 ? `In ${minutes} min` : dayTimeLabel(s.next_at)
+}
+
+/** What runs on its own, when it does next, and running it now. */
+function Schedules({ onRun }: { onRun: () => void }) {
+  const schedules = useApi('schedules', api.schedules)
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
+  const { reload } = schedules
+  useEffect(() => {
+    const timer = window.setInterval(reload, 30_000)
+    return () => window.clearInterval(timer)
+  }, [reload])
+  if (schedules.error) {
+    return <Failed error={schedules.error} onRetry={schedules.reload} />
+  }
+  if (!schedules.data) {
+    return <Loading />
+  }
+  const name = (kind: string) => SCHEDULE_NAMES[kind] ?? KINDS[kind] ?? kind
+  const run = async (kind: string) => {
+    setNotice(null)
+    try {
+      const { requested } = await api.runTasks(kind)
+      setNotice({
+        text: requested
+          ? `Started: ${name(kind)}.`
+          : `${name(kind)}: there’s nothing it applies to.`,
+      })
+      onRun()
+    } catch (e) {
+      setNotice({ text: (e as Error).message, error: true })
+    }
+  }
+  return (
+    <section aria-label="Schedules" className={styles.section}>
+      <p className={ui.muted}>What runs on its own, and when it runs or checks next.</p>
+      {notice && (
+        <p className={notice.error ? ui.error : ui.muted} role={notice.error ? 'alert' : 'status'}>
+          {notice.text}
+        </p>
+      )}
+      <div className={ui.tableWrap}>
+        <table className={ui.table}>
+          <thead>
+            <tr>
+              <th scope="col">Task</th>
+              <th scope="col">Runs</th>
+              <th scope="col">Next</th>
+              <th scope="col">
+                <span className="visually-hidden">Run now</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {schedules.data.map((s) => (
+              <tr key={s.kind}>
+                <td>
+                  <b>{name(s.kind)}</b>
+                </td>
+                <td>{runsWhen(s)}</td>
+                <td>{nextRun(s)}</td>
+                <td>
+                  <button
+                    type="button"
+                    className={`${ui.button} ${ui.small}`}
+                    disabled={!!s.unavailable}
+                    title={s.unavailable ?? undefined}
+                    onClick={() => run(s.kind)}
+                  >
+                    Run now
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+/** Everything the server does in the background: what's on now, what happened, what's next. */
 export function TasksPage() {
+  const tab = useQueryParam('tab') === 'schedules' ? 'schedules' : 'history'
   const [kind, setKind] = useState('')
   const [state, setState] = useState('')
   const [limit, setLimit] = useState(PAGE)
@@ -144,74 +397,45 @@ export function TasksPage() {
   if (!tasks.data) {
     return <Loading />
   }
-  const { open, finished, has_more: hasMore } = tasks.data
+  const { open } = tasks.data
+  const running = open.filter((t) => t.state === 'running').length
   return (
-    <div className={manage.page}>
-      <div className={styles.columns}>
-        <section aria-labelledby="tasks-open" className={styles.section}>
-          <h1 id="tasks-open">Running now</h1>
-          {open.length > 0 ? (
-            <ul className={styles.list}>
-              {open.map((t) => (
-                <TaskRow key={t.id} task={t} />
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.muted}>Nothing is running.</p>
-          )}
-        </section>
-
-        <section aria-labelledby="tasks-history" className={styles.section}>
-          <div className={styles.historyHead}>
-            <h2 id="tasks-history">History</h2>
-            <div className={styles.filters}>
-              <select
-                aria-label="Kind"
-                className={styles.select}
-                value={kind}
-                onChange={(e) => setKind(e.target.value)}
-              >
-                <option value="">All kinds</option>
-                {Object.entries(KINDS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="Result"
-                className={styles.select}
-                value={state}
-                onChange={(e) => setState(e.target.value)}
-              >
-                <option value="">All results</option>
-                <option value="ok">Finished</option>
-                <option value="failed">Failed</option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </div>
-          </div>
-          {finished.length > 0 ? (
-            <ul className={styles.list}>
-              {finished.map((t) => (
-                <TaskRow key={t.id} task={t} />
-              ))}
-            </ul>
-          ) : (
-            <p className={styles.muted}>No tasks here yet.</p>
-          )}
-          {hasMore && (
-            <button
-              type="button"
-              className={`${buttons.button} ${buttons.small} ${styles.more}`}
-              onClick={() => setLimit(limit + PAGE)}
-            >
-              Show more
-            </button>
-          )}
-        </section>
-      </div>
-    </div>
+    <ManageFrame
+      title="Tasks & schedules"
+      subtitle={
+        open.length === 0
+          ? 'Nothing is running right now.'
+          : `${running} running${open.length > running ? ` · ${open.length - running} waiting` : ''}`
+      }
+    >
+      {open.length > 0 && (
+        <ul className={styles.list} aria-label="Running now">
+          {open.map((t) => (
+            <TaskRow key={t.id} task={t} />
+          ))}
+        </ul>
+      )}
+      <SubTabs
+        label="Tasks"
+        current={tab}
+        tabs={[
+          { id: 'history', label: 'History', to: '/manage/tasks' },
+          { id: 'schedules', label: 'Schedules', to: '/manage/tasks?tab=schedules' },
+        ]}
+      />
+      {tab === 'history' ? (
+        <History
+          tasks={tasks.data}
+          kind={kind}
+          setKind={setKind}
+          state={state}
+          setState={setState}
+          onMore={() => setLimit(limit + PAGE)}
+        />
+      ) : (
+        <Schedules onRun={tasks.reload} />
+      )}
+    </ManageFrame>
   )
 }
 
@@ -280,91 +504,85 @@ export function TaskInspector({ id }: { id: number }) {
   }
 
   return (
-    <div className={manage.page}>
-      <div className={styles.columns}>
-        <Link to="/manage/tasks" className={buttons.back}>
-          <BackIcon />
-          Tasks
-        </Link>
-        <div className={styles.inspectorHead}>
-          <h1>
-            {KINDS[t.kind] ?? t.kind} <span className={styles.taskId}>#{t.id}</span>
-          </h1>
-          <StateBadge task={t} />
-          {open && (
-            <button
-              type="button"
-              className={`${buttons.button} ${buttons.small} ${styles.cancel}`}
-              disabled={!t.cancellable || cancelling || t.progress?.cancelling}
-              title={t.cancellable ? undefined : 'A running scan can’t be stopped'}
-              onClick={cancel}
-            >
-              {t.progress?.cancelling ? 'Stopping…' : 'Stop'}
-            </button>
-          )}
-        </div>
-        {cancelError && (
-          <p className={styles.errorBox} role="alert">
-            {cancelError}
-          </p>
-        )}
-        <dl className={styles.facts}>
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {t.error && (
-          <p className={styles.errorBox} role="status">
-            {t.error}
-          </p>
-        )}
+    <ManageFrame
+      title={`${KINDS[t.kind] ?? t.kind} #${t.id}`}
+      back={{ to: '/manage/tasks', label: 'Tasks & schedules' }}
+      subtitle={<StateBadge task={t} />}
+      actions={
+        open && (
+          <button
+            type="button"
+            className={ui.button}
+            disabled={!t.cancellable || cancelling || t.progress?.cancelling}
+            title={t.cancellable ? undefined : 'A running scan can’t be stopped'}
+            onClick={cancel}
+          >
+            {t.progress?.cancelling ? 'Stopping…' : 'Stop'}
+          </button>
+        )
+      }
+    >
+      {cancelError && (
+        <p className={styles.errorBox} role="alert">
+          {cancelError}
+        </p>
+      )}
+      <dl className={styles.facts}>
+        {facts.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {t.error && (
+        <p className={styles.errorBox} role="status">
+          {t.error}
+        </p>
+      )}
 
-        {failures.length > 0 && (
-          <section aria-labelledby="task-failures" className={styles.section}>
-            <h2 id="task-failures">What went wrong</h2>
-            <ul className={styles.failures}>
-              {failures.map((f, i) => (
-                <li key={i}>
-                  <code>{f.path ?? f.title ?? 'Unknown'}</code>
-                  <span>{f.error}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <section aria-labelledby="task-log" className={styles.section}>
-          <h2 id="task-log">Log</h2>
-          {t.log.length > 0 ? (
-            <ol className={styles.log}>
-              {t.log.map((line, i) => (
-                <li key={i} className={styles[`log_${line.level}`]}>
-                  <span className={styles.logTime}>{dayTimeLabel(line.at)}</span>
-                  <span className={styles.logLevel}>{line.level}</span>
-                  <span className={styles.logMessage}>
-                    {line.message}
-                    {line.fields != null && (
-                      <span className={styles.logFields}> {JSON.stringify(line.fields)}</span>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p className={styles.muted}>Nothing logged.</p>
-          )}
+      {failures.length > 0 && (
+        <section aria-labelledby="task-failures" className={styles.section}>
+          <h2 id="task-failures">What went wrong</h2>
+          <ul className={styles.failures}>
+            {failures.map((f, i) => (
+              <li key={i}>
+                <code>{f.path ?? f.title ?? 'Unknown'}</code>
+                <span>{f.error}</span>
+              </li>
+            ))}
+          </ul>
         </section>
+      )}
 
-        {t.outcome != null && (
-          <details className={styles.outcome}>
-            <summary>Outcome data</summary>
-            <pre>{JSON.stringify(t.outcome, null, 2)}</pre>
-          </details>
+      <section aria-labelledby="task-log" className={styles.section}>
+        <h2 id="task-log">Log</h2>
+        {t.log.length > 0 ? (
+          <ol className={styles.log}>
+            {t.log.map((line, i) => (
+              <li key={i} className={styles[`log_${line.level}`]}>
+                <span className={styles.logTime}>{dayTimeLabel(line.at)}</span>
+                <span className={styles.logLevel}>{line.level}</span>
+                <span className={styles.logMessage}>
+                  {line.message}
+                  {line.fields != null && (
+                    <span className={styles.logFields}> {JSON.stringify(line.fields)}</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className={styles.muted}>Nothing logged.</p>
         )}
-      </div>
-    </div>
+      </section>
+
+      {t.outcome != null && (
+        <details className={styles.outcome}>
+          <summary>Outcome data</summary>
+          <pre>{JSON.stringify(t.outcome, null, 2)}</pre>
+        </details>
+      )}
+    </ManageFrame>
   )
 }

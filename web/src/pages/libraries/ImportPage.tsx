@@ -8,12 +8,12 @@ import {
   type TransferMode,
 } from '../../api/client'
 import { useApi } from '../../api/useApi'
-import { BackIcon } from '../../components/Icons'
 import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
 import { LOCALE } from '../../core/locale'
 import { episodeLabel } from '../../lib/format'
 import { useQueryParam } from '../../lib/router'
+import { ManageFrame } from '../manage/ui'
 import { NotFoundPage } from '../NotFoundPage'
 import { FolderBrowser } from './FolderBrowser'
 import { useLibraries } from './useLibraries'
@@ -448,54 +448,45 @@ export function ImportPage({ libraryId }: { libraryId: number }) {
   const target = library.roots.find((r) => r.is_import_target)
 
   return (
-    <div className={styles.page}>
-      <div className={styles.inner}>
-        <Link to={`/manage/libraries/${library.id}`} className={styles.back}>
-          <BackIcon />
-          {library.name}
-        </Link>
-        <div className={styles.heading}>
-          <h1>Import</h1>
-          <p className={styles.lead}>
-            Bring {things} from a folder on the server into {library.name}. Each video is matched to
-            what’s in the library; check it, then see where it goes before anything is written.
+    <ManageFrame
+      title="Import"
+      back={{ to: `/manage/libraries/${library.id}`, label: library.name }}
+      subtitle={`Bring ${things} from a folder on the server into ${library.name}. Each video is matched to what’s in the library; check it, then see where it goes before anything is written.`}
+    >
+      {!target && (
+        <div className={`${styles.panel} ${styles.warning}`} role="alert">
+          <strong>{library.name} has no folder for new items.</strong>
+          <p className={styles.muted}>
+            Files for {library.kind === 'movies' ? 'movies' : 'series'} already in a writable folder
+            can still be imported. Choose a folder for new items on{' '}
+            <Link to={`/manage/libraries/${library.id}/new-items`}>New items & inbox</Link>.
           </p>
         </div>
-        {!target && (
-          <div className={`${styles.panel} ${styles.warning}`} role="alert">
-            <strong>{library.name} has no folder for new items.</strong>
-            <p className={styles.muted}>
-              Files for {library.kind === 'movies' ? 'movies' : 'series'} already in a writable
-              folder can still be imported. Choose a folder for new items on{' '}
-              <Link to={`/manage/libraries/${library.id}`}>the library’s page</Link>.
-            </p>
-          </div>
-        )}
-        <section aria-label="Folder" className={styles.panel}>
-          <FolderBrowser
-            id="import-path"
-            label="Folder on the server"
-            value={path}
-            placeholder="/downloads/complete"
-            action={busy ? 'Looking…' : 'Look at folder'}
-            busy={busy}
-            onChange={setPath}
-            onSubmit={look}
-          />
-          {listing.error && (
-            <p className={styles.error} role="alert">
-              {listing.error.message}
-            </p>
-          )}
-          <p className={styles.muted}>
-            Only what’s already in {library.name} is recognised: add a new series or movie first,
-            then import its files.
+      )}
+      <section aria-label="Folder" className={styles.panel}>
+        <FolderBrowser
+          id="import-path"
+          label="Folder on the server"
+          value={path}
+          placeholder="/downloads/complete"
+          action={busy ? 'Looking…' : 'Look at folder'}
+          busy={busy}
+          onChange={setPath}
+          onSubmit={look}
+        />
+        {listing.error && (
+          <p className={styles.error} role="alert">
+            {listing.error.message}
           </p>
-        </section>
-        {listing.data && !listing.loading && !listing.error && (
-          <Files key={looking?.n} library={library} listing={listing.data} />
         )}
-      </div>
-    </div>
+        <p className={styles.muted}>
+          Only what’s already in {library.name} is recognised: add a new series or movie first, then
+          import its files.
+        </p>
+      </section>
+      {listing.data && !listing.loading && !listing.error && (
+        <Files key={looking?.n} library={library} listing={listing.data} />
+      )}
+    </ManageFrame>
   )
 }

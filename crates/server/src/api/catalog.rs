@@ -159,3 +159,19 @@ pub async fn set_item_monitor(
     catalog::set_monitored(&state.db, id, body.monitored).await?;
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// Every series with episodes missing before ones it has, with those episodes.
+#[utoipa::path(get, path = "/gaps", tag = "catalog", responses((status = 200, body = Vec<catalog::GapSeries>)))]
+pub async fn gap_series(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<catalog::GapSeries>>, ApiError> {
+    Ok(Json(catalog::gap_series(&state.db, catalog::now()).await?))
+}
+
+/// Files the last scans didn't find.
+#[utoipa::path(get, path = "/missing-files", tag = "catalog", responses((status = 200, body = catalog::MissingFiles)))]
+pub async fn missing_files(
+    State(state): State<AppState>,
+) -> Result<Json<catalog::MissingFiles>, ApiError> {
+    Ok(Json(catalog::missing_files(&state.db).await?))
+}

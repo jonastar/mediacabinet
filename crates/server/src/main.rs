@@ -17,6 +17,8 @@ pub struct AppState {
     pub db: sqlx::SqlitePool,
     pub scans: cabinet_core::scan::ScanService,
     pub tasks: cabinet_core::tasks::Tasks,
+    /// When work starts on its own.
+    pub schedules: Schedules,
     pub provider: cabinet_core::metadata::Provider,
     /// Rotten Tomatoes, Metacritic and IMDb ratings, when `CABINET_OMDB_KEY` is set.
     pub omdb: Option<cabinet_core::metadata::omdb::Omdb>,
@@ -33,6 +35,19 @@ pub struct AppState {
     pub cache: PathBuf,
     /// Turns true when the server starts shutting down, so endless streams can end.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
+}
+
+/// The intervals background work runs at, as configured.
+#[derive(Clone)]
+pub struct Schedules {
+    pub started_at: i64,
+    /// Seconds between scans of a folder; 0 when they're off.
+    pub scan: i64,
+    /// Folders are watched for changes.
+    pub watch: bool,
+    pub artwork: i64,
+    pub metadata: i64,
+    pub inbox: i64,
 }
 
 /// Resolves once `shutdown` turns true.
@@ -56,6 +71,13 @@ async fn stop_signal() {
         let _ = tokio::signal::ctrl_c().await;
     }
 }
+
+/// How often libraries are checked for artwork to download.
+const ARTWORK_SECONDS: u64 = 60 * 60;
+/// How often titles are checked for a metadata refresh being due.
+const METADATA_SECONDS: u64 = 10 * 60;
+/// How often inboxes are looked in.
+const INBOX_SECONDS: u64 = 60;
 
 /// How long open requests (a video stream, a long poll) get to finish on shutdown.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
@@ -227,15 +249,20 @@ async fn main() -> anyhow::Result<()> {
     cabinet_core::artwork::spawn_sweeper(
         tasks.clone(),
         artwork.clone(),
-        Duration::from_secs(60 * 60),
+        Duration::from_secs(ARTWORK_SECONDS),
     );
-    cabinet_core::inbox::spawn_checker(tasks.clone(), Duration::from_secs(60), inbox_settle);
+    cabinet_core::inbox::spawn_checker(
+        tasks.clone(),
+        Duration::from_secs(INBOX_SECONDS),
+        inbox_settle,
+    );
     let scans = cabinet_core::scan::ScanService::new(tasks.clone());
     let interval = env_number("CABINET_SCAN_INTERVAL_MINUTES", 360)?;
     if interval > 0 {
         scans.spawn_scheduler(Duration::from_secs(interval * 60));
     }
-    if env_number("CABINET_WATCH", 1)? == 1 {
+    let watch = env_number("CABINET_WATCH", 1)? == 1;
+    if watch {
         scans.spawn_watcher(Duration::from_secs(10));
     }
 
@@ -246,7 +273,7 @@ async fn main() -> anyhow::Result<()> {
     cabinet_core::metadata::refresh::spawn_refresher(
         db.clone(),
         provider.clone(),
-        Duration::from_secs(10 * 60),
+        Duration::from_secs(METADATA_SECONDS),
     );
     if let Some(omdb) = &omdb {
         cabinet_core::metadata::omdb::spawn_refresher(
@@ -269,6 +296,14 @@ async fn main() -> anyhow::Result<()> {
         db,
         scans,
         tasks,
+        schedules: Schedules {
+            started_at: cabinet_core::catalog::now(),
+            scan: (interval * 60) as i64,
+            watch,
+            artwork: ARTWORK_SECONDS as i64,
+            metadata: METADATA_SECONDS as i64,
+            inbox: INBOX_SECONDS as i64,
+        },
         provider,
         omdb,
         match_settings,

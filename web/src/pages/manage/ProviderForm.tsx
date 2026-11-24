@@ -324,16 +324,41 @@ function Setup({
   )
 }
 
+/** A new choice brings its name, scopes and groups claim, unless they were changed. */
+function chosen(old: Draft, id: string): Draft {
+  const from = presetFor(old)
+  const to = PRESETS.find((p) => p.id === id)!
+  const typed = old.name.trim() && old.name.trim() !== from?.label
+  const claim = (p: Preset | null) => p?.groupsClaim ?? 'groups'
+  return {
+    ...old,
+    choice: id,
+    name: typed ? old.name : to.preset ? to.label : '',
+    scopes: !from || old.scopes === from.scopes ? to.scopes : old.scopes,
+    groups_claim: old.groups_claim === claim(from) ? claim(to) : old.groups_claim,
+    parts: Object.fromEntries(
+      (to.issuer?.parts ?? []).filter((p) => p.initial).map((p) => [p.key, p.initial!]),
+    ),
+    rawIssuer: false,
+  }
+}
+
 export function ProviderForm({
   provider,
+  choice,
   base,
   onDone,
 }: {
   provider: ProviderView | null
+  /** The preset a new provider starts as. */
+  choice?: string
   base: string
   onDone: () => void
 }) {
-  const [d, setD] = useState(() => draftOf(provider))
+  const [d, setD] = useState(() => {
+    const draft = draftOf(provider)
+    return choice && !provider ? chosen(draft, choice) : draft
+  })
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const pickId = useId()
@@ -354,25 +379,7 @@ export function ProviderForm({
   const origin = URL.canParse(base) ? new URL(base).origin : base
   const ready = complete(d, preset)
 
-  // A new choice brings its name, scopes and groups claim, unless they were changed.
-  const choose = (id: string) =>
-    setD((old) => {
-      const from = presetFor(old)
-      const to = PRESETS.find((p) => p.id === id)!
-      const typed = old.name.trim() && old.name.trim() !== from?.label
-      const claim = (p: Preset | null) => p?.groupsClaim ?? 'groups'
-      return {
-        ...old,
-        choice: id,
-        name: typed ? old.name : to.preset ? to.label : '',
-        scopes: !from || old.scopes === from.scopes ? to.scopes : old.scopes,
-        groups_claim: old.groups_claim === claim(from) ? claim(to) : old.groups_claim,
-        parts: Object.fromEntries(
-          (to.issuer?.parts ?? []).filter((p) => p.initial).map((p) => [p.key, p.initial!]),
-        ),
-        rawIssuer: false,
-      }
-    })
+  const choose = (id: string) => setD((old) => chosen(old, id))
 
   // Check settings found the issuer under the name the provider gives it.
   const correctIssuer = (issuer: string) =>
@@ -417,7 +424,6 @@ export function ProviderForm({
 
   return (
     <div className={styles.form}>
-      {!provider && <h3 className={styles.formTitle}>Add a provider</h3>}
       {readOnly && (
         <p className={styles.hint}>
           Set by <code>{provider?.env?.prefix}*</code> environment variables. To change it here, use

@@ -6,22 +6,18 @@ import {
   type SignInSettings,
   type TestReport,
 } from '../../api/client'
-import { useApi } from '../../api/useApi'
+import { type ApiState, useApi } from '../../api/useApi'
 import { Failed, Loading } from '../../components/Status'
 import { ago } from '../../lib/format'
 import { useUser } from '../../lib/session'
 import settings from '../Settings.module.css'
 import { ProviderForm } from './ProviderForm'
 import { TestReportView } from './ProviderTest'
-import { presetOf } from './providerPresets'
+import { announce, USERS_CHANGED_EVENT } from './events'
+import { PRESETS, presetOf } from './providerPresets'
+import { ActionMenu, ManageFrame, type MenuAction, SectionCard, SidePanel } from './ui'
+import ui from './ui.module.css'
 import styles from './Users.module.css'
-
-/** Fired after a change to users, so the tab's waiting count follows. */
-export const USERS_CHANGED_EVENT = 'mc:users-changed'
-
-function usersChanged() {
-  window.dispatchEvent(new Event(USERS_CHANGED_EVENT))
-}
 
 /** Runs a change, then `done`; keeps the error to show. */
 function useAction(done: () => void) {
@@ -31,7 +27,7 @@ function useAction(done: () => void) {
     try {
       await change()
       done()
-      usersChanged()
+      announce(USERS_CHANGED_EVENT)
     } catch (e) {
       setError((e as Error).message)
     }
@@ -42,9 +38,9 @@ function useAction(done: () => void) {
 function signInMethods(user: ManagedUser) {
   const methods = user.logins.map((l) => l.provider_name)
   if (user.has_password) {
-    methods.unshift('password')
+    methods.unshift('Password')
   }
-  return methods.length ? `Signs in with ${methods.join(', ')}` : 'No way to sign in'
+  return methods.length ? methods.join(', ') : 'No way to sign in'
 }
 
 function Waiting({ user, onChange }: { user: ManagedUser; onChange: () => void }) {
@@ -110,115 +106,178 @@ function UserRow({ user, onChange }: { user: ManagedUser; onChange: () => void }
     }
   }
   const role = user.is_admin ? 'Admin' : 'Viewer'
+  const self = user.id === me.id
+  const actions: MenuAction[] = [
+    { label: 'Email…', onClick: setEmail },
+    { label: user.has_password ? 'Reset password…' : 'Set password…', onClick: setPassword },
+    {
+      label: user.is_admin ? 'Make viewer' : 'Make admin',
+      disabled: !!user.role_from,
+      title: user.role_from
+        ? `Managed by ${user.role_from}: its admin group decides this`
+        : undefined,
+      onClick: () => act(() => api.updateUser(user.id, { is_admin: !user.is_admin })),
+    },
+    // TODO: overrides of the request rules, once requests are built.
+    { label: 'Request rules…', disabled: true, title: 'Requests aren’t built yet' },
+  ]
+  for (const l of user.logins) {
+    actions.push({
+      label: `Unlink ${l.provider_name}…`,
+      title: l.email ?? undefined,
+      onClick: () => {
+        if (window.confirm(`Unlink ${user.name}'s ${l.provider_name} account?`)) {
+          act(() => api.unlinkUser(user.id, l.id))
+        }
+      },
+    })
+  }
+  if (!self && !user.is_admin) {
+    actions.push({
+      label: off ? 'Turn on' : 'Turn off',
+      title: off ? undefined : 'Signs them out; they keep their watch history',
+      onClick: () => act(() => api.setUserStatus(user.id, off ? 'active' : 'disabled')),
+    })
+  }
+  if (!self) {
+    actions.push({
+      label: 'Remove…',
+      danger: true,
+      onClick: () => {
+        if (window.confirm(`Remove ${user.name} and their watch history?`)) {
+          act(() => api.deleteUser(user.id))
+        }
+      },
+    })
+  }
   return (
-    <li className={settings.item}>
-      <span className={settings.itemText}>
-        <b>
-          {user.name}
-          {user.id === me.id && ' (you)'}
-          {off && <span className={styles.badge}>Turned off</span>}
-        </b>
-        <span className={settings.muted}>
-          {user.role_from ? `${role} (from ${user.role_from})` : role}
-          {user.email && ` · ${user.email}`} · added {ago(user.created_at)}
-        </span>
-        <span className={settings.muted}>{signInMethods(user)}</span>
-        {user.logins.length > 0 && (
-          <span className={styles.logins}>
-            {user.logins.map((l) => (
-              <span key={l.id} className={styles.login}>
-                {l.provider_name}
-                {l.email && `: ${l.email}`}
-                <button
-                  type="button"
-                  className={styles.unlink}
-                  aria-label={`Unlink ${l.provider_name}`}
-                  title="Unlink"
-                  onClick={() =>
-                    window.confirm(`Unlink ${user.name}'s ${l.provider_name} account?`) &&
-                    act(() => api.unlinkUser(user.id, l.id))
-                  }
-                >
-                  ×
-                </button>
-              </span>
-            ))}
+    <tr>
+      <td>
+        <span className={styles.person}>
+          <span className={styles.avatar} aria-hidden="true">
+            {user.name.slice(0, 1).toUpperCase()}
           </span>
-        )}
-        {error && <span className={settings.warning}>{error}</span>}
-      </span>
-      <span className={settings.row}>
-        <button type="button" className={settings.button} onClick={setEmail}>
-          Email
-        </button>
-        <button type="button" className={settings.button} onClick={setPassword}>
-          {user.has_password ? 'Reset password' : 'Set password'}
-        </button>
-        <button
-          type="button"
-          className={settings.button}
-          disabled={!!user.role_from}
-          title={
-            user.role_from
-              ? `Managed by ${user.role_from}: its admin group decides this`
-              : undefined
-          }
-          onClick={() => act(() => api.updateUser(user.id, { is_admin: !user.is_admin }))}
-        >
-          {user.is_admin ? 'Make viewer' : 'Make admin'}
-        </button>
-        {user.id !== me.id && !user.is_admin && (
-          <button
-            type="button"
-            className={settings.button}
-            title={off ? undefined : 'Signs them out; they keep their watch history'}
-            onClick={() => act(() => api.setUserStatus(user.id, off ? 'active' : 'disabled'))}
-          >
-            {off ? 'Turn on' : 'Turn off'}
-          </button>
-        )}
-        {user.id !== me.id && (
-          <button
-            type="button"
-            className={`${settings.button} ${settings.danger}`}
-            onClick={() =>
-              window.confirm(`Remove ${user.name} and their watch history?`) &&
-              act(() => api.deleteUser(user.id))
-            }
-          >
-            Remove
-          </button>
-        )}
-      </span>
-    </li>
+          <span className={settings.itemText}>
+            <b>
+              {user.name}
+              {self && ' (you)'}
+              {off && <span className={styles.badge}>Turned off</span>}
+            </b>
+            <span className={ui.muted}>
+              {user.email && `${user.email} · `}added {ago(user.created_at)}
+            </span>
+            {error && <span className={ui.error}>{error}</span>}
+          </span>
+        </span>
+      </td>
+      <td>{user.role_from ? `${role} (from ${user.role_from})` : role}</td>
+      <td>{signInMethods(user)}</td>
+      <td>
+        <ActionMenu small label="⋯" name={`Actions for ${user.name}`} actions={actions} />
+      </td>
+    </tr>
   )
 }
 
-function Users() {
-  const users = useApi('users', api.users)
+function AddUser({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
   const [draft, setDraft] = useState({ name: '', password: '', admin: false })
   const [error, setError] = useState<string | null>(null)
-  if (users.error) {
-    return <Failed error={users.error} onRetry={users.reload} />
-  }
   const create = async () => {
     setError(null)
     try {
       await api.createUser(draft.name, draft.password, draft.admin)
-      setDraft({ name: '', password: '', admin: false })
-      users.reload()
+      onDone()
     } catch (e) {
       setError((e as Error).message)
     }
   }
+  return (
+    <SidePanel title="Add user" onClose={onClose}>
+      <form
+        className={ui.section}
+        onSubmit={(e) => {
+          e.preventDefault()
+          create()
+        }}
+      >
+        <label className={ui.field}>
+          Name
+          <input
+            className={ui.input}
+            autoComplete="off"
+            value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+          />
+        </label>
+        <label className={ui.field}>
+          Password (8+ characters)
+          <input
+            className={ui.input}
+            type="password"
+            autoComplete="new-password"
+            value={draft.password}
+            onChange={(e) => setDraft({ ...draft, password: e.target.value })}
+          />
+        </label>
+        <label className={ui.check}>
+          <input
+            type="checkbox"
+            checked={draft.admin}
+            onChange={(e) => setDraft({ ...draft, admin: e.target.checked })}
+          />
+          <span>
+            Admin
+            <span className={ui.muted}>Can also manage libraries, matching and settings.</span>
+          </span>
+        </label>
+        {error && (
+          <p className={ui.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={ui.cardFooter}>
+          <button type="button" className={ui.button} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={`${ui.button} ${ui.primary}`}
+            disabled={!draft.name.trim() || !draft.password}
+          >
+            Add user
+          </button>
+        </div>
+      </form>
+    </SidePanel>
+  )
+}
+
+function Users({ users }: { users: ApiState<ManagedUser[]> }) {
+  const [adding, setAdding] = useState(false)
+  if (users.error) {
+    return <Failed error={users.error} onRetry={users.reload} />
+  }
   const waiting = users.data?.filter((u) => u.status === 'pending') ?? []
   const others = users.data?.filter((u) => u.status !== 'pending') ?? []
   return (
-    <>
+    <SectionCard
+      id="users"
+      title="Users"
+      description="Everyone gets their own watch history, resume points and playlists. Admins can also manage libraries, matching and settings."
+      aside={
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary}`}
+          onClick={() => setAdding(true)}
+        >
+          Add user
+        </button>
+      }
+    >
       {waiting.length > 0 && (
-        <section aria-labelledby="waiting" className={settings.panel}>
+        <section aria-labelledby="waiting" className={ui.section}>
           <h2 id="waiting">Waiting to be let in</h2>
-          <p className={settings.muted}>
+          <p className={ui.muted}>
             They signed in with another account. Once let in, they can watch everything; you can
             make them an admin afterwards.
           </p>
@@ -229,58 +288,39 @@ function Users() {
           </ul>
         </section>
       )}
-      <section aria-labelledby="users" className={settings.panel}>
-        <h2 id="users">Users</h2>
-        <p className={settings.muted}>
-          Everyone gets their own watch history, resume points and playlists. Admins can also manage
-          libraries, matching and these settings.
-        </p>
-        {!users.data && <Loading />}
-        {users.data && (
-          <ul className={settings.list}>
-            {others.map((u) => (
-              <UserRow key={u.id} user={u} onChange={users.reload} />
-            ))}
-          </ul>
-        )}
-        <div className={settings.row}>
-          <input
-            className={settings.input}
-            aria-label="Name"
-            placeholder="Name"
-            autoComplete="off"
-            value={draft.name}
-            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-          />
-          <input
-            className={settings.input}
-            aria-label="Password"
-            placeholder="Password (8+ characters)"
-            type="password"
-            autoComplete="new-password"
-            value={draft.password}
-            onChange={(e) => setDraft({ ...draft, password: e.target.value })}
-          />
-          <label className={settings.check}>
-            <input
-              type="checkbox"
-              checked={draft.admin}
-              onChange={(e) => setDraft({ ...draft, admin: e.target.checked })}
-            />
-            Admin
-          </label>
-          <button
-            type="button"
-            className={`${settings.button} ${settings.primary}`}
-            disabled={!draft.name.trim() || !draft.password}
-            onClick={create}
-          >
-            Add user
-          </button>
+      {!users.data && <Loading />}
+      {users.data && (
+        <div className={ui.tableWrap}>
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Role</th>
+                <th scope="col">Signs in with</th>
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {others.map((u) => (
+                <UserRow key={u.id} user={u} onChange={users.reload} />
+              ))}
+            </tbody>
+          </table>
         </div>
-        {error && <p className={settings.warning}>{error}</p>}
-      </section>
-    </>
+      )}
+      {adding && (
+        <AddUser
+          onClose={() => setAdding(false)}
+          onDone={() => {
+            setAdding(false)
+            users.reload()
+            announce(USERS_CHANGED_EVENT)
+          }}
+        />
+      )}
+    </SectionCard>
   )
 }
 
@@ -340,7 +380,7 @@ function ProviderRow({
         {error && <span className={settings.warning}>{error}</span>}
       </span>
       <span className={settings.row}>
-        <button type="button" className={settings.button} onClick={() => setOpen(!open)}>
+        <button type="button" className={settings.button} onClick={() => setOpen(true)}>
           {fromEnv ? 'View' : 'Edit'}
         </button>
         {fromEnv && (
@@ -374,7 +414,7 @@ function ProviderRow({
         )}
       </span>
       {open && (
-        <div className={styles.full}>
+        <SidePanel title={p.name} onClose={() => setOpen(false)}>
           <ProviderForm
             key={`${p.key}:${fromEnv}`}
             provider={p}
@@ -384,7 +424,7 @@ function ProviderRow({
               onChange()
             }}
           />
-        </div>
+        </SidePanel>
       )}
     </li>
   )
@@ -404,23 +444,30 @@ function useLandedTest() {
   return [report, () => setReport(null)] as const
 }
 
-function SignIn() {
-  const data = useApi('sign-in-settings', api.signInSettings)
+/** Providers to choose from; the two ways to add any other share one button. */
+const CHOICES = [
+  ...PRESETS.filter((p) => p.group !== 'Other').map((p) => ({ id: p.id, label: p.label })),
+  { id: 'other-oidc', label: 'Other OIDC / OAuth2' },
+]
+
+function Providers({ data }: { data: ApiState<SignInSettings> }) {
   const [landed, dismiss] = useLandedTest()
-  const [adding, setAdding] = useState(false)
-  const { error, act } = useAction(data.reload)
+  const [adding, setAdding] = useState<string | null>(null)
   if (data.error) {
     return <Failed error={data.error} onRetry={data.reload} />
   }
-  const s: SignInSettings | null = data.data
+  const s = data.data
   return (
-    <section aria-labelledby="sign-in" className={settings.panel}>
-      <h2 id="sign-in">Sign-in</h2>
-      <p className={settings.muted}>
-        Let people sign in with an account they already have: Authentik, Authelia, Keycloak, Pocket
-        ID, Google, GitHub, Discord or anything else that speaks OpenID Connect or OAuth2. Providers
-        can also come from <code>CABINET_OIDC_*</code> environment variables.
-      </p>
+    <SectionCard
+      id="providers"
+      title="Sign-in providers"
+      description={
+        <>
+          Let people sign in with an account they already have. Providers can also come from{' '}
+          <code>CABINET_OIDC_*</code> environment variables.
+        </>
+      }
+    >
       {landed && (
         <div className={styles.field}>
           <span className={styles.label}>Test sign-in with {landed.provider}</span>
@@ -433,105 +480,137 @@ function SignIn() {
         </div>
       )}
       {!s && <Loading />}
-      {s && (
-        <>
-          <label
-            className={settings.check}
-            title={s.password_sign_in_from_env ? 'Set by CABINET_PASSWORD_SIGN_IN' : undefined}
-          >
-            <input
-              type="checkbox"
-              checked={s.password_sign_in}
-              disabled={s.password_sign_in_from_env}
-              onChange={(e) => act(() => api.setPasswordSignIn(e.target.checked))}
-            />
-            Show password sign-in on the login page
-          </label>
-          <p className={settings.muted}>
-            Off: the login page shows only the providers, with a small “Use a password” link so
-            nobody is locked out. With one provider, it goes straight there.
-          </p>
-          <label
-            className={settings.check}
-            title={s.guest_access_from_env ? 'Set by CABINET_GUEST_ACCESS' : undefined}
-          >
-            <input
-              type="checkbox"
-              checked={s.guest_access}
-              disabled={s.guest_access_from_env}
-              onChange={(e) => {
-                const on = e.target.checked
-                if (
-                  on ||
-                  !s.guests ||
-                  window.confirm(
-                    `Turn off guests? The ${s.guests === 1 ? 'guest' : `${s.guests} guests`} here now will be signed out and forgotten.`,
-                  )
-                ) {
-                  act(() => api.setGuestAccess(on))
-                }
-              }}
-            />
-            Let people continue as a guest
-          </label>
-          <p className={settings.muted}>
-            For a demo server: anyone who can reach this server can watch without an account, and
-            apps can offer it too. Each guest is their own, can't change anything but their watch
-            history and playlists, and is forgotten when they sign out.
-            {s.guest_access &&
-              ` ${s.guests === 1 ? '1 guest' : `${s.guests} guests`} now. Link straight in with /?guest.`}
-          </p>
-          {error && <p className={settings.warning}>{error}</p>}
-          {s.providers.length > 0 && (
-            <ul className={settings.list}>
-              {s.providers.map((p) => (
-                <ProviderRow
-                  key={p.key}
-                  provider={p}
-                  base={s.callback_base}
-                  onChange={data.reload}
-                />
-              ))}
-            </ul>
-          )}
-          {adding ? (
-            <ProviderForm
-              provider={null}
-              base={s.callback_base}
-              onDone={() => {
-                setAdding(false)
-                data.reload()
-              }}
-            />
-          ) : (
-            <div className={settings.row}>
-              <button
-                type="button"
-                className={`${settings.button} ${settings.primary}`}
-                onClick={() => setAdding(true)}
-              >
-                Add provider
-              </button>
-            </div>
-          )}
-        </>
+      {s && s.providers.length > 0 && (
+        <ul className={settings.list}>
+          {s.providers.map((p) => (
+            <ProviderRow key={p.key} provider={p} base={s.callback_base} onChange={data.reload} />
+          ))}
+        </ul>
       )}
-    </section>
+      {s && (
+        <div role="group" aria-label="Add a provider" className={styles.choices}>
+          {CHOICES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={styles.choice}
+              onClick={() => setAdding(c.id)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {s && adding && (
+        <SidePanel title="Add a provider" onClose={() => setAdding(null)}>
+          <ProviderForm
+            provider={null}
+            choice={adding}
+            base={s.callback_base}
+            onDone={() => {
+              setAdding(null)
+              data.reload()
+            }}
+          />
+        </SidePanel>
+      )}
+    </SectionCard>
+  )
+}
+
+function LoginPage({ data }: { data: ApiState<SignInSettings> }) {
+  const { error, act } = useAction(data.reload)
+  const s = data.data
+  if (!s) {
+    return null
+  }
+  const guests = s.guests === 1 ? '1 guest' : `${s.guests} guests`
+  return (
+    <SectionCard id="login" title="Login page">
+      <label
+        className={ui.check}
+        title={s.password_sign_in_from_env ? 'Set by CABINET_PASSWORD_SIGN_IN' : undefined}
+      >
+        <input
+          type="checkbox"
+          checked={s.password_sign_in}
+          disabled={s.password_sign_in_from_env}
+          onChange={(e) => act(() => api.setPasswordSignIn(e.target.checked))}
+        />
+        <span>
+          Show password sign-in
+          <span className={ui.muted}>
+            Off: only providers show, with a small “Use a password” link so nobody is locked out.
+            With one provider, the login page goes straight there.
+          </span>
+        </span>
+      </label>
+      <label
+        className={ui.check}
+        title={s.guest_access_from_env ? 'Set by CABINET_GUEST_ACCESS' : undefined}
+      >
+        <input
+          type="checkbox"
+          checked={s.guest_access}
+          disabled={s.guest_access_from_env}
+          onChange={(e) => {
+            const on = e.target.checked
+            if (
+              on ||
+              !s.guests ||
+              window.confirm(
+                `Turn off guests? The ${guests.replace('1 ', '')} here now will be signed out and forgotten.`,
+              )
+            ) {
+              act(() => api.setGuestAccess(on))
+            }
+          }}
+        />
+        <span>
+          Let people continue as a guest
+          <span className={ui.muted}>
+            For a demo server: anyone who can reach it can watch without an account, and apps can
+            offer it too. Each guest can change only their own watch history and playlists, and is
+            forgotten when they sign out.
+            {s.guest_access && ` ${guests} now. Link straight in with /?guest.`}
+          </span>
+        </span>
+      </label>
+      {error && (
+        <p className={ui.error} role="alert">
+          {error}
+        </p>
+      )}
+    </SectionCard>
   )
 }
 
 /** Who can sign in, and how. */
 export function UsersPage() {
+  const users = useApi('users', api.users)
+  const signIn = useApi('sign-in-settings', api.signInSettings)
+  const jumps = [
+    { id: 'users', label: 'Users', count: users.data?.length },
+    { id: 'providers', label: 'Sign-in providers', count: signIn.data?.providers.length },
+    { id: 'login', label: 'Login page' },
+  ]
   return (
-    <div className={settings.page}>
-      <div className={settings.inner}>
-        <div className={settings.heading}>
-          <h1>Users</h1>
-          <p className={settings.muted}>Who can sign in, and how.</p>
-        </div>
-        <Users />
-        <SignIn />
-      </div>
-    </div>
+    <ManageFrame
+      title="Users & sign-in"
+      subtitle={
+        <nav aria-label="On this page" className={ui.chips}>
+          {jumps.map((j) => (
+            <a key={j.id} href={`#${j.id}`} className={styles.jump}>
+              {j.label}
+              {j.count != null && ` · ${j.count}`}
+            </a>
+          ))}
+        </nav>
+      }
+    >
+      <Users users={users} />
+      <Providers data={signIn} />
+      <LoginPage data={signIn} />
+    </ManageFrame>
   )
 }

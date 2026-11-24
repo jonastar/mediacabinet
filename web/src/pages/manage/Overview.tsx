@@ -1,82 +1,257 @@
-import { api, type Home } from '../../api/client'
+import { useState } from 'react'
+import { api, type Library } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
-import { useLiveEvents } from '../../lib/live'
-import styles from './Manage.module.css'
+import { ago } from '../../lib/format'
+import { count, filesOf, kindLabel, lastScan, libraryStatus } from '../libraries/roots'
+import { useLibraries } from '../libraries/useLibraries'
+import { entries } from '../review/entries'
+import { groupTasks } from './taskGroups'
+import { TaskGroupRow } from './TasksPage'
+import tasks from './Tasks.module.css'
+import { ManageFrame } from './ui'
+import ui from './ui.module.css'
+import { useCounts } from './useCounts'
+import styles from './Overview.module.css'
 
-/** The Manage landing tab: what needs an admin, each linking to where to act on it. */
-export function Overview() {
-  const home = useApi('home', api.home)
-  useLiveEvents(
-    [
-      'file.added',
-      'file.missing',
-      'item.wanted',
-      'item.unwanted',
-      'match.needs_review',
-      'status.changed',
-      'scan.finished',
-    ],
-    home.reload,
-    1000,
+interface Card {
+  to: string
+  value: number
+  color?: string
+  label: string
+  note: string
+  /** In place of `note` when there's nothing. */
+  none: string
+  go: string
+}
+
+function CountCard({ card: c }: { card: Card }) {
+  const body = (
+    <>
+      <span className={styles.value} style={c.value > 0 ? { color: c.color } : undefined}>
+        {c.value}
+      </span>
+      <span className={styles.label}>{c.label}</span>
+      <span className={styles.note}>{c.value > 0 ? c.note : c.none}</span>
+      {c.value > 0 && <span className={styles.go}>{c.go} →</span>}
+    </>
   )
-  if (home.error) {
-    return <Failed error={home.error} onRetry={home.reload} />
-  }
-  if (!home.data) {
-    return <Loading />
+  if (c.value === 0) {
+    return <div className={`${styles.card} ${styles.none}`}>{body}</div>
   }
   return (
-    <div className={styles.page}>
-      <section aria-labelledby="manage-attention" className={styles.section}>
-        <h1 id="manage-attention">Needs attention</h1>
-        <Cards home={home.data} />
-      </section>
-    </div>
+    <Link to={c.to} className={styles.card}>
+      {body}
+    </Link>
   )
 }
 
-function Cards({ home }: { home: Home }) {
-  const a = home.attention
-  const cards = [
+function cards(counts: ReturnType<typeof useCounts>): Card[] {
+  const a = counts.attention
+  const first = counts.queue ? entries(counts.queue).find((e) => e.kind !== 'group') : undefined
+  return [
     {
-      to: '/manage/review',
-      value: a.review,
-      color: 'var(--state-attention)',
-      label: 'Matches to review',
-      note: 'Below the confidence threshold',
+      // TODO: the pending requests, once requests are built.
+      to: '/manage/requests',
+      value: 0,
+      color: 'var(--accent-hover)',
+      label: 'Requests',
+      note: '',
+      none: 'Requests aren’t built yet',
+      go: 'Review requests',
     },
     {
-      to: '/manage/libraries',
-      value: a.missing_files,
-      color: 'var(--state-missing)',
+      // TODO: the open flags, once flags are built.
+      to: '/manage/flagged',
+      value: 0,
+      color: 'var(--state-missing-text)',
+      label: 'Flagged by users',
+      note: '',
+      none: 'Flagging isn’t built yet',
+      go: 'Open flagged',
+    },
+    {
+      to: '/manage/review',
+      value: counts.review,
+      color: 'var(--state-attention)',
+      label: 'Matches to review',
+      note: first ? `Next: ${first.label}, ${first.chip.toLowerCase()}` : '',
+      none: 'Every file is matched',
+      go: 'Open review queue',
+    },
+    {
+      to: '/manage/gaps',
+      value: a?.gap_series ?? 0,
+      label: 'Gaps',
+      note: `${count(a?.gaps ?? 0, 'episode')} missing in ${a?.gap_series ?? 0} series`,
+      none: 'No series is missing episodes',
+      go: 'See which',
+    },
+    {
+      to: '/manage/missing',
+      value: a?.missing_files ?? 0,
+      color: 'var(--state-missing-text)',
       label: 'Files missing',
-      note: a.offline_roots.length
-        ? `${a.offline_roots.join(', ')} offline · nothing removed`
+      note: a?.offline_roots.length
+        ? `${count(a.offline_roots.length, 'folder')} offline · nothing removed`
         : 'Not found on the last scan',
+      none: 'All files found on the last scan',
+      go: 'See which',
     },
     {
       to: '/manage/wanted',
-      value: a.wanted,
+      value: counts.wanted,
       label: 'Wanted',
-      note: a.in_progress
+      note: a?.in_progress
         ? `${a.in_progress} in progress via ${a.status_sources.join(', ')}`
         : 'Monitored and not in the library',
+      none: 'Nothing monitored is missing',
+      go: 'Open wanted',
     },
-    { to: '/tv', value: a.gaps, label: 'Gaps', note: `In ${a.gap_series} series` },
   ]
+}
+
+function LibraryRow({ library, review }: { library: Library; review: number }) {
+  const status = libraryStatus(library)
+  const readOnly = library.roots.length > 0 && library.roots.every((r) => r.read_only)
   return (
-    <div className={styles.attention}>
-      {cards.map((c) => (
-        <Link key={c.label} to={c.to} className={styles.attentionCard}>
-          <span className={styles.attentionValue} style={{ color: c.color }}>
-            {c.value}
-          </span>
-          <span className={styles.attentionLabel}>{c.label}</span>
-          <span className={styles.attentionNote}>{c.note}</span>
-        </Link>
-      ))}
-    </div>
+    <Link to={`/manage/libraries/${library.id}`} className={styles.library}>
+      <span className={styles.name}>
+        <b>{library.name}</b>
+        <span className={styles.note}>
+          {kindLabel(library)} · {count(library.roots.length, 'folder')}
+          {readOnly && ' · read-only'}
+        </span>
+      </span>
+      <span className={styles.note}>
+        {count(filesOf(library), 'file')}
+        {review > 0 && ` · ${review} to review`}
+      </span>
+      <span className={`${ui.status} ${ui[status.tone]}`}>
+        <span className={ui.dot} aria-hidden="true" />
+        {status.text}
+      </span>
+      <span className={styles.chevron} aria-hidden="true">
+        ›
+      </span>
+    </Link>
+  )
+}
+
+/** The Manage landing page: what needs an admin, each count leading to where it's dealt with. */
+export function Overview() {
+  const counts = useCounts()
+  const libraries = useLibraries()
+  const recent = useApi('tasks:recent', () => api.tasks({ limit: 30 }))
+  const [notice, setNotice] = useState<string | null>(null)
+
+  const error = counts.error ?? libraries.error
+  if (error) {
+    return (
+      <Failed
+        error={error}
+        onRetry={() => {
+          counts.reload()
+          libraries.reload()
+        }}
+      />
+    )
+  }
+  if (!counts.attention || !counts.queue || !libraries.data) {
+    return <Loading />
+  }
+  const all = libraries.data
+  const scanned = all.map(lastScan).reduce((a, b) => Math.max(a, b), 0)
+  const reviewIn = (l: Library) => {
+    const q = counts.queue
+    const roots = new Set(l.roots.map((r) => r.id))
+    return q
+      ? [...q.folders, ...q.files, ...q.unmatched].filter((x) => roots.has(x.root_id)).length
+      : 0
+  }
+  const groups = groupTasks(recent.data?.finished ?? []).slice(0, 3)
+
+  const scan = async () => {
+    try {
+      const { requested } = await api.runTasks('scan')
+      setNotice(`Scanning ${count(requested, 'folder')}.`)
+      libraries.reload()
+    } catch (e) {
+      setNotice((e as Error).message)
+    }
+  }
+
+  return (
+    <ManageFrame
+      title="Overview"
+      subtitle={[
+        count(all.length, 'library', 'libraries'),
+        count(
+          all.reduce((n, l) => n + filesOf(l), 0),
+          'file',
+        ),
+        scanned ? `last scan ${ago(scanned)}` : 'not scanned yet',
+      ].join(' · ')}
+      actions={
+        <button
+          type="button"
+          className={ui.button}
+          disabled={!all.some((l) => l.roots.length > 0)}
+          onClick={scan}
+        >
+          Scan all libraries
+        </button>
+      }
+    >
+      {notice && (
+        <p className={ui.muted} role="status">
+          {notice} <Link to="/manage/tasks">See how it’s going</Link>
+        </p>
+      )}
+      <section aria-labelledby="overview-attention" className={ui.section}>
+        <h2 id="overview-attention">Needs attention</h2>
+        <div className={styles.cards}>
+          {cards(counts).map((c) => (
+            <CountCard key={c.label} card={c} />
+          ))}
+        </div>
+      </section>
+
+      <section aria-labelledby="overview-libraries" className={ui.section}>
+        <h2 id="overview-libraries">Libraries</h2>
+        {all.length > 0 ? (
+          <ul className={ui.rows}>
+            {all.map((l) => (
+              <li key={l.id}>
+                <LibraryRow library={l} review={reviewIn(l)} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className={ui.empty}>
+            No libraries yet. <Link to="/manage/libraries/new">Make the first one</Link>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="overview-tasks" className={ui.section}>
+        <div className={ui.sectionHead}>
+          <h2 id="overview-tasks">Recent tasks</h2>
+          <Link to="/manage/tasks" className={ui.textButton}>
+            All tasks
+          </Link>
+        </div>
+        {groups.length > 0 ? (
+          <ul className={tasks.list}>
+            {groups.map((g) => (
+              <TaskGroupRow key={g[0].id} group={g} />
+            ))}
+          </ul>
+        ) : (
+          <div className={ui.empty}>Nothing has run yet.</div>
+        )}
+      </section>
+    </ManageFrame>
   )
 }

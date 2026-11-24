@@ -19,6 +19,15 @@ Read-only has no override. To fix a folder's IDs on a read-only root, turn read-
 
 Folder libraries keep their rule: their roots are always read-only (see `folder-libraries.md`).
 
+## Layouts: the library's, or a folder's own
+
+A library stores a layout template. It has two parts: the **top** (up to and including the series or movie folder) and the **file** part below it. Each folder takes each part from the library, or overrides it.
+
+- **Inherit** is a flag per part on the root (`inherit_top`, `inherit_file`); what the root stores for an inherited part is ignored. The layout that applies is computed (`layout::inherit`), so a change to the library reaches its folders at once. No file is renamed until Organise is run.
+- **Override** starts from the library's current value, and **Reset** goes back to it.
+- **Read-only folders never inherit.** Their files can't follow a changed layout, and matching reads it. Making a folder read-only keeps the layout it had; made writable again, it follows the library wherever the two still agree.
+- **Adding a folder:** the first writable one sets the library's layout. Later ones follow it in each part that's the same and override the rest.
+
 ## Where new items go
 
 Each movie or TV library has a **"New items go to"** setting: a dropdown of its writable roots. It replaces "Make import target" on a root, and since it only lists writable roots, the old "a read-only root can't be the import target" rule can't come up.

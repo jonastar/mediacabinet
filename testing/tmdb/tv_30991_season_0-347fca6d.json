@@ -1,0 +1,85 @@
+{
+ "id": 42588,
+ "_id": "52589bfc760ee346615ffac6",
+ "air_date": "1998-06-26",
+ "episodes": [
+  {
+   "air_date": "1998-06-26",
+   "episode_number": 1,
+   "episode_type": "standard",
+   "id": 750973,
+   "name": "Session XX; Mish-Mash Blues",
+   "overview": "Due to the violence portrayed in the series, and the violence occurring at the time in Japanese schools, the series was briefly canceled and “Mish-Mash Blues” was created. The characters provide a philosophical commentary and it ends with the words: “This is not the end. You will see the real ‘Cowboy Bebop’ someday!”",
+   "production_code": "",
+   "runtime": 25,
+   "season_number": 0,
+   "show_id": 30991,
+   "still_path": "/fk8K0nCW8WsPwIKwhzXcwtQoB7k.jpg",
+   "vote_average": 6.667,
+   "vote_count": 9,
+   "crew": [
+    {
+     "job": "Director",
+     "department": "Directing",
+     "credit_id": "66d4295ff0b71dde6a658a9d",
+     "adult": false,
+     "gender": 2,
+     "id": 56342,
+     "known_for_department": "Directing",
+     "name": "Shinichiro Watanabe",
+     "original_name": "渡辺信一郎",
+     "popularity": 2.0752,
+     "profile_path": "/AptCCXOt0n4pnTjvFau8GtFyysh.jpg"
+    }
+   ],
+   "guest_stars": []
+  },
+  {
+   "air_date": "1998-08-25",
+   "episode_number": 2,
+   "episode_type": "standard",
+   "id": 750975,
+   "name": "Session #0",
+   "overview": "This episode is a teaser for the release of the series to DVD. It contains interviews with the staff and cast, character info, a story digest of the episodes not broadcast on television (due to its depictions of gratuitous violence, only a handful of episodes were aired originally. The remaining episodes were not broadcast until 1999), the complete beginning/closing title sequences without the interference of credits or other text, and a couple of full length music videos featuring the theme track \"Tank!\" accompanied by the jaw-dropping animation found throughout the series.",
+   "production_code": "",
+   "runtime": 13,
+   "season_number": 0,
+   "show_id": 30991,
+   "still_path": "/kz4BWJjcrScX19P7K0aw79glBEQ.jpg",
+   "vote_average": 0,
+   "vote_count": 0,
+   "crew": [],
+   "guest_stars": []
+  },
+  {
+   "air_date": "2012-12-21",
+   "episode_number": 3,
+   "episode_type": "standard",
+   "id": 750976,
+   "name": "Ein's Summer Vacation",
+   "overview": "Picture drama featuring Ein.",
+   "production_code": "",
+   "runtime": 1,
+   "season_number": 0,
+   "show_id": 30991,
+   "still_path": "/6EMhX2ANGlOzj3rmYjCbNZWk0Kd.jpg",
+   "vote_average": 8,
+   "vote_count": 2,
+   "crew": [],
+   "guest_stars": []
+  }
+ ],
+ "name": "Specials",
+ "networks": [
+  {
+   "id": 98,
+   "logo_path": "/jnuO8pZNEBLEq5YaOP1f5OkmG91.png",
+   "name": "TV Tokyo",
+   "origin_country": "JP"
+  }
+ ],
+ "overview": "",
+ "poster_path": "/lM37YEq5zwlhfW6WXNSps0pIK4Z.jpg",
+ "season_number": 0,
+ "vote_average": 0
+}

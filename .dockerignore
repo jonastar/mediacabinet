@@ -6,3 +6,4 @@ players/web/node_modules
 players/web/dist
 media-cabinet-handoff
 .git
+data-test

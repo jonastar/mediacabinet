@@ -324,6 +324,25 @@ fn running(task_id: i64, trigger: Trigger) -> Running {
     }
 }
 
+/// Queues a task for a server that isn't running: [`Tasks::resume`] starts it.
+pub async fn queue(
+    pool: &SqlitePool,
+    kind: Kind,
+    scope: Scope,
+    trigger: Trigger,
+) -> Result<i64, sqlx::Error> {
+    let (root_id, library_id) = scope.columns();
+    sqlx::query_scalar(
+        "INSERT INTO task (kind, root_id, library_id, trigger) VALUES (?, ?, ?, ?) RETURNING id",
+    )
+    .bind(kind.as_str())
+    .bind(root_id)
+    .bind(library_id)
+    .bind(trigger.as_str())
+    .fetch_one(pool)
+    .await
+}
+
 impl Tasks {
     pub fn new(pool: SqlitePool, services: Services) -> Tasks {
         Tasks {
@@ -410,17 +429,7 @@ impl Tasks {
         if queued {
             return Ok(false);
         }
-        let (root_id, library_id) = scope.columns();
-        let id: i64 = sqlx::query_scalar(
-            "INSERT INTO task (kind, root_id, library_id, trigger) VALUES (?, ?, ?, ?)
-             RETURNING id",
-        )
-        .bind(kind.as_str())
-        .bind(root_id)
-        .bind(library_id)
-        .bind(trigger.as_str())
-        .fetch_one(&self.inner.pool)
-        .await?;
+        let id = queue(&self.inner.pool, kind, scope, trigger).await?;
         Ok(self.start_or_queue(key, id, trigger))
     }
 

@@ -27,6 +27,7 @@ pub mod playback;
 pub mod playlists;
 pub mod refs;
 pub mod scan;
+pub mod settings;
 pub mod sign_in;
 pub mod tasks;
 pub mod thumbnails;

@@ -17,6 +17,7 @@ Details belong in the commit, docs or API reference.
 - Tasks started together show as one row, and Schedules shows what runs on its own, with Run now (`GET /api/tasks/schedules`, `POST /api/tasks/run`).
 - Users, sign-in providers and integrations have new pages; a new Sonarr & Radarr key is filled into the URLs to copy.
 - Requests and Flagged show what's coming, with examples; asking for titles and reporting problems aren't built yet.
+- `media-cabinet export-settings` and `import-settings` save a server's users, libraries, sign-in and webhooks to a file, without secrets, and apply it to another.
 
 ## 2026.1.0 (2026-11-22)
 

@@ -96,7 +96,10 @@ fn metadata_provider() -> anyhow::Result<cabinet_core::metadata::Provider> {
     }
     match std::env::var("CABINET_TMDB_KEY") {
         Ok(key) if !key.trim().is_empty() => {
-            let mut tmdb = Tmdb::new(key.trim());
+            let mut tmdb = match env_url("CABINET_TMDB_URL") {
+                Some(base) => Tmdb::with_base(key.trim(), base),
+                None => Tmdb::new(key.trim()),
+            };
             if let Ok(region) = std::env::var("CABINET_TMDB_REGION")
                 && !region.trim().is_empty()
             {
@@ -148,6 +151,44 @@ async fn sign_in_providers(db: &sqlx::SqlitePool) -> anyhow::Result<cabinet_core
     Ok(SignIn::new(from_env, password, guests))
 }
 
+/// Where to reach a service instead of its usual address, for tests.
+fn env_url(name: &str) -> Option<String> {
+    let url = std::env::var(name).ok()?;
+    let url = url.trim().trim_end_matches('/');
+    (!url.is_empty()).then(|| url.to_string())
+}
+
+/// `export-settings <file>`; never over an existing one.
+async fn export_settings(db: &sqlx::SqlitePool, path: &str) -> anyhow::Result<()> {
+    use std::io::Write;
+    let settings = cabinet_core::settings::export(db).await?;
+    let mut file = std::fs::File::create_new(path).with_context(|| format!("creating {path}"))?;
+    writeln!(file, "{}", serde_json::to_string_pretty(&settings)?)?;
+    println!("Exported settings to {path}. Passwords and secrets are left out.");
+    Ok(())
+}
+
+/// `import-settings <file>`.
+async fn import_settings(db: &sqlx::SqlitePool, path: &str) -> anyhow::Result<()> {
+    let json = std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?;
+    let settings =
+        cabinet_core::settings::parse(&json).with_context(|| format!("reading {path}"))?;
+    let base = std::path::absolute(path)?;
+    let base = base.parent().context("the file is in a folder")?;
+    let report = cabinet_core::settings::import(db, &settings, base).await?;
+    for added in &report.added {
+        println!("Added {added}");
+    }
+    for updated in &report.updated {
+        println!("Updated {updated}");
+    }
+    for warning in &report.warnings {
+        println!("Note: {warning}");
+    }
+    println!("Imported settings from {path}. New folders are scanned when the server starts.");
+    Ok(())
+}
+
 fn env_number(name: &str, default: u64) -> anyhow::Result<u64> {
     match std::env::var(name) {
         Ok(v) => v
@@ -196,6 +237,17 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
+    let command = std::env::args().nth(1);
+    if let Some(command @ ("export-settings" | "import-settings")) = command.as_deref() {
+        let path = std::env::args()
+            .nth(2)
+            .with_context(|| format!("usage: media-cabinet {command} <file>"))?;
+        return match command {
+            "export-settings" => export_settings(&db, &path).await,
+            _ => import_settings(&db, &path).await,
+        };
+    }
+
     // The first admin; the setup screen gives it a name and password.
     cabinet_core::catalog::ensure_default_user(&db).await?;
     let sign_in = sign_in_providers(&db).await?;
@@ -225,7 +277,12 @@ async fn main() -> anyhow::Result<()> {
         ffmpeg,
         dir: data_dir.join("thumbnails"),
     };
-    let artwork = cabinet_core::artwork::ArtworkStore::new(data_dir.join("artwork"));
+    let artwork = match env_url("CABINET_TMDB_IMAGES_URL") {
+        Some(images) => {
+            cabinet_core::artwork::ArtworkStore::with_images(data_dir.join("artwork"), images)
+        }
+        None => cabinet_core::artwork::ArtworkStore::new(data_dir.join("artwork")),
+    };
     cabinet_core::tasks::log::spawn_writer(db.clone(), task_log_lines);
     let omdb = omdb();
     let inbox_settle = env_number("CABINET_IMPORT_SETTLE_SECONDS", 120)? as i64;

@@ -83,13 +83,15 @@ impl Provider {
 }
 
 /// Everything about a provider that can be set.
-#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Settings {
     pub kind: Kind,
     pub name: String,
     /// OIDC only; empty for the others.
     pub issuer: String,
     pub client_id: String,
+    /// Never written out, as settings files are shared and kept around.
+    #[serde(default, skip_serializing)]
     pub client_secret: String,
     /// `Active` or `Pending`.
     pub new_users: UserStatus,

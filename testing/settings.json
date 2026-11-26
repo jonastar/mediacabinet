@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "users": [
+    { "name": "admin", "admin": true, "password": "cabinet-test" },
+    { "name": "viewer", "password": "cabinet-test" }
+  ],
+  "libraries": [
+    {
+      "name": "TV Shows",
+      "kind": "tv",
+      "layout": "{series}/Season {season:00}/{filename}",
+      "roots": [
+        { "path": "media/tv", "new_items": true },
+        {
+          "path": "media/tv-grouped",
+          "layout": "{year}/{genre}/{series}/Season {season:00}/{filename}"
+        },
+        { "path": "playback/tv" }
+      ]
+    },
+    {
+      "name": "Anime",
+      "kind": "tv",
+      "layout": "{series}/{filename}",
+      "roots": [{ "path": "media/anime", "new_items": true }]
+    },
+    {
+      "name": "Movies",
+      "kind": "movies",
+      "inbox": "inbox",
+      "roots": [{ "path": "media/movies", "new_items": true }, { "path": "playback/movies" }]
+    },
+    {
+      "name": "Playback samples",
+      "kind": "folders",
+      "roots": [{ "path": "playback/samples" }]
+    }
+  ],
+  "sign_in": { "password": true, "guests": false }
+}

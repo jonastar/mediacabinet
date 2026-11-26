@@ -6,4 +6,5 @@
 .env
 /fixtures
 /data-demo
+/data-test
 .vscode/settings.json

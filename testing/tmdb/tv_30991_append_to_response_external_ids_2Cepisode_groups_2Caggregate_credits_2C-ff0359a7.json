@@ -1,0 +1,4808 @@
+{
+ "adult": false,
+ "backdrop_path": "/A4PHx94G7mvM3b8vsDJ5HEaQ6uv.jpg",
+ "created_by": [],
+ "episode_run_time": [
+  25
+ ],
+ "first_air_date": "1998-04-03",
+ "genres": [
+  {
+   "id": 16,
+   "name": "Animation"
+  },
+  {
+   "id": 10759,
+   "name": "Action & Adventure"
+  },
+  {
+   "id": 10765,
+   "name": "Sci-Fi & Fantasy"
+  },
+  {
+   "id": 37,
+   "name": "Western"
+  }
+ ],
+ "homepage": "http://www.cowboy-bebop.net",
+ "id": 30991,
+ "in_production": false,
+ "languages": [
+  "ja"
+ ],
+ "last_air_date": "1999-04-24",
+ "last_episode_to_air": {
+  "id": 750972,
+  "name": "The Real Folk Blues (2)",
+  "overview": "Spike finally finds the woman he’s been searching for, and Faye makes a surprising return to the Bebop. With the syndicate in hot pursuit, Spike seeks to end the reign of Vicious.",
+  "vote_average": 8.656,
+  "vote_count": 32,
+  "air_date": "1999-04-24",
+  "episode_number": 26,
+  "episode_type": "finale",
+  "production_code": "CBB26",
+  "runtime": 25,
+  "season_number": 1,
+  "show_id": 30991,
+  "still_path": "/2VDelPMrnp3MaNvJMZ0vfwyUNOq.jpg"
+ },
+ "name": "Cowboy Bebop",
+ "next_episode_to_air": null,
+ "networks": [
+  {
+   "id": 98,
+   "logo_path": "/jnuO8pZNEBLEq5YaOP1f5OkmG91.png",
+   "name": "TV Tokyo",
+   "origin_country": "JP"
+  },
+  {
+   "id": 172,
+   "logo_path": "/dCN47YS5lugkwts5ellpW51cBzL.png",
+   "name": "WOWOW Prime",
+   "origin_country": "JP"
+  }
+ ],
+ "number_of_episodes": 26,
+ "number_of_seasons": 1,
+ "origin_country": [
+  "JP"
+ ],
+ "original_language": "ja",
+ "original_name": "カウボーイビバップ",
+ "overview": "In 2071, roughly fifty years after an accident with a hyperspace gateway made the Earth almost uninhabitable, humanity has colonized most of the rocky planets and moons of the Solar System. Amid a rising crime rate, the Inter Solar System Police (ISSP) set up a legalized contract system, in which registered bounty hunters, also referred to as \"Cowboys\", chase criminals and bring them in alive in return for a reward.",
+ "popularity": 32.6041,
+ "poster_path": "/xDiXDfZwC6XYC6fxHI1jl3A3Ill.jpg",
+ "production_companies": [
+  {
+   "id": 3153,
+   "logo_path": "/yKZ9UarLSu9Y4Gpw33nKRQOPM7z.png",
+   "name": "SUNRISE",
+   "origin_country": "JP"
+  },
+  {
+   "id": 528,
+   "logo_path": "/fO3Aof3lXQclYpBByYC8aneTXwA.png",
+   "name": "Bandai Visual",
+   "origin_country": "JP"
+  }
+ ],
+ "production_countries": [
+  {
+   "iso_3166_1": "JP",
+   "name": "Japan"
+  }
+ ],
+ "seasons": [
+  {
+   "air_date": "1998-06-26",
+   "episode_count": 3,
+   "id": 42588,
+   "name": "Specials",
+   "overview": "",
+   "poster_path": "/lM37YEq5zwlhfW6WXNSps0pIK4Z.jpg",
+   "season_number": 0,
+   "vote_average": 0
+  },
+  {
+   "air_date": "1998-04-03",
+   "episode_count": 26,
+   "id": 42587,
+   "name": "Season 1",
+   "overview": "",
+   "poster_path": "/sGDfX8uXASlyZXUXhxQGqqh05Us.jpg",
+   "season_number": 1,
+   "vote_average": 7.9
+  }
+ ],
+ "softcore": false,
+ "spoken_languages": [
+  {
+   "english_name": "Japanese",
+   "iso_639_1": "ja",
+   "name": "日本語"
+  }
+ ],
+ "status": "Ended",
+ "tagline": "See you space cowboy...",
+ "type": "Scripted",
+ "vote_average": 8.485,
+ "vote_count": 2083,
+ "external_ids": {
+  "imdb_id": "tt0213338",
+  "freebase_mid": "/m/07v21wn",
+  "freebase_id": null,
+  "tvdb_id": 76885,
+  "tvrage_id": null,
+  "wikidata_id": "Q101244908",
+  "facebook_id": "CowboyBebopOfficial",
+  "instagram_id": "cowboybebop",
+  "twitter_id": "CowboyBebop"
+ },
+ "episode_groups": {
+  "results": [
+   {
+    "description": "Blu-ray order including specials.",
+    "episode_count": 29,
+    "group_count": 2,
+    "id": "606a5cf909c24c00782bbf59",
+    "name": "Blu-ray Order",
+    "network": null,
+    "type": 3
+   },
+   {
+    "description": "This order is for the Bandai Visual DVD, LaserDisc (LD), and VHS releases.",
+    "episode_count": 27,
+    "group_count": 10,
+    "id": "6237b504075288001c6001db",
+    "name": "Bandai Visual",
+    "network": null,
+    "type": 3
+   },
+   {
+    "description": "",
+    "episode_count": 26,
+    "group_count": 1,
+    "id": "5ad010de9251417b6f0050df",
+    "name": "WOWOW Broadcast",
+    "network": {
+     "id": 172,
+     "logo_path": "/dCN47YS5lugkwts5ellpW51cBzL.png",
+     "name": "WOWOW Prime",
+     "origin_country": "JP"
+    },
+    "type": 7
+   },
+   {
+    "description": "First German TV broadcast",
+    "episode_count": 26,
+    "group_count": 1,
+    "id": "5ffabde1706e56004042ad1c",
+    "name": "MTV Germany",
+    "network": {
+     "id": 924,
+     "logo_path": "/w4qtv7xBkSVsbOQdSzjUjlyOuSr.png",
+     "name": "MTV Germany",
+     "origin_country": "DE"
+    },
+    "type": 7
+   },
+   {
+    "description": "Sorted by English air date on Adult Swim.",
+    "episode_count": 26,
+    "group_count": 1,
+    "id": "60690e43a14bef0058463a3d",
+    "name": "Adult Swim Broadcast",
+    "network": {
+     "id": 80,
+     "logo_path": "/tHZPHOLc6iF27G34cAZGPsMtMSy.png",
+     "name": "Adult Swim",
+     "origin_country": "US"
+    },
+    "type": 7
+   }
+  ]
+ },
+ "aggregate_credits": {
+  "cast": [
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 20664,
+    "known_for_department": "Acting",
+    "name": "Koichi Yamadera",
+    "original_name": "山寺宏一",
+    "popularity": 2.769,
+    "profile_path": "/biov5jENp2XYfehkcdnRvi796Wi.jpg",
+    "total_episode_count": 26,
+    "roles": [
+     {
+      "credit_id": "52589bff760ee34661600048",
+      "character": "Spike Spiegel / Ein (voice)",
+      "episode_count": 26
+     }
+    ],
+    "order": 0
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 68916,
+    "known_for_department": "Acting",
+    "name": "Unsho Ishizuka",
+    "original_name": "石塚運昇",
+    "popularity": 1.9444,
+    "profile_path": "/nmj1vTrJc0zvuUYqxSyWXmIGBlP.jpg",
+    "total_episode_count": 26,
+    "roles": [
+     {
+      "credit_id": "52589bff760ee34661600010",
+      "character": "Jet Black (voice)",
+      "episode_count": 26
+     }
+    ],
+    "order": 1
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 40325,
+    "known_for_department": "Acting",
+    "name": "Megumi Hayashibara",
+    "original_name": "林原めぐみ",
+    "popularity": 4.0606,
+    "profile_path": "/3Alm4pmBIxpeeh0Sdippxdbkpne.jpg",
+    "total_episode_count": 26,
+    "roles": [
+     {
+      "credit_id": "52589bff760ee346615ffff4",
+      "character": "Faye Valentine (voice)",
+      "episode_count": 26
+     }
+    ],
+    "order": 2
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 68917,
+    "known_for_department": "Acting",
+    "name": "Aoi Tada",
+    "original_name": "多田葵",
+    "popularity": 0.6691,
+    "profile_path": "/41TErIWmyAjeiuyCRTBG7UhSzBh.jpg",
+    "total_episode_count": 26,
+    "roles": [
+     {
+      "credit_id": "52589bff760ee3466160002c",
+      "character": "Edward Wong Hau Pepelu Tivruski IV (voice)",
+      "episode_count": 26
+     }
+    ],
+    "order": 3
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 126283,
+    "known_for_department": "Acting",
+    "name": "Isshin Chiba",
+    "original_name": "千葉一伸",
+    "popularity": 1.3498,
+    "profile_path": "/79dHFfMSqnpPkh4DNXNLitYxyJ0.jpg",
+    "total_episode_count": 17,
+    "roles": [
+     {
+      "credit_id": "647167a69408ec010024e4b2",
+      "character": "Associate (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "644c8abe726fb127a20678f0",
+      "character": "Police Officer 2 (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c6c448ec4ab02ebaf1a9d",
+      "character": "Bartender (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce23c2dffd800f3fb887a",
+      "character": "Gangster A (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "64670afb7314a100e543518a",
+      "character": "Boy (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c92b031d09b04741cbcb4",
+      "character": "Police (voice)",
+      "episode_count": 2
+     },
+     {
+      "credit_id": "642ce465cca7de0103a9cd1d",
+      "character": "Man C (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce695cca7de009a80fc5f",
+      "character": "Man 2 (voice)",
+      "episode_count": 2
+     },
+     {
+      "credit_id": "642e2534158c8500e0b8316a",
+      "character": "Comrade A (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c216ada10f01bd764dfc6",
+      "character": "Police Officer 1 (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c1f962ea6b9048d517988",
+      "character": "Customer Service Clerk (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6430cf4f95c0af0077ebafa3",
+      "character": "Memphis Brother 1 (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6451a208713ea6011e1a8beb",
+      "character": "Radio Announcer (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "644c9122e2ff320500d28b07",
+      "character": "Brother (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642e2d322dc44e00e1eaddc0",
+      "character": "Attendant (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 578
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 126282,
+    "known_for_department": "Acting",
+    "name": "Hiroshi Naka",
+    "original_name": "中博史",
+    "popularity": 1.6843,
+    "profile_path": "/9EmVmKWMczAd6qIGnmoYB2JBb7i.jpg",
+    "total_episode_count": 10,
+    "roles": [
+     {
+      "credit_id": "642ce21858361b00f2f0593c",
+      "character": "Jobim (voice)",
+      "episode_count": 5
+     },
+     {
+      "credit_id": "643c1fd646aed404f24fb1ca",
+      "character": "Old Man (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6451a25e713ea600ff2e898a",
+      "character": "Reggie (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6471666e9ae61300a8068ce2",
+      "character": "Ping (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c866131d09b04f21cb5de",
+      "character": "Man (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c6cbb41ad8d02eb6490d9",
+      "character": "Ping Long (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 590
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1321165,
+    "known_for_department": "Acting",
+    "name": "Tsutomu Tareki",
+    "original_name": "垂木勉",
+    "popularity": 0.4334,
+    "profile_path": "/dJiX8aDakXh6WZTksYKXdgc6PyE.jpg",
+    "total_episode_count": 9,
+    "roles": [
+     {
+      "credit_id": "642ce65d2dc44e00beafde07",
+      "character": "Punch (voice) (as Tsutomu Naruki)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce3892dc44e00e1ea4d9b",
+      "character": "Tareki  Punch (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c21fe8ec4ab0446af06c2",
+      "character": "Punch (voice)",
+      "episode_count": 7
+     }
+    ],
+    "order": 541
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 126484,
+    "known_for_department": "Acting",
+    "name": "Miki Nagasawa",
+    "original_name": "長沢美樹",
+    "popularity": 1.2471,
+    "profile_path": "/vawayMgXfIm2in79OQVS5WJeYp2.jpg",
+    "total_episode_count": 9,
+    "roles": [
+     {
+      "credit_id": "643c864d4d67910469d7d213",
+      "character": "Child (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c6ca737806204bc1627cb",
+      "character": "Judy / Child (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce39e54a8ac00b66ff201",
+      "character": "Judy (voice)",
+      "episode_count": 7
+     }
+    ],
+    "order": 567
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 126287,
+    "known_for_department": "Acting",
+    "name": "Toshihiko Nakajima",
+    "original_name": "中嶋聡彦",
+    "popularity": 0.8933,
+    "profile_path": "/crf2w3vLJqRbDDtoggJFeDo0wn.jpg",
+    "total_episode_count": 8,
+    "roles": [
+     {
+      "credit_id": "642e2d202dc44e00789c04c7",
+      "character": "Violinist (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce2010d2f5300f4f70f41",
+      "character": "Carlos (voice)",
+      "episode_count": 5
+     },
+     {
+      "credit_id": "643c1fea2ea6b90546517848",
+      "character": "Louie (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce415cca7de0103a9ccf2",
+      "character": "Hoodlum A (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 535
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 207804,
+    "known_for_department": "Acting",
+    "name": "Jin Hirao",
+    "original_name": "平尾仁",
+    "popularity": 0.4868,
+    "profile_path": "/5b39ahRAM3RqEQZy7LQTQOQoqCR.jpg",
+    "total_episode_count": 7,
+    "roles": [
+     {
+      "credit_id": "6430cec91b72940094eafc9a",
+      "character": "Antonio (voice)",
+      "episode_count": 3
+     },
+     {
+      "credit_id": "642ce3ef158c85012639f563",
+      "character": "Priest (voice) (as Jinshô Hirao)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce1ef54a8ac00b66ff147",
+      "character": "Antonio (voice) (as Jinshô Hirao)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce6112dc44e0104e2b849",
+      "character": "Antonio (voice) (as Jinsho Hirano)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c1fbe2ea6b90485517176",
+      "character": "Old Man (voice) (as Jinsho Hirao)",
+      "episode_count": 1
+     }
+    ],
+    "order": 535
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1241507,
+    "known_for_department": "Acting",
+    "name": "Kazuhiro Nakata",
+    "original_name": "中田和宏",
+    "popularity": 1.532,
+    "profile_path": "/jN1jv53wgTjYb9Y1neOSdFCqCpo.jpg",
+    "total_episode_count": 6,
+    "roles": [
+     {
+      "credit_id": "642ce6876476540093207aea",
+      "character": "Man 1 (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642e2d7b2dc44e012711cbc9",
+      "character": "Bodyguard 2 (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "64670a9433a3760175d208d3",
+      "character": "Gangster A (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6430cf0de92d8300f46c45ee",
+      "character": "Macho (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce43f158c850077108d36",
+      "character": "Man A (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642e250ac9dbf90097bb3951",
+      "character": "Morgan (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 555
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 65438,
+    "known_for_department": "Acting",
+    "name": "Shinpachi Tsuji",
+    "original_name": "辻親八",
+    "popularity": 1.2187,
+    "profile_path": "/af5ILJbixauO84bsuLOr8XSU9yd.jpg",
+    "total_episode_count": 6,
+    "roles": [
+     {
+      "credit_id": "643c6cf841ad8d046f6486da",
+      "character": "Sou Long (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c22304d67910469d7b8f7",
+      "character": "Amjad (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c203c378062051016154f",
+      "character": "Huey (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "647166d69ae6130146677ba4",
+      "character": "Sou (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6466b012a5046e012466cce7",
+      "character": "Manager (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642e2d672dc44e00beb06e8f",
+      "character": "Bodyguard 1 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 597
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 84504,
+    "known_for_department": "Acting",
+    "name": "Norio Wakamoto",
+    "original_name": "若本規夫",
+    "popularity": 1.7646,
+    "profile_path": "/sYHA1BlH2itS3XGv9K2xjqsTFcC.jpg",
+    "total_episode_count": 5,
+    "roles": [
+     {
+      "credit_id": "612a4345a1d3320067f5d05d",
+      "character": "Vicious (voice)",
+      "episode_count": 5
+     }
+    ],
+    "order": 501
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1789711,
+    "known_for_department": "Acting",
+    "name": "Takehiro Koyama",
+    "original_name": "小山武宏",
+    "popularity": 0.6014,
+    "profile_path": "/nfZdUyjxtihsnIthSofh6PNKoNE.jpg",
+    "total_episode_count": 4,
+    "roles": [
+     {
+      "credit_id": "642ce1d154a8ac00974c3c27",
+      "character": "Laughing Bull (voice)",
+      "episode_count": 4
+     }
+    ],
+    "order": 505
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1243645,
+    "known_for_department": "Acting",
+    "name": "Kiyomitsu Mizuuchi",
+    "original_name": "水内清光",
+    "popularity": 1.0158,
+    "profile_path": "/f1h0nw9CX7g5gZK42YdEsE12YSq.jpg",
+    "total_episode_count": 4,
+    "roles": [
+     {
+      "credit_id": "642ce45158361b00f2f05a87",
+      "character": "Man B (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6468c278006b0101058a162c",
+      "character": "Security Guard (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "64670aa4006b0101684aeb60",
+      "character": "Gangster B (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c21b0da10f01bff64dc95",
+      "character": "Police Officer 2 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 594
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 20663,
+    "known_for_department": "Acting",
+    "name": "Gara Takashima",
+    "original_name": "高島雅羅",
+    "popularity": 1.2583,
+    "profile_path": "/5L0kzTVITmOQdQ94NhicKM8ecCX.jpg",
+    "total_episode_count": 3,
+    "roles": [
+     {
+      "credit_id": "612a43f881140f0065e47a81",
+      "character": "Julia (voice)",
+      "episode_count": 3
+     }
+    ],
+    "order": 502
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 550911,
+    "known_for_department": "Acting",
+    "name": "Naoki Makishima",
+    "original_name": "巻島直樹",
+    "popularity": 0.8072,
+    "profile_path": "/6zwMeupAxejsIpR5tASHFyTM4Bo.jpg",
+    "total_episode_count": 3,
+    "roles": [
+     {
+      "credit_id": "6430cf891f98d101f6458cc8",
+      "character": "Memphis Brother 3 (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642e254ba6a4c100d5f3c053",
+      "character": "Comrade B (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce2522dffd80078b91c97",
+      "character": "Gangster B (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 537
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 83933,
+    "known_for_department": "Acting",
+    "name": "Yutaka Nakano",
+    "original_name": "仲野裕",
+    "popularity": 1.378,
+    "profile_path": "/qpI179YMdnMPaiH2rqieep3SYC3.jpg",
+    "total_episode_count": 3,
+    "roles": [
+     {
+      "credit_id": "642e255a0d2f530113617f6f",
+      "character": "Bob (voice)",
+      "episode_count": 3
+     }
+    ],
+    "order": 539
+   },
+   {
+    "adult": true,
+    "gender": 2,
+    "id": 548002,
+    "known_for_department": "Acting",
+    "name": "Takehiro Murozono",
+    "original_name": "室園丈裕",
+    "popularity": 0,
+    "profile_path": "/nxgAJkimmDyOTlIs6N75Lov3R8B.jpg",
+    "total_episode_count": 3,
+    "roles": [
+     {
+      "credit_id": "642e259e54a8ac0ae5ad14ba",
+      "character": "Man (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce42b58361b00f2f05a66",
+      "character": "Hoodlum B (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6430cf6831032500bd560e7b",
+      "character": "Memphis Brother 2 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 541
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 126286,
+    "known_for_department": "Acting",
+    "name": "Mitsuki Saiga",
+    "original_name": "斎賀みつき",
+    "popularity": 1.4825,
+    "profile_path": "/qjRHodCBpKY8nEa4p8dZriDoil4.jpg",
+    "total_episode_count": 3,
+    "roles": [
+     {
+      "credit_id": "6466affe006b010189579100",
+      "character": "Mascot (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6468c29ed18572014030dda9",
+      "character": "Housewife (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6451a273d8f44e00fd54d1ee",
+      "character": "Computer Voice (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 633
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 114739,
+    "known_for_department": "Acting",
+    "name": "Yuzuru Fujimoto",
+    "original_name": "藤本譲",
+    "popularity": 0.9476,
+    "profile_path": "/wDEh8Jf17dAJzRHHjw3DL3zqhGH.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "642ce3782dc44e00e1ea4d8c",
+      "character": "Doctor (voice)",
+      "episode_count": 2
+     }
+    ],
+    "order": 515
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3994831,
+    "known_for_department": "Acting",
+    "name": "Yoko Ren",
+    "original_name": "連洋子",
+    "popularity": 0.0931,
+    "profile_path": null,
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "642ce4b054a8ac00f4e6fb85",
+      "character": "Gate Announcer (voice) (as Yoko Ren)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642ce2a42dffd800d40bcb3d",
+      "character": "Announcer B (voice) (as Yoko Ren)",
+      "episode_count": 1
+     }
+    ],
+    "order": 520
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1171638,
+    "known_for_department": "Acting",
+    "name": "Hidetoshi Nakamura",
+    "original_name": "中村秀利",
+    "popularity": 0.7573,
+    "profile_path": "/yKyn1b1yM8PimyCehxoAaO6p23J.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "642e2d0d158c850077110cc3",
+      "character": "Carlos (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "6430ceb31dbc8800971a9e8f",
+      "character": "Otto (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 550
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 1243200,
+    "known_for_department": "Acting",
+    "name": "Ai Uchikawa",
+    "original_name": "内川藍維",
+    "popularity": 0,
+    "profile_path": "/ysfAeER3tSJ9ZDXjGBnWq1r1yHf.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "6430cf2531032501036ea084",
+      "character": "Muriel (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c204f4d679102ecd7b746",
+      "character": "In-Fight Announcer (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 565
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 1244459,
+    "known_for_department": "Acting",
+    "name": "Kaoru Morota",
+    "original_name": "茂呂田かおる",
+    "popularity": 0,
+    "profile_path": "/uT8Nevdu3w3lhH9mghlfdjZ34Dm.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "642e2da32dc44e012711cbde",
+      "character": "Child 2 (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c66a2a0f1a204bbd632e9",
+      "character": "Bebop Computer (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 568
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1222060,
+    "known_for_department": "Acting",
+    "name": "Kenyu Horiuchi",
+    "original_name": "堀内賢雄",
+    "popularity": 1.9671,
+    "profile_path": "/qIsrjSbtdhmmUdd3xvpDHNWRuJp.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "643c6c5a31d09b04f21cb1dd",
+      "character": "Gren (voice)",
+      "episode_count": 2
+     }
+    ],
+    "order": 587
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 554432,
+    "known_for_department": "Acting",
+    "name": "Katsuhisa Houki",
+    "original_name": "宝亀克寿",
+    "popularity": 1.3806,
+    "profile_path": "/stuUwLrSOmQhOmNpO4kCrlu3ALF.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "643c860aa0f1a202ead639af",
+      "character": "Bartender (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "643c5ae12ea6b90485518562",
+      "character": "Baker Panchorero (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 588
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 122726,
+    "known_for_department": "Acting",
+    "name": "Hikaru Midorikawa",
+    "original_name": "緑川光",
+    "popularity": 2.643,
+    "profile_path": "/pvzfUDE9UruEhRBrONVFk83o6Zh.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "643c6c9641ad8d04c36489cf",
+      "character": "Lin (voice)",
+      "episode_count": 2
+     }
+    ],
+    "order": 589
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 548004,
+    "known_for_department": "Acting",
+    "name": "Yu Shimaka",
+    "original_name": "島香裕",
+    "popularity": 0.6679,
+    "profile_path": "/u25ATIINFwc2RmrhLFRT1pwFoWV.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "643c202c46aed404c84fb25e",
+      "character": "Picarro Calvino (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "644c848de2ff32046cd28410",
+      "character": "Dig (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 590
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 554537,
+    "known_for_department": "Acting",
+    "name": "Miyuki Ichijou",
+    "original_name": "一城みゆ希",
+    "popularity": 1.0279,
+    "profile_path": "/odMj6MPnXzK0EInZY4NBNifmles.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "647167cfdd731b00ddf02642",
+      "character": "Anastasia (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "642e2cf40d2f530097378bbe",
+      "character": "Annie (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 603
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 554541,
+    "known_for_department": "Acting",
+    "name": "Takashi Taguchi",
+    "original_name": "田口昻",
+    "popularity": 0.3648,
+    "profile_path": "/ueXM4jn83f8HBRRZik8ajgpdbS9.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "643c6cd4d7a70a047b169bee",
+      "character": "Wang Long (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "647166aedd731b00c0ba5d92",
+      "character": "Wang (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 626
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 4069967,
+    "known_for_department": "Acting",
+    "name": "Yayoi Kuroda",
+    "original_name": "Yayoi Kuroda",
+    "popularity": 0.0631,
+    "profile_path": null,
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "64715fd4dd731b00ddf0219b",
+      "character": "Zuzu (voice)",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "64670a5e33a3760158d8e663",
+      "character": "Child A (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 642
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 90137,
+    "known_for_department": "Acting",
+    "name": "Nobuyuki Hiyama",
+    "original_name": "檜山修之",
+    "popularity": 2.9537,
+    "profile_path": "/yxAzBPZGSzec9rtulmORY84ijzT.jpg",
+    "total_episode_count": 2,
+    "roles": [
+     {
+      "credit_id": "647166449408ec010024e408",
+      "character": "Shin (voice)",
+      "episode_count": 2
+     }
+    ],
+    "order": 657
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 81852,
+    "known_for_department": "Acting",
+    "name": "Takeshi Aono",
+    "original_name": "青野武",
+    "popularity": 1.0831,
+    "profile_path": "/e3IaulH39g31sTIZuiUsXXc5iZj.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "52589bff760ee346615ffeb4",
+      "character": "Doohan (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 500
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 222392,
+    "known_for_department": "Acting",
+    "name": "Rintaro Nishi",
+    "original_name": "西凜太朗",
+    "popularity": 1.3405,
+    "profile_path": "/eXHTtaf6AfuPtqTVfZsTGpVmE2a.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce1952dffd800b5a5e121",
+      "character": "Asimov Solensan (voice) (as Tarô Nishi)",
+      "episode_count": 1
+     }
+    ],
+    "order": 503
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1243044,
+    "known_for_department": "Acting",
+    "name": "Yurika Hino",
+    "original_name": "日野由利加",
+    "popularity": 0.9512,
+    "profile_path": "/e48vixguxAWWFabwXHVMwxaPULV.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce1b164765400932078ea",
+      "character": "Katrina Solensan (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 504
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1239111,
+    "known_for_department": "Acting",
+    "name": "Katsumi Cho",
+    "original_name": "長克巳",
+    "popularity": 1.2687,
+    "profile_path": "/c5jrRqEne6k5qXrHtDeeVO5tGp4.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce2290d2f53009736fb48",
+      "character": "Bartender (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 509
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1253087,
+    "known_for_department": "Acting",
+    "name": "Mari Maruta",
+    "original_name": "まるたまり",
+    "popularity": 0.4275,
+    "profile_path": "/zv1tFZFZ83XyEeGvmdBfazzGVGe.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce26c58361b00f2f05969",
+      "character": "Announcer A (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 512
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 126690,
+    "known_for_department": "Acting",
+    "name": "Ryuuzaburou Ootomo",
+    "original_name": "大友龍三郎",
+    "popularity": 1.4355,
+    "profile_path": "/fk3ebYlTjILTXkzJNvOi3SRUNb6.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce363cca7de00e0e118ab",
+      "character": "Abdul Hakim (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 514
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 554420,
+    "known_for_department": "Acting",
+    "name": "Ako Mayama",
+    "original_name": "真山亜子",
+    "popularity": 1.1767,
+    "profile_path": "/l6smQGOX2NKmSe8nV5R40CLCIjY.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce3dbcca7de0103a9cccb",
+      "character": "Pet Shop Owner (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 518
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 9708,
+    "known_for_department": "Acting",
+    "name": "Keiji Fujiwara",
+    "original_name": "藤原啓治",
+    "popularity": 2.5596,
+    "profile_path": "/hbfBiFiEvD8u3vikl6hUNLKF7Lv.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce4002dc44e012711446d",
+      "character": "Tattoed Man (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 520
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 1466656,
+    "known_for_department": "Acting",
+    "name": "Yumi Fukamizu",
+    "original_name": "深水由美",
+    "popularity": 0,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce47b58361b00b4bfb623",
+      "character": "Child (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 526
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3994844,
+    "known_for_department": "Acting",
+    "name": "Dia Suharuto",
+    "original_name": "Dia Suharuto",
+    "popularity": 0.0775,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce49264765400771b15d4",
+      "character": "Gate Announcer (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 527
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 548015,
+    "known_for_department": "Acting",
+    "name": "Shinji Ogawa",
+    "original_name": "小川真司",
+    "popularity": 0.9946,
+    "profile_path": "/26mYiiCwh0Std1ZPuSPEmk5rrci.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642ce6a654a8ac00d525e4ed",
+      "character": "Gordon (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 533
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 2558641,
+    "known_for_department": "Acting",
+    "name": "Mari Arita",
+    "original_name": "Mari Arita",
+    "popularity": 0.121,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642e24f7158c85009ad78bbc",
+      "character": "'Twinkle' Maria Murdock (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 534
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 87583,
+    "known_for_department": "Acting",
+    "name": "Chafurin",
+    "original_name": "茶風林",
+    "popularity": 1.11,
+    "profile_path": "/kiPG7EtYWxkj78US35gnTIMq5Dn.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642e251e54a8ac0ae5ad1470",
+      "character": "Harrison (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 536
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1244458,
+    "known_for_department": "Acting",
+    "name": "Aruno Tahara",
+    "original_name": "田原アルノ",
+    "popularity": 0.6916,
+    "profile_path": "/osOiAm0LbZWx6uHrH6noSwThB1r.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642e2577a6a4c101135524bf",
+      "character": "Chief Minister (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 540
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 554435,
+    "known_for_department": "Acting",
+    "name": "Masaki Aizawa",
+    "original_name": "相沢まさき",
+    "popularity": 0.592,
+    "profile_path": "/9RkV6dokU2ogl3znjMgkiq6yadY.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642e258954a8ac0b57588b64",
+      "character": "Case Officer (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 541
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1222059,
+    "known_for_department": "Acting",
+    "name": "Kazuaki Ito",
+    "original_name": "伊藤和晃",
+    "popularity": 0.4339,
+    "profile_path": "/5MUe0ogbl29zy48SlKiiVOOO6fJ.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642e2ce354a8ac0ae5ad1876",
+      "character": "Mao Yenrai (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 543
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1241939,
+    "known_for_department": "Acting",
+    "name": "Wasabi Mizuta",
+    "original_name": "水田わさび",
+    "popularity": 1.3183,
+    "profile_path": "/sJ4kytbg2XiERgch3k2k82FXK2B.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "642e2d9158361b00b4c042c1",
+      "character": "Child 1 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 550
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 122191,
+    "known_for_department": "Acting",
+    "name": "Daisuke Gori",
+    "original_name": "郷里大輔",
+    "popularity": 1.3503,
+    "profile_path": "/g5OeBa8Rww8VNZiJuU7RhZxodwc.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6430c557e92d830077f7d5bb",
+      "character": "Fatty River (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 552
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 81858,
+    "known_for_department": "Acting",
+    "name": "Yumi Touma",
+    "original_name": "冬馬由美",
+    "popularity": 1.4421,
+    "profile_path": "/4R0uvJ5d4deDQEEzRGgLzXlMuKm.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6430c5796dea3a0112e40c9c",
+      "character": "Wen (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 553
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1120476,
+    "known_for_department": "Acting",
+    "name": "Ryuji Nakagi",
+    "original_name": "仲木隆司",
+    "popularity": 0.731,
+    "profile_path": "/evcQy484p5rajshCDhUimc7K48r.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6430c58f31032501036e9c23",
+      "character": "Giraffe (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 554
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1244350,
+    "known_for_department": "Acting",
+    "name": "Tomie Kataoka",
+    "original_name": "片岡富枝",
+    "popularity": 0.7568,
+    "profile_path": "/gJTXv2YFnQ6makLueTJlvNmsV5J.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6430ce981283e900985a404c",
+      "character": "V.T. (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 555
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 555202,
+    "known_for_department": "Acting",
+    "name": "Kei Hayami",
+    "original_name": "はやみけい",
+    "popularity": 0,
+    "profile_path": "/aXN9ew1pSllex6X50vDjtMpdWPP.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c1fa9a0f1a2050fd61bab",
+      "character": "Dewey (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 564
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 115305,
+    "known_for_department": "Acting",
+    "name": "Ryusei Nakao",
+    "original_name": "中尾隆聖",
+    "popularity": 1.722,
+    "profile_path": "/fsxlwNIWj7taqpXRYETmXFk0x1P.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c1fff8ec4ab02ebaf04ee",
+      "character": "Roco Bonnaro (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 568
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 9711,
+    "known_for_department": "Acting",
+    "name": "Maaya Sakamoto",
+    "original_name": "坂本真綾",
+    "popularity": 2.519,
+    "profile_path": "/jcjTJbxN3rYOtjSJihvbygvEFFZ.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c201c46aed404c84fb255",
+      "character": "Stella Bonnaro (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 569
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 126281,
+    "known_for_department": "Acting",
+    "name": "Asako Dodo",
+    "original_name": "百々麻子",
+    "popularity": 0,
+    "profile_path": "/yVBrgza1DXDC73NOaxhzAruYikN.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c217f2ea6b904ef51766c",
+      "character": "Announcer 2 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 574
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1241536,
+    "known_for_department": "Acting",
+    "name": "Hirohiko Kakegawa",
+    "original_name": "掛川裕彦",
+    "popularity": 0.9286,
+    "profile_path": "/pxJkFvRC0risMx0NUdWf5CQFiiI.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c219c8ec4ab0470af097d",
+      "character": "Announcer 1 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 575
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 23987,
+    "known_for_department": "Acting",
+    "name": "Jouji Nakata",
+    "original_name": "中田譲治",
+    "popularity": 2.4272,
+    "profile_path": "/wYhv4BtQnc6bZp2Qnh6GiYjmNKC.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c21eaa0f1a202ead61d71",
+      "character": "MPU (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 577
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 122373,
+    "known_for_department": "Acting",
+    "name": "Naoki Tatsuta",
+    "original_name": "龍田直樹",
+    "popularity": 1.7022,
+    "profile_path": "/hgQOOPATD48vqos1YnRwqDTV2ab.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c22138ec4ab04eeaf0526",
+      "character": "Dr. Yuuri Kellerman (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 579
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 76396,
+    "known_for_department": "Acting",
+    "name": "Mika Doi",
+    "original_name": "土井美加",
+    "popularity": 1.1848,
+    "profile_path": "/h5ereBl1UqJC7qH0sLxHJqnJ6Ai.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c5ac731d09b051c1cadcf",
+      "character": "Elisa (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 581
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1155301,
+    "known_for_department": "Acting",
+    "name": "Fumio Matsuoka",
+    "original_name": "松岡文雄",
+    "popularity": 0.8302,
+    "profile_path": "/cns4ukdgfHPux72SXS8zex4YjXh.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c5af32ea6b90485518566",
+      "character": "Donnelly (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 583
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 68472,
+    "known_for_department": "Acting",
+    "name": "Kappei Yamaguchi",
+    "original_name": "山口勝平",
+    "popularity": 3.7635,
+    "profile_path": "/mJyxKRZxLv9D7LH5KcNSkjSKYOB.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c5b0a31d09b04f21cae9d",
+      "character": "Rhint (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 584
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1245661,
+    "known_for_department": "Acting",
+    "name": "Hiroshi Iwasaki",
+    "original_name": "岩崎ひろし",
+    "popularity": 0.7587,
+    "profile_path": "/3THPpW2xkD0A7SVFmaUSxHeDzJG.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c6c6c8ec4ab0446af1bd2",
+      "character": "Julius (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 588
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1244239,
+    "known_for_department": "Acting",
+    "name": "Yukimasa Kishino",
+    "original_name": "岸野幸正",
+    "popularity": 1.0795,
+    "profile_path": "/As1ozKRaq1NYqdRTsO8u7HWFk1T.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c8fb025b95504f4f72e2c",
+      "character": "Jonathan (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 597
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1251550,
+    "known_for_department": "Acting",
+    "name": "Masayuki Omoro",
+    "original_name": "小室正幸",
+    "popularity": 0.8367,
+    "profile_path": "/cON0G2IPZ2lrYtqb7X1HwOWBqQv.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c8ffad7a70a04a516a52b",
+      "character": "Man 1 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 598
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1243319,
+    "known_for_department": "Acting",
+    "name": "Takeshi Watabe",
+    "original_name": "渡部猛",
+    "popularity": 0.3989,
+    "profile_path": "/5H3ViQhKZFKSqCzqORDnABpa5z4.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c901d41ad8d0445649010",
+      "character": "Chessmaster Hex (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 599
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1241363,
+    "known_for_department": "Acting",
+    "name": "Chiharu Suzuka",
+    "original_name": "鈴鹿千春",
+    "popularity": 1.001,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c92ca46aed4049e4fd6d0",
+      "character": "Nurse Manley (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 601
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 551966,
+    "known_for_department": "Acting",
+    "name": "Kosei Tomita",
+    "original_name": "富田耕生",
+    "popularity": 1.3782,
+    "profile_path": "/nSGbAVJaUsrvcGujlByBjNH6dje.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c92de41ad8d02eb64aa50",
+      "character": "Doctor Baccus (voice) (as Kousei Tomita)",
+      "episode_count": 1
+     }
+    ],
+    "order": 602
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 40451,
+    "known_for_department": "Acting",
+    "name": "Akio Otsuka",
+    "original_name": "大塚明夫",
+    "popularity": 3.1888,
+    "profile_path": "/uH9oiqOOgrsz2zNnouVZ1qPzDyb.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "643c92f041ad8d04ed64910f",
+      "character": "Whitney Hagas Matsumoto (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 603
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 553286,
+    "known_for_department": "Acting",
+    "name": "Masashi Hirose",
+    "original_name": "広瀬正志",
+    "popularity": 1.0109,
+    "profile_path": "/lNG8ce8un1U7UIjArEFjzE76BxO.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c83ca596a9102fc583517",
+      "character": "Fad (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 604
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2640119,
+    "known_for_department": "Acting",
+    "name": "Kohsei Hirota",
+    "original_name": "廣田行生",
+    "popularity": 0.7239,
+    "profile_path": "/qgWzHiBAQi79pPjKtsQwvqlh56D.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c83e4596a912ab5583634",
+      "character": "Udai Taxim (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 605
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 215919,
+    "known_for_department": "Acting",
+    "name": "Motomu Kiyokawa",
+    "original_name": "清川元夢",
+    "popularity": 2.1462,
+    "profile_path": "/ohqgdiyBnZjXMtwi0Z3RQxXfVhF.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c83f32d372105190115dc",
+      "character": "Syndicate Man (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 606
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1191494,
+    "known_for_department": "Acting",
+    "name": "Yûji Mikimoto",
+    "original_name": "幹本雄之",
+    "popularity": 0.7433,
+    "profile_path": "/1Bbmr0rf1QMaw8Lhh9EXOqDL0Ng.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c8409336e01054173c68f",
+      "character": "Pilot (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 607
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 4034515,
+    "known_for_department": "Acting",
+    "name": "Hitoshi Ohya",
+    "original_name": "Hitoshi Ohya",
+    "popularity": 0.0297,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c84570c1255264e7b1f9f",
+      "character": "Tucan (voice) (as Hitoshi Oya)",
+      "episode_count": 1
+     }
+    ],
+    "order": 608
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2675820,
+    "known_for_department": "Acting",
+    "name": "Bin Sasaki",
+    "original_name": "佐々木敏",
+    "popularity": 0.2713,
+    "profile_path": "/zT0UNeQXTHNhQNCjOiEZ0lTqqc3.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c8474336e0104c373c628",
+      "character": "Elroy (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 609
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1256807,
+    "known_for_department": "Acting",
+    "name": "Eiichiro Suzuki",
+    "original_name": "鈴木英一郎",
+    "popularity": 0.5714,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c84a251a64e08b0ddb5fa",
+      "character": "Nero (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 611
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1681,
+    "known_for_department": "Acting",
+    "name": "Tessyo Genda",
+    "original_name": "玄田哲章",
+    "popularity": 2.2721,
+    "profile_path": "/7eJeYv2OCHKAadeFVdabVkpWldo.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c8ad3336e0104c373cb03",
+      "character": "Domino Walker (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 613
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 34923,
+    "known_for_department": "Acting",
+    "name": "Atsuko Tanaka",
+    "original_name": "田中敦子",
+    "popularity": 2.5332,
+    "profile_path": "/pacuup8TMK9SFsSJOY8jlbyzkFt.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c8b46596a91054d583a41",
+      "character": "Coffy (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 614
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 553952,
+    "known_for_department": "Acting",
+    "name": "Jin Yamanoi",
+    "original_name": "山野井仁",
+    "popularity": 1.021,
+    "profile_path": "/sYo0kbKrEN3WPXs7TyHGyekeo8J.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c8b6a336e0104ed73c859",
+      "character": "Police Officer 1 (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 615
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 552683,
+    "known_for_department": "Acting",
+    "name": "Hochu Otsuka",
+    "original_name": "大塚芳忠",
+    "popularity": 3.2403,
+    "profile_path": "/3RHQcrsWnAFK6AifSis1lMq08cR.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c8b82596a9102fc583a63",
+      "character": "Shaft (voice) (as Yoshitada Ôtsuka)",
+      "episode_count": 1
+     }
+    ],
+    "order": 616
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 105816,
+    "known_for_department": "Acting",
+    "name": "Shigeru Chiba",
+    "original_name": "千葉繁",
+    "popularity": 2.2506,
+    "profile_path": "/mF5YJxApTYKBVFJDrEC9IrJ5ooV.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c9134726fb127a20683fe",
+      "character": "Video Maniac (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 618
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 202806,
+    "known_for_department": "Acting",
+    "name": "Yui Horie",
+    "original_name": "堀江由衣",
+    "popularity": 2.095,
+    "profile_path": "/73yQlMWaiOMrhvPCNyOCbbCkILZ.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c914a336e01054173cfb8",
+      "character": "Girl A (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 619
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1221874,
+    "known_for_department": "Acting",
+    "name": "Kozue Yoshizumi",
+    "original_name": "吉住梢",
+    "popularity": 0.7118,
+    "profile_path": "/3mqhrJMK5XdZXcJl9eUOVOYsEn.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "644c916551a64e08d6ddc3ce",
+      "character": "Girl B (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 620
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 550663,
+    "known_for_department": "Acting",
+    "name": "Koji Ishii",
+    "original_name": "石井康嗣",
+    "popularity": 1.3947,
+    "profile_path": "/ao882dlS1ERrar6iq0qedBVBAhH.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6451a2271056110173ea2b0c",
+      "character": "Ruth (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 622
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 62318,
+    "known_for_department": "Acting",
+    "name": "Shin-ichiro Miki",
+    "original_name": "三木眞一郎",
+    "popularity": 3.4216,
+    "profile_path": "/yL9Tx2HZgK7t5AssYl6oGE9bjdj.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6451a23933ad8f01380c701f",
+      "character": "Herman (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 623
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 553794,
+    "known_for_department": "Acting",
+    "name": "Takashi Nagasako",
+    "original_name": "長嶝高士",
+    "popularity": 1.0921,
+    "profile_path": "/7DLrEXccZELodYFHV6hllZuizO3.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6451a24cd8f44e0154ee3e6b",
+      "character": "George (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 624
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 235337,
+    "known_for_department": "Acting",
+    "name": "Yoku Shioya",
+    "original_name": "塩屋翼",
+    "popularity": 1.1236,
+    "profile_path": "/zJCaOJWub2g8ZlXuH8vE9yaBVy1.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6451a28333ad8f011b3e86ba",
+      "character": "Miles (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 627
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 122481,
+    "known_for_department": "Acting",
+    "name": "Banjo Ginga",
+    "original_name": "銀河万丈",
+    "popularity": 1.8819,
+    "profile_path": "/qiXnKaZheMiVyA1U2mX9tPdNA3T.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6466afc833a376011ec2cb89",
+      "character": "Tongpu (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 628
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1149055,
+    "known_for_department": "Acting",
+    "name": "Sachiko Kojima",
+    "original_name": "小島幸子",
+    "popularity": 1.2127,
+    "profile_path": "/1WsHUDLy7Jvi5I1VY6uAT4ARnpM.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6466afda2bcf6700e3b98b2a",
+      "character": "Angel (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 629
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3779786,
+    "known_for_department": "Visual Effects",
+    "name": "Michiko Sato",
+    "original_name": "Michiko Sato",
+    "popularity": 0.0305,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64670a812bcf6700fe5f7280",
+      "character": "Child B (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 633
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1246266,
+    "known_for_department": "Acting",
+    "name": "Arisa Ogasawara",
+    "original_name": "小笠原亜里沙",
+    "popularity": 0.8549,
+    "profile_path": "/iZtQW0a8Dc8B1mGh2jd8BmKMGwz.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64670abc33a3760158d8e6af",
+      "character": "Meifa Puzi (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 636
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 12199,
+    "known_for_department": "Acting",
+    "name": "Tamio Ohki",
+    "original_name": "大木民夫",
+    "popularity": 1.7433,
+    "profile_path": "/ixEU7F1vWpcm0MGqc04xXNGLpHz.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64670acea5046e0168362420",
+      "character": "Pao Puzi (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 637
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 111531,
+    "known_for_department": "Acting",
+    "name": "Masashi Ebara",
+    "original_name": "江原正士",
+    "popularity": 1.4989,
+    "profile_path": "/xJPCatQLQi75zc9YfWZo0gSpynq.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64670b13a5046e01058ac9f8",
+      "character": "Cowboy Andy von de Oniyate (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 639
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 111373,
+    "known_for_department": "Acting",
+    "name": "Takaya Hashi",
+    "original_name": "土師孝也",
+    "popularity": 1.4081,
+    "profile_path": "/qHt0Q7755oez1yvtShBalcXDv2h.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64670b2d006b0100e6b380d7",
+      "character": "Teddy Bomber (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 640
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 4069968,
+    "known_for_department": "Acting",
+    "name": "Takako Kodama",
+    "original_name": "児玉孝子",
+    "popularity": 0.3047,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64670b63c3514c01745b0d07",
+      "character": "Guest (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 641
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1253052,
+    "known_for_department": "Acting",
+    "name": "Hiromichi Kogami",
+    "original_name": "小上裕通",
+    "popularity": 0.523,
+    "profile_path": "/y2TkdTJEjCksFmYQ0BnY3Gtm9Wt.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6468c26533a3760101fac50f",
+      "character": "Newscaster (voice) (as Hiriomichi Ogami)",
+      "episode_count": 1
+     }
+    ],
+    "order": 642
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 553784,
+    "known_for_department": "Acting",
+    "name": "Junichi Sugawara",
+    "original_name": "菅原淳一",
+    "popularity": 0.9637,
+    "profile_path": "/qXa7XhMx0w8X6rUziMe5RL5esQ2.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6468c2b7006b010126f5d9e3",
+      "character": "TV Host A (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 645
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 148447,
+    "known_for_department": "Acting",
+    "name": "Sayaka Ohara",
+    "original_name": "大原さやか",
+    "popularity": 2.0161,
+    "profile_path": "/4lAqrOmkOP3U9Owwijtvc8PaCDx.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6468c2cf006b010126f5d9f2",
+      "character": "TV Host B (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 646
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 2681749,
+    "known_for_department": "Acting",
+    "name": "Mari Tomokawa",
+    "original_name": "友川まり",
+    "popularity": 0.1115,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6468c31aa5046e012467bb4b",
+      "character": "Reporter (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 647
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 85285,
+    "known_for_department": "Acting",
+    "name": "Chikao Ohtsuka",
+    "original_name": "大塚周夫",
+    "popularity": 1.3945,
+    "profile_path": "/j3UBKXO0c1lJaEx0SUbxlvSZCsI.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6468c32d006b010147e9ceff",
+      "character": "Dr. Londes (voice) (as Chikao Ohtsuka)",
+      "episode_count": 1
+     }
+    ],
+    "order": 648
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 1243822,
+    "known_for_department": "Acting",
+    "name": "Ruri Asano",
+    "original_name": "浅野るり",
+    "popularity": 0,
+    "profile_path": "/ncWuEXMKuVPHHLTpofioJ3xVxL8.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64715f96a199a60133278624",
+      "character": "Sally's Granddaughter (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 649
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1252706,
+    "known_for_department": "Acting",
+    "name": "Mami Horikoshi",
+    "original_name": "堀越真己",
+    "popularity": 0.6164,
+    "profile_path": "/jK5uy6yIlmUddfVvA8I8moS9YsO.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64715fad8813e400a8f42aef",
+      "character": "Clara (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 650
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 1247439,
+    "known_for_department": "Acting",
+    "name": "Ayumi Kida",
+    "original_name": "喜田あゆ美",
+    "popularity": 0,
+    "profile_path": "/eGT38uhbC2dJS6aVuPdHeWP0DfW.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64715fc09ae61300c4c71786",
+      "character": "Cain (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 651
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 592910,
+    "known_for_department": "Acting",
+    "name": "Shigeru Nakahara",
+    "original_name": "中原茂",
+    "popularity": 0.6519,
+    "profile_path": "/b1Yup2dGpo1LeOzgfbcvtd3IF41.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64715fea9ae61301257b7e6b",
+      "character": "Macintyre (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 653
+   },
+   {
+    "adult": true,
+    "gender": 1,
+    "id": 1255900,
+    "known_for_department": "Acting",
+    "name": "Kazumi Okushima",
+    "original_name": "奥島和美",
+    "popularity": 0,
+    "profile_path": null,
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "64715ffd9ae6130146677816",
+      "character": "Sean (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 654
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 571503,
+    "known_for_department": "Acting",
+    "name": "Ikuko Tani",
+    "original_name": "谷育子",
+    "popularity": 0.678,
+    "profile_path": "/xoqhlFF7mPEC6fuTwjxmnYHIOuD.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "647160139ae61301257b7e89",
+      "character": "Sally Yung (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 655
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 83930,
+    "known_for_department": "Acting",
+    "name": "Kenji Utsumi",
+    "original_name": "内海賢二",
+    "popularity": 1.4012,
+    "profile_path": "/8rNvgs40LJbCbjf7qFCfDeKBnIk.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "6471602cbe2d4900f9934069",
+      "character": "Appledelhi Siniz Hesap Lütfen (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 656
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 126288,
+    "known_for_department": "Acting",
+    "name": "Yoshiko Okamoto",
+    "original_name": "岡本嘉子",
+    "popularity": 0.6977,
+    "profile_path": "/lKSTx0nwcytbbIsw5o1xtzEdy3i.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "647166979408ec00c28e1b84",
+      "character": "Punches Mother (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 659
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 5234594,
+    "known_for_department": "Acting",
+    "name": "Masaru Hachinohe",
+    "original_name": "Masaru Hachinohe",
+    "popularity": 0.1617,
+    "profile_path": "/nE34dHVQ4mz3COx4EVJbPzOkSOT.jpg",
+    "total_episode_count": 1,
+    "roles": [
+     {
+      "credit_id": "67a7c5f508dff90318f0f5e1",
+      "character": "Ronny Spangen (voice)",
+      "episode_count": 1
+     }
+    ],
+    "order": 664
+   }
+  ],
+  "crew": [
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1516894,
+    "known_for_department": "Directing",
+    "name": "Isamu Imakake",
+    "original_name": "今掛勇",
+    "popularity": 0.8791,
+    "profile_path": "/lLxYq8SBm0EFTRLikbqMV5rcwVY.jpg",
+    "jobs": [
+     {
+      "credit_id": "61b3828296e30b00405c3f2d",
+      "job": "Set Designer",
+      "episode_count": 26
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 80936,
+    "known_for_department": "Art",
+    "name": "Junichi Higashi",
+    "original_name": "東潤一",
+    "popularity": 0.3747,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "60ce9fac9c24fc007938aa24",
+      "job": "Art Direction",
+      "episode_count": 26
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 56342,
+    "known_for_department": "Directing",
+    "name": "Shinichiro Watanabe",
+    "original_name": "渡辺信一郎",
+    "popularity": 1.8278,
+    "profile_path": "/AptCCXOt0n4pnTjvFau8GtFyysh.jpg",
+    "jobs": [
+     {
+      "credit_id": "63ae6b8f8741c40084422ab9",
+      "job": "Storyboard Artist",
+      "episode_count": 7
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 7
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 187,
+    "known_for_department": "Directing",
+    "name": "Tensai Okamura",
+    "original_name": "岡村天斎",
+    "popularity": 1.1356,
+    "profile_path": "/uOu6uNXRMDZKyXY47T9WTa0cbeY.jpg",
+    "jobs": [
+     {
+      "credit_id": "63ae6ea4be4b36007c115cf0",
+      "job": "Storyboard Artist",
+      "episode_count": 7
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 7
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 90696,
+    "known_for_department": "Directing",
+    "name": "Yoshiyuki Takei",
+    "original_name": "武井良幸",
+    "popularity": 0.5083,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6f3b57530e0080138cbe",
+      "job": "Storyboard Artist",
+      "episode_count": 4
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 4
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2076881,
+    "known_for_department": "Directing",
+    "name": "Kunihiro Mori",
+    "original_name": "森邦宏",
+    "popularity": 0.3535,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae715257530e00a35855e5",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 106577,
+    "known_for_department": "Directing",
+    "name": "Junichi Sato",
+    "original_name": "佐藤順一",
+    "popularity": 1.176,
+    "profile_path": "/ckKxvO5rmHG9nh4ZarKffR3iYUv.jpg",
+    "jobs": [
+     {
+      "credit_id": "63af1c2b27d9cc00c868e28e",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 590923,
+    "known_for_department": "Directing",
+    "name": "Umanosuke Iida",
+    "original_name": "飯田馬之介",
+    "popularity": 0.6179,
+    "profile_path": "/8nbGrW2ddcAAswhEEE25BszMpe4.jpg",
+    "jobs": [
+     {
+      "credit_id": "63af1efec56d2d00a981c67c",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1089629,
+    "known_for_department": "Directing",
+    "name": "Yuji Yamaguchi",
+    "original_name": "山口祐司",
+    "popularity": 0.5784,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "681087ed930c895e280fb3b1",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 81853,
+    "known_for_department": "Directing",
+    "name": "Shigeyasu Yamauchi",
+    "original_name": "山内重保",
+    "popularity": 0.2135,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1df827d9cc008a2ea638",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 99202,
+    "known_for_department": "Directing",
+    "name": "Mitsuru Hongo",
+    "original_name": "本郷みつる",
+    "popularity": 0.6361,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af21605ad76b0085e5b364",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 90695,
+    "known_for_department": "Directing",
+    "name": "Kazuki Akane",
+    "original_name": "赤根和樹",
+    "popularity": 0.5742,
+    "profile_path": "/ghmSUch82sPc6rlhwnHnMxC1UTR.jpg",
+    "jobs": [
+     {
+      "credit_id": "61a5f2a100508a009107a150",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 84196,
+    "known_for_department": "Visual Effects",
+    "name": "Toshiyuki Tsuru",
+    "original_name": "都留稔幸",
+    "popularity": 1.0567,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "619807a252dc7f002aba4e15",
+      "job": "Storyboard Artist",
+      "episode_count": 1
+     }
+    ],
+    "department": "Art",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1845102,
+    "known_for_department": "Camera",
+    "name": "Youichi Ogami",
+    "original_name": "大神洋一",
+    "popularity": 0.5693,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "5da2236fb84f94001599de27",
+      "job": "Director of Photography",
+      "episode_count": 26
+     }
+    ],
+    "department": "Camera",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1783232,
+    "known_for_department": "Crew",
+    "name": "Toshio Hasegawa",
+    "original_name": "長谷川敏生",
+    "popularity": 0.3979,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "61a5f2fb180dea0025f285ac",
+      "job": "Special Effects",
+      "episode_count": 26
+     }
+    ],
+    "department": "Crew",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 56342,
+    "known_for_department": "Directing",
+    "name": "Shinichiro Watanabe",
+    "original_name": "渡辺信一郎",
+    "popularity": 1.8278,
+    "profile_path": "/AptCCXOt0n4pnTjvFau8GtFyysh.jpg",
+    "jobs": [
+     {
+      "credit_id": "603decd2ad50f0002a20e371",
+      "job": "Series Director",
+      "episode_count": 26
+     }
+    ],
+    "department": "Directing",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 90696,
+    "known_for_department": "Directing",
+    "name": "Yoshiyuki Takei",
+    "original_name": "武井良幸",
+    "popularity": 0.5083,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "5cebcb05c3a368547f23a1fd",
+      "job": "Director",
+      "episode_count": 8
+     }
+    ],
+    "department": "Directing",
+    "total_episode_count": 8
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1254051,
+    "known_for_department": "Directing",
+    "name": "Ikuro Sato",
+    "original_name": "佐藤育郎",
+    "popularity": 0.6742,
+    "profile_path": "/vArhsDXI7cjnpjNyOCQoCRahKHn.jpg",
+    "jobs": [
+     {
+      "credit_id": "5ceb12b40e0a265cded5ef05",
+      "job": "Director",
+      "episode_count": 7
+     }
+    ],
+    "department": "Directing",
+    "total_episode_count": 7
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2076881,
+    "known_for_department": "Directing",
+    "name": "Kunihiro Mori",
+    "original_name": "森邦宏",
+    "popularity": 0.3535,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "5cebc9480e0a261bcfcf198e",
+      "job": "Director",
+      "episode_count": 6
+     }
+    ],
+    "department": "Directing",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2322643,
+    "known_for_department": "Directing",
+    "name": "Hirokazu Yamada",
+    "original_name": "山田弘和",
+    "popularity": 0.6405,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "5cebcece0e0a265cded73679",
+      "job": "Director",
+      "episode_count": 4
+     }
+    ],
+    "department": "Directing",
+    "total_episode_count": 4
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1063221,
+    "known_for_department": "Directing",
+    "name": "Tetsuya Watanabe",
+    "original_name": "渡邊哲哉",
+    "popularity": 0.5354,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "5cebcc9e9251415450c1990c",
+      "job": "Director",
+      "episode_count": 1
+     }
+    ],
+    "department": "Directing",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 553392,
+    "known_for_department": "Editing",
+    "name": "Tomoaki Tsurubuchi",
+    "original_name": "鶴渕友彰",
+    "popularity": 0.5655,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "61a12dc8c048a90043dd67f4",
+      "job": "Editor",
+      "episode_count": 26
+     }
+    ],
+    "department": "Editing",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 68921,
+    "known_for_department": "Production",
+    "name": "Masahiko Minami",
+    "original_name": "南雅彦",
+    "popularity": 0.5162,
+    "profile_path": "/36iayCTbXRFD5O5yO3Xbj4rrMWJ.jpg",
+    "jobs": [
+     {
+      "credit_id": "576e219c9251412f3b001b3d",
+      "job": "Producer",
+      "episode_count": 26
+     }
+    ],
+    "department": "Production",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 104721,
+    "known_for_department": "Production",
+    "name": "Kazuhiko Ikeguchi",
+    "original_name": "池口和彦",
+    "popularity": 0.4931,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "576e2193c3a3685674003623",
+      "job": "Producer",
+      "episode_count": 26
+     }
+    ],
+    "department": "Production",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 186,
+    "known_for_department": "Sound",
+    "name": "Yoko Kanno",
+    "original_name": "菅野よう子",
+    "popularity": 0.8233,
+    "profile_path": "/6ArCsK3oHUMvJF4KJNw9HglttFt.jpg",
+    "jobs": [
+     {
+      "credit_id": "603dec8d3a4a1200450a2fed",
+      "job": "Original Music Composer",
+      "episode_count": 26
+     }
+    ],
+    "department": "Sound",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 126267,
+    "known_for_department": "Sound",
+    "name": "Katsuyoshi Kobayashi",
+    "original_name": "小林克良",
+    "popularity": 0.3403,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "5af3148ac3a36855b600f8e3",
+      "job": "Sound Director",
+      "episode_count": 26
+     }
+    ],
+    "department": "Sound",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 12178,
+    "known_for_department": "Visual Effects",
+    "name": "Hiroyuki Okiura",
+    "original_name": "沖浦啓之",
+    "popularity": 1.1298,
+    "profile_path": "/rMmavTg6TqMfv5r0ZifQvay639f.jpg",
+    "jobs": [
+     {
+      "credit_id": "60417c68db70580046365045",
+      "job": "Opening/Ending Animation",
+      "episode_count": 26
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2404423,
+    "known_for_department": "Visual Effects",
+    "name": "Koichi Horikawa",
+    "original_name": "堀川耕一",
+    "popularity": 0.3212,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf374d7fbda00905c600b",
+      "job": "Key Animation",
+      "episode_count": 16
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 16
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2679096,
+    "known_for_department": "Visual Effects",
+    "name": "Hiroshi Osaka",
+    "original_name": "逢坂浩司",
+    "popularity": 0.7406,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae70e5c56d2d0089b0def9",
+      "job": "Animation Director",
+      "episode_count": 3
+     },
+     {
+      "credit_id": "636bf3a6c2bcc6009b1d150e",
+      "job": "Key Animation",
+      "episode_count": 11
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 14
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2498777,
+    "known_for_department": "Visual Effects",
+    "name": "Tadaaki Miyata",
+    "original_name": "宮田忠明",
+    "popularity": 0.6383,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6c5cbe4b3600b63b432f",
+      "job": "Key Animation",
+      "episode_count": 14
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 14
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1847858,
+    "known_for_department": "Visual Effects",
+    "name": "Yoshiyuki Ito",
+    "original_name": "伊藤嘉之",
+    "popularity": 1.0013,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6c6657530e00e1831e19",
+      "job": "Key Animation",
+      "episode_count": 13
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 13
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3027043,
+    "known_for_department": "Visual Effects",
+    "name": "Tsunenori Saito",
+    "original_name": "斎藤恒徳",
+    "popularity": 0.5468,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6c4a8741c4008cb794a3",
+      "job": "Key Animation",
+      "episode_count": 13
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 13
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1848283,
+    "known_for_department": "Visual Effects",
+    "name": "Takahiro Komori",
+    "original_name": "小森高博",
+    "popularity": 0.392,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae702820e6a5007c66f79d",
+      "job": "Animation Director",
+      "episode_count": 4
+     },
+     {
+      "credit_id": "63ae6c61be4b36008a6d26df",
+      "job": "Key Animation",
+      "episode_count": 9
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 13
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3773929,
+    "known_for_department": "Visual Effects",
+    "name": "Yutaka Kamogawa",
+    "original_name": "鴨川浩",
+    "popularity": 0.3125,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6c2620e6a5008c8ff134",
+      "job": "Key Animation",
+      "episode_count": 12
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 12
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1921270,
+    "known_for_department": "Visual Effects",
+    "name": "Yutaka Nakamura",
+    "original_name": "中村豊",
+    "popularity": 0.8574,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "61980892abdafc002a23e71b",
+      "job": "Key Animation",
+      "episode_count": 12
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 12
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1450920,
+    "known_for_department": "Visual Effects",
+    "name": "Toshihiro Kawamoto",
+    "original_name": "川元利浩",
+    "popularity": 0.5619,
+    "profile_path": "/6AJxVxH6zwUVDMrjUv5ZkR9v3aX.jpg",
+    "jobs": [
+     {
+      "credit_id": "63ae6c0f8741c400e038ecb0",
+      "job": "Animation Director",
+      "episode_count": 5
+     },
+     {
+      "credit_id": "63af25461d1bf400a02d7494",
+      "job": "Supervising Animation Director",
+      "episode_count": 1
+     },
+     {
+      "credit_id": "63ae6eb25ad76b00ae8fcf59",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 11
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1848180,
+    "known_for_department": "Visual Effects",
+    "name": "Hiroki Kanno",
+    "original_name": "菅野宏紀",
+    "popularity": 0.6149,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf3b61684f700c4e97b8f",
+      "job": "Key Animation",
+      "episode_count": 9
+     },
+     {
+      "credit_id": "63af1c345ad76b007dc70938",
+      "job": "Animation Director",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 11
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1324613,
+    "known_for_department": "Directing",
+    "name": "Hiroshi Takeuchi",
+    "original_name": "竹内浩志",
+    "popularity": 0.892,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6b99be4b3600b63b42e1",
+      "job": "Animation Director",
+      "episode_count": 5
+     },
+     {
+      "credit_id": "636bf39b21621b007dd886f6",
+      "job": "Key Animation",
+      "episode_count": 4
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 9
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3741713,
+    "known_for_department": "Visual Effects",
+    "name": "Kazumi Minahiro",
+    "original_name": "Kazumi Minahiro",
+    "popularity": 0.1571,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf38b21621b007dd886f0",
+      "job": "Key Animation",
+      "episode_count": 8
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 8
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3074620,
+    "known_for_department": "Visual Effects",
+    "name": "Yoshiyuki Kodaira",
+    "original_name": "小平佳幸",
+    "popularity": 0.5765,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae70ee57530e00a35855c3",
+      "job": "Key Animation",
+      "episode_count": 8
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 8
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2798972,
+    "known_for_department": "Visual Effects",
+    "name": "Takenori Tsukuma",
+    "original_name": "津熊健徳",
+    "popularity": 1.3925,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6ef220e6a500e0f286b7",
+      "job": "Key Animation",
+      "episode_count": 7
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 7
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 1504293,
+    "known_for_department": "Visual Effects",
+    "name": "Hiromitsu Morishita",
+    "original_name": "森下博光",
+    "popularity": 0.4462,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6e4d20e6a500e0f28663",
+      "job": "Key Animation",
+      "episode_count": 7
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 7
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 550655,
+    "known_for_department": "Visual Effects",
+    "name": "Tooru Yoshida",
+    "original_name": "吉田徹",
+    "popularity": 0.7928,
+    "profile_path": "/mPgpY9iwDTwhoJ245FTpbvfn8K.jpg",
+    "jobs": [
+     {
+      "credit_id": "63ae6ee71f748b00a0f1c43f",
+      "job": "Key Animation",
+      "episode_count": 7
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 7
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1424868,
+    "known_for_department": "Directing",
+    "name": "Koichi Hatsumi",
+    "original_name": "初見浩一",
+    "popularity": 0.709,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae72018741c400e038eee8",
+      "job": "Key Animation",
+      "episode_count": 7
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 7
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1722277,
+    "known_for_department": "Directing",
+    "name": "Yasuhiro Irie",
+    "original_name": "入江泰浩",
+    "popularity": 0.4864,
+    "profile_path": "/pWS4BJmbHFKtveiOlgW7WhAP41h.jpg",
+    "jobs": [
+     {
+      "credit_id": "63af1c69be4b36007c119cce",
+      "job": "Key Animation",
+      "episode_count": 6
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3498857,
+    "known_for_department": "Visual Effects",
+    "name": "Kohei Yoneyama",
+    "original_name": "米山浩平",
+    "popularity": 0.5086,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6fa4c56d2d0089b0de79",
+      "job": "Key Animation",
+      "episode_count": 6
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1573346,
+    "known_for_department": "Visual Effects",
+    "name": "Takeshi Ito",
+    "original_name": "伊藤岳史",
+    "popularity": 0.6539,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf3151684f70083db0cee",
+      "job": "Key Animation",
+      "episode_count": 6
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2881221,
+    "known_for_department": "Visual Effects",
+    "name": "Yuji Miyashita",
+    "original_name": "宮下雄次",
+    "popularity": 0.4425,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6f62c56d2d00f30e59b5",
+      "job": "Key Animation",
+      "episode_count": 6
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2160179,
+    "known_for_department": "Visual Effects",
+    "name": "Toshiyuki Kono",
+    "original_name": "河野利幸",
+    "popularity": 0.5579,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae705520e6a500e0f28733",
+      "job": "Key Animation",
+      "episode_count": 6
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2905458,
+    "known_for_department": "Visual Effects",
+    "name": "Seiichi Hashimoto",
+    "original_name": "橋本誠一",
+    "popularity": 0.5684,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6f6b5ad76b00cf417d6c",
+      "job": "Key Animation",
+      "episode_count": 6
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1643941,
+    "known_for_department": "Visual Effects",
+    "name": "Eiji Nakada",
+    "original_name": "中田栄治",
+    "popularity": 0.3268,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6f855ad76b00e6f7fa11",
+      "job": "Key Animation",
+      "episode_count": 5
+     },
+     {
+      "credit_id": "63af1e61be4b3600b63b807e",
+      "job": "Animation Director",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 6
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2879054,
+    "known_for_department": "Visual Effects",
+    "name": "Yosuji Kudo",
+    "original_name": "工藤誉寿治",
+    "popularity": 0.9475,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6d0dbe4b3600d73f54b0",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2382965,
+    "known_for_department": "Visual Effects",
+    "name": "Toshiyuki Fujisawa",
+    "original_name": "藤澤俊幸",
+    "popularity": 0.7882,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6d125ad76b0085e57366",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 2484533,
+    "known_for_department": "Visual Effects",
+    "name": "Yuko Inoue",
+    "original_name": "井ノ上ユウ子",
+    "popularity": 0.8677,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6ca77ef3811f58c9fb46",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2859897,
+    "known_for_department": "Visual Effects",
+    "name": "Takuro Shinbo",
+    "original_name": "しんぼたくろう",
+    "popularity": 0.3439,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6f59be4b3600d73f5583",
+      "job": "Animation Director",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2000640,
+    "known_for_department": "Directing",
+    "name": "Hiroshi Koujina",
+    "original_name": "神志那弘志",
+    "popularity": 0.7453,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6ba75ad76b00cf417c01",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3758662,
+    "known_for_department": "Visual Effects",
+    "name": "Akira Matsunaga",
+    "original_name": "松永晃",
+    "popularity": 0.3926,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6f795ad76b0085e5746b",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3773278,
+    "known_for_department": "Visual Effects",
+    "name": "Hiroyuki Mori",
+    "original_name": "森寛之",
+    "popularity": 0.3161,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6f72c56d2d007c82e4ed",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3850598,
+    "known_for_department": "Visual Effects",
+    "name": "Tomoko Tanifuji",
+    "original_name": "谷藤朋子",
+    "popularity": 0.421,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6cfd5ad76b0094c7285c",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 1780560,
+    "known_for_department": "Visual Effects",
+    "name": "Ai Kikuchi",
+    "original_name": "菊池愛",
+    "popularity": 0.2133,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6cae57530e0080138bc3",
+      "job": "Key Animation",
+      "episode_count": 5
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 5
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3567141,
+    "known_for_department": "Visual Effects",
+    "name": "Sai Yamane",
+    "original_name": "Sai Yamane",
+    "popularity": 0.1934,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6c2c8741c40084422b00",
+      "job": "Key Animation",
+      "episode_count": 4
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 4
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2645235,
+    "known_for_department": "Visual Effects",
+    "name": "Yasuhiro Seo",
+    "original_name": "瀬尾康博",
+    "popularity": 0.7,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6ee05ad76b0094c72904",
+      "job": "Key Animation",
+      "episode_count": 4
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 4
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3741722,
+    "known_for_department": "Visual Effects",
+    "name": "Kunihiko Ito",
+    "original_name": "Kunihiko Ito",
+    "popularity": 0.1301,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae70fb8741c4008cb79664",
+      "job": "Key Animation",
+      "episode_count": 3
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 2056197,
+    "known_for_department": "Visual Effects",
+    "name": "Chiharu Sato",
+    "original_name": "佐藤千春",
+    "popularity": 0.6525,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af22cabe4b3600b63b8184",
+      "job": "Key Animation",
+      "episode_count": 3
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1504283,
+    "known_for_department": "Visual Effects",
+    "name": "Ken Ootsuka",
+    "original_name": "大塚健",
+    "popularity": 0.405,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "61a5f2bb00508a006673a5a2",
+      "job": "Key Animation",
+      "episode_count": 3
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2068555,
+    "known_for_department": "Visual Effects",
+    "name": "Hideki Inoue",
+    "original_name": "井上英紀",
+    "popularity": 0.6003,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1e1bbe4b360082828000",
+      "job": "Key Animation",
+      "episode_count": 3
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1847885,
+    "known_for_department": "Visual Effects",
+    "name": "Takashi Tomioka",
+    "original_name": "富岡隆司",
+    "popularity": 0.6045,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf337f14dad00b1b74dda",
+      "job": "Key Animation",
+      "episode_count": 3
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3216344,
+    "known_for_department": "Visual Effects",
+    "name": "Futoshi Oonami",
+    "original_name": "大浪太",
+    "popularity": 0.1807,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf49bd7fbda008874adc5",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1847884,
+    "known_for_department": "Visual Effects",
+    "name": "Koji Sugiura",
+    "original_name": "杉浦幸次",
+    "popularity": 0.6984,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6e5c8741c400e038ed90",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3851116,
+    "known_for_department": "Visual Effects",
+    "name": "Hideto Natsumeda",
+    "original_name": "Hideto Natsumeda",
+    "popularity": 0.0533,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1c801d1bf400a02d720b",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1567478,
+    "known_for_department": "Visual Effects",
+    "name": "Daisuke Yoshida",
+    "original_name": "吉田大輔",
+    "popularity": 0.1107,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1e107ef3811fab6439ba",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1704795,
+    "known_for_department": "Visual Effects",
+    "name": "Hideyuki Motohashi",
+    "original_name": "本橋秀之",
+    "popularity": 0.4467,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "61a5f2a83dc313002d282d36",
+      "job": "Animation Director",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 2159760,
+    "known_for_department": "Visual Effects",
+    "name": "Mariko Oka",
+    "original_name": "岡真里子",
+    "popularity": 0.6875,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1e15c56d2d0096d3497f",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 3202638,
+    "known_for_department": "Visual Effects",
+    "name": "Katsutoshi Tsunoda",
+    "original_name": "津野田勝敏",
+    "popularity": 0.5862,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf2daffd44d00b4a4ccc1",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 3039050,
+    "known_for_department": "Visual Effects",
+    "name": "Yuriko Nagaya",
+    "original_name": "長屋侑利子",
+    "popularity": 0.8176,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6e745ad76b00cf417d0c",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1239381,
+    "known_for_department": "Directing",
+    "name": "Takao Abo",
+    "original_name": "阿保孝雄",
+    "popularity": 0.6164,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af22cf8741c400bfdf8445",
+      "job": "Key Animation",
+      "episode_count": 2
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1506154,
+    "known_for_department": "Directing",
+    "name": "Akitoshi Yokoyama",
+    "original_name": "横山彰利",
+    "popularity": 1.5892,
+    "profile_path": "/fr1tuJfqALoYg7FmXmZe3dh1CIp.jpg",
+    "jobs": [
+     {
+      "credit_id": "636bf2cbc2bcc6009b1d14ed",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1982965,
+    "known_for_department": "Visual Effects",
+    "name": "Atsushi Aono",
+    "original_name": "青野厚司",
+    "popularity": 1.2125,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1d79be4b360091a0660b",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1848201,
+    "known_for_department": "Visual Effects",
+    "name": "Kazunobu Hoshi",
+    "original_name": "星和伸",
+    "popularity": 0.5664,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6e578741c4007c7012d8",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3851117,
+    "known_for_department": "Visual Effects",
+    "name": "Yuki Tsuboi",
+    "original_name": "坪井勇樹",
+    "popularity": 0.1494,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1ca3c56d2d007c831de6",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 2495593,
+    "known_for_department": "Visual Effects",
+    "name": "Mika Takahashi",
+    "original_name": "高橋美香",
+    "popularity": 1.9625,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af21bc57530e00e1835c20",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2883949,
+    "known_for_department": "Visual Effects",
+    "name": "Tetsuya Sato",
+    "original_name": "佐藤哲也",
+    "popularity": 0.6205,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6e69be4b3600d73f5536",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 2057061,
+    "known_for_department": "Visual Effects",
+    "name": "Kumi Horii",
+    "original_name": "堀井久美",
+    "popularity": 0.3841,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af260a5ad76b007dc70bd7",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1450953,
+    "known_for_department": "Visual Effects",
+    "name": "Noriyasu Yamauchi",
+    "original_name": "山内則康",
+    "popularity": 0.7933,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae6ca17ef3811f6c15b268",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1847857,
+    "known_for_department": "Visual Effects",
+    "name": "Norimitsu Suzuki",
+    "original_name": "鈴木典光",
+    "popularity": 0.5983,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae7206c56d2d00a981842f",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2498371,
+    "known_for_department": "Visual Effects",
+    "name": "Tomohiro Takayama",
+    "original_name": "高山朋浩",
+    "popularity": 0.3787,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af260227d9cc00ae3c7b31",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 570240,
+    "known_for_department": "Visual Effects",
+    "name": "Nobutake Ito",
+    "original_name": "伊東伸高",
+    "popularity": 0.8746,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf36721621b00cd614f9d",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 2502866,
+    "known_for_department": "Visual Effects",
+    "name": "Miwa Sakai",
+    "original_name": "堺美和",
+    "popularity": 0.1227,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af21de8741c400e0392d07",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2199435,
+    "known_for_department": "Visual Effects",
+    "name": "Masahiro Kase",
+    "original_name": "加瀬政広",
+    "popularity": 0.1347,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae71ed1f748b0082376721",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 934708,
+    "known_for_department": "Visual Effects",
+    "name": "Akio Takami",
+    "original_name": "高見明男",
+    "popularity": 1.0918,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf3ee0499f200a661ee86",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1456654,
+    "known_for_department": "Directing",
+    "name": "Hiroaki Yoshikawa",
+    "original_name": "吉川博明",
+    "popularity": 0.6021,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af21f8be4b36007c119e36",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3825358,
+    "known_for_department": "Visual Effects",
+    "name": "Miho Okiayu",
+    "original_name": "Miho Okiayu",
+    "popularity": 0.103,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af255b27d9cc00c868e4e6",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1649495,
+    "known_for_department": "Visual Effects",
+    "name": "Takuji Yoshimoto",
+    "original_name": "吉本拓二",
+    "popularity": 0.7165,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af2555c56d2d0096d34ba0",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 2254237,
+    "known_for_department": "Visual Effects",
+    "name": "Madoka Hirayama",
+    "original_name": "平山円",
+    "popularity": 0.298,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af2612c56d2d00f30e9abc",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1516894,
+    "known_for_department": "Directing",
+    "name": "Isamu Imakake",
+    "original_name": "今掛勇",
+    "popularity": 0.8791,
+    "profile_path": "/lLxYq8SBm0EFTRLikbqMV5rcwVY.jpg",
+    "jobs": [
+     {
+      "credit_id": "61b3833796e30b00405c404d",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1405406,
+    "known_for_department": "Visual Effects",
+    "name": "Shinya Takahashi",
+    "original_name": "高橋しんや",
+    "popularity": 0.4539,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "636bf35cd7fbda008874ad91",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 3851128,
+    "known_for_department": "Visual Effects",
+    "name": "Takeo Tominaga",
+    "original_name": "Takeo Tominaga",
+    "popularity": 0.1075,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63af1eb4c56d2d0096d349b4",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 2063239,
+    "known_for_department": "Visual Effects",
+    "name": "Masami Goto",
+    "original_name": "後藤雅巳",
+    "popularity": 0.7584,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "63ae706857530e00e1831f83",
+      "job": "Key Animation",
+      "episode_count": 1
+     }
+    ],
+    "department": "Visual Effects",
+    "total_episode_count": 1
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 68919,
+    "known_for_department": "Writing",
+    "name": "Keiko Nobumoto",
+    "original_name": "信本敬子",
+    "popularity": 0.9279,
+    "profile_path": "/blQKGYG3QwsUnslEcoIMWEkbEMk.jpg",
+    "jobs": [
+     {
+      "credit_id": "54e3a263c3a368454d009d53",
+      "job": "Writer",
+      "episode_count": 9
+     },
+     {
+      "credit_id": "658cfc252afb255f1d0c9824",
+      "job": "Series Composition",
+      "episode_count": 26
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 35
+   },
+   {
+    "adult": false,
+    "gender": 0,
+    "id": 4018421,
+    "known_for_department": "Writing",
+    "name": "Hajime Yatate",
+    "original_name": "矢立肇",
+    "popularity": 0.4707,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "6a0cf327fe050f60c70c082d",
+      "job": "Original Concept",
+      "episode_count": 26
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 26
+   },
+   {
+    "adult": false,
+    "gender": 1,
+    "id": 98266,
+    "known_for_department": "Writing",
+    "name": "Michiko Yokote",
+    "original_name": "横手美智子",
+    "popularity": 1.4545,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "52589bfe760ee346615ffcf6",
+      "job": "Writer",
+      "episode_count": 8
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 8
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 1668073,
+    "known_for_department": "Writing",
+    "name": "Akihiko Inari",
+    "original_name": "稲荷昭彦",
+    "popularity": 0.5243,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "5cec086fc3a36858da1f32ec",
+      "job": "Writer",
+      "episode_count": 3
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 70214,
+    "known_for_department": "Writing",
+    "name": "Dai Sato",
+    "original_name": "佐藤大",
+    "popularity": 1.0405,
+    "profile_path": "/p42mP2dvxKXz6JQ5M8LYlXhaYby.jpg",
+    "jobs": [
+     {
+      "credit_id": "5cec06a0c3a36858da1f2eae",
+      "job": "Writer",
+      "episode_count": 3
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 65441,
+    "known_for_department": "Writing",
+    "name": "Sadayuki Murai",
+    "original_name": "村井さだゆき",
+    "popularity": 0.8404,
+    "profile_path": "/7VPZKq7XCMchB0QvK4au0zzwTZE.jpg",
+    "jobs": [
+     {
+      "credit_id": "5cebcb139251416be3bd4811",
+      "job": "Writer",
+      "episode_count": 3
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 3
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 56342,
+    "known_for_department": "Directing",
+    "name": "Shinichiro Watanabe",
+    "original_name": "渡辺信一郎",
+    "popularity": 1.8278,
+    "profile_path": "/AptCCXOt0n4pnTjvFau8GtFyysh.jpg",
+    "jobs": [
+     {
+      "credit_id": "5cec40a5c3a3685a161f9ca3",
+      "job": "Writer",
+      "episode_count": 2
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 2
+   },
+   {
+    "adult": false,
+    "gender": 2,
+    "id": 554611,
+    "known_for_department": "Writing",
+    "name": "Ryota Yamaguchi",
+    "original_name": "山口亮太",
+    "popularity": 1.031,
+    "profile_path": null,
+    "jobs": [
+     {
+      "credit_id": "61a5f29c85c0a20044eab708",
+      "job": "Writer",
+      "episode_count": 1
+     }
+    ],
+    "department": "Writing",
+    "total_episode_count": 1
+   }
+  ]
+ },
+ "content_ratings": {
+  "results": [
+   {
+    "descriptors": [],
+    "iso_3166_1": "DE",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "US",
+    "rating": "TV-14"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "AU",
+    "rating": "M"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "GB",
+    "rating": "15"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "BR",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "PT",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "AT",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "IE",
+    "rating": "15"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "CH",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "PL",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "HU",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "CZ",
+    "rating": "18+"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "RO",
+    "rating": "AP"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "MX",
+    "rating": "B-15"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "FI",
+    "rating": "K16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "CA",
+    "rating": "14+"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "KR",
+    "rating": "19"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "AR",
+    "rating": "SAM 16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "FR",
+    "rating": "TP"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "IN",
+    "rating": "A"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "IT",
+    "rating": "VM14"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "MY",
+    "rating": "18"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "NL",
+    "rating": "12"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "NZ",
+    "rating": "M"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "RU",
+    "rating": "12+"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "SG",
+    "rating": "PG13"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "ES",
+    "rating": "16"
+   },
+   {
+    "descriptors": [],
+    "iso_3166_1": "TR",
+    "rating": "18+"
+   }
+  ]
+ }
+}

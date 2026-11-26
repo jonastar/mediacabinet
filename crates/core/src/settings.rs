@@ -1,0 +1,567 @@
+//! Settings as a file: how a server is set up, to move it or to set one up for
+//! tests. Not what it found or remembers (titles, files, watch history).
+//!
+//! Entries are matched by name (folders by path, webhooks by URL, sign-in
+//! providers by key), so importing twice changes nothing more. Nothing is ever
+//! removed. Exports hold no passwords or secrets; an import may.
+//! Format: docs/settings-file.md.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
+
+use crate::accounts::{self, AccountError, User, UserStatus};
+use crate::library::{self, Library, LibraryError, NewRoot, RootChanges};
+use crate::sign_in::SignInError;
+use crate::sign_in::providers;
+use crate::tasks::{self, Kind, Scope, Trigger};
+use crate::webhooks::{self, WebhookError, WebhookInput};
+use crate::{catalog, guests};
+
+/// The newest format this version reads, and the one it writes.
+pub const VERSION: u32 = 1;
+
+#[derive(Debug, thiserror::Error)]
+pub enum SettingsError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Db(#[from] sqlx::Error),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsFile {
+    pub version: u32,
+    #[serde(default)]
+    pub users: Vec<UserEntry>,
+    #[serde(default)]
+    pub libraries: Vec<LibraryEntry>,
+    #[serde(default)]
+    pub sign_in: SignInEntry,
+    #[serde(default)]
+    pub webhooks: Vec<WebhookEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserEntry {
+    pub name: String,
+    #[serde(default)]
+    pub admin: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<UserStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub incognito: Option<bool>,
+    /// Never exported.
+    #[serde(default, skip_serializing)]
+    pub password: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LibraryEntry {
+    pub name: String,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<String>,
+    #[serde(default)]
+    pub roots: Vec<RootEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RootEntry {
+    /// Relative paths are from the settings file's folder.
+    pub path: String,
+    /// `adaptive` when left out, or `read_only` in a folder library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_policy: Option<String>,
+    /// Left out: follows the library's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
+    /// New series and movies of the library go here.
+    #[serde(default)]
+    pub new_items: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignInEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guests: Option<bool>,
+    #[serde(default)]
+    pub providers: Vec<ProviderEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderEntry {
+    pub key: String,
+    #[serde(flatten)]
+    pub settings: providers::Settings,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WebhookEntry {
+    #[serde(default)]
+    pub name: String,
+    pub url: String,
+    #[serde(default)]
+    pub event_types: Vec<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    /// Never exported.
+    #[serde(default, skip_serializing)]
+    pub secret: Option<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// What an import did, and what it couldn't.
+#[derive(Debug, Default, PartialEq)]
+pub struct Report {
+    pub added: Vec<String>,
+    pub updated: Vec<String>,
+    /// Entries left out, and things to do by hand.
+    pub warnings: Vec<String>,
+}
+
+pub fn parse(json: &str) -> Result<SettingsFile, SettingsError> {
+    #[derive(Deserialize)]
+    struct Version {
+        version: u32,
+    }
+    // Read first: a newer file may have fields this version doesn't know.
+    let Version { version } = serde_json::from_str(json)?;
+    if version == 0 || version > VERSION {
+        return Err(SettingsError::Invalid(format!(
+            "This file is settings version {version}; this server reads up to {VERSION}."
+        )));
+    }
+    Ok(serde_json::from_str(json)?)
+}
+
+// ── Export ────────────────────────────────────────────────────────────────
+
+pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
+    let users = accounts::list(pool)
+        .await?
+        .into_iter()
+        .map(|u| UserEntry {
+            name: u.name,
+            admin: u.is_admin,
+            email: u.email,
+            status: (u.status != UserStatus::Active).then_some(u.status),
+            incognito: u.incognito.then_some(true),
+            password: None,
+        })
+        .collect();
+    let libraries = library::list(pool)
+        .await
+        .map_err(library_error)?
+        .into_iter()
+        .map(|l| LibraryEntry {
+            layout: (l.kind != "folders").then_some(l.layout_template),
+            name: l.name,
+            kind: l.kind,
+            inbox: l.inbox_path,
+            roots: l
+                .roots
+                .into_iter()
+                .map(|r| RootEntry {
+                    path: r.path,
+                    write_policy: Some(r.write_policy),
+                    layout: (!(r.inherits_top && r.inherits_file)).then_some(r.layout_template),
+                    new_items: r.is_import_target,
+                })
+                .collect(),
+        })
+        .collect();
+    let sign_in = SignInEntry {
+        password: Some(providers::password_sign_in(pool, None).await?),
+        guests: Some(guests::enabled(pool, None).await?),
+        providers: providers::list(pool)
+            .await?
+            .into_iter()
+            .filter(|p| !p.from_env())
+            .map(|p| ProviderEntry {
+                key: p.key,
+                settings: p.settings,
+            })
+            .collect(),
+    };
+    let webhooks = webhooks::list(pool)
+        .await
+        .map_err(webhook_error)?
+        .into_iter()
+        .map(|w| WebhookEntry {
+            name: w.name,
+            url: w.url,
+            event_types: w.event_types,
+            enabled: w.enabled,
+            secret: None,
+        })
+        .collect();
+    Ok(SettingsFile {
+        version: VERSION,
+        users,
+        libraries,
+        sign_in,
+        webhooks,
+    })
+}
+
+// ── Import ────────────────────────────────────────────────────────────────
+
+/// Applies `file`, taking relative paths from `base`. New folders are queued for
+/// a scan, which starts when the server next does.
+pub async fn import(
+    pool: &SqlitePool,
+    file: &SettingsFile,
+    base: &Path,
+) -> Result<Report, SettingsError> {
+    let mut report = Report::default();
+    for user in &file.users {
+        import_user(pool, user, &mut report).await?;
+    }
+    for entry in &file.libraries {
+        import_library(pool, entry, base, &mut report).await?;
+    }
+    import_sign_in(pool, &file.sign_in, &mut report).await?;
+    for webhook in &file.webhooks {
+        import_webhook(pool, webhook, &mut report).await?;
+    }
+    Ok(report)
+}
+
+/// The same name with other capitals is the same user, as for signing in.
+async fn user_named(pool: &SqlitePool, name: &str) -> Result<Option<User>, SettingsError> {
+    Ok(accounts::list(pool)
+        .await?
+        .into_iter()
+        .find(|u| u.name.to_lowercase() == name.trim().to_lowercase()))
+}
+
+async fn import_user(
+    pool: &SqlitePool,
+    entry: &UserEntry,
+    report: &mut Report,
+) -> Result<(), SettingsError> {
+    let what = format!("user {}", entry.name);
+    let fail = |e| account_error(&entry.name, e);
+    let status = entry.status.unwrap_or(UserStatus::Active);
+    let user = match user_named(pool, &entry.name).await? {
+        Some(user) => user,
+        None => {
+            report.added.push(what.clone());
+            if entry.admin && accounts::setup_needed(pool).await? && unclaimed(pool).await? {
+                // A new server's admin, still waiting for its name.
+                let id = catalog::ensure_default_user(pool).await?;
+                accounts::update(pool, id, Some(&entry.name), None, None)
+                    .await
+                    .map_err(fail)?
+            } else {
+                match &entry.password {
+                    Some(password) => accounts::create(pool, &entry.name, password, entry.admin)
+                        .await
+                        .map_err(fail)?,
+                    None => accounts::create_external(pool, &entry.name, None, entry.admin, status)
+                        .await
+                        .map_err(fail)?,
+                }
+            }
+        }
+    };
+    if let Some(password) = &entry.password
+        && !accounts::check_password(pool, user.id, password).await?
+    {
+        // Setting it signs the user out everywhere, so only when it's a new one.
+        accounts::update(pool, user.id, None, Some(password), None)
+            .await
+            .map_err(fail)?;
+    }
+    if user.is_admin != entry.admin {
+        accounts::update(pool, user.id, None, None, Some(entry.admin))
+            .await
+            .map_err(fail)?;
+    }
+    if user.status != status {
+        accounts::set_status(pool, user.id, status)
+            .await
+            .map_err(fail)?;
+    }
+    if let Some(email) = &entry.email
+        && user.email.as_ref() != Some(email)
+    {
+        accounts::set_email(pool, user.id, email)
+            .await
+            .map_err(fail)?;
+    }
+    if let Some(incognito) = entry.incognito
+        && user.incognito != incognito
+    {
+        accounts::set_incognito(pool, user.id, incognito)
+            .await
+            .map_err(fail)?;
+    }
+    if !accounts::has_password(pool, user.id).await? {
+        report.warnings.push(format!(
+            "{what} has no password: an admin has to set one, or they sign in with another account"
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the server has only the admin it started with, or nobody yet.
+async fn unclaimed(pool: &SqlitePool) -> Result<bool, SettingsError> {
+    let users = accounts::list(pool).await?;
+    Ok(users.is_empty() || (users.len() == 1 && users[0].name == "admin"))
+}
+
+async fn import_library(
+    pool: &SqlitePool,
+    entry: &LibraryEntry,
+    base: &Path,
+    report: &mut Report,
+) -> Result<(), SettingsError> {
+    let what = format!("library {}", entry.name);
+    let existing = library::list(pool)
+        .await
+        .map_err(library_error)?
+        .into_iter()
+        .find(|l| l.name == entry.name.trim());
+    let mut library = match existing {
+        Some(library) if library.kind != entry.kind => {
+            return Err(SettingsError::Invalid(format!(
+                "The {what} already exists with kind {}, not {}.",
+                library.kind, entry.kind
+            )));
+        }
+        Some(library) => library,
+        None => {
+            report.added.push(what.clone());
+            library::create(pool, &entry.name, &entry.kind)
+                .await
+                .map_err(library_error)?
+        }
+    };
+    if let Some(layout) = &entry.layout {
+        library = library::set_layout(pool, library.id, layout)
+            .await
+            .map_err(library_error)?;
+    }
+    for root in &entry.roots {
+        match import_root(pool, &library, root, base, report).await {
+            Ok(()) => {}
+            Err(LibraryError::Db(e)) => return Err(e.into()),
+            // Say what's wrong with it and carry on: a disk may not be there yet.
+            Err(e) => report.warnings.push(format!("folder {}: {e}", root.path)),
+        }
+    }
+    if let Some(inbox) = &entry.inbox {
+        let path = base.join(inbox).to_string_lossy().into_owned();
+        if library.inbox_path.as_ref() != Some(&path) {
+            match library::set_inbox(pool, library.id, Some(&path)).await {
+                Ok(_) => {}
+                Err(LibraryError::Db(e)) => return Err(e.into()),
+                Err(e) => report.warnings.push(format!("inbox {inbox}: {e}")),
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn import_root(
+    pool: &SqlitePool,
+    library: &Library,
+    entry: &RootEntry,
+    base: &Path,
+    report: &mut Report,
+) -> Result<(), LibraryError> {
+    let joined = base.join(&entry.path);
+    // As stored, or as given when it can't be reached.
+    let path = crate::scan::canonical(&joined)
+        .await
+        .unwrap_or(joined)
+        .to_string_lossy()
+        .into_owned();
+    let folders = library.kind == "folders";
+    let policy = match &entry.write_policy {
+        Some(policy) => policy.as_str(),
+        None if folders => "read_only",
+        None => "adaptive",
+    };
+    let Some(current) = library.roots.iter().find(|r| r.path == path) else {
+        let root = library::add_root(
+            pool,
+            library.id,
+            NewRoot {
+                path: &path,
+                write_policy: policy,
+                read_only: None,
+                layout_template: entry.layout.as_ref().unwrap_or(&library.layout_template),
+                is_import_target: entry.new_items,
+            },
+        )
+        .await?;
+        tasks::queue(pool, Kind::Scan, Scope::Root(root.id), Trigger::Added).await?;
+        report.added.push(format!("folder {path}"));
+        return Ok(());
+    };
+    let follows = entry.layout.is_none() && policy != "read_only";
+    let layout = entry.layout.as_ref().unwrap_or(&library.layout_template);
+    let same = current.write_policy == policy
+        && current.is_import_target == entry.new_items
+        && current.layout_template == *layout
+        && (!follows || (current.inherits_top && current.inherits_file));
+    if !same {
+        library::update_root(
+            pool,
+            current.id,
+            RootChanges {
+                write_policy: Some(policy),
+                layout_template: Some(layout),
+                inherit_top: follows.then_some(true),
+                inherit_file: follows.then_some(true),
+                is_import_target: Some(entry.new_items),
+                read_only: None,
+            },
+        )
+        .await?;
+        report.updated.push(format!("folder {path}"));
+    }
+    Ok(())
+}
+
+async fn import_sign_in(
+    pool: &SqlitePool,
+    entry: &SignInEntry,
+    report: &mut Report,
+) -> Result<(), SettingsError> {
+    if let Some(on) = entry.password {
+        providers::set_password_sign_in(pool, on).await?;
+    }
+    if let Some(on) = entry.guests {
+        guests::set_enabled(pool, on).await?;
+    }
+    for provider in &entry.providers {
+        let what = format!("sign-in provider {}", provider.key);
+        let mut settings = provider.settings.clone();
+        match providers::by_key(pool, &provider.key).await? {
+            Some(current) if current.from_env() => report.warnings.push(format!(
+                "{what} comes from environment variables, so it was left as it is"
+            )),
+            Some(current) => {
+                if settings.client_secret.is_empty() {
+                    settings.client_secret = current.settings.client_secret.clone();
+                }
+                if settings != current.settings {
+                    providers::update(pool, &provider.key, None, settings)
+                        .await
+                        .map_err(sign_in_error)?;
+                    report.updated.push(what);
+                }
+            }
+            None if settings.client_secret.is_empty() => report.warnings.push(format!(
+                "{what} was left out: add its client_secret to the file, or add it in Manage"
+            )),
+            None => {
+                providers::create(pool, &provider.key, settings)
+                    .await
+                    .map_err(sign_in_error)?;
+                report.added.push(what);
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn import_webhook(
+    pool: &SqlitePool,
+    entry: &WebhookEntry,
+    report: &mut Report,
+) -> Result<(), SettingsError> {
+    let what = format!("webhook {}", entry.url);
+    let current = webhooks::list(pool)
+        .await
+        .map_err(webhook_error)?
+        .into_iter()
+        .find(|w| w.url == entry.url);
+    let input = WebhookInput {
+        name: Some(entry.name.clone()),
+        url: Some(entry.url.clone()),
+        event_types: Some(entry.event_types.clone()),
+        enabled: Some(entry.enabled),
+        from_start: false,
+    };
+    let id = match current {
+        Some(w) => {
+            let same = w.name == entry.name
+                && w.event_types == entry.event_types
+                && w.enabled == entry.enabled;
+            if !same {
+                webhooks::update(pool, w.id, input)
+                    .await
+                    .map_err(webhook_error)?;
+                report.updated.push(what);
+            }
+            w.id
+        }
+        None => {
+            let new = webhooks::create(pool, input).await.map_err(webhook_error)?;
+            if entry.secret.is_none() {
+                report.warnings.push(format!(
+                    "{what} has a new secret for its receiver: {}",
+                    new.secret
+                ));
+            }
+            report.added.push(what);
+            new.webhook.id
+        }
+    };
+    if let Some(secret) = &entry.secret {
+        sqlx::query("UPDATE webhook SET secret = ? WHERE id = ?")
+            .bind(secret)
+            .bind(id)
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
+}
+
+fn library_error(e: LibraryError) -> SettingsError {
+    match e {
+        LibraryError::Db(e) => e.into(),
+        e => SettingsError::Invalid(e.to_string()),
+    }
+}
+
+fn account_error(name: &str, e: AccountError) -> SettingsError {
+    match e {
+        AccountError::Db(e) => e.into(),
+        e => SettingsError::Invalid(format!("User {name}: {e}")),
+    }
+}
+
+fn sign_in_error(e: SignInError) -> SettingsError {
+    SettingsError::Invalid(e.to_string())
+}
+
+fn webhook_error(e: WebhookError) -> SettingsError {
+    match e {
+        WebhookError::Db(e) => e.into(),
+        e => SettingsError::Invalid(e.to_string()),
+    }
+}

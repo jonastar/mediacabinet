@@ -1,2 +1,4 @@
 # Shell scripts run on the Windows CI runners too, whose checkout would give them CRLF.
 *.sh text eol=lf
+# Recorded responses (docs/testing.md), kept as they are and folded in diffs.
+testing/tmdb/** -text linguist-generated

@@ -1,0 +1,21 @@
+{
+  "series": [
+    {
+      "id": "99100",
+      "title": "Test Patterns",
+      "year": 2024,
+      "status": "continuing",
+      "overview": "Ten-minute episodes with a running clock, for seeking, resuming and next up.",
+      "genres": ["Documentary"],
+      "seasons": [{ "number": 1, "title": "Season 1" }],
+      "episodes": [
+        { "id": "991000101", "title": "Bars", "season": 1, "number": 1, "airs_in_days": -21 },
+        { "id": "991000102", "title": "Sweep", "season": 1, "number": 2, "airs_in_days": -14 },
+        { "id": "991000103", "title": "Grid", "season": 1, "number": 3, "airs_in_days": -7 },
+        { "id": "991000104", "title": "Missing", "season": 1, "number": 4, "airs_in_days": -1 },
+        { "id": "991000105", "title": "Tomorrow", "season": 1, "number": 5, "airs_in_days": 1 },
+        { "id": "991000106", "title": "Next Week", "season": 1, "number": 6, "airs_in_days": 6 }
+      ]
+    }
+  ]
+}

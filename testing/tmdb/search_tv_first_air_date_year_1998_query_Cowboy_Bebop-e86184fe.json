@@ -1,0 +1,31 @@
+{
+ "page": 1,
+ "results": [
+  {
+   "adult": false,
+   "backdrop_path": "/A4PHx94G7mvM3b8vsDJ5HEaQ6uv.jpg",
+   "genre_ids": [
+    16,
+    10759,
+    10765,
+    37
+   ],
+   "id": 30991,
+   "origin_country": [
+    "JP"
+   ],
+   "original_language": "ja",
+   "original_name": "カウボーイビバップ",
+   "overview": "In 2071, roughly fifty years after an accident with a hyperspace gateway made the Earth almost uninhabitable, humanity has colonized most of the rocky planets and moons of the Solar System. Amid a rising crime rate, the Inter Solar System Police (ISSP) set up a legalized contract system, in which registered bounty hunters, also referred to as \"Cowboys\", chase criminals and bring them in alive in return for a reward.",
+   "popularity": 31.6392,
+   "poster_path": "/xDiXDfZwC6XYC6fxHI1jl3A3Ill.jpg",
+   "first_air_date": "1998-04-03",
+   "softcore": false,
+   "name": "Cowboy Bebop",
+   "vote_average": 8.485,
+   "vote_count": 2083
+  }
+ ],
+ "total_pages": 1,
+ "total_results": 1
+}

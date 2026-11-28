@@ -43,20 +43,34 @@ export function FolderLayout({ id, kind, readOnly, value, onChange }: Props) {
 
   return (
     <div className={styles.block}>
-      <p className={styles.muted}>
-        {custom ? (
-          `Each ${item} folder sits at the path below.`
-        ) : (
-          <>
-            Each {item} has its own folder at the top, named like{' '}
-            <code className={styles.item}>{fallback}</code>.
-          </>
-        )}{' '}
-        Inside it, seasons and episodes are recognised however they’re named.
-      </p>
+      {readOnly ? (
+        <p className={styles.muted}>
+          {custom ? (
+            'At the path below.'
+          ) : (
+            <>
+              At the top, named like <code className={styles.item}>{fallback}</code>.
+            </>
+          )}
+        </p>
+      ) : (
+        <p className={styles.muted}>
+          {custom ? (
+            `Each ${item} folder sits at the path below.`
+          ) : (
+            <>
+              Each {item} has its own folder at the top, named like{' '}
+              <code className={styles.item}>{fallback}</code>.
+            </>
+          )}{' '}
+          Inside it, seasons and episodes are recognised however they’re named.
+        </p>
+      )}
       <label className={styles.check}>
         <input type="checkbox" checked={custom} onChange={(e) => toggle(e.target.checked)} />
-        Custom format above the {item} folder
+        {readOnly
+          ? `Any folders above the ${item} folders?`
+          : `Custom format above the ${item} folder`}
       </label>
       {custom && (
         <>
@@ -87,7 +101,7 @@ export function FolderLayout({ id, kind, readOnly, value, onChange }: Props) {
           <Legend kind={kind} part="below" />
         </>
       )}
-      <LayoutExamples kind={kind} template={value} readOnly={readOnly} />
+      {!readOnly && <LayoutExamples kind={kind} template={value} readOnly={false} />}
     </div>
   )
 }

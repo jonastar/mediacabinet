@@ -110,7 +110,7 @@ function ReadOnlyNaming({
     <SectionCard
       id={`root-naming-${root.id}`}
       title="Naming"
-      description="Files keep their names. The layout only says where things are found when matching."
+      description={`Never renamed. This only says where each ${library.kind === 'movies' ? 'movie' : 'series'} folder is.`}
       aside={<SourcePill root={root} library={library} />}
       footer={
         changed && (
@@ -149,6 +149,7 @@ export function RootSettings({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const named = library.kind !== 'folders'
+  const hasOtherWritable = library.roots.some((r) => r.id !== root.id && !r.read_only)
 
   const act = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -211,10 +212,18 @@ export function RootSettings({
             <AccessPicker
               name={`access-${root.id}`}
               readOnly={root.read_only}
-              disabled={busy || (root.is_import_target && !root.read_only)}
-              onChange={(readOnly) => act(() => api.updateRoot(root.id, { read_only: readOnly }))}
+              disabled={busy || (root.is_import_target && hasOtherWritable)}
+              onChange={(readOnly) =>
+                act(() =>
+                  api.updateRoot(root.id, {
+                    read_only: readOnly,
+                    // With nowhere else to send them, new items stop until a folder is writable.
+                    ...(readOnly && root.is_import_target ? { is_import_target: false } : {}),
+                  }),
+                )
+              }
             />
-            {root.is_import_target && (
+            {root.is_import_target && hasOtherWritable && (
               <p className={ui.hint}>
                 New {library.kind === 'movies' ? 'movies' : 'series'} go here. To make it read-only,
                 choose another folder on{' '}

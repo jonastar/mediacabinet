@@ -136,6 +136,13 @@ export const SettingsIcon = () => (
   </svg>
 )
 
+export const UserIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <circle cx="10" cy="7" r="3.5" />
+    <path d="M3.5 17c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" />
+  </svg>
+)
+
 export const SignOutIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
     <path d="M8 3.5H5a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 5 16.5h3M12.5 6.5L16 10l-3.5 3.5M16 10H8" />

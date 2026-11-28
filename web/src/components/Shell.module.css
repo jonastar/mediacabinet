@@ -74,15 +74,15 @@
   flex-direction: column;
 }
 
-/* The user menu: who you are (linking to your account) and signing out, on one
-   row under a divider. The avatar is centred on the same axis as the nav icons. */
+/* The user menu: who you are, under a divider, opening a menu upwards with your
+   account, TV mode and signing out. The avatar is centred on the same axis as the
+   nav icons. */
 .user {
+  position: relative;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
   display: flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .who {
@@ -93,13 +93,17 @@
   gap: 10px;
   min-height: var(--touch-target);
   padding: 6px 8px 6px 7px;
+  border: 0;
   border-radius: var(--radius-control);
+  background: none;
   color: var(--text);
-  text-decoration: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .who:hover,
-.who[aria-current='page'] {
+.who[aria-expanded='true'] {
   background: var(--surface-raised);
 }
 
@@ -117,11 +121,12 @@
 }
 
 .who:hover .avatar,
-.who[aria-current='page'] .avatar {
+.who[aria-expanded='true'] .avatar {
   background: var(--bg-sidebar);
 }
 
 .identity {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -142,22 +147,65 @@
   color: var(--text-muted);
 }
 
-.signOut {
+/* Points up while closed, since the menu opens above. */
+.chevron {
   flex: none;
-  width: var(--touch-target);
-  height: var(--touch-target);
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text-muted);
   display: grid;
-  place-items: center;
+  color: var(--text-muted);
+  transform: rotate(180deg);
+  transition: transform 150ms ease;
+}
+
+.who[aria-expanded='true'] .chevron {
+  transform: none;
+}
+
+.userMenu {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--border-control);
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.userItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.signOut:hover {
-  background: var(--surface-raised);
-  color: var(--text);
+.userItem svg {
+  color: var(--text-muted);
+}
+
+.userItem:hover,
+.userItem:focus-visible,
+.userItem[aria-current='page'] {
+  background: var(--surface);
+}
+
+.userDivider {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
 }
 
 /* At the foot of the Manage sidebar, which has nothing pinned above it. */

@@ -35,8 +35,7 @@ function Naming({
       description={
         follows ? (
           <>
-            Uses the{' '}
-            <Link to={`/manage/libraries/${library.id}/naming`}>{library.name} layout</Link>:{' '}
+            Uses the <Link to={`/manage/libraries/${library.id}/naming`}>library layout</Link>:{' '}
             <code>{root.layout_template}</code>
           </>
         ) : (
@@ -168,9 +167,7 @@ export function RootSettings({
 
   const remove = async () => {
     if (
-      window.confirm(
-        `Remove ${root.path} from the library? Its files stay on disk; Media Cabinet forgets them.`,
-      )
+      window.confirm(`Remove ${root.path} from Media Cabinet? Its files stay on disk, untouched.`)
     ) {
       await act(() => api.removeRoot(root.id))
     }
@@ -209,7 +206,7 @@ export function RootSettings({
           <SectionCard
             id={`root-writing-${root.id}`}
             title="Writing"
-            description="Whether Media Cabinet may rename, move and add sidecars here."
+            description="Organising renames and moves files and adds sidecars. Nothing is organised automatically, only when you ask."
           >
             <AccessPicker
               name={`access-${root.id}`}
@@ -236,7 +233,7 @@ export function RootSettings({
       <SectionCard
         id={`root-remove-${root.id}`}
         title="Remove folder"
-        description="Its files stay on disk. Media Cabinet forgets them and what they were matched to."
+        description="Removes the folder from Media Cabinet. Its files stay on disk, untouched."
         aside={
           <button
             type="button"

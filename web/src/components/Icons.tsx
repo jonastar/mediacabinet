@@ -72,6 +72,20 @@ export const FolderIcon = () => (
   </svg>
 )
 
+export const InboxIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <path d="M2.5 11l2.5-7h10l2.5 7v5.5h-15zM2.5 11h4.5l1 2h4l1-2h4.5" />
+  </svg>
+)
+
+export const ServerIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <rect x="3" y="3" width="14" height="6" rx="1.5" />
+    <rect x="3" y="11" width="14" height="6" rx="1.5" />
+    <path d="M6 6h.01M6 14h.01" />
+  </svg>
+)
+
 export const BackIcon = () => (
   <svg
     width="16"

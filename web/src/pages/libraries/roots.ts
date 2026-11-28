@@ -7,12 +7,12 @@ export const ACCESS = [
   {
     readOnly: false,
     label: 'Writable',
-    note: 'Organise, imports and series moves may write here when you ask. Nothing changes on its own.',
+    note: 'Turn on library organisation for this folder (recommended).',
   },
   {
     readOnly: true,
     label: 'Read-only',
-    note: 'Never written. Imports go to another folder, and sidecars Media Cabinet makes go to its cache folder.',
+    note: 'Turn off library organisation for this folder. Media Cabinet never writes here.',
   },
 ]
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BackIcon } from '../../components/Icons'
+import { BackIcon, FolderIcon, InboxIcon, ServerIcon } from '../../components/Icons'
 import { Link } from '../../components/Link'
 import { UserMenu } from '../../components/UserMenu'
 import { LOCALE } from '../../core/locale'
@@ -55,7 +55,6 @@ export function ManageSidebar({ path }: { path: string }) {
   const a = counts.attention
   // Requests and flags have no counts until they're built.
   const content: Item[] = [
-    { to: '/manage', label: 'Overview' },
     { to: '/manage/requests', label: 'Requests' },
     { to: '/manage/flagged', label: 'Flagged' },
     { to: '/manage/review', label: 'Review queue', count: counts.review, tone: 'amber' },
@@ -93,11 +92,18 @@ export function ManageSidebar({ path }: { path: string }) {
         Manage <span aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
       <div className={`${styles.items} ${open ? '' : styles.closed}`}>
-        <span className={styles.group}>Content</span>
+        <SidebarItem item={{ to: '/manage', label: 'Overview' }} path={path} />
+        <span className={styles.group}>
+          <InboxIcon />
+          Content
+        </span>
         {content.map((item) => (
           <SidebarItem key={item.to} item={item} path={path} />
         ))}
-        <span className={styles.group}>Libraries</span>
+        <span className={styles.group}>
+          <FolderIcon />
+          Libraries
+        </span>
         {libraries.data?.map((l) => (
           <SidebarItem
             key={l.id}
@@ -118,7 +124,10 @@ export function ManageSidebar({ path }: { path: string }) {
         >
           + New library
         </Link>
-        <span className={styles.group}>Server</span>
+        <span className={styles.group}>
+          <ServerIcon />
+          Server
+        </span>
         {server.map((item) => (
           <SidebarItem key={item.to} item={item} path={path} />
         ))}

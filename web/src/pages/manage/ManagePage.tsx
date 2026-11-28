@@ -10,6 +10,7 @@ import { ReviewPage } from '../ReviewPage'
 import { WantedPage } from '../WantedPage'
 import { FlaggedPage } from './FlaggedPage'
 import { GapsPage } from './GapsPage'
+import { GeneralPage } from './GeneralPage'
 import { IntegrationsPage } from './IntegrationsPage'
 import { MissingPage } from './MissingPage'
 import { Overview } from './Overview'
@@ -51,6 +52,8 @@ export function ManagePage({ path: given }: { path: string }) {
       return <GapsPage />
     case '/manage/missing':
       return <MissingPage />
+    case '/manage/general':
+      return <GeneralPage />
     case '/manage/tasks':
       return <TasksPage />
     case '/manage/users':

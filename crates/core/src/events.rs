@@ -31,6 +31,8 @@ pub const ROOT_REMOVED: &str = "root.removed";
 pub const SCAN_FINISHED: &str = "scan.finished";
 pub const SERIES_MOVED: &str = "series.moved";
 pub const SERIES_REFRESHED: &str = "series.refreshed";
+/// The server's name, address or banner changed (Manage → General).
+pub const SERVER_CHANGED: &str = "server.changed";
 pub const STATUS_CHANGED: &str = "status.changed";
 
 pub async fn emit(

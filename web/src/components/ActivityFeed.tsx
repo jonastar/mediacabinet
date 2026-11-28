@@ -23,6 +23,7 @@ const TARGETS: Record<string, string> = {
   webhook: 'the webhook',
   sign_in_provider: 'the sign-in provider',
   sign_in: 'the sign-in settings',
+  server: 'the server settings',
 }
 
 const ACTIONS: Record<string, string> = {

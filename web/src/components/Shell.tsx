@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect } from 'react'
 import { api, type Library, type LibraryKind } from '../api/client'
 import { useApi } from '../api/useApi'
 import { useLiveEvents } from '../lib/live'
 import { usePath } from '../lib/router'
 import { Brand } from './Brand'
 import { Link } from './Link'
+import { MotdBanner } from './MotdBanner'
 import { useUser } from '../lib/session'
 import { ManageSidebar } from '../pages/manage/ManageSidebar'
 import { UserMenu } from './UserMenu'
@@ -76,7 +77,10 @@ export function Shell({ children }: { children: ReactNode }) {
       ) : (
         <MainSidebar path={path} isAdmin={user.is_admin} />
       )}
-      <main className={styles.main}>{children}</main>
+      <main className={styles.main}>
+        <MotdBanner />
+        {children}
+      </main>
     </div>
   )
 }
@@ -84,12 +88,24 @@ export function Shell({ children }: { children: ReactNode }) {
 function MainSidebar({ path, isAdmin }: { path: string; isAdmin: boolean }) {
   const libraries = useApi('libraries', api.libraries)
   useLiveEvents(['library.added', 'library.removed'], libraries.reload)
+  const server = useApi('server-info', api.serverInfo)
+  useLiveEvents(['server.changed'], server.reload)
+  const name = server.data?.name
+  useEffect(() => {
+    if (name) {
+      document.title = name
+    }
+  }, [name])
 
   return (
     <nav aria-label="Main" className={styles.sidebar}>
-      <Link to="/" className={styles.brand}>
-        <Brand />
-      </Link>
+      <div className={styles.brandBlock}>
+        <Link to="/" className={styles.brand}>
+          <Brand />
+        </Link>
+        {/* The default name would only repeat the wordmark. */}
+        {name && name !== 'Media Cabinet' && <span className={styles.serverName}>{name}</span>}
+      </div>
       {WATCH_NAV.map((item) => (
         <NavLink key={item.to} item={item} path={path} />
       ))}

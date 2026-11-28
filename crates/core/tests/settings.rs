@@ -16,6 +16,7 @@ async fn db() -> (TempDir, SqlitePool) {
 
 const FILE: &str = r#"{
   "version": 1,
+  "server": { "name": "The Den", "public_url": "https://media.example.com/" },
   "users": [
     { "name": "tester", "admin": true, "password": "correct horse" },
     { "name": "viewer", "email": "viewer@example.com" }
@@ -135,6 +136,12 @@ async fn exports_hold_no_secrets_and_import_elsewhere() {
     let (_other, pool) = db().await;
     let report = import(&pool, Path::new("/"), &json).await;
     let again = settings::export(&pool).await.unwrap();
+    assert_eq!(again.server, exported.server);
+    assert_eq!(exported.server.name.as_deref(), Some("The Den"));
+    assert_eq!(
+        exported.server.public_url.as_deref(),
+        Some("https://media.example.com")
+    );
     assert_eq!(again.users, exported.users);
     assert_eq!(again.libraries, exported.libraries);
     assert!(again.sign_in.providers.is_empty(), "it needs its secret");

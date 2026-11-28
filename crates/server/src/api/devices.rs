@@ -32,8 +32,13 @@ pub struct MinAppVersions {
 
 #[derive(Serialize, ToSchema)]
 pub struct ServerInfo {
-    /// What to call this server; `CABINET_SERVER_NAME`, or "Media Cabinet".
+    /// What to call this server: `CABINET_SERVER_NAME`, else as set in Manage →
+    /// General, else "Media Cabinet".
     name: String,
+    /// The address people reach this server at, when an admin has set one. An
+    /// app connected some other way (an address on the home network) may
+    /// offer it.
+    public_url: Option<String>,
     version: &'static str,
     /// From before each app had its own version, and always 0.0.0: apps read
     /// their own entry in `min_app_versions`.
@@ -47,13 +52,10 @@ pub struct ServerInfo {
 /// What an app shows on its connect screen. Public.
 #[utoipa::path(get, path = "/server-info", tag = "devices", responses((status = 200, body = ServerInfo)))]
 pub async fn server_info(State(state): State<AppState>) -> Result<Json<ServerInfo>, ApiError> {
-    let name = std::env::var("CABINET_SERVER_NAME")
-        .ok()
-        .map(|name| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Media Cabinet".into());
+    let saved = cabinet_core::server_settings::saved(&state.db).await?;
     Ok(Json(ServerInfo {
-        name,
+        name: state.server.name(&saved),
+        public_url: state.server.public_url(&saved),
         version: env!("CARGO_PKG_VERSION"),
         min_app_version: "0.0.0",
         min_app_versions: MIN_APP_VERSIONS,
@@ -142,6 +144,10 @@ pub struct PairingStarted {
     /// Where to send the person on this server, with the code filled in. Open
     /// it in the system browser, or show it as text and a QR code.
     path: String,
+    /// `path` as a full address: on the server's public address when one is
+    /// set, else on the one this device reached it at. Always sent; optional
+    /// for servers before 2026.2.
+    url: Option<String>,
     expires_in_seconds: u64,
     poll_every_seconds: u64,
 }
@@ -157,11 +163,17 @@ pub struct PairingStarted {
 )]
 pub async fn start_pairing(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<PairingStart>,
 ) -> Result<Json<PairingStarted>, ApiError> {
     let started = state.pairings.start(&body.device_name)?;
+    let path = format!("/pair?code={}", started.code);
     Ok(Json(PairingStarted {
-        path: format!("/pair?code={}", started.code),
+        url: Some(format!(
+            "{}{path}",
+            super::server::base_url(&state, &headers).await?
+        )),
+        path,
         code: started.code,
         secret: started.secret,
         expires_in_seconds: pairing::WAIT.as_secs(),

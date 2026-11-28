@@ -3892,6 +3892,26 @@
         }
       }
     },
+    "/api/motd": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "The banner to show at the top of the page, for anyone signed in. Reload\non `server.changed`.",
+        "operationId": "motd",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MotdView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/movies": {
       "get": {
         "tags": [
@@ -5532,6 +5552,54 @@
         }
       }
     },
+    "/api/server-settings": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "operationId": "settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Changes the settings given; the rest stay. Blank text clears a setting.\nEmits `server.changed`.",
+        "operationId": "update_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerSettingsChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sidecars/{id}/subtitles": {
       "get": {
         "tags": [
@@ -6800,6 +6868,13 @@
               "$ref": "#/components/schemas/ProviderButton"
             },
             "description": "Other accounts people can sign in with."
+          },
+          "server_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to call this server, as on the login page and in the browser tab.\nAlways sent; optional for servers before 2026.2."
           },
           "setup_needed": {
             "type": "boolean",
@@ -9552,6 +9627,52 @@
           }
         }
       },
+      "Motd": {
+        "type": "object",
+        "description": "The banner at the top of the page.",
+        "required": [
+          "message",
+          "tone",
+          "changed_at"
+        ],
+        "properties": {
+          "changed_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it last changed. Someone who dismissed it sees it again once this does."
+          },
+          "message": {
+            "type": "string"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/MotdTone"
+          }
+        }
+      },
+      "MotdTone": {
+        "type": "string",
+        "description": "How the banner looks: news, or something to act on.",
+        "enum": [
+          "info",
+          "warning"
+        ]
+      },
+      "MotdView": {
+        "type": "object",
+        "properties": {
+          "motd": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Motd",
+                "description": "`None` when there's no banner."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "MovePlan": {
         "type": "object",
         "required": [
@@ -10072,6 +10193,13 @@
           "secret": {
             "type": "string",
             "description": "For this device alone, to poll with."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`path` as a full address: on the server's public address when one is\nset, else on the one this device reached it at. Always sent; optional\nfor servers before 2026.2."
           }
         }
       },
@@ -11977,10 +12105,106 @@
           },
           "name": {
             "type": "string",
-            "description": "What to call this server; `CABINET_SERVER_NAME`, or \"Media Cabinet\"."
+            "description": "What to call this server: `CABINET_SERVER_NAME`, else as set in Manage →\nGeneral, else \"Media Cabinet\"."
+          },
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address people reach this server at, when an admin has set one. An\napp connected some other way (an address on the home network) may\noffer it."
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "ServerSettings": {
+        "type": "object",
+        "required": [
+          "name",
+          "name_from_env",
+          "public_url_from_env",
+          "request_url",
+          "motd_tone"
+        ],
+        "properties": {
+          "motd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown at the top of the page to everyone signed in."
+          },
+          "motd_changed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "motd_tone": {
+            "$ref": "#/components/schemas/MotdTone"
+          },
+          "name": {
+            "type": "string",
+            "description": "What apps and browser tabs call this server."
+          },
+          "name_from_env": {
+            "type": "boolean",
+            "description": "`CABINET_SERVER_NAME` is set, so the name is read-only."
+          },
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address people reach this server at, for links it makes: sign-in\nredirects, pairing and the URLs to paste into other apps. `None` goes\nby the address each request came to."
+          },
+          "public_url_from_env": {
+            "type": "boolean",
+            "description": "`CABINET_PUBLIC_URL` is set, so the address is read-only."
+          },
+          "request_url": {
+            "type": "string",
+            "description": "The address this request came to, to suggest."
+          }
+        }
+      },
+      "ServerSettingsChanges": {
+        "type": "object",
+        "description": "What to change; `None` leaves a setting as it is, and blank text clears it.",
+        "properties": {
+          "motd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Blank for no banner."
+          },
+          "motd_tone": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MotdTone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Blank for \"Media Cabinet\"."
+          },
+          "public_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Like `https://media.example.com`; blank to go by each request's address."
           }
         }
       },

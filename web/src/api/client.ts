@@ -84,6 +84,10 @@ export type TestReport = Schemas['TestReport']
 export type Note = Schemas['Note']
 export type Confirmation = Schemas['Confirmation']
 export type AuthStatus = Schemas['AuthStatus']
+export type ServerSettings = Schemas['ServerSettings']
+export type ServerSettingsChanges = Schemas['ServerSettingsChanges']
+export type Motd = Schemas['Motd']
+export type MotdTone = Schemas['MotdTone']
 export type ItemWatch = Schemas['ItemWatch']
 export type Playlist = Schemas['Playlist']
 export type PlaylistInput = Schemas['PlaylistInput']
@@ -381,6 +385,7 @@ export const api = {
     request<PlacementExample | null>('GET', `/api/libraries/${libraryId}/placement-example`),
 
   authStatus: () => request<AuthStatus>('GET', '/api/auth/status'),
+  serverInfo: () => request<Schemas['ServerInfo']>('GET', '/api/server-info'),
   setup: (name: string, password: string) =>
     request<User>('POST', '/api/auth/setup', { name, password }),
   login: (name: string, password: string) =>
@@ -452,6 +457,11 @@ export const api = {
   setPasswordSignIn: (on: boolean) =>
     request<void>('PUT', '/api/auth-settings', { password_sign_in: on }),
   setGuestAccess: (on: boolean) => request<void>('PUT', '/api/auth-settings', { guest_access: on }),
+
+  serverSettings: () => request<ServerSettings>('GET', '/api/server-settings'),
+  updateServerSettings: (changes: ServerSettingsChanges) =>
+    request<void>('PUT', '/api/server-settings', changes),
+  motd: () => request<Schemas['MotdView']>('GET', '/api/motd'),
 
   versions: (itemId: number) => request<Version[]>('GET', `/api/items/${itemId}/versions`),
   play: (itemId: number, choice: PlayChoice, caps: ClientCaps, startSeconds?: number) =>

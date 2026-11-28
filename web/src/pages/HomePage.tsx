@@ -28,12 +28,6 @@ import { LOCALE } from '../core/locale'
 const RAIL_LIMIT = 12
 const ADDED_LIMIT = 12
 
-const headerDate = new Intl.DateTimeFormat(LOCALE, {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-})
-
 function episodeLine(c: ContinueItem) {
   return `${episodeLabel(c.episode.number)} · ${c.episode.title}`
 }
@@ -75,8 +69,11 @@ export function HomePage() {
   const data = home.data
   return (
     <div className={styles.page}>
-      <Header />
-      <UpNext home={data} />
+      {/* The search sits beside Up next, whose rail stops short of it. */}
+      <div className={styles.top}>
+        <UpNext home={data} />
+        <Search />
+      </div>
       <ThisWeek home={data} />
       <RecentlyAdded home={data} />
       <FriendsWatching />
@@ -120,35 +117,31 @@ export function HomePage() {
   )
 }
 
-function Header() {
+function Search() {
   const [query, setQuery] = useState('')
-  const [now] = useState(() => new Date())
   return (
-    <header className={styles.header}>
-      <h1 className={styles.eyebrow}>{headerDate.format(now)}</h1>
-      <form
-        role="search"
-        className={styles.searchForm}
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (query.trim()) {
-            navigate(`/search?q=${encodeURIComponent(query.trim())}`)
-          }
-        }}
-      >
-        <label htmlFor="home-search" className="visually-hidden">
-          Search
-        </label>
-        <input
-          id="home-search"
-          type="search"
-          className={styles.search}
-          placeholder="Search shows, movies, episodes…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </form>
-    </header>
+    <form
+      role="search"
+      className={styles.searchForm}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (query.trim()) {
+          navigate(`/search?q=${encodeURIComponent(query.trim())}`)
+        }
+      }}
+    >
+      <label htmlFor="home-search" className="visually-hidden">
+        Search
+      </label>
+      <input
+        id="home-search"
+        type="search"
+        className={styles.search}
+        placeholder="Search shows, movies, episodes…"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+    </form>
   )
 }
 
@@ -160,8 +153,8 @@ function backdropOf(home: Home, seriesId: number) {
 /** The next episode of each series in progress, most recently watched first. */
 function UpNext({ home }: { home: Home }) {
   return (
-    <section aria-labelledby="home-up-next" className={styles.section}>
-      <div className={styles.sectionHead}>
+    <section aria-labelledby="home-up-next" className={`${styles.section} ${styles.upNext}`}>
+      <div className={`${styles.sectionHead} ${styles.besideSearch}`}>
         <h2 id="home-up-next">Up next</h2>
       </div>
       {home.keep_watching.length > 0 ? (

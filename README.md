@@ -80,7 +80,8 @@ Set these in the environment, or in a `.env` file in the working directory (giti
 | `CABINET_FFPROBE` | `ffprobe` | ffprobe to run. Without it, the one next to `media-cabinet` (release archives and the image ship one), else the PATH's |
 | `CABINET_FFMPEG` | `ffmpeg` | ffmpeg to run, for streams that aren't played directly and for subtitles; found like ffprobe |
 | `CABINET_HWACCEL` | `none` | Hardware video encoding: `vaapi` (or `vaapi:/dev/dri/renderD129`), `nvenc` or `qsv`. Checked at startup; falls back to software if it doesn't work |
-| `CABINET_SERVER_NAME` | `Media Cabinet` | What apps call this server on their connect screen |
+| `CABINET_SERVER_NAME` | from the UI (`Media Cabinet`) | What browser tabs and apps' connect screens call this server |
+| `CABINET_PUBLIC_URL` | from the UI (none) | The address people reach the server at, like `https://media.example.com`; sign-in redirects, pairing links and the URLs for Sonarr and Radarr start with it. Without it, each request's address is used (`Host`, or `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy) |
 | `CABINET_CORS_ORIGINS` | none | More origins allowed to call `/api` across sites, separated by commas, such as a TV app's dev server. Packaged TV apps are already allowed |
 | `CABINET_TMDB_KEY` | none | TMDB API key (v3) or read access token (v4); needed to identify new folders |
 | `CABINET_TMDB_REGION` | `US` | Country whose age ratings to show (PG-13, FSK 12…), falling back to the US |

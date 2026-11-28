@@ -189,7 +189,7 @@ The playback API already suits device players: `POST /items/{id}/play` takes a c
 - **Phones can also use a password** directly through `POST /api/auth/device`, which avoids a browser round trip for local accounts.
 - **Providers stay in the browser.** The app never sees an ID token, so the signature verification that `docs/sign-in.md` requires for browser-delivered tokens isn't needed.
 - **Pairing endpoints are rate limited**, since the code is short and starting a pairing is public: 30 starts a minute overall, and 10 wrong codes per user in ten minutes. Polling isn't limited, because the secret can't be guessed.
-- **A QR code or link carries the code** (`path` in the response, `/pair?code=…`), and it survives a round trip to a sign-in provider.
+- **A QR code or link carries the code** (`path` in the response, `/pair?code=…`; `url` is the same as a full address, on the server's public address when one is set), and it survives a round trip to a sign-in provider.
 
 ### Authenticating media requests
 
@@ -237,7 +237,8 @@ Capabilities a client reports:
 Old app versions will keep calling the API, sometimes for months.
 
 - **API changes are additive.** Removing or changing a field used by an app waits for a declared minimum version (`docs/releasing.md`).
-- **`GET /api/server-info` (public).** Returns the server's name (`CABINET_SERVER_NAME`), version and the oldest version of each app it supports (`min_app_versions`). Apps use it on the connect screen, against the oldest server they support, to tell people what to update.
+- **`GET /api/server-info` (public).** Returns the server's name (`CABINET_SERVER_NAME`, else as set in Manage → General), its public address when one is set (`public_url`), version and the oldest version of each app it supports (`min_app_versions`). Apps use it on the connect screen, against the oldest server they support, to tell people what to update.
+- **The server's banner.** `GET /api/motd` gives the message an admin set in Manage → General, for anyone signed in; it changes on `server.changed`. Apps may show it until dismissed, again once `changed_at` changes.
 - **Generated API clients.** Swift and Kotlin types come from `/api/openapi.json`, as the web's do.
 
 ### Reaching a server

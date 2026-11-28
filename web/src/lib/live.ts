@@ -39,6 +39,7 @@ const EVENT_TYPES = [
   'scan.finished',
   'series.moved',
   'series.refreshed',
+  'server.changed',
   'status.changed',
 ]
 

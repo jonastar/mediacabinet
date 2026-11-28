@@ -25,6 +25,8 @@ pub struct AppState {
     pub match_settings: cabinet_core::matcher::MatchSettings,
     /// Signing in with other accounts: sign-ins in progress, env providers.
     pub sign_in: cabinet_core::sign_in::SignIn,
+    /// The server's name and public address, when the environment sets them.
+    pub server: cabinet_core::server_settings::Env,
     /// Devices pairing through a browser.
     pub pairings: cabinet_core::pairing::Pairings,
     pub artwork: artwork::ArtworkCache,
@@ -225,6 +227,7 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|_| "0.0.0.0:8420".into())
         .parse()
         .context("CABINET_BIND must be an address like 0.0.0.0:8420")?;
+    let server = cabinet_core::server_settings::Env::from_env()?;
 
     std::fs::create_dir_all(&data_dir)
         .with_context(|| format!("creating {}", data_dir.display()))?;
@@ -365,6 +368,7 @@ async fn main() -> anyhow::Result<()> {
         omdb,
         match_settings,
         sign_in,
+        server,
         pairings: cabinet_core::pairing::Pairings::default(),
         artwork: artwork::ArtworkCache(artwork),
         transcoder,

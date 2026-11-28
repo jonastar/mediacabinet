@@ -1,0 +1,286 @@
+import { useState } from 'react'
+import {
+  api,
+  type MotdTone,
+  type ServerSettings,
+  type ServerSettingsChanges,
+} from '../../api/client'
+import { useApi } from '../../api/useApi'
+import { MotdStrip } from '../../components/MotdBanner'
+import { Segmented } from '../../components/Segmented'
+import { Failed, Loading } from '../../components/Status'
+import { useLiveEvents } from '../../lib/live'
+import { ManageFrame, Pill, SectionCard } from './ui'
+import ui from './ui.module.css'
+
+const NAME_MAX = 60
+const MOTD_MAX = 500
+const DEFAULT_NAME = 'Media Cabinet'
+
+const TONES: { value: MotdTone; label: string }[] = [
+  { value: 'info', label: 'News' },
+  { value: 'warning', label: 'Warning' },
+]
+
+/** Saves `changes`; the error to show, or null. */
+async function save(changes: ServerSettingsChanges): Promise<string | null> {
+  try {
+    await api.updateServerSettings(changes)
+    return null
+  } catch (e) {
+    return (e as Error).message
+  }
+}
+
+function Saved({ show }: { show: boolean }) {
+  return show ? <Pill tone="green">Saved</Pill> : null
+}
+
+/** The server's name and public address. */
+function Identity({
+  settings: s,
+  saved,
+  onSaved,
+}: {
+  settings: ServerSettings
+  saved: boolean
+  onSaved: () => void
+}) {
+  const [name, setName] = useState(s.name)
+  const [url, setUrl] = useState(s.public_url ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const changes: ServerSettingsChanges = {}
+  if (!s.name_from_env && name.trim() !== s.name) {
+    changes.name = name
+  }
+  if (!s.public_url_from_env && url.trim() !== (s.public_url ?? '')) {
+    changes.public_url = url
+  }
+  const dirty = Object.keys(changes).length > 0
+  const submit = async () => {
+    setBusy(true)
+    const failed = await save(changes)
+    setBusy(false)
+    setError(failed)
+    if (!failed) {
+      onSaved()
+    }
+  }
+  const elsewhere = s.public_url && s.public_url !== s.request_url
+  return (
+    <SectionCard
+      id="server"
+      title="Server"
+      description="How this server introduces itself, and where the links it makes point."
+      aside={<Saved show={saved && !dirty} />}
+    >
+      <form
+        className={ui.section}
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <label
+          className={ui.field}
+          title={s.name_from_env ? 'Set by CABINET_SERVER_NAME' : undefined}
+        >
+          Name
+          <input
+            className={ui.input}
+            value={name}
+            maxLength={NAME_MAX}
+            placeholder={DEFAULT_NAME}
+            disabled={s.name_from_env}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <span className={ui.muted}>
+            Shown in the browser tab and on the apps’ connect screen.
+            {s.name_from_env && ' Set by CABINET_SERVER_NAME.'}
+          </span>
+        </label>
+        <label
+          className={ui.field}
+          title={s.public_url_from_env ? 'Set by CABINET_PUBLIC_URL' : undefined}
+        >
+          Public address
+          <input
+            className={ui.input}
+            type="url"
+            inputMode="url"
+            value={url}
+            placeholder={s.request_url}
+            disabled={s.public_url_from_env}
+            onChange={(e) => setUrl(e.target.value)}
+          />
+          <span className={ui.muted}>
+            The address people reach this server at, such as https://media.example.com. Sign-in
+            redirects, pairing links and the URLs for Sonarr and Radarr start with it. Leave it
+            blank to use whichever address each visit comes in on.
+            {s.public_url_from_env && ' Set by CABINET_PUBLIC_URL.'}
+          </span>
+        </label>
+        {!s.public_url && !s.public_url_from_env && url.trim() !== s.request_url && (
+          <div className={ui.row}>
+            <button
+              type="button"
+              className={`${ui.button} ${ui.small}`}
+              onClick={() => setUrl(s.request_url)}
+            >
+              Use {s.request_url}
+            </button>
+          </div>
+        )}
+        {elsewhere && (
+          <p className={ui.hint}>
+            You’re on {s.request_url}, not the public address. If sign-in providers or other apps
+            were set up with this one, update them too.
+          </p>
+        )}
+        {error && (
+          <p className={ui.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={ui.cardFooter}>
+          <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!dirty || busy}>
+            Save
+          </button>
+        </div>
+      </form>
+    </SectionCard>
+  )
+}
+
+/** The banner at the top of the page. */
+function Banner({
+  settings: s,
+  saved,
+  onSaved,
+}: {
+  settings: ServerSettings
+  saved: boolean
+  onSaved: () => void
+}) {
+  const [message, setMessage] = useState(s.motd ?? '')
+  const [tone, setTone] = useState<MotdTone>(s.motd_tone)
+  // A new message would be dated today.
+  const [openedAt] = useState(() => Math.floor(Date.now() / 1000))
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const dirty = message.trim() !== (s.motd ?? '') || (message.trim() !== '' && tone !== s.motd_tone)
+  const submit = async (changes: ServerSettingsChanges) => {
+    setBusy(true)
+    const failed = await save(changes)
+    setBusy(false)
+    setError(failed)
+    if (!failed) {
+      onSaved()
+    }
+  }
+  return (
+    <SectionCard
+      id="motd"
+      title="Banner"
+      description="A message at the top of every page for everyone signed in, such as planned downtime. Each person can dismiss it; changing it shows it again."
+      aside={
+        <>
+          <Saved show={saved && !dirty} />
+          {s.motd && !dirty && <Pill tone="teal">Showing</Pill>}
+        </>
+      }
+    >
+      <form
+        className={ui.section}
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit({ motd: message, motd_tone: tone })
+        }}
+      >
+        <label className={ui.field}>
+          Message
+          <textarea
+            className={ui.input}
+            rows={3}
+            value={message}
+            maxLength={MOTD_MAX}
+            placeholder="Down for an upgrade on Sunday from 10:00, back by noon."
+            onChange={(e) => setMessage(e.target.value)}
+          />
+          <span className={ui.muted}>
+            Plain text; web addresses become links. {message.length}/{MOTD_MAX}
+          </span>
+        </label>
+        <Segmented label="Look" variant="pills" value={tone} onChange={setTone} options={TONES} />
+        {message.trim() && (
+          <div className={ui.field}>
+            Preview
+            <MotdStrip
+              motd={{
+                message: message.trim(),
+                tone,
+                changed_at: dirty ? openedAt : (s.motd_changed_at ?? openedAt),
+              }}
+            />
+          </div>
+        )}
+        {error && (
+          <p className={ui.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={ui.cardFooter}>
+          {s.motd && (
+            <button
+              type="button"
+              className={ui.button}
+              disabled={busy}
+              onClick={() => submit({ motd: '' })}
+            >
+              Remove banner
+            </button>
+          )}
+          <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!dirty || busy}>
+            {s.motd || !message.trim() ? 'Save' : 'Show banner'}
+          </button>
+        </div>
+      </form>
+    </SectionCard>
+  )
+}
+
+/** Manage → General: settings for the whole server. */
+export function GeneralPage() {
+  const settings = useApi('server-settings', api.serverSettings)
+  useLiveEvents(['server.changed'], settings.reload)
+  const [saved, setSaved] = useState<'server' | 'motd' | null>(null)
+  const s = settings.data
+  const done = (card: 'server' | 'motd') => () => {
+    setSaved(card)
+    settings.reload()
+  }
+  return (
+    <ManageFrame title="General" subtitle="Settings for the whole server.">
+      {settings.error && <Failed error={settings.error} onRetry={settings.reload} />}
+      {!s && !settings.error && <Loading />}
+      {s && (
+        <>
+          {/* Keyed on what's saved, so a saved form starts again from the server's version. */}
+          <Identity
+            key={`${s.name}|${s.public_url}`}
+            settings={s}
+            saved={saved === 'server'}
+            onSaved={done('server')}
+          />
+          <Banner
+            key={`${s.motd}|${s.motd_tone}`}
+            settings={s}
+            saved={saved === 'motd'}
+            onSaved={done('motd')}
+          />
+        </>
+      )}
+    </ManageFrame>
+  )
+}

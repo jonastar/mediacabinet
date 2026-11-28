@@ -1418,6 +1418,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/motd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The banner to show at the top of the page, for anyone signed in. Reload
+         *     on `server.changed`.
+         */
+        get: operations["motd"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/movies": {
         parameters: {
             query?: never;
@@ -1993,6 +2013,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/server-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["settings"];
+        /**
+         * Changes the settings given; the rest stay. Blank text clears a setting.
+         *     Emits `server.changed`.
+         */
+        put: operations["update_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sidecars/{id}/subtitles": {
         parameters: {
             query?: never;
@@ -2392,6 +2432,11 @@ export interface components {
             password_sign_in: boolean;
             /** @description Other accounts people can sign in with. */
             providers: components["schemas"]["ProviderButton"][];
+            /**
+             * @description What to call this server, as on the login page and in the browser tab.
+             *     Always sent; optional for servers before 2026.2.
+             */
+            server_name?: string | null;
             /** @description No account has a password yet: show the setup screen. */
             setup_needed: boolean;
             user?: components["schemas"]["User"] | null;
@@ -3278,6 +3323,24 @@ export interface components {
             /** @description Series only: `playlist:<id>` that wanted follows, or null for all episodes. */
             wanted_follows?: string | null;
         };
+        /** @description The banner at the top of the page. */
+        Motd: {
+            /**
+             * Format: int64
+             * @description When it last changed. Someone who dismissed it sees it again once this does.
+             */
+            changed_at: number;
+            message: string;
+            tone: components["schemas"]["MotdTone"];
+        };
+        /**
+         * @description How the banner looks: news, or something to act on.
+         * @enum {string}
+         */
+        MotdTone: "info" | "warning";
+        MotdView: {
+            motd?: components["schemas"]["Motd"] | null;
+        };
         MovePlan: {
             applied: boolean;
             moves: components["schemas"]["PlannedMove"][];
@@ -3429,6 +3492,12 @@ export interface components {
             poll_every_seconds: number;
             /** @description For this device alone, to poll with. */
             secret: string;
+            /**
+             * @description `path` as a full address: on the server's public address when one is
+             *     set, else on the one this device reached it at. Always sent; optional
+             *     for servers before 2026.2.
+             */
+            url?: string | null;
         };
         /** @enum {string} */
         PairingState: "waiting" | "approved" | "declined" | "expired";
@@ -3995,9 +4064,49 @@ export interface components {
             min_app_version: string;
             /** @description Apps older than their entry should ask to be updated. */
             min_app_versions: components["schemas"]["MinAppVersions"];
-            /** @description What to call this server; `CABINET_SERVER_NAME`, or "Media Cabinet". */
+            /**
+             * @description What to call this server: `CABINET_SERVER_NAME`, else as set in Manage →
+             *     General, else "Media Cabinet".
+             */
             name: string;
+            /**
+             * @description The address people reach this server at, when an admin has set one. An
+             *     app connected some other way (an address on the home network) may
+             *     offer it.
+             */
+            public_url?: string | null;
             version: string;
+        };
+        ServerSettings: {
+            /** @description Shown at the top of the page to everyone signed in. */
+            motd?: string | null;
+            /** Format: int64 */
+            motd_changed_at?: number | null;
+            motd_tone: components["schemas"]["MotdTone"];
+            /** @description What apps and browser tabs call this server. */
+            name: string;
+            /** @description `CABINET_SERVER_NAME` is set, so the name is read-only. */
+            name_from_env: boolean;
+            /**
+             * @description The address people reach this server at, for links it makes: sign-in
+             *     redirects, pairing and the URLs to paste into other apps. `None` goes
+             *     by the address each request came to.
+             */
+            public_url?: string | null;
+            /** @description `CABINET_PUBLIC_URL` is set, so the address is read-only. */
+            public_url_from_env: boolean;
+            /** @description The address this request came to, to suggest. */
+            request_url: string;
+        };
+        /** @description What to change; `None` leaves a setting as it is, and blank text clears it. */
+        ServerSettingsChanges: {
+            /** @description Blank for no banner. */
+            motd?: string | null;
+            motd_tone?: components["schemas"]["MotdTone"] | null;
+            /** @description Blank for "Media Cabinet". */
+            name?: string | null;
+            /** @description Like `https://media.example.com`; blank to go by each request's address. */
+            public_url?: string | null;
         };
         SetMonitor: {
             /** @description `null` inherits from the parent (an episode from its series). */
@@ -7383,6 +7492,25 @@ export interface operations {
             };
         };
     };
+    motd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MotdView"];
+                };
+            };
+        };
+    };
     list_movies: {
         parameters: {
             query?: {
@@ -8631,6 +8759,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+        };
+    };
+    settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+        };
+    };
+    update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerSettingsChanges"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Manage → General sets the server's name, shown under the logo and in the browser tab, and public address (`CABINET_PUBLIC_URL`), which sign-in redirects, pairing links (`url`) and the Sonarr & Radarr URLs use, and a dated banner shown at the top of the page to everyone signed in (`GET /api/motd`).
+- Home no longer shows today's date; the search sits beside Up next.
 - Manage is its own mode with a grouped sidebar (Content, Libraries, Server); each library has a page with tabs, and jobs such as Scan, Import and Organise are header buttons. Old Manage links still work.
 - Folder layouts are set once per library (`layout_template` on libraries); each folder follows it or overrides the folder or file part (`inherit_top`, `inherit_file` on roots). Upgrading takes the library's layout from the folder new items go to; folders that differ keep theirs as overrides, and no file is renamed.
 - Layout previews use your own files (`library_id`, `root_id` on `POST /api/templates/check`).

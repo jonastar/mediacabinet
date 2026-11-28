@@ -147,6 +147,11 @@ data class AuthStatus(
     @SerialName("password_sign_in") val passwordSignIn: Boolean = false,
     /** Other accounts people can sign in with. */
     val providers: List<ProviderButton> = emptyList(),
+    /**
+     * What to call this server, as on the login page and in the browser tab.
+     * Always sent; optional for servers before 2026.2.
+     */
+    @SerialName("server_name") val serverName: String? = null,
     /** No account has a password yet: show the setup screen. */
     @SerialName("setup_needed") val setupNeeded: Boolean = false,
     /** The signed-in user, if any. A pending one may only sign out. */
@@ -1169,6 +1174,31 @@ data class Monitoring(
     @SerialName("wanted_follows") val wantedFollows: String? = null,
 )
 
+/** The banner at the top of the page. */
+@Serializable
+data class Motd(
+    /** When it last changed. Someone who dismissed it sees it again once this does. */
+    @SerialName("changed_at") val changedAt: Long,
+    val message: String,
+    val tone: MotdTone,
+)
+
+/** How the banner looks: news, or something to act on. */
+@Serializable
+@JvmInline
+value class MotdTone(val value: String) {
+    companion object {
+        val Info = MotdTone("info")
+        val Warning = MotdTone("warning")
+    }
+}
+
+@Serializable
+data class MotdView(
+    /** `None` when there's no banner. */
+    val motd: Motd? = null,
+)
+
 @Serializable
 data class MovePlan(
     val applied: Boolean = false,
@@ -1388,6 +1418,12 @@ data class PairingStarted(
     @SerialName("poll_every_seconds") val pollEverySeconds: Long,
     /** For this device alone, to poll with. */
     val secret: String,
+    /**
+     * `path` as a full address: on the server's public address when one is
+     * set, else on the one this device reached it at. Always sent; optional
+     * for servers before 2026.2.
+     */
+    val url: String? = null,
 )
 
 @Serializable
@@ -2005,9 +2041,52 @@ data class ServerInfo(
     @SerialName("min_app_version") val minAppVersion: String,
     /** Apps older than their entry should ask to be updated. */
     @SerialName("min_app_versions") val minAppVersions: MinAppVersions,
-    /** What to call this server; `CABINET_SERVER_NAME`, or "Media Cabinet". */
+    /**
+     * What to call this server: `CABINET_SERVER_NAME`, else as set in Manage →
+     * General, else "Media Cabinet".
+     */
     val name: String,
+    /**
+     * The address people reach this server at, when an admin has set one. An
+     * app connected some other way (an address on the home network) may
+     * offer it.
+     */
+    @SerialName("public_url") val publicUrl: String? = null,
     val version: String,
+)
+
+@Serializable
+data class ServerSettings(
+    /** Shown at the top of the page to everyone signed in. */
+    val motd: String? = null,
+    @SerialName("motd_changed_at") val motdChangedAt: Long? = null,
+    @SerialName("motd_tone") val motdTone: MotdTone,
+    /** What apps and browser tabs call this server. */
+    val name: String,
+    /** `CABINET_SERVER_NAME` is set, so the name is read-only. */
+    @SerialName("name_from_env") val nameFromEnv: Boolean = false,
+    /**
+     * The address people reach this server at, for links it makes: sign-in
+     * redirects, pairing and the URLs to paste into other apps. `None` goes
+     * by the address each request came to.
+     */
+    @SerialName("public_url") val publicUrl: String? = null,
+    /** `CABINET_PUBLIC_URL` is set, so the address is read-only. */
+    @SerialName("public_url_from_env") val publicUrlFromEnv: Boolean = false,
+    /** The address this request came to, to suggest. */
+    @SerialName("request_url") val requestUrl: String,
+)
+
+/** What to change; `None` leaves a setting as it is, and blank text clears it. */
+@Serializable
+data class ServerSettingsChanges(
+    /** Blank for no banner. */
+    val motd: String? = null,
+    @SerialName("motd_tone") val motdTone: MotdTone? = null,
+    /** Blank for "Media Cabinet". */
+    val name: String? = null,
+    /** Like `https://media.example.com`; blank to go by each request's address. */
+    @SerialName("public_url") val publicUrl: String? = null,
 )
 
 @Serializable

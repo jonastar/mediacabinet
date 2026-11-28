@@ -76,6 +76,7 @@ const ADMIN_READS: &[&str] = &[
     "/api/tasks",
     "/api/gaps",
     "/api/missing-files",
+    "/api/server-settings",
 ];
 
 /// Changes any signed-in user may make.
@@ -363,6 +364,10 @@ mod tests {
         assert!(needs_admin(&Method::POST, "/api/auth-providers/try"));
         assert!(needs_admin(&Method::GET, "/api/auth-providers/tests/abc"));
         assert!(needs_admin(&Method::PUT, "/api/auth-settings"));
+        assert!(needs_admin(&Method::GET, "/api/server-settings"));
+        assert!(needs_admin(&Method::PUT, "/api/server-settings"));
+        assert!(!needs_admin(&Method::GET, "/api/motd"));
+        assert!(!is_public("/api/motd"));
         assert!(needs_admin(&Method::PUT, "/api/users/2/status"));
         assert!(is_public("/api/auth/oidc/authentik/callback"));
         assert!(!is_public("/api/auth-providers"));

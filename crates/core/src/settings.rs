@@ -13,6 +13,7 @@ use sqlx::SqlitePool;
 
 use crate::accounts::{self, AccountError, User, UserStatus};
 use crate::library::{self, Library, LibraryError, NewRoot, RootChanges};
+use crate::server_settings::{self, ServerSettingsError};
 use crate::sign_in::SignInError;
 use crate::sign_in::providers;
 use crate::tasks::{self, Kind, Scope, Trigger};
@@ -36,6 +37,8 @@ pub enum SettingsError {
 #[serde(deny_unknown_fields)]
 pub struct SettingsFile {
     pub version: u32,
+    #[serde(default, skip_serializing_if = "ServerEntry::is_empty")]
+    pub server: ServerEntry,
     #[serde(default)]
     pub users: Vec<UserEntry>,
     #[serde(default)]
@@ -90,6 +93,22 @@ pub struct RootEntry {
     /// New series and movies of the library go here.
     #[serde(default)]
     pub new_items: bool,
+}
+
+/// The server's name and public address. Not its banner, which is news.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_url: Option<String>,
+}
+
+impl ServerEntry {
+    fn is_empty(&self) -> bool {
+        self.name.is_none() && self.public_url.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -156,6 +175,11 @@ pub fn parse(json: &str) -> Result<SettingsFile, SettingsError> {
 // ── Export ────────────────────────────────────────────────────────────────
 
 pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
+    let saved = server_settings::saved(pool).await?;
+    let server = ServerEntry {
+        name: saved.name,
+        public_url: saved.public_url,
+    };
     let users = accounts::list(pool)
         .await?
         .into_iter()
@@ -216,6 +240,7 @@ pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
         .collect();
     Ok(SettingsFile {
         version: VERSION,
+        server,
         users,
         libraries,
         sign_in,
@@ -233,6 +258,7 @@ pub async fn import(
     base: &Path,
 ) -> Result<Report, SettingsError> {
     let mut report = Report::default();
+    import_server(pool, &file.server, &mut report).await?;
     for user in &file.users {
         import_user(pool, user, &mut report).await?;
     }
@@ -441,6 +467,30 @@ async fn import_root(
         )
         .await?;
         report.updated.push(format!("folder {path}"));
+    }
+    Ok(())
+}
+
+async fn import_server(
+    pool: &SqlitePool,
+    entry: &ServerEntry,
+    report: &mut Report,
+) -> Result<(), SettingsError> {
+    let changes = server_settings::Changes {
+        name: entry.name.clone(),
+        public_url: entry.public_url.clone(),
+        ..Default::default()
+    };
+    let changed = server_settings::update(pool, &changes, catalog::now())
+        .await
+        .map_err(|e| match e {
+            ServerSettingsError::Invalid(m) => SettingsError::Invalid(format!("server: {m}")),
+            ServerSettingsError::Db(e) => SettingsError::Db(e),
+        })?;
+    for what in changed {
+        report
+            .updated
+            .push(format!("server {}", what.replace('_', " ")));
     }
     Ok(())
 }

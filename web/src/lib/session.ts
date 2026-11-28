@@ -42,6 +42,9 @@ function subscribe(onChange: () => void) {
 export async function checkSession() {
   try {
     const status = await api.authStatus()
+    if (status.server_name) {
+      document.title = status.server_name
+    }
     options = {
       providers: status.providers,
       passwordSignIn: status.password_sign_in,

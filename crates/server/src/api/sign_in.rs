@@ -23,7 +23,7 @@ use serde_json::json;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
-use super::accounts::{cookie, https, session_cookie};
+use super::accounts::{cookie, session_cookie};
 use super::activity::config_changed;
 use super::auth::{self, ActingUser, SESSION_COOKIE};
 use super::error::ErrorBody;
@@ -36,32 +36,28 @@ const LINK_COOKIE: &str = "mc_oidc_link";
 const COOKIE_PATH: &str = "/api/auth/oidc";
 const WAIT_SECONDS: i64 = 10 * 60;
 
-/// `https://media.example.com/api/auth/oidc/` as the browser sees this
-/// server, behind a proxy or not.
-fn callback_base(headers: &HeaderMap) -> String {
-    let header = |name: &str| {
-        headers
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
-            .map(|v| v.trim().to_string())
-    };
-    let scheme = if https(headers) {
-        "https"
-    } else {
-        "http"
-    };
-    let host = header("x-forwarded-host")
-        .or_else(|| header("host"))
-        .unwrap_or_else(|| "localhost".into());
-    format!("{scheme}://{host}/api/auth/oidc/")
+/// `https://media.example.com/api/auth/oidc/`: the public address when one is
+/// set, else as the browser sees this server, behind a proxy or not.
+async fn callback_base(state: &AppState, headers: &HeaderMap) -> Result<String, ApiError> {
+    Ok(format!(
+        "{}/api/auth/oidc/",
+        super::server::base_url(state, headers).await?
+    ))
 }
 
-fn redirect_uri(headers: &HeaderMap, provider: &sign_in::Provider) -> String {
-    match &provider.settings.redirect_url {
+async fn redirect_uri(
+    state: &AppState,
+    headers: &HeaderMap,
+    provider: &sign_in::Provider,
+) -> Result<String, ApiError> {
+    Ok(match &provider.settings.redirect_url {
         Some(url) => url.clone(),
-        None => format!("{}{}/callback", callback_base(headers), provider.key),
-    }
+        None => format!(
+            "{}{}/callback",
+            callback_base(state, headers).await?,
+            provider.key
+        ),
+    })
 }
 
 fn redirect(to: &str, cookies: Vec<HeaderValue>) -> Response {
@@ -160,11 +156,8 @@ pub async fn start(
     } else {
         "/"
     };
-    match state
-        .sign_in
-        .start(&provider, redirect_uri(&headers, &provider), purpose)
-        .await
-    {
+    let redirect_uri = redirect_uri(&state, &headers, &provider).await?;
+    match state.sign_in.start(&provider, redirect_uri, purpose).await {
         Ok((flow_state, url)) => {
             let c = cookie(
                 &headers,
@@ -628,7 +621,7 @@ pub async fn list_providers(
         guest_access: guests::enabled(&state.db, state.sign_in.guest_env()).await?,
         guest_access_from_env: state.sign_in.guest_env().is_some(),
         guests: guests::count(&state.db).await?,
-        callback_base: callback_base(&headers),
+        callback_base: callback_base(&state, &headers).await?,
     }))
 }
 
@@ -893,13 +886,15 @@ async fn draft(
     let settings = body
         .provider
         .settings(existing.as_ref().map(|p| p.settings.client_secret.as_str()));
-    let redirect = settings
+    let redirect = match settings
         .redirect_url
         .as_deref()
         .map(str::trim)
         .filter(|u| !u.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("{}{key}/callback", callback_base(headers)));
+    {
+        Some(url) => url.to_string(),
+        None => format!("{}{key}/callback", callback_base(state, headers).await?),
+    };
     Ok((settings, existing.map(|p| p.id), redirect))
 }
 

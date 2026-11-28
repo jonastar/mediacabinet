@@ -44,7 +44,9 @@ function ArrSetup({
 }) {
   const [picked, setPicked] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const origin = window.location.origin
+  // Sonarr and Radarr call the public address, when one is set.
+  const server = useApi('server-settings', api.serverSettings)
+  const origin = server.data?.public_url ?? window.location.origin
   // Only a key made just now can be filled in: secrets aren't kept.
   const choice = picked || (created ? String(created.id) : '')
   const secret = created && choice === String(created.id) ? created.secret : 'YOUR_KEY'

@@ -65,6 +65,7 @@ export function ManageSidebar({ path }: { path: string }) {
     content.push({ to: '/manage/missing', label: 'Files missing', count: a?.missing_files })
   }
   const server: Item[] = [
+    { to: '/manage/general', label: 'General' },
     { to: '/manage/tasks', label: 'Tasks & schedules' },
     {
       to: '/manage/users',

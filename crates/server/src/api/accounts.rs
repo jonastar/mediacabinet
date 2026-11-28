@@ -23,6 +23,9 @@ use crate::AppState;
 
 #[derive(Serialize, ToSchema)]
 pub struct AuthStatus {
+    /// What to call this server, as on the login page and in the browser tab.
+    /// Always sent; optional for servers before 2026.2.
+    server_name: Option<String>,
     /// No account has a password yet: show the setup screen.
     setup_needed: bool,
     /// The signed-in user, if any. A pending one may only sign out.
@@ -88,6 +91,7 @@ pub async fn status(
         None => None,
     };
     Ok(Json(AuthStatus {
+        server_name: Some(super::server::name(&state).await?),
         setup_needed: accounts::setup_needed(&state.db).await?,
         user,
         providers: providers::buttons(&state.db).await?,

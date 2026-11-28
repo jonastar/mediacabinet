@@ -25,6 +25,7 @@ mod people;
 mod playback;
 mod playlists;
 mod review;
+mod server;
 mod sign_in;
 mod tasks;
 mod wanted;
@@ -50,6 +51,8 @@ fn routes() -> OpenApiRouter<AppState> {
     let api = OpenApiRouter::new()
         .routes(routes!(health))
         .routes(routes!(devices::server_info))
+        .routes(routes!(server::settings, server::update_settings))
+        .routes(routes!(server::motd))
         .routes(routes!(accounts::status))
         .routes(routes!(accounts::setup))
         .routes(routes!(accounts::login))

@@ -15,7 +15,7 @@ Manage → **Users** (its own tab, with a count of people waiting) lists users a
 | Client ID, client secret | From the provider. |
 | **New people** | *Wait for approval* (default) or *Can watch right away*. |
 
-The form shows the provider's **redirect URL** to paste into the provider, built from the request's host and `X-Forwarded-Proto`/`X-Forwarded-Host` (`https://media.example.com/api/auth/oidc/authentik/callback`). "Save" fetches the discovery document first, so a wrong issuer fails there, not at someone's first sign-in.
+The form shows the provider's **redirect URL** to paste into the provider, built from the server's public address (Manage → General, or `CABINET_PUBLIC_URL`), else from the request's host and `X-Forwarded-Proto`/`X-Forwarded-Host` (`https://media.example.com/api/auth/oidc/authentik/callback`). Sign-ins started later use the same, so changing the public address means updating the providers too. "Save" fetches the discovery document first, so a wrong issuer fails there, not at someone's first sign-in.
 
 ### Testing a provider
 

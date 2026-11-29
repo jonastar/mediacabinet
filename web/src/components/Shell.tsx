@@ -9,6 +9,7 @@ import { MotdBanner } from './MotdBanner'
 import { useUser } from '../lib/session'
 import { ManageSidebar } from '../pages/manage/ManageSidebar'
 import { UserMenu } from './UserMenu'
+import { useNowPlaying } from '../pages/activity/useNowPlaying'
 import {
   ActivityIcon,
   CalendarIcon,
@@ -24,6 +25,9 @@ interface NavItem {
   to: string
   label: string
   icon: ReactNode
+  /** A badge, such as how many things are playing. */
+  count?: number
+  countTitle?: string
 }
 
 const WATCH_NAV: NavItem[] = [
@@ -31,6 +35,9 @@ const WATCH_NAV: NavItem[] = [
   { to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> },
   { to: '/activity', label: 'Activity', icon: <ActivityIcon /> },
 ]
+
+/** How often the sidebar checks what's playing, for the badge on Activity. */
+const NOW_PLAYING_EVERY_MS = 15_000
 
 const MANAGE: NavItem = { to: '/manage', label: 'Manage', icon: <SettingsIcon /> }
 
@@ -61,6 +68,11 @@ function NavLink({ item, path }: { item: NavItem; path: string }) {
     >
       {item.icon}
       {item.label}
+      {item.count ? (
+        <span className={styles.badge} title={item.countTitle}>
+          {item.count}
+        </span>
+      ) : null}
     </Link>
   )
 }
@@ -90,6 +102,13 @@ function MainSidebar({ path, isAdmin }: { path: string; isAdmin: boolean }) {
   useLiveEvents(['library.added', 'library.removed'], libraries.reload)
   const server = useApi('server-info', api.serverInfo)
   useLiveEvents(['server.changed'], server.reload)
+  const playing = useNowPlaying(NOW_PLAYING_EVERY_MS)
+  const streams = playing.data?.streams.length ?? 0
+  const nav = WATCH_NAV.map((item) =>
+    item.to === '/activity'
+      ? { ...item, count: streams, countTitle: `${streams} playing now` }
+      : item,
+  )
   const name = server.data?.name
   useEffect(() => {
     if (name) {
@@ -106,7 +125,7 @@ function MainSidebar({ path, isAdmin }: { path: string; isAdmin: boolean }) {
         {/* The default name would only repeat the wordmark. */}
         {name && name !== 'Media Cabinet' && <span className={styles.serverName}>{name}</span>}
       </div>
-      {WATCH_NAV.map((item) => (
+      {nav.map((item) => (
         <NavLink key={item.to} item={item} path={path} />
       ))}
       {libraries.data && libraries.data.length > 0 && (

@@ -6,6 +6,7 @@ import { NO_PICTURE_SECONDS, watchForPicture } from './watchdog'
 
 type ClientCaps = components['schemas']['ClientCaps']
 type PlayPlan = components['schemas']['PlayPlan']
+type PlayerState = components['schemas']['PlayerState']
 
 /** The server calls a session needs. */
 export interface SessionApi {
@@ -16,7 +17,12 @@ export interface SessionApi {
     startSeconds?: number,
   ) => Promise<PlayPlan>
   stop: (sessionId: string) => Promise<unknown>
-  progress: (itemId: number, position: number, duration?: number | null) => Promise<unknown>
+  progress: (
+    itemId: number,
+    position: number,
+    duration?: number | null,
+    state?: PlayerState,
+  ) => Promise<unknown>
 }
 
 export interface SessionOptions extends Pick<
@@ -165,7 +171,7 @@ export class PlaybackSession {
   /** Reports the position and ends the stream, when leaving. */
   destroy() {
     this.request++
-    this.report()
+    this.report('stopped')
     this.cancelPendingSeek()
     window.clearInterval(this.reportTimer)
     this.unwatch()
@@ -174,10 +180,11 @@ export class PlaybackSession {
     this.plan = null
   }
 
-  report() {
+  /** Saves the position, and tells the server whether it's playing, paused or done. */
+  report(state: PlayerState = this.paused() ? 'paused' : 'playing') {
     if (this.plan) {
       const { api, itemId } = this.options
-      api.progress(itemId, this.position(), this.duration() || null).catch(() => undefined)
+      api.progress(itemId, this.position(), this.duration() || null, state).catch(() => undefined)
     }
   }
 

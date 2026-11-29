@@ -285,3 +285,17 @@ nav[aria-label='Manage'] > .user {
     opacity: 0;
   }
 }
+
+/* A count beside a link, such as what's playing now on Activity. */
+.badge {
+  margin-left: auto;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: var(--type-small);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

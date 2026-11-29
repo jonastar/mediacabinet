@@ -15,6 +15,10 @@
 
   --touch-target: 44px;
 
+  /* Chart series, in this order; checked for colour-blind separation on --surface. */
+  --chart-1: #2bb5a6;
+  --chart-2: #4f86e8;
+
   color-scheme: dark;
 }
 

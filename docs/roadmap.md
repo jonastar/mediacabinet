@@ -149,6 +149,7 @@ Designs: `docs/tasks.md`, `docs/activity.md`.
 - [x] Play sessions and watch activity; incognito setting
 - [x] Activity for users, logins, configuration changes and task results (admins)
 - [x] UI: Activity screen, Home feed, inspector Activity and Events tabs
+- [x] Now playing on Activity (incognito only shown to admins), with how each stream is sent for admins; bandwidth and CPU graphs; a count on the Activity link
 
 ## Sign-in with other accounts
 

@@ -153,6 +153,24 @@ export function versionLabel(v: Version): string {
   return parts.filter(Boolean).join(' · ')
 }
 
+/** `12.4 Mbit/s`, `850 kbit/s`; a dash when unknown. */
+export function bitrate(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) {
+    return '—'
+  }
+  if (bps >= 1e6) {
+    return `${(bps / 1e6).toFixed(1)} Mbit/s`
+  }
+  return `${Math.round(bps / 1e3)} kbit/s`
+}
+
+/** How a stream is played, in the player's words. */
+export const MODE_NAMES = {
+  direct: 'Direct play',
+  remux: 'Repackaging',
+  transcode: 'Converting',
+} as const
+
 /** `1:02:03` or `4:05`. */
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))

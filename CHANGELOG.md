@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Activity shows what's playing now, with a count on its link; admins also see how each stream is sent (direct, repackaged or converted, bitrate, local or remote) and graphs of bandwidth and CPU for the last hour (`GET /api/activity/now`, `GET /api/monitor`, `state` on progress reports).
 - Manage → General sets the server's name, shown under the logo and in the browser tab, and public address (`CABINET_PUBLIC_URL`), which sign-in redirects, pairing links (`url`) and the Sonarr & Radarr URLs use, and a dated banner shown at the top of the page to everyone signed in (`GET /api/motd`).
 - Home no longer shows today's date; the search sits beside Up next.
 - Manage is its own mode with a grouped sidebar (Content, Libraries, Server); each library has a page with tabs, and jobs such as Scan, Import and Organise are header buttons. Old Manage links still work.

@@ -18,6 +18,7 @@ import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.ClientCaps
 import tv.mediacabinet.core.api.Mode
 import tv.mediacabinet.core.api.PlayPlan
+import tv.mediacabinet.core.api.PlayerState
 import tv.mediacabinet.core.api.await
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -215,21 +216,24 @@ class PlaybackSession(
 
     /** Reports the position and ends the stream, when leaving. */
     fun release() {
-        report()
+        report(PlayerState.Stopped)
         stopServerSide(state.value.plan)
         scope.cancel()
         player.removeListener(listener)
         player.release()
     }
 
-    fun report() {
+    /** Saves the position, and tells the server whether it's playing, paused or done. */
+    fun report(now: PlayerState? = null) {
         if (state.value.plan == null) {
             return
         }
         val position = position()
         val duration = duration().takeIf { it > 0 }
+        // Buffering still counts as playing.
+        val playerState = now ?: if (player.playWhenReady) PlayerState.Playing else PlayerState.Paused
         leaving.launch {
-            runCatching { api.progress(itemId, position, duration) }
+            runCatching { api.progress(itemId, position, duration, playerState) }
         }
     }
 

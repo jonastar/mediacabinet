@@ -193,9 +193,9 @@ export const sessionApi: SessionApi = {
       body: { ...choice, caps, start_seconds: startSeconds },
     }),
   stop: (sessionId) => call('delete', '/api/play/{id}', { path: { id: sessionId } }),
-  progress: (itemId, position, duration) =>
+  progress: (itemId, position, duration, state) =>
     call('put', '/api/items/{id}/progress', {
       path: { id: itemId },
-      body: { position_seconds: position, duration_seconds: duration },
+      body: { position_seconds: position, duration_seconds: duration, state },
     }),
 }

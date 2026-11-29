@@ -82,8 +82,8 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
         send<Unit, Unit>("DELETE", "/api/play/$sessionId", null)
     }
 
-    suspend fun progress(itemId: Long, position: Double, duration: Double?) {
-        send<Progress, Unit>("PUT", "/api/items/$itemId/progress", Progress(positionSeconds = position, durationSeconds = duration))
+    suspend fun progress(itemId: Long, position: Double, duration: Double?, state: PlayerState? = null) {
+        send<Progress, Unit>("PUT", "/api/items/$itemId/progress", Progress(positionSeconds = position, durationSeconds = duration, state = state))
     }
 
     /** A server path such as a plan's `url` or an artwork path, as a full URL. */

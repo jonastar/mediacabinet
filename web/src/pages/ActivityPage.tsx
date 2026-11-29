@@ -6,6 +6,9 @@ import { Segmented } from '../components/Segmented'
 import { Failed, Loading } from '../components/Status'
 import { useLiveEvents } from '../lib/live'
 import { useUser } from '../lib/session'
+import { NowPlayingList } from './activity/NowPlaying'
+import { useNowPlaying } from './activity/useNowPlaying'
+import { ServerLoad } from './activity/ServerLoad'
 import styles from './Page.module.css'
 
 type Filter = 'all' | 'added' | 'watching' | 'admin'
@@ -29,7 +32,13 @@ const KINDS: Record<Filter, string | undefined> = {
   ].join(','),
 }
 
-/** What happened: additions, what people watched, and for admins, admin entries. */
+/** How often what's playing is checked while Activity is open. */
+const NOW_PLAYING_EVERY_MS = 5000
+
+/**
+ * What's playing now and, for admins, the server's load; then what happened:
+ * additions, what people watched, and for admins, admin entries.
+ */
 export function ActivityPage() {
   const user = useUser()
   const [filter, setFilter] = useState<Filter>('all')
@@ -39,7 +48,11 @@ export function ActivityPage() {
   const watchOnly = filter === 'all' || (filter === 'admin' && !user.is_admin)
   const kinds = watchOnly ? `${KINDS.added},${KINDS.watching}` : KINDS[filter]
   const page = useApi(`activity:${kinds ?? 'all'}`, () => api.activity({ kinds }))
-  useLiveEvents(['activity.added'], page.reload)
+  const playing = useNowPlaying(NOW_PLAYING_EVERY_MS)
+  useLiveEvents(['activity.added'], () => {
+    void page.reload()
+    void playing.reload()
+  })
 
   const choose = (f: Filter) => {
     setFilter(f)
@@ -76,10 +89,29 @@ export function ActivityPage() {
     <div className={styles.page}>
       <div className={styles.section}>
         <h1 className={styles.title}>Activity</h1>
+      </div>
+      <section aria-labelledby="now-playing" className={styles.section}>
+        <h2 id="now-playing">Now playing</h2>
+        {playing.data ? (
+          <NowPlayingList streams={playing.data.streams} />
+        ) : playing.error ? (
+          <Failed error={playing.error} onRetry={playing.reload} />
+        ) : (
+          <Loading />
+        )}
+      </section>
+      {user.is_admin && (
+        <section aria-labelledby="server-load" className={styles.section}>
+          <h2 id="server-load">Server</h2>
+          <ServerLoad />
+        </section>
+      )}
+      <div className={styles.section}>
+        <h2>History</h2>
         <p className={styles.muted}>
           {filter === 'admin'
             ? 'Sign-ins, settings and tasks.'
-            : 'New in the library, and what people are watching.'}
+            : 'New in the library, and what people watched.'}
         </p>
       </div>
       <Segmented label="Show" variant="pills" value={filter} onChange={choose} options={options} />

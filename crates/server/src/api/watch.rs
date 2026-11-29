@@ -11,6 +11,7 @@ use super::ApiError;
 use super::auth::Viewer;
 use super::error::ErrorBody;
 use crate::AppState;
+use crate::playing::{Client, PlayerState, Started};
 
 impl From<WatchError> for ApiError {
     fn from(err: WatchError) -> Self {
@@ -27,10 +28,15 @@ pub struct Progress {
     position_seconds: f64,
     /// What the player knows; otherwise the file's probed duration is used.
     duration_seconds: Option<f64>,
+    /// Whether it's playing, for what's playing now on Activity. Players
+    /// report while paused too, and `stopped` when they close. Without it, a
+    /// position that doesn't move counts as paused.
+    state: Option<PlayerState>,
 }
 
 /// Reports playback progress for an episode or movie. Past 90% it counts as
-/// played and the resume position clears.
+/// played and the resume position clears. Players report every 10–15 seconds
+/// while an item is open, paused or not.
 #[utoipa::path(
     put,
     path = "/items/{id}/progress",
@@ -42,20 +48,50 @@ pub struct Progress {
 pub async fn report_progress(
     State(state): State<AppState>,
     Viewer(user): Viewer,
+    client: Client,
     Path(id): Path<i64>,
     Json(body): Json<Progress>,
 ) -> Result<Json<ItemWatch>, ApiError> {
-    Ok(Json(
-        watch::report_progress(
-            &state.db,
-            user,
-            id,
-            body.position_seconds,
-            body.duration_seconds,
-            catalog::now(),
-        )
-        .await?,
-    ))
+    let now = catalog::now();
+    let watch = watch::report_progress(
+        &state.db,
+        user,
+        id,
+        body.position_seconds,
+        body.duration_seconds,
+        now,
+    )
+    .await?;
+    let known = state.playing.report(
+        user,
+        &client,
+        id,
+        body.position_seconds,
+        body.duration_seconds,
+        body.state,
+    );
+    // Playing without having asked how, as after the server restarted.
+    if !known {
+        let context = catalog::play_context(&state.db, id, Some(user), now).await?;
+        let started = Started {
+            context,
+            plan: None,
+            position: body.position_seconds,
+            duration: body.duration_seconds,
+        };
+        state.playing.start(user, &client, started, now);
+        if body.state == Some(PlayerState::Paused) {
+            state.playing.report(
+                user,
+                &client,
+                id,
+                body.position_seconds,
+                body.duration_seconds,
+                body.state,
+            );
+        }
+    }
+    Ok(Json(watch))
 }
 
 #[derive(Deserialize, ToSchema)]

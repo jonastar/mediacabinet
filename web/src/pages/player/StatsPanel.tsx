@@ -3,7 +3,7 @@ import type { PlayPlan } from '../../api/client'
 import { bytes } from '../../lib/format'
 import { describeFailure } from '../../core/fallback'
 import { clientCaps, forgetFailures, rememberedFailures } from '../../core/caps'
-import { audioLabel, channelLayout, clock, codecName } from '../../core/labels'
+import { audioLabel, bitrate, channelLayout, clock, codecName, MODE_NAMES } from '../../core/labels'
 import type { Step } from './meter'
 import type { Snapshot } from './useStats'
 import styles from './Player.module.css'
@@ -13,23 +13,6 @@ interface Section {
   rows: [string, string][]
   /** Long text shown as it is: the ffmpeg command, its log. */
   blocks?: [string, string][]
-}
-
-const MODES: Record<PlayPlan['mode'], string> = {
-  direct: 'Direct play',
-  remux: 'Repackaging',
-  transcode: 'Converting',
-}
-
-/** `12.4 Mbit/s`, `850 kbit/s`. */
-function rate(bps: number | null | undefined): string {
-  if (bps === null || bps === undefined || !Number.isFinite(bps)) {
-    return '—'
-  }
-  if (bps >= 1e6) {
-    return `${(bps / 1e6).toFixed(1)} Mbit/s`
-  }
-  return `${Math.round(bps / 1e3)} kbit/s`
 }
 
 function seconds(ms: number | null): string {
@@ -78,7 +61,7 @@ function outputSection(plan: PlayPlan): Section[] {
     : [
         codecName(out.video_codec),
         out.height !== null && out.height !== undefined && `${out.height}p`,
-        out.max_bitrate_kbps && `up to ${rate(out.max_bitrate_kbps * 1000)}`,
+        out.max_bitrate_kbps && `up to ${bitrate(out.max_bitrate_kbps * 1000)}`,
         out.video_encoder,
       ]
         .filter(Boolean)
@@ -93,7 +76,7 @@ function outputSection(plan: PlayPlan): Section[] {
   const audio = [
     codecName(out.audio_codec),
     channelLayout(out.audio_channels),
-    out.audio_bitrate_kbps ? rate(out.audio_bitrate_kbps * 1000) : '(copied)',
+    out.audio_bitrate_kbps ? bitrate(out.audio_bitrate_kbps * 1000) : '(copied)',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -123,7 +106,8 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
   const audio = v.audio.find((a) => a.index === plan.audio_stream)
   const fileBitrate =
     v.duration_seconds && v.duration_seconds > 0 ? (v.size * 8) / v.duration_seconds : null
-  const how = plan.mode === 'transcode' ? `${MODES.transcode} (${plan.encoder})` : MODES[plan.mode]
+  const how =
+    plan.mode === 'transcode' ? `${MODE_NAMES.transcode} (${plan.encoder})` : MODE_NAMES[plan.mode]
 
   const result: Section[] = [
     {
@@ -146,7 +130,7 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
             .join(' · ') || '—',
         ],
         ['Audio', audio ? audioLabel(audio, 0) : '—'],
-        ['Average bitrate', rate(fileBitrate)],
+        ['Average bitrate', bitrate(fileBitrate)],
       ],
     },
     startupSection(s),
@@ -166,7 +150,7 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
           : []),
         [
           'Bitrate',
-          `${rate(s.bitrate)}${s.bitrate !== null && s.bitrateAverage ? ' (average)' : ''}`,
+          `${bitrate(s.bitrate)}${s.bitrate !== null && s.bitrateAverage ? ' (average)' : ''}`,
         ],
         ['Buffer ahead', `${s.bufferAhead.toFixed(1)} s`],
         [
@@ -188,11 +172,11 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
             : s.downloadEstimated && s.download <= 0
               ? 'Not downloading'
               : s.downloadEstimated
-                ? `≈ ${rate(s.download)} (from buffer growth)`
-                : `${rate(s.download)} (last segments)`,
+                ? `≈ ${bitrate(s.download)} (from buffer growth)`
+                : `${bitrate(s.download)} (last segments)`,
         ],
         ...(s.hlsEstimate !== null
-          ? [['Bandwidth estimate', rate(s.hlsEstimate)] as [string, string]]
+          ? [['Bandwidth estimate', bitrate(s.hlsEstimate)] as [string, string]]
           : []),
       ],
     },
@@ -219,7 +203,7 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
         ['ffmpeg', state],
         ['Speed', server.speed !== null && server.speed !== undefined ? `${server.speed}×` : '—'],
         ['Frame rate', server.fps ? `${server.fps.toFixed(1)} fps` : '—'],
-        ['Output bitrate', server.bitrate_kbps ? rate(server.bitrate_kbps * 1000) : '—'],
+        ['Output bitrate', server.bitrate_kbps ? bitrate(server.bitrate_kbps * 1000) : '—'],
         [
           'Converted to',
           `${clock(offset + server.converted_seconds)} (${Math.max(ahead, 0).toFixed(0)} s ahead)`,

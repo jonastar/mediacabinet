@@ -2,6 +2,7 @@
 //! streams, HLS sessions and subtitles as WebVTT.
 
 use std::path::{Path as FsPath, PathBuf};
+use std::sync::atomic::Ordering;
 
 use axum::Json;
 use axum::body::Body;
@@ -11,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use cabinet_core::catalog::{self, PlayContext};
 use cabinet_core::playback::{self, Choice, ClientCaps, Mode, Version};
 use cabinet_core::watch::{self, ItemWatch};
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use tower::ServiceExt;
@@ -21,6 +23,7 @@ use super::ApiError;
 use super::auth::{Actor, Viewer};
 use super::error::ErrorBody;
 use crate::AppState;
+use crate::playing::{Address, Client, Plan, Source, Started};
 use crate::transcode::StreamStats;
 
 /// The item's playable files, best first.
@@ -102,6 +105,7 @@ pub struct PlayPlan {
 pub async fn play(
     State(state): State<AppState>,
     Viewer(user): Viewer,
+    client: Client,
     Path(id): Path<i64>,
     Json(body): Json<PlayRequest>,
 ) -> Result<Json<PlayPlan>, ApiError> {
@@ -177,10 +181,25 @@ pub async fn play(
         playback::HwAccel::Nvenc => "nvenc",
         playback::HwAccel::Qsv => "qsv",
     };
+    let output = (decision.mode != Mode::Direct)
+        .then(|| playback::stream_output(&version, &decision, state.transcoder.hardware()));
+    let started = Started {
+        context: context.clone(),
+        plan: Some(Plan {
+            file: version.file_id,
+            mode: decision.mode,
+            reasons: decision.reasons.clone(),
+            source: Source::of(&version, &decision),
+            output: output.clone(),
+            hls: session_id.clone(),
+        }),
+        position: start,
+        duration: version.duration_seconds,
+    };
+    state.playing.start(user, &client, started, catalog::now());
     Ok(Json(PlayPlan {
         mode: decision.mode,
-        output: (decision.mode != Mode::Direct)
-            .then(|| playback::stream_output(&version, &decision, state.transcoder.hardware())),
+        output,
         reasons: decision.reasons,
         url,
         session_id,
@@ -206,6 +225,8 @@ pub async fn play(
 )]
 pub async fn stream(
     State(state): State<AppState>,
+    Viewer(user): Viewer,
+    Address(address): Address,
     Path(id): Path<i64>,
     request: Request,
 ) -> Result<Response, ApiError> {
@@ -216,7 +237,21 @@ pub async fn stream(
         .oneshot(request)
         .await
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    Ok(response.map(Body::new))
+    // Counted as it's sent, for the stream's bitrate and the bandwidth graph.
+    let counter = state.playing.counter_for_file(user, id);
+    let playing = state.playing.clone();
+    Ok(response.map(|body| {
+        let sent = Body::new(body).into_data_stream().inspect(move |chunk| {
+            if let Ok(bytes) = chunk {
+                let n = bytes.len() as u64;
+                playing.sent(address, n);
+                if let Some(counter) = &counter {
+                    counter.fetch_add(n, Ordering::Relaxed);
+                }
+            }
+        });
+        Body::from_stream(sent)
+    }))
 }
 
 /// A file of an HLS session: the playlist, the init segment or a segment.
@@ -230,6 +265,7 @@ pub async fn stream(
 pub async fn session_file(
     State(state): State<AppState>,
     Viewer(user): Viewer,
+    Address(address): Address,
     Path((id, file)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
     let path = state
@@ -239,6 +275,10 @@ pub async fn session_file(
     let bytes = tokio::fs::read(&path)
         .await
         .map_err(|_| ApiError::NotFound)?;
+    state.playing.sent(address, bytes.len() as u64);
+    if let Some(counter) = state.playing.counter_for_hls(user, &id) {
+        counter.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+    }
     let (content_type, cache) = if file.ends_with(".m3u8") {
         ("application/vnd.apple.mpegurl", "no-cache")
     } else {
@@ -290,6 +330,7 @@ pub async fn stop(
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
     if state.transcoder.stop(user, &id).await {
+        state.playing.hls_stopped(&id);
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::NotFound)

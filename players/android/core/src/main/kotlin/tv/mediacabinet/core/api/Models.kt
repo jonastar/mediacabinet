@@ -1165,6 +1165,15 @@ value class Mode(val value: String) {
     }
 }
 
+@Serializable
+data class MonitorPage(
+    val cpus: Long,
+    @SerialName("interval_seconds") val intervalSeconds: Long,
+    @SerialName("memory_total") val memoryTotal: Long,
+    /** Oldest first. */
+    val samples: List<Sample> = emptyList(),
+)
+
 /** Monitoring settings. Leave a field out to keep it; send null to clear it. */
 @Serializable
 data class Monitoring(
@@ -1331,6 +1340,31 @@ data class NewWebhook(
 data class Note(
     val level: Level,
     val text: String,
+)
+
+@Serializable
+data class NowPlaying(
+    /** Longest playing first. */
+    val streams: List<NowPlayingStream> = emptyList(),
+)
+
+/** Something being played right now. */
+@Serializable
+data class NowPlayingStream(
+    /** The device or browser playing it. */
+    val client: String,
+    /** How it's streamed; admins only. */
+    val detail: StreamDetail? = null,
+    @SerialName("duration_seconds") val durationSeconds: Double? = null,
+    /** Stays the same while the stream lasts, through restarts and seeks. */
+    val id: Long,
+    /** The user is incognito; only admins see these streams of others. */
+    val incognito: Boolean = false,
+    val item: PlayingItem,
+    val paused: Boolean = false,
+    @SerialName("position_seconds") val positionSeconds: Double,
+    @SerialName("started_at") val startedAt: Long,
+    val user: UserRef,
 )
 
 @Serializable
@@ -1620,6 +1654,31 @@ data class PlayedChanged(
     val changed: Long,
 )
 
+/** What a player says it's doing, with its progress. */
+@Serializable
+@JvmInline
+value class PlayerState(val value: String) {
+    companion object {
+        val Playing = PlayerState("playing")
+        val Paused = PlayerState("paused")
+        val Stopped = PlayerState("stopped")
+    }
+}
+
+/** The item a stream plays, as the API shows it. */
+@Serializable
+data class PlayingItem(
+    val id: Long,
+    /** `episode` or `movie`. */
+    val kind: String,
+    /** In the viewer's ordering. */
+    val number: EpisodeNumber? = null,
+    @SerialName("series_id") val seriesId: Long? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    val title: String,
+    val year: Long? = null,
+)
+
 @Serializable
 data class Playlist(
     /** Smart: the ordering it follows. */
@@ -1686,6 +1745,12 @@ data class Progress(
     /** What the player knows; otherwise the file's probed duration is used. */
     @SerialName("duration_seconds") val durationSeconds: Double? = null,
     @SerialName("position_seconds") val positionSeconds: Double,
+    /**
+     * Whether it's playing, for what's playing now on Activity. Players
+     * report while paused too, and `stopped` when they close. Without it, a
+     * position that doesn't move counts as paused.
+     */
+    val state: PlayerState? = null,
 )
 
 @Serializable
@@ -1903,6 +1968,23 @@ data class Root(
 data class RunTasks(
     /** `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`. */
     val kind: String,
+)
+
+@Serializable
+data class Sample(
+    /** Unix seconds. */
+    val at: Long,
+    /** The server and its ffmpegs, as a percentage of the whole machine. */
+    @SerialName("cpu_server") val cpuServer: Double,
+    /** Everything on the machine, as a percentage. */
+    @SerialName("cpu_system") val cpuSystem: Double,
+    /** Media sent to this network, in bit/s. */
+    @SerialName("local_bps") val localBps: Double,
+    /** The server and its ffmpegs, in bytes. */
+    @SerialName("memory_server") val memoryServer: Long,
+    @SerialName("memory_system") val memorySystem: Long,
+    /** Media sent beyond it, in bit/s. */
+    @SerialName("remote_bps") val remoteBps: Double,
 )
 
 @Serializable
@@ -2136,6 +2218,18 @@ data class SonarrListItem(
     val tvdbId: Long? = null,
 )
 
+/** The file's video and the audio track playing. */
+@Serializable
+data class Source(
+    @SerialName("audio_channels") val audioChannels: Long? = null,
+    @SerialName("audio_codec") val audioCodec: String? = null,
+    @SerialName("audio_language") val audioLanguage: String? = null,
+    val container: String? = null,
+    @SerialName("hdr_format") val hdrFormat: String? = null,
+    val height: Long? = null,
+    @SerialName("video_codec") val videoCodec: String? = null,
+)
+
 @Serializable
 data class StateCounts(
     val available: Long,
@@ -2208,6 +2302,25 @@ data class StoredStream(
     val kind: String,
     val language: String? = null,
     val width: Long? = null,
+)
+
+/** How a stream is sent, for admins. */
+@Serializable
+data class StreamDetail(
+    val address: String? = null,
+    /** What the server sent over the last half minute, in kbit/s. */
+    @SerialName("bitrate_kbps") val bitrateKbps: Double? = null,
+    /** From this network (or an address that couldn't be told). */
+    val local: Boolean = false,
+    /** None when only known from progress reports (such as after a restart). */
+    val mode: Mode? = null,
+    /** What an HLS stream carries. */
+    val output: StreamOutput? = null,
+    /** Why it isn't played directly. */
+    val reasons: List<String> = emptyList(),
+    val source: Source? = null,
+    /** How ffmpeg is doing, when remuxing or transcoding. */
+    val transcode: StreamStats? = null,
 )
 
 /** What an HLS stream is made of, for the player to show beside the source. */

@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activity/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What's being played right now. Incognito users' streams are shown only to
+         *     themselves and admins; how each is streamed only to admins.
+         */
+        get: operations["now_playing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/api-keys": {
         parameters: {
             query?: never;
@@ -1012,7 +1032,8 @@ export interface paths {
         get?: never;
         /**
          * Reports playback progress for an episode or movie. Past 90% it counts as
-         *     played and the resume position clears.
+         *     played and the resume position clears. Players report every 10–15 seconds
+         *     while an item is open, paused or not.
          */
         put: operations["report_progress"];
         post?: never;
@@ -1410,6 +1431,27 @@ export interface paths {
         };
         /** Files the last scans didn't find. */
         get: operations["missing_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's load over the last hour, sampled every few seconds: media
+         *     bandwidth, and CPU and memory for the server (with its ffmpegs) and the
+         *     whole machine.
+         */
+        get: operations["monitor"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3313,6 +3355,15 @@ export interface components {
         };
         /** @enum {string} */
         Mode: "direct" | "remux" | "transcode";
+        MonitorPage: {
+            cpus: number;
+            /** Format: int64 */
+            interval_seconds: number;
+            /** Format: int64 */
+            memory_total: number;
+            /** @description Oldest first. */
+            samples: components["schemas"]["Sample"][];
+        };
         /** @description Monitoring settings. Leave a field out to keep it; send null to clear it. */
         Monitoring: {
             /**
@@ -3424,6 +3475,32 @@ export interface components {
         Note: {
             level: components["schemas"]["Level"];
             text: string;
+        };
+        NowPlaying: {
+            /** @description Longest playing first. */
+            streams: components["schemas"]["NowPlayingStream"][];
+        };
+        /** @description Something being played right now. */
+        NowPlayingStream: {
+            /** @description The device or browser playing it. */
+            client: string;
+            detail?: components["schemas"]["StreamDetail"] | null;
+            /** Format: double */
+            duration_seconds?: number | null;
+            /**
+             * Format: int64
+             * @description Stays the same while the stream lasts, through restarts and seeks.
+             */
+            id: number;
+            /** @description The user is incognito; only admins see these streams of others. */
+            incognito: boolean;
+            item: components["schemas"]["PlayingItem"];
+            paused: boolean;
+            /** Format: double */
+            position_seconds: number;
+            /** Format: int64 */
+            started_at: number;
+            user: components["schemas"]["UserRef"];
         };
         /** @enum {string} */
         NumberStyle: "season" | "absolute" | "playlist";
@@ -3665,6 +3742,25 @@ export interface components {
             /** Format: int64 */
             changed: number;
         };
+        /**
+         * @description What a player says it's doing, with its progress.
+         * @enum {string}
+         */
+        PlayerState: "playing" | "paused" | "stopped";
+        /** @description The item a stream plays, as the API shows it. */
+        PlayingItem: {
+            /** Format: int64 */
+            id: number;
+            /** @description `episode` or `movie`. */
+            kind: string;
+            number?: components["schemas"]["EpisodeNumber"] | null;
+            /** Format: int64 */
+            series_id?: number | null;
+            series_title?: string | null;
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
         Playlist: {
             /**
              * Format: int64
@@ -3739,6 +3835,7 @@ export interface components {
             duration_seconds?: number | null;
             /** Format: double */
             position_seconds: number;
+            state?: components["schemas"]["PlayerState"] | null;
         };
         Proposal: {
             /** @description Item folders it finds, e.g. "Night Harbor (2019)". */
@@ -3939,6 +4036,40 @@ export interface components {
         RunTasks: {
             /** @description `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`. */
             kind: string;
+        };
+        Sample: {
+            /**
+             * Format: int64
+             * @description Unix seconds.
+             */
+            at: number;
+            /**
+             * Format: float
+             * @description The server and its ffmpegs, as a percentage of the whole machine.
+             */
+            cpu_server: number;
+            /**
+             * Format: float
+             * @description Everything on the machine, as a percentage.
+             */
+            cpu_system: number;
+            /**
+             * Format: double
+             * @description Media sent to this network, in bit/s.
+             */
+            local_bps: number;
+            /**
+             * Format: int64
+             * @description The server and its ffmpegs, in bytes.
+             */
+            memory_server: number;
+            /** Format: int64 */
+            memory_system: number;
+            /**
+             * Format: double
+             * @description Media sent beyond it, in bit/s.
+             */
+            remote_bps: number;
         };
         ScanProgress: {
             /**
@@ -4153,6 +4284,18 @@ export interface components {
             /** Format: int64 */
             tvdbId?: number | null;
         };
+        /** @description The file's video and the audio track playing. */
+        Source: {
+            /** Format: int64 */
+            audio_channels?: number | null;
+            audio_codec?: string | null;
+            audio_language?: string | null;
+            container?: string | null;
+            hdr_format?: string | null;
+            /** Format: int64 */
+            height?: number | null;
+            video_codec?: string | null;
+        };
         StateCounts: {
             /** Format: int64 */
             available: number;
@@ -4237,6 +4380,23 @@ export interface components {
             language?: string | null;
             /** Format: int64 */
             width?: number | null;
+        };
+        /** @description How a stream is sent, for admins. */
+        StreamDetail: {
+            address?: string | null;
+            /**
+             * Format: double
+             * @description What the server sent over the last half minute, in kbit/s.
+             */
+            bitrate_kbps?: number | null;
+            /** @description From this network (or an address that couldn't be told). */
+            local: boolean;
+            mode?: components["schemas"]["Mode"] | null;
+            output?: components["schemas"]["StreamOutput"] | null;
+            /** @description Why it isn't played directly. */
+            reasons: string[];
+            source?: components["schemas"]["Source"] | null;
+            transcode?: components["schemas"]["StreamStats"] | null;
         };
         /** @description What an HLS stream is made of, for the player to show beside the source. */
         StreamOutput: {
@@ -4688,6 +4848,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Cleared"];
+                };
+            };
+        };
+    };
+    now_playing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NowPlaying"];
                 };
             };
         };
@@ -7488,6 +7667,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MissingFiles"];
+                };
+            };
+        };
+    };
+    monitor: {
+        parameters: {
+            query?: {
+                /** @description Only samples after this time (unix seconds), to add to what you have. */
+                since?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorPage"];
                 };
             };
         };

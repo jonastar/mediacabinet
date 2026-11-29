@@ -9,6 +9,11 @@ export type EpisodeList = Schemas['EpisodeList']
 export type Episode = Schemas['Episode']
 export type EpisodeRef = Schemas['EpisodeRef']
 export type EpisodeNumber = Schemas['EpisodeNumber']
+export type NowPlaying = Schemas['NowPlaying']
+export type NowPlayingStream = Schemas['NowPlayingStream']
+export type MonitorPage = Schemas['MonitorPage']
+export type MonitorSample = Schemas['Sample']
+export type PlayerState = Schemas['PlayerState']
 export type ContinueItem = Schemas['ContinueItem']
 export type ComingUp = Schemas['ComingUp']
 export type LinkedFile = Schemas['LinkedFile']
@@ -474,11 +479,11 @@ export const api = {
   streamStats: (sessionId: string) => request<StreamStats>('GET', `/api/play/${sessionId}`),
   stopPlay: (sessionId: string) =>
     request<void>('DELETE', `/api/play/${sessionId}`, undefined, { keepalive: true }),
-  progress: (itemId: number, position: number, duration?: number | null) =>
+  progress: (itemId: number, position: number, duration?: number | null, state?: PlayerState) =>
     request<ItemWatch>(
       'PUT',
       `/api/items/${itemId}/progress`,
-      { position_seconds: position, duration_seconds: duration ?? undefined },
+      { position_seconds: position, duration_seconds: duration ?? undefined, state },
       { keepalive: true },
     ),
   /** An episode or movie; for a series, all its episodes or just `episodes`. */
@@ -488,6 +493,11 @@ export const api = {
   /** What happened, newest first, as far as the signed-in user may see. */
   activity: (q: ActivityQuery = {}) => request<ActivityPage>('GET', `/api/activity?${query(q)}`),
   clearMyWatchActivity: () => request<{ removed: number }>('DELETE', '/api/activity/mine/watch'),
+  /** What's being played right now, as far as the signed-in user may see. */
+  nowPlaying: () => request<NowPlaying>('GET', '/api/activity/now'),
+  /** The server's load over the last hour; only samples after `since` when given. Admins only. */
+  monitor: (since?: number) =>
+    request<MonitorPage>('GET', `/api/monitor${since ? `?since=${since}` : ''}`),
 
   playlists: (seriesId?: number) =>
     request<Playlist[]>('GET', `/api/playlists${seriesId ? `?series_id=${seriesId}` : ''}`),

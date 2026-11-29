@@ -136,6 +136,26 @@
         }
       }
     },
+    "/api/activity/now": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "What's being played right now. Incognito users' streams are shown only to\nthemselves and admins; how each is streamed only to admins.",
+        "operationId": "now_playing",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NowPlaying"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/api-keys": {
       "get": {
         "tags": [
@@ -2665,7 +2685,7 @@
         "tags": [
           "watch"
         ],
-        "summary": "Reports playback progress for an episode or movie. Past 90% it counts as\nplayed and the resume position clears.",
+        "summary": "Reports playback progress for an episode or movie. Past 90% it counts as\nplayed and the resume position clears. Players report every 10–15 seconds\nwhile an item is open, paused or not.",
         "operationId": "report_progress",
         "parameters": [
           {
@@ -3885,6 +3905,41 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MissingFiles"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/monitor": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "The server's load over the last hour, sampled every few seconds: media\nbandwidth, and CPU and memory for the server (with its ffmpegs) and the\nwhole machine.",
+        "operationId": "monitor",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "Only samples after this time (unix seconds), to add to what you have.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorPage"
                 }
               }
             }
@@ -9606,6 +9661,38 @@
           "transcode"
         ]
       },
+      "MonitorPage": {
+        "type": "object",
+        "required": [
+          "interval_seconds",
+          "cpus",
+          "memory_total",
+          "samples"
+        ],
+        "properties": {
+          "cpus": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "interval_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "memory_total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "description": "Oldest first."
+          }
+        }
+      },
       "Monitoring": {
         "type": "object",
         "description": "Monitoring settings. Leave a field out to keep it; send null to clear it.",
@@ -9971,6 +10058,86 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "NowPlaying": {
+        "type": "object",
+        "required": [
+          "streams"
+        ],
+        "properties": {
+          "streams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NowPlayingStream"
+            },
+            "description": "Longest playing first."
+          }
+        }
+      },
+      "NowPlayingStream": {
+        "type": "object",
+        "description": "Something being played right now.",
+        "required": [
+          "id",
+          "user",
+          "incognito",
+          "item",
+          "client",
+          "position_seconds",
+          "paused",
+          "started_at"
+        ],
+        "properties": {
+          "client": {
+            "type": "string",
+            "description": "The device or browser playing it."
+          },
+          "detail": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreamDetail",
+                "description": "How it's streamed; admins only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Stays the same while the stream lasts, through restarts and seeks.",
+            "minimum": 0
+          },
+          "incognito": {
+            "type": "boolean",
+            "description": "The user is incognito; only admins see these streams of others."
+          },
+          "item": {
+            "$ref": "#/components/schemas/PlayingItem"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "position_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserRef"
           }
         }
       },
@@ -10805,6 +10972,68 @@
           }
         }
       },
+      "PlayerState": {
+        "type": "string",
+        "description": "What a player says it's doing, with its progress.",
+        "enum": [
+          "playing",
+          "paused",
+          "stopped"
+        ]
+      },
+      "PlayingItem": {
+        "type": "object",
+        "description": "The item a stream plays, as the API shows it.",
+        "required": [
+          "id",
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`episode` or `movie`."
+          },
+          "number": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeNumber",
+                "description": "In the viewer's ordering."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "series_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "Playlist": {
         "type": "object",
         "required": [
@@ -11019,6 +11248,17 @@
           "position_seconds": {
             "type": "number",
             "format": "double"
+          },
+          "state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlayerState",
+                "description": "Whether it's playing, for what's playing now on Activity. Players\nreport while paused too, and `stopped` when they close. Without it, a\nposition that doesn't move counts as paused."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -11698,6 +11938,56 @@
           }
         }
       },
+      "Sample": {
+        "type": "object",
+        "required": [
+          "at",
+          "local_bps",
+          "remote_bps",
+          "cpu_server",
+          "cpu_system",
+          "memory_server",
+          "memory_system"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds."
+          },
+          "cpu_server": {
+            "type": "number",
+            "format": "float",
+            "description": "The server and its ffmpegs, as a percentage of the whole machine."
+          },
+          "cpu_system": {
+            "type": "number",
+            "format": "float",
+            "description": "Everything on the machine, as a percentage."
+          },
+          "local_bps": {
+            "type": "number",
+            "format": "double",
+            "description": "Media sent to this network, in bit/s."
+          },
+          "memory_server": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The server and its ffmpegs, in bytes.",
+            "minimum": 0
+          },
+          "memory_system": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "remote_bps": {
+            "type": "number",
+            "format": "double",
+            "description": "Media sent beyond it, in bit/s."
+          }
+        }
+      },
       "ScanProgress": {
         "type": "object",
         "required": [
@@ -12339,6 +12629,56 @@
           }
         }
       },
+      "Source": {
+        "type": "object",
+        "description": "The file's video and the audio track playing.",
+        "properties": {
+          "audio_channels": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "audio_codec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "audio_language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "container": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hdr_format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "video_codec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "StateCounts": {
         "type": "object",
         "required": [
@@ -12584,6 +12924,84 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "StreamDetail": {
+        "type": "object",
+        "description": "How a stream is sent, for admins.",
+        "required": [
+          "local",
+          "reasons"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bitrate_kbps": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "What the server sent over the last half minute, in kbit/s."
+          },
+          "local": {
+            "type": "boolean",
+            "description": "From this network (or an address that couldn't be told)."
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mode",
+                "description": "None when only known from progress reports (such as after a restart)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreamOutput",
+                "description": "What an HLS stream carries."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Why it isn't played directly."
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transcode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StreamStats",
+                "description": "How ffmpeg is doing, when remuxing or transcoding."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

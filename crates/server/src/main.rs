@@ -9,6 +9,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 mod api;
 mod artwork;
+mod monitor;
+mod playing;
 mod transcode;
 mod web;
 
@@ -31,6 +33,10 @@ pub struct AppState {
     pub pairings: cabinet_core::pairing::Pairings,
     pub artwork: artwork::ArtworkCache,
     pub transcoder: transcode::Transcoder,
+    /// What's playing right now.
+    pub playing: playing::NowPlaying,
+    /// Bandwidth, CPU and memory over the last hour.
+    pub monitor: monitor::Monitor,
     /// Where extracted frames are kept.
     pub thumbnailer: cabinet_core::thumbnails::Thumbnailer,
     /// Derived files that can be rebuilt, such as subtitles as WebVTT.
@@ -343,6 +349,10 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
+    let playing = playing::NowPlaying::default();
+    let monitor = monitor::Monitor::default();
+    monitor.spawn(playing.clone(), transcoder.clone());
+
     let (stop, shutdown) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
         stop_signal().await;
@@ -372,6 +382,8 @@ async fn main() -> anyhow::Result<()> {
         pairings: cabinet_core::pairing::Pairings::default(),
         artwork: artwork::ArtworkCache(artwork),
         transcoder,
+        playing,
+        monitor,
         thumbnailer,
         cache: data_dir.join("cache"),
         shutdown: shutdown.clone(),
@@ -381,7 +393,11 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, data_dir = %data_dir.display(), "Media Cabinet listening");
-    let server = axum::serve(listener, app).with_graceful_shutdown(shutting_down(shutdown.clone()));
+    let server = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutting_down(shutdown.clone()));
     tokio::select! {
         served = server.into_future() => served?,
         _ = async {

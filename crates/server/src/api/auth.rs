@@ -11,8 +11,8 @@
 //!
 //! Changes need an admin, apart from a user's own things: their account, watch
 //! state, views, playlists and watch activity. A few reads need an admin too: keys, webhooks,
-//! users, the review queue, tasks, an item's event history, a file's probe and
-//! browsing the server's folders.
+//! users, the review queue, tasks, an item's event history, a file's probe,
+//! browsing the server's folders and the server's load (`/monitor`).
 //!
 //! Users who aren't active (waiting for approval) may do nothing but sign out.
 //!
@@ -77,6 +77,7 @@ const ADMIN_READS: &[&str] = &[
     "/api/gaps",
     "/api/missing-files",
     "/api/server-settings",
+    "/api/monitor",
 ];
 
 /// Changes any signed-in user may make.

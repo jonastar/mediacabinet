@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type ClientCaps, type PlayChoice, type PlayPlan } from '../api/client'
+import {
+  api,
+  type ClientCaps,
+  type PlayChoice,
+  type PlayerState,
+  type PlayPlan,
+} from '../api/client'
 import { useApi } from '../api/useApi'
 import {
   BackIcon,
@@ -26,7 +32,7 @@ import { preloadHls, useSource } from './player/useSource'
 import { useStats } from './player/useStats'
 import styles from './player/Player.module.css'
 
-/** How often progress is saved while playing. */
+/** How often progress is saved, and the server told the player is still open. */
 const REPORT_EVERY_MS = 10_000
 const UP_NEXT_SECONDS = 10
 const STATS_KEY = 'mc:player-stats'
@@ -154,10 +160,11 @@ export function PlayerPage({ id }: { id: number }) {
   }, [load, fileParam, fromStart])
 
   const report = useCallback(
-    (position = positionRef.current) => {
+    (position = positionRef.current, state?: PlayerState) => {
       const p = planRef.current
       if (p) {
-        api.progress(id, position, p.version.duration_seconds).catch(() => undefined)
+        const now = state ?? (videoRef.current?.paused === false ? 'playing' : 'paused')
+        api.progress(id, position, p.version.duration_seconds, now).catch(() => undefined)
       }
     },
     [id],
@@ -166,7 +173,7 @@ export function PlayerPage({ id }: { id: number }) {
   // Save the position and stop the stream when leaving, however that happens.
   useEffect(() => {
     const leave = () => {
-      report()
+      report(undefined, 'stopped')
       const session = planRef.current?.session_id
       if (session) {
         api.stopPlay(session).catch(() => undefined)
@@ -179,13 +186,11 @@ export function PlayerPage({ id }: { id: number }) {
     }
   }, [report])
 
+  // Paused too, so what's playing now on Activity keeps showing it.
   useEffect(() => {
-    if (!playing) {
-      return
-    }
     const timer = window.setInterval(() => report(), REPORT_EVERY_MS)
     return () => window.clearInterval(timer)
-  }, [playing, report])
+  }, [report])
 
   const restart = useCallback(() => {
     setRestartingAt(positionRef.current)

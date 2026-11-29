@@ -12,7 +12,7 @@ use crate::AppState;
 
 mod accounts;
 mod activity;
-mod auth;
+pub(crate) mod auth;
 mod catalog;
 mod devices;
 mod error;
@@ -87,6 +87,8 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(sign_in::set_auth_settings))
         .routes(routes!(activity::list))
         .routes(routes!(activity::clear_my_watch))
+        .routes(routes!(activity::now_playing))
+        .routes(routes!(activity::monitor))
         .routes(routes!(catalog::home))
         .routes(routes!(catalog::list_series))
         .routes(routes!(catalog::series_detail))

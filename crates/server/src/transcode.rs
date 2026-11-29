@@ -466,6 +466,12 @@ impl Transcoder {
         !self.sessions.lock().unwrap().is_empty()
     }
 
+    /// The ffmpegs running, for the server's CPU use.
+    pub fn pids(&self) -> Vec<u32> {
+        let sessions = self.sessions.lock().unwrap();
+        sessions.values().filter_map(|s| s.child.id()).collect()
+    }
+
     pub fn hardware(&self) -> &HwAccel {
         &self.hw
     }

@@ -433,6 +433,17 @@ pub async fn devices(pool: &SqlitePool, user: i64) -> Result<Vec<Device>, sqlx::
     .await
 }
 
+/// The session a token belongs to, and its device's name (none for a browser).
+pub async fn session_device(
+    pool: &SqlitePool,
+    token: &str,
+) -> Result<Option<(i64, Option<String>)>, sqlx::Error> {
+    sqlx::query_as("SELECT id, device_name FROM session WHERE token_hash = ?")
+        .bind(hash_token(token))
+        .fetch_optional(pool)
+        .await
+}
+
 /// Signs out one of the user's devices. False if they have no such device.
 pub async fn sign_out_device(pool: &SqlitePool, user: i64, id: i64) -> Result<bool, sqlx::Error> {
     let done =

@@ -12,6 +12,7 @@ mod artwork;
 mod monitor;
 mod playing;
 mod transcode;
+mod updates;
 mod web;
 
 #[derive(Clone)]
@@ -41,6 +42,8 @@ pub struct AppState {
     pub thumbnailer: cabinet_core::thumbnails::Thumbnailer,
     /// Derived files that can be rebuilt, such as subtitles as WebVTT.
     pub cache: PathBuf,
+    /// Releases newer than this one, and the updater.
+    pub updates: updates::Updates,
     /// Turns true when the server starts shutting down, so endless streams can end.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
 }
@@ -197,6 +200,43 @@ async fn import_settings(db: &sqlx::SqlitePool, path: &str) -> anyhow::Result<()
     Ok(())
 }
 
+/// `healthcheck`, the image's `HEALTHCHECK`: whether the server on this
+/// machine answers `/api/health`, or else the updater on its socket, as both
+/// run from the same image.
+async fn healthcheck() -> anyhow::Result<()> {
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()?;
+    let local = |var: &str, default: &str| {
+        let addr: SocketAddr = std::env::var(var)
+            .unwrap_or_else(|_| default.into())
+            .parse()
+            .ok()?;
+        let ip = match addr.ip() {
+            std::net::IpAddr::V4(ip) if ip.is_unspecified() => std::net::Ipv4Addr::LOCALHOST.into(),
+            std::net::IpAddr::V6(ip) if ip.is_unspecified() => std::net::Ipv6Addr::LOCALHOST.into(),
+            ip => ip,
+        };
+        Some(SocketAddr::new(ip, addr.port()))
+    };
+    if let Some(addr) = local("CABINET_BIND", "0.0.0.0:8420")
+        && let Ok(response) = http.get(format!("http://{addr}/api/health")).send().await
+    {
+        let health: serde_json::Value = response.json().await.unwrap_or_default();
+        if health["status"] == "ok" {
+            return Ok(());
+        }
+        anyhow::bail!("the server answered, but isn't healthy: {health}");
+    }
+    if let Some(updater) = cabinet_updater::client::Client::new(&cabinet_updater::socket_path())
+        && updater.present()
+        && updater.health().await
+    {
+        return Ok(());
+    }
+    anyhow::bail!("nothing answered")
+}
+
 fn env_number(name: &str, default: u64) -> anyhow::Result<u64> {
     match std::env::var(name) {
         Ok(v) => v
@@ -212,6 +252,9 @@ async fn main() -> anyhow::Result<()> {
         println!("{}", api::spec().to_pretty_json()?);
         return Ok(());
     }
+    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+        return healthcheck().await;
+    }
 
     // Local development settings; real environment variables win.
     let env_file = dotenvy::dotenv().ok();
@@ -226,6 +269,9 @@ async fn main() -> anyhow::Result<()> {
     if let Some(path) = env_file {
         tracing::info!(path = %path.display(), "loaded settings from .env");
     }
+    if std::env::args().nth(1).as_deref() == Some("updater") {
+        return cabinet_updater::run().await;
+    }
 
     let data_dir =
         PathBuf::from(std::env::var("CABINET_DATA_DIR").unwrap_or_else(|_| "./data".into()));
@@ -234,6 +280,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()
         .context("CABINET_BIND must be an address like 0.0.0.0:8420")?;
     let server = cabinet_core::server_settings::Env::from_env()?;
+    let updates = updates::Updates::from_env()?;
 
     std::fs::create_dir_all(&data_dir)
         .with_context(|| format!("creating {}", data_dir.display()))?;
@@ -352,6 +399,7 @@ async fn main() -> anyhow::Result<()> {
     let playing = playing::NowPlaying::default();
     let monitor = monitor::Monitor::default();
     monitor.spawn(playing.clone(), transcoder.clone());
+    updates.spawn(db.clone(), playing.clone(), transcoder.clone());
 
     let (stop, shutdown) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
@@ -386,6 +434,7 @@ async fn main() -> anyhow::Result<()> {
         monitor,
         thumbnailer,
         cache: data_dir.join("cache"),
+        updates,
         shutdown: shutdown.clone(),
     })
     .fallback(web::serve)

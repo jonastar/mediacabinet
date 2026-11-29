@@ -78,6 +78,7 @@ const ADMIN_READS: &[&str] = &[
     "/api/missing-files",
     "/api/server-settings",
     "/api/monitor",
+    "/api/updates",
 ];
 
 /// Changes any signed-in user may make.

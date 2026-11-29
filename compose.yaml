@@ -1,0 +1,44 @@
+# Media Cabinet with Docker Compose: `docker compose up -d`, then open
+# http://localhost:8420 to create the admin account.
+#
+# The updater installs new releases from Manage → General → Updates, by hand or
+# on its own. It's the only part with access to Docker, and Media Cabinet talks
+# to it over a socket in the `updater` volume they share. To update by hand
+# instead, remove the `updater` service and volume, then use
+# `docker compose pull && docker compose up -d`.
+#
+# See docs/updates.md for what the updater may do, and why it's separate.
+
+services:
+  mediacabinet:
+    # `latest` gets every release; `2026` stays within a year, `2026.2` gets
+    # fixes to 2026.2 only, and an exact version such as `2026.2.0` never changes.
+    image: ghcr.io/jonastar/mediacabinet:latest
+    restart: unless-stopped
+    ports:
+      - "8420:8420"
+    volumes:
+      - ./data:/data
+      - /path/to/media:/media:ro
+      - updater:/run/cabinet-updater
+    # environment:
+    #   TZ: Europe/Berlin
+    #   CABINET_TMDB_KEY: your TMDB key, to identify new folders
+    labels:
+      # The container the updater updates.
+      tv.mediacabinet.updater.target: "true"
+
+  # Optional: installs updates from Manage → General → Updates. It's the only
+  # part with access to Docker. If you don't want that, remove this service,
+  # the `updater` volume below and its line in mediacabinet's volumes, and
+  # update with `docker compose pull && docker compose up -d`.
+  updater:
+    image: ghcr.io/jonastar/mediacabinet:latest
+    command: updater
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - updater:/run/cabinet-updater
+
+volumes:
+  updater:

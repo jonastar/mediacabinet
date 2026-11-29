@@ -28,6 +28,7 @@ async fn changes_are_saved_and_reported() {
         public_url: Some("https://media.example.com/".into()),
         motd: Some("Down for upgrades on Sunday".into()),
         motd_tone: Some(MotdTone::Warning),
+        ..Changes::default()
     };
     let changed = server_settings::update(&pool, &changes, 100).await.unwrap();
     assert_eq!(changed, ["name", "public_url", "motd"]);
@@ -81,4 +82,51 @@ async fn invalid_settings_change_nothing() {
     assert!(server_settings::update(&pool, &long, 1).await.is_err());
     let saved = server_settings::saved(&pool).await.unwrap();
     assert_eq!(saved, server_settings::Saved::default());
+}
+
+#[tokio::test]
+async fn automatic_updates_have_an_hour() {
+    let (_dir, pool) = db().await;
+    let on = Changes {
+        auto_update: Some(true),
+        auto_update_hour: Some(23),
+        ..Changes::default()
+    };
+    let changed = server_settings::update(&pool, &on, 100).await.unwrap();
+    assert_eq!(changed, ["auto_update"]);
+    let saved = server_settings::saved(&pool).await.unwrap();
+    assert!(saved.auto_update);
+    assert_eq!(saved.auto_update_hour, 23);
+    let bad = Changes {
+        auto_update_hour: Some(24),
+        ..Changes::default()
+    };
+    assert!(server_settings::update(&pool, &bad, 200).await.is_err());
+}
+
+#[tokio::test]
+async fn each_release_is_announced_once() {
+    let (_dir, pool) = db().await;
+    assert!(
+        server_settings::announce_update(&pool, "2026.2.0")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !server_settings::announce_update(&pool, "2026.2.0")
+            .await
+            .unwrap()
+    );
+    assert!(
+        server_settings::announce_update(&pool, "2026.3.0")
+            .await
+            .unwrap()
+    );
+    let announced: Vec<String> = sqlx::query_scalar(
+        "SELECT payload ->> 'version' FROM event WHERE type = 'update.available'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(announced, ["2026.2.0", "2026.3.0"]);
 }

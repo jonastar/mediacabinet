@@ -129,6 +129,11 @@ pub async fn update_settings(
             "CABINET_PUBLIC_URL decides this.".into(),
         ));
     }
+    if body.auto_update == Some(true) && state.updates.updater().is_none() {
+        return Err(ApiError::BadRequest(
+            "Updates can only install on their own with the updater set up.".into(),
+        ));
+    }
     let changed = server_settings::update(&state.db, &body, now()).await?;
     if !changed.is_empty() {
         config_changed(&state, actor, "server", "changed", 1, None, &changed).await;

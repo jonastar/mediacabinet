@@ -10,6 +10,10 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Manage → General shows when a newer version is out, with what changed and how to update (`GET /api/updates`, `update.available` events); `CABINET_UPDATE_CHECK=false` turns checking GitHub off.
+- An optional updater container (`media-cabinet updater`, in the new `compose.yaml`, reached over a socket in a shared volume) installs updates from Manage, or on its own at night, and goes back to the previous version if the new one doesn't start.
+- The image has a health check, and the `latest`, `2026` and `2026.N` tags follow releases.
+- Database backups before migrating keep the newest three, and an older version started within an hour of an update goes back to the backup from before it.
 - Activity shows what's playing now, with a count on its link; admins also see how each stream is sent (direct, repackaged or converted, bitrate, local or remote) and graphs of bandwidth and CPU for the last hour (`GET /api/activity/now`, `GET /api/monitor`, `state` on progress reports).
 - Manage → General sets the server's name, shown under the logo and in the browser tab, and public address (`CABINET_PUBLIC_URL`), which sign-in redirects, pairing links (`url`) and the Sonarr & Radarr URLs use, and a dated banner shown at the top of the page to everyone signed in (`GET /api/motd`).
 - Home no longer shows today's date; the search sits beside Up next.

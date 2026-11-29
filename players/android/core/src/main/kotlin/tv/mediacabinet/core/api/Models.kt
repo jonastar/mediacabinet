@@ -875,6 +875,16 @@ data class InboxFile(
     @SerialName("seen_at") val seenAt: Long,
 )
 
+/** How this server was installed, for the instructions to show. */
+@Serializable
+@JvmInline
+value class Install(val value: String) {
+    companion object {
+        val Docker = Install("docker")
+        val Archive = Install("archive")
+    }
+}
+
 @Serializable
 data class IssuerFound(
     /** The issuer as the provider names itself; save this one. */
@@ -1902,6 +1912,17 @@ data class RefreshStarted(
     val started: Boolean = false,
 )
 
+/** A server release. */
+@Serializable
+data class Release(
+    /** What changed, as Markdown: the version's changelog section. */
+    val notes: String,
+    @SerialName("published_at") val publishedAt: String? = null,
+    /** Its page on GitHub, with the downloads. */
+    val url: String,
+    val version: String,
+)
+
 @Serializable
 data class Rematch(
     /** The provider's ID for the right series. */
@@ -2162,6 +2183,10 @@ data class ServerSettings(
 /** What to change; `None` leaves a setting as it is, and blank text clears it. */
 @Serializable
 data class ServerSettingsChanges(
+    /** Install updates on their own; needs the updater. */
+    @SerialName("auto_update") val autoUpdate: Boolean? = null,
+    /** The hour (0 to 23, server time) the two-hour window for them starts. */
+    @SerialName("auto_update_hour") val autoUpdateHour: Long? = null,
     /** Blank for no banner. */
     val motd: String? = null,
     @SerialName("motd_tone") val motdTone: MotdTone? = null,
@@ -2579,6 +2604,29 @@ value class TransferMode(val value: String) {
 }
 
 @Serializable
+data class UpdateOutcome(
+    val error: String? = null,
+    @SerialName("finished_at") val finishedAt: Long,
+    val from: String? = null,
+    /** The last lines the new container logged, when it failed. */
+    val logs: List<String> = emptyList(),
+    val result: UpdateResult,
+    @SerialName("started_at") val startedAt: Long,
+    val to: String? = null,
+)
+
+@Serializable
+@JvmInline
+value class UpdateResult(val value: String) {
+    companion object {
+        val Updated = UpdateResult("updated")
+        val UpToDate = UpdateResult("up_to_date")
+        val RolledBack = UpdateResult("rolled_back")
+        val Failed = UpdateResult("failed")
+    }
+}
+
+@Serializable
 data class UpdateRoot(
     /** The same for the part below that folder. */
     @SerialName("inherit_file") val inheritFile: Boolean? = null,
@@ -2594,6 +2642,88 @@ data class UpdateRoot(
     @SerialName("read_only") val readOnly: Boolean? = null,
     /** Prefer `read_only`. */
     @SerialName("write_policy") val writePolicy: String? = null,
+)
+
+@Serializable
+@JvmInline
+value class UpdaterState(val value: String) {
+    companion object {
+        val Idle = UpdaterState("idle")
+        val Pulling = UpdaterState("pulling")
+        val Replacing = UpdaterState("replacing")
+        val WaitingForHealth = UpdaterState("waiting_for_health")
+        val RollingBack = UpdaterState("rolling_back")
+    }
+}
+
+/** `GET /v1/status`. */
+@Serializable
+data class UpdaterStatus(
+    /** The last update since the updater started. */
+    val last: UpdateOutcome? = null,
+    /** Why it can't update right now, in words for an admin. */
+    val problem: String? = null,
+    val state: UpdaterState,
+    /** The container it updates, when it found exactly one. */
+    val target: UpdaterTarget? = null,
+    /** The updater's own version. */
+    val version: String,
+)
+
+@Serializable
+data class UpdaterTarget(
+    /** The container's name. */
+    val container: String,
+    /** Its image without the tag, such as `ghcr.io/jonastar/mediacabinet`. */
+    val image: String,
+    /** The tag is an exact version, so it never gets anything newer. */
+    val pinned: Boolean = false,
+    /** The tag it runs, which is what updating pulls. */
+    val tag: String,
+    /** The running image's version, from its label. */
+    val version: String? = null,
+)
+
+@Serializable
+data class UpdaterView(
+    /** Why it can't be reached, when it can't. */
+    val error: String? = null,
+    /**
+     * The updater is an older version than this server. It doesn't update
+     * itself, so it's updated like any container.
+     */
+    val outdated: Boolean = false,
+    val status: UpdaterStatus? = null,
+)
+
+@Serializable
+data class UpdatesView(
+    /** Updates install on their own in a window. */
+    @SerialName("auto_update") val autoUpdate: Boolean = false,
+    /** The hour the two-hour window starts, in the server's time. */
+    @SerialName("auto_update_hour") val autoUpdateHour: Long,
+    /** `CABINET_UPDATE_CHECK=false` turns checking GitHub off. */
+    @SerialName("check_enabled") val checkEnabled: Boolean = false,
+    /** Why the last check failed. */
+    @SerialName("check_error") val checkError: String? = null,
+    /** When GitHub was last asked; `None` before the first check. */
+    @SerialName("checked_at") val checkedAt: Long? = null,
+    /** This server's version. */
+    val current: String,
+    val install: Install,
+    /**
+     * The newest release the container's tag gets, which Update now installs.
+     * `None` without the updater, or when the tag gets nothing newer.
+     */
+    val installable: String? = null,
+    /** Releases newer than this one, newest first, with what changed. */
+    val newer: List<Release> = emptyList(),
+    /** The time on the server now, like `14:05`, as the window goes by it. */
+    @SerialName("server_time") val serverTime: String,
+    /** `None` when no updater is set up. */
+    val updater: UpdaterView? = null,
+    /** Streams playing now, which an update stops. */
+    val watching: Long,
 )
 
 @Serializable

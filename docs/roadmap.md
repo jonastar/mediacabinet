@@ -259,6 +259,11 @@ Samsung and LG TVs, Android, Android TV, iOS and Apple TV, for browsing and watc
 - [x] Episode inspector (every link, number in each ordering, event history)
 - [x] Stream inspector: a file's probed streams and sidecars (`GET /files/{id}/probe`)
 - [ ] Published Docker image and release binaries
+- [x] Image tags `latest`, `YEAR` and `YEAR.N` moved on publish, and a `HEALTHCHECK` (`docs/updates.md`)
+- [x] Update check against GitHub releases, `GET /api/updates`, Updates in Manage → General
+- [x] Database backups named by migration, restored by an older version within an hour
+- [x] Updater container (`media-cabinet updater`): replace with rollback, Update now, automatic updates in a window
+- [ ] Signed images, checked by the updater
 - [ ] Smaller image (static ffmpeg)
 - [x] ffmpeg in the release archives and image: a pinned jellyfin-ffmpeg build (`scripts/fetch-ffmpeg.sh`)
 - [ ] Our own ffmpeg builds (a fork of jellyfin-ffmpeg, or a standalone build repo) instead of jellyfin-ffmpeg's releases

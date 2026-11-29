@@ -2197,6 +2197,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What's newer than this server and how to get it. GitHub is asked now and
+         *     then on its own; see `POST /updates/check`.
+         */
+        get: operations["updates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks GitHub for releases now. A failed check is in `check_error`. */
+        post: operations["check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/updates/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Has the updater install the newest release the container's tag gets. The
+         *     server restarts, and playback stops, a little after this answers.
+         */
+        post: operations["install"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -3103,6 +3160,11 @@ export interface components {
             /** Format: int64 */
             seen_at: number;
         };
+        /**
+         * @description How this server was installed, for the instructions to show.
+         * @enum {string}
+         */
+        Install: "docker" | "archive";
         IssuerFound: {
             /** @description The issuer as the provider names itself; save this one. */
             issuer: string;
@@ -3977,6 +4039,15 @@ export interface components {
             /** @description False when a refresh was already running; one more runs after it. */
             started: boolean;
         };
+        /** @description A server release. */
+        Release: {
+            /** @description What changed, as Markdown: the version's changelog section. */
+            notes: string;
+            published_at?: string | null;
+            /** @description Its page on GitHub, with the downloads. */
+            url: string;
+            version: string;
+        };
         Rematch: {
             /** @description The provider's ID for the right series. */
             provider_id: string;
@@ -4231,6 +4302,13 @@ export interface components {
         };
         /** @description What to change; `None` leaves a setting as it is, and blank text clears it. */
         ServerSettingsChanges: {
+            /** @description Install updates on their own; needs the updater. */
+            auto_update?: boolean | null;
+            /**
+             * Format: int64
+             * @description The hour (0 to 23, server time) the two-hour window for them starts.
+             */
+            auto_update_hour?: number | null;
             /** @description Blank for no banner. */
             motd?: string | null;
             motd_tone?: components["schemas"]["MotdTone"] | null;
@@ -4619,6 +4697,20 @@ export interface components {
         };
         /** @enum {string} */
         TransferMode: "hardlink" | "copy" | "move";
+        UpdateOutcome: {
+            error?: string | null;
+            /** Format: int64 */
+            finished_at: number;
+            from?: string | null;
+            /** @description The last lines the new container logged, when it failed. */
+            logs: string[];
+            result: components["schemas"]["UpdateResult"];
+            /** Format: int64 */
+            started_at: number;
+            to?: string | null;
+        };
+        /** @enum {string} */
+        UpdateResult: "updated" | "up_to_date" | "rolled_back" | "failed";
         UpdateRoot: {
             /** @description The same for the part below that folder. */
             inherit_file?: boolean | null;
@@ -4634,6 +4726,73 @@ export interface components {
             read_only?: boolean | null;
             /** @description Prefer `read_only`. */
             write_policy?: string | null;
+        };
+        /** @enum {string} */
+        UpdaterState: "idle" | "pulling" | "replacing" | "waiting_for_health" | "rolling_back";
+        /** @description `GET /v1/status`. */
+        UpdaterStatus: {
+            last?: components["schemas"]["UpdateOutcome"] | null;
+            /** @description Why it can't update right now, in words for an admin. */
+            problem?: string | null;
+            state: components["schemas"]["UpdaterState"];
+            target?: components["schemas"]["UpdaterTarget"] | null;
+            /** @description The updater's own version. */
+            version: string;
+        };
+        UpdaterTarget: {
+            /** @description The container's name. */
+            container: string;
+            /** @description Its image without the tag, such as `ghcr.io/jonastar/mediacabinet`. */
+            image: string;
+            /** @description The tag is an exact version, so it never gets anything newer. */
+            pinned: boolean;
+            /** @description The tag it runs, which is what updating pulls. */
+            tag: string;
+            /** @description The running image's version, from its label. */
+            version?: string | null;
+        };
+        UpdaterView: {
+            /** @description Why it can't be reached, when it can't. */
+            error?: string | null;
+            /**
+             * @description The updater is an older version than this server. It doesn't update
+             *     itself, so it's updated like any container.
+             */
+            outdated: boolean;
+            status?: components["schemas"]["UpdaterStatus"] | null;
+        };
+        UpdatesView: {
+            /** @description Updates install on their own in a window. */
+            auto_update: boolean;
+            /**
+             * Format: int64
+             * @description The hour the two-hour window starts, in the server's time.
+             */
+            auto_update_hour: number;
+            /** @description `CABINET_UPDATE_CHECK=false` turns checking GitHub off. */
+            check_enabled: boolean;
+            /** @description Why the last check failed. */
+            check_error?: string | null;
+            /**
+             * Format: int64
+             * @description When GitHub was last asked; `None` before the first check.
+             */
+            checked_at?: number | null;
+            /** @description This server's version. */
+            current: string;
+            install: components["schemas"]["Install"];
+            /**
+             * @description The newest release the container's tag gets, which Update now installs.
+             *     `None` without the updater, or when the tag gets nothing newer.
+             */
+            installable?: string | null;
+            /** @description Releases newer than this one, newest first, with what changed. */
+            newer: components["schemas"]["Release"][];
+            /** @description The time on the server now, like `14:05`, as the window goes by it. */
+            server_time: string;
+            updater?: components["schemas"]["UpdaterView"] | null;
+            /** @description Streams playing now, which an update stops. */
+            watching: number;
         };
         User: {
             /** Format: int64 */
@@ -9214,6 +9373,77 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatesView"];
+                };
+            };
+        };
+    };
+    check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdatesView"];
+                };
+            };
+        };
+    };
+    install: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

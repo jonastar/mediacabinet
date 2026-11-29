@@ -28,6 +28,7 @@ mod review;
 mod server;
 mod sign_in;
 mod tasks;
+mod updates;
 mod wanted;
 mod watch;
 
@@ -53,6 +54,9 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(devices::server_info))
         .routes(routes!(server::settings, server::update_settings))
         .routes(routes!(server::motd))
+        .routes(routes!(updates::updates))
+        .routes(routes!(updates::check))
+        .routes(routes!(updates::install))
         .routes(routes!(accounts::status))
         .routes(routes!(accounts::setup))
         .routes(routes!(accounts::login))

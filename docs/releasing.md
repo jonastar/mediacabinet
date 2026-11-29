@@ -83,8 +83,12 @@ A pushed `server/v*` tag runs `.github/workflows/release-server.yml`, which:
 4. Makes a draft GitHub release with the archives, `SHA256SUMS`, and the
    version's changelog section as its notes.
 
-Check the draft, then publish it. Publishing doesn't move the image's `latest`
-tag or mark the release as latest yet; do both by hand until that's automated.
+Check the draft, then publish it. Publishing runs the workflow's `tags` job,
+which moves the image's `latest`, `YEAR` and `YEAR.N` tags to the release where
+it's the newest they follow, and marks it as GitHub's latest release when it
+moves `latest`. Servers learn about it from GitHub's release list, and updaters
+pull those tags, so neither sees a release before it's published
+(`docs/updates.md`).
 Run the workflow by hand (Actions → Release server → Run workflow) to build all
 of it from any branch without pushing an image or making a release.
 

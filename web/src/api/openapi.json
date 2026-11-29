@@ -5951,6 +5951,76 @@
         }
       }
     },
+    "/api/updates": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "What's newer than this server and how to get it. GitHub is asked now and\nthen on its own; see `POST /updates/check`.",
+        "operationId": "updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/updates/check": {
+      "post": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Asks GitHub for releases now. A failed check is in `check_error`.",
+        "operationId": "check",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdatesView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/updates/install": {
+      "post": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Has the updater install the newest release the container's tag gets. The\nserver restarts, and playback stops, a little after this answers.",
+        "operationId": "install",
+        "responses": {
+          "202": {},
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users": {
       "get": {
         "tags": [
@@ -8837,6 +8907,14 @@
             "format": "int64"
           }
         }
+      },
+      "Install": {
+        "type": "string",
+        "description": "How this server was installed, for the instructions to show.",
+        "enum": [
+          "docker",
+          "archive"
+        ]
       },
       "IssuerFound": {
         "type": "object",
@@ -11749,6 +11827,34 @@
           }
         }
       },
+      "Release": {
+        "type": "object",
+        "description": "A server release.",
+        "required": [
+          "version",
+          "notes",
+          "url"
+        ],
+        "properties": {
+          "notes": {
+            "type": "string",
+            "description": "What changed, as Markdown: the version's changelog section."
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "Its page on GitHub, with the downloads."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "Rematch": {
         "type": "object",
         "required": [
@@ -12465,6 +12571,21 @@
         "type": "object",
         "description": "What to change; `None` leaves a setting as it is, and blank text clears it.",
         "properties": {
+          "auto_update": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Install updates on their own; needs the updater."
+          },
+          "auto_update_hour": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The hour (0 to 23, server time) the two-hour window for them starts."
+          },
           "motd": {
             "type": [
               "string",
@@ -13686,6 +13807,62 @@
           "move"
         ]
       },
+      "UpdateOutcome": {
+        "type": "object",
+        "required": [
+          "started_at",
+          "finished_at",
+          "result",
+          "logs"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The last lines the new container logged, when it failed."
+          },
+          "result": {
+            "$ref": "#/components/schemas/UpdateResult"
+          },
+          "started_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "UpdateResult": {
+        "type": "string",
+        "enum": [
+          "updated",
+          "up_to_date",
+          "rolled_back",
+          "failed"
+        ]
+      },
       "UpdateRoot": {
         "type": "object",
         "properties": {
@@ -13729,6 +13906,209 @@
               "null"
             ],
             "description": "Prefer `read_only`."
+          }
+        }
+      },
+      "UpdaterState": {
+        "type": "string",
+        "enum": [
+          "idle",
+          "pulling",
+          "replacing",
+          "waiting_for_health",
+          "rolling_back"
+        ]
+      },
+      "UpdaterStatus": {
+        "type": "object",
+        "description": "`GET /v1/status`.",
+        "required": [
+          "version",
+          "state"
+        ],
+        "properties": {
+          "last": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdateOutcome",
+                "description": "The last update since the updater started."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it can't update right now, in words for an admin."
+          },
+          "state": {
+            "$ref": "#/components/schemas/UpdaterState"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdaterTarget",
+                "description": "The container it updates, when it found exactly one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "description": "The updater's own version."
+          }
+        }
+      },
+      "UpdaterTarget": {
+        "type": "object",
+        "required": [
+          "container",
+          "image",
+          "tag",
+          "pinned"
+        ],
+        "properties": {
+          "container": {
+            "type": "string",
+            "description": "The container's name."
+          },
+          "image": {
+            "type": "string",
+            "description": "Its image without the tag, such as `ghcr.io/jonastar/mediacabinet`."
+          },
+          "pinned": {
+            "type": "boolean",
+            "description": "The tag is an exact version, so it never gets anything newer."
+          },
+          "tag": {
+            "type": "string",
+            "description": "The tag it runs, which is what updating pulls."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The running image's version, from its label."
+          }
+        }
+      },
+      "UpdaterView": {
+        "type": "object",
+        "required": [
+          "outdated"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it can't be reached, when it can't."
+          },
+          "outdated": {
+            "type": "boolean",
+            "description": "The updater is an older version than this server. It doesn't update\nitself, so it's updated like any container."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdaterStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "UpdatesView": {
+        "type": "object",
+        "required": [
+          "current",
+          "install",
+          "check_enabled",
+          "newer",
+          "auto_update",
+          "auto_update_hour",
+          "server_time",
+          "watching"
+        ],
+        "properties": {
+          "auto_update": {
+            "type": "boolean",
+            "description": "Updates install on their own in a window."
+          },
+          "auto_update_hour": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The hour the two-hour window starts, in the server's time."
+          },
+          "check_enabled": {
+            "type": "boolean",
+            "description": "`CABINET_UPDATE_CHECK=false` turns checking GitHub off."
+          },
+          "check_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last check failed."
+          },
+          "checked_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When GitHub was last asked; `None` before the first check."
+          },
+          "current": {
+            "type": "string",
+            "description": "This server's version."
+          },
+          "install": {
+            "$ref": "#/components/schemas/Install"
+          },
+          "installable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest release the container's tag gets, which Update now installs.\n`None` without the updater, or when the tag gets nothing newer."
+          },
+          "newer": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Release"
+            },
+            "description": "Releases newer than this one, newest first, with what changed."
+          },
+          "server_time": {
+            "type": "string",
+            "description": "The time on the server now, like `14:05`, as the window goes by it."
+          },
+          "updater": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UpdaterView",
+                "description": "`None` when no updater is set up."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watching": {
+            "type": "integer",
+            "description": "Streams playing now, which an update stops.",
+            "minimum": 0
           }
         }
       },

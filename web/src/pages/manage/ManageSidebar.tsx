@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { api } from '../../api/client'
+import { useApi } from '../../api/useApi'
+import { useLiveEvents } from '../../lib/live'
 import { BackIcon, FolderIcon, InboxIcon, ServerIcon } from '../../components/Icons'
 import { Link } from '../../components/Link'
 import { UserMenu } from '../../components/UserMenu'
@@ -14,6 +17,8 @@ interface Item {
   to: string
   label: string
   count?: number
+  /** Words in the badge instead of a count. */
+  badge?: string
   tone?: BadgeTone
   countTitle?: string
 }
@@ -30,9 +35,9 @@ function SidebarItem({ item, path }: { item: Item; path: string }) {
       aria-current={isCurrent(item.to, path) ? 'page' : undefined}
     >
       <span className={styles.label}>{item.label}</span>
-      {item.count ? (
+      {item.count || item.badge ? (
         <span className={`${styles.badge} ${styles[item.tone ?? 'plain']}`} title={item.countTitle}>
-          {item.count.toLocaleString(LOCALE)}
+          {item.badge ?? item.count?.toLocaleString(LOCALE)}
         </span>
       ) : null}
     </Link>
@@ -43,6 +48,9 @@ function SidebarItem({ item, path }: { item: Item; path: string }) {
 export function ManageSidebar({ path }: { path: string }) {
   const counts = useCounts()
   const libraries = useLibraries()
+  const updates = useApi('updates', api.updates)
+  useLiveEvents(['update.available'], updates.reload)
+  const newest = updates.data?.newer[0]?.version
   // On narrow screens the items fold away, and again after going somewhere.
   const [openAt, setOpenAt] = useState<string | null>(null)
   const open = openAt === path
@@ -65,7 +73,13 @@ export function ManageSidebar({ path }: { path: string }) {
     content.push({ to: '/manage/missing', label: 'Files missing', count: a?.missing_files })
   }
   const server: Item[] = [
-    { to: '/manage/general', label: 'General' },
+    {
+      to: '/manage/general',
+      label: 'General',
+      badge: newest ? 'Update' : undefined,
+      tone: 'amber',
+      countTitle: `${newest} is out`,
+    },
     { to: '/manage/tasks', label: 'Tasks & schedules' },
     {
       to: '/manage/users',

@@ -11,6 +11,7 @@ import { Segmented } from '../../components/Segmented'
 import { Failed, Loading } from '../../components/Status'
 import { useLiveEvents } from '../../lib/live'
 import { ManageFrame, Pill, SectionCard } from './ui'
+import { Updates } from './Updates'
 import ui from './ui.module.css'
 
 const NAME_MAX = 60
@@ -253,7 +254,9 @@ function Banner({
 /** Manage → General: settings for the whole server. */
 export function GeneralPage() {
   const settings = useApi('server-settings', api.serverSettings)
+  const updates = useApi('updates', api.updates)
   useLiveEvents(['server.changed'], settings.reload)
+  useLiveEvents(['update.available', 'server.changed'], updates.reload)
   const [saved, setSaved] = useState<'server' | 'motd' | null>(null)
   const s = settings.data
   const done = (card: 'server' | 'motd') => () => {
@@ -279,6 +282,8 @@ export function GeneralPage() {
             saved={saved === 'motd'}
             onSaved={done('motd')}
           />
+          {updates.error && <Failed error={updates.error} onRetry={updates.reload} />}
+          {updates.data && <Updates updates={updates.data} onReload={updates.reload} />}
         </>
       )}
     </ManageFrame>

@@ -1,6 +1,6 @@
 //! What an admin sets for the whole server in Manage → General: its name, the
-//! public address people reach it at, and a banner (the message of the day)
-//! for everyone signed in.
+//! public address people reach it at, a banner (the message of the day) for
+//! everyone signed in, and whether updates install on their own.
 //!
 //! The name and address can be set by `CABINET_SERVER_NAME` and
 //! `CABINET_PUBLIC_URL` instead; those win, and the page shows them read-only.
@@ -51,14 +51,35 @@ pub struct Motd {
     pub changed_at: i64,
 }
 
+/// The hour automatic updates start at, unless set.
+pub const AUTO_UPDATE_HOUR: i64 = 3;
+
 /// What's saved, before the environment has its say.
-#[derive(Debug, Clone, Default, PartialEq, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct Saved {
     pub name: Option<String>,
     pub public_url: Option<String>,
     pub motd: Option<String>,
     pub motd_tone: MotdTone,
     pub motd_changed_at: Option<i64>,
+    /// Updates install on their own, in a window (`docs/updates.md`).
+    pub auto_update: bool,
+    /// The hour, in the server's time, that window starts; it lasts two.
+    pub auto_update_hour: i64,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Saved {
+            name: None,
+            public_url: None,
+            motd: None,
+            motd_tone: MotdTone::default(),
+            motd_changed_at: None,
+            auto_update: false,
+            auto_update_hour: AUTO_UPDATE_HOUR,
+        }
+    }
 }
 
 impl Saved {
@@ -139,7 +160,8 @@ pub fn public_url(text: &str) -> Result<Option<String>, ServerSettingsError> {
 
 pub async fn saved(pool: &SqlitePool) -> Result<Saved, sqlx::Error> {
     let row = sqlx::query_as(
-        "SELECT name, public_url, motd, motd_tone, motd_changed_at FROM server_setting WHERE id = 1",
+        "SELECT name, public_url, motd, motd_tone, motd_changed_at, auto_update, auto_update_hour
+         FROM server_setting WHERE id = 1",
     )
     .fetch_optional(pool)
     .await?;
@@ -157,6 +179,10 @@ pub struct Changes {
     /// Blank for no banner.
     pub motd: Option<String>,
     pub motd_tone: Option<MotdTone>,
+    /// Install updates on their own; needs the updater.
+    pub auto_update: Option<bool>,
+    /// The hour (0 to 23, server time) the two-hour window for them starts.
+    pub auto_update_hour: Option<i64>,
 }
 
 /// Saves `changes`. Returns the settings that actually changed, by name.
@@ -191,6 +217,17 @@ pub async fn update(
     if let Some(tone) = changes.motd_tone {
         after.motd_tone = tone;
     }
+    if let Some(on) = changes.auto_update {
+        after.auto_update = on;
+    }
+    if let Some(hour) = changes.auto_update_hour {
+        if !(0..=23).contains(&hour) {
+            return Err(ServerSettingsError::Invalid(
+                "The hour is from 0 to 23.".into(),
+            ));
+        }
+        after.auto_update_hour = hour;
+    }
     let mut changed = vec![];
     if after.name != before.name {
         changed.push("name");
@@ -202,13 +239,18 @@ pub async fn update(
         changed.push("motd");
         after.motd_changed_at = after.motd.as_ref().map(|_| now);
     }
+    if after.auto_update != before.auto_update || after.auto_update_hour != before.auto_update_hour
+    {
+        changed.push("auto_update");
+    }
     if changed.is_empty() {
         return Ok(changed);
     }
     let mut tx = db::begin_write(pool).await?;
     sqlx::query(
         "UPDATE server_setting
-         SET name = ?, public_url = ?, motd = ?, motd_tone = ?, motd_changed_at = ?
+         SET name = ?, public_url = ?, motd = ?, motd_tone = ?, motd_changed_at = ?,
+             auto_update = ?, auto_update_hour = ?
          WHERE id = 1",
     )
     .bind(&after.name)
@@ -216,6 +258,8 @@ pub async fn update(
     .bind(&after.motd)
     .bind(after.motd_tone)
     .bind(after.motd_changed_at)
+    .bind(after.auto_update)
+    .bind(after.auto_update_hour)
     .execute(&mut *tx)
     .await?;
     events::emit(
@@ -224,6 +268,30 @@ pub async fn update(
         json!({ "changed": changed }),
     )
     .await?;
+    tx.commit().await?;
+    Ok(changed)
+}
+
+/// Records `version` as the newest release announced; whether it wasn't already.
+pub async fn announce_update(pool: &SqlitePool, version: &str) -> Result<bool, sqlx::Error> {
+    let mut tx = db::begin_write(pool).await?;
+    let changed = sqlx::query(
+        "UPDATE server_setting SET update_announced = ?1
+         WHERE id = 1 AND update_announced IS NOT ?1",
+    )
+    .bind(version)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if changed {
+        events::emit(
+            &mut tx,
+            events::UPDATE_AVAILABLE,
+            json!({ "version": version }),
+        )
+        .await?;
+    }
     tx.commit().await?;
     Ok(changed)
 }

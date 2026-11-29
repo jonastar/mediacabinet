@@ -1,0 +1,55 @@
+.version {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.releases {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.release {
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+
+.release summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.notes,
+.logs {
+  margin: 10px 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.install,
+.outcome,
+.automatic {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.automatic {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.hour {
+  max-width: 160px;
+}

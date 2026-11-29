@@ -11,7 +11,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY ${TARGETPLATFORM}/media-cabinet ${TARGETPLATFORM}/ffmpeg ${TARGETPLATFORM}/ffprobe /usr/local/bin/
 COPY ${TARGETPLATFORM}/FFMPEG.md ${TARGETPLATFORM}/FFMPEG-COPYING.GPLv3.txt /usr/share/doc/ffmpeg/
-ENV CABINET_DATA_DIR=/data CABINET_BIND=0.0.0.0:8420
+ENV CABINET_DATA_DIR=/data CABINET_BIND=0.0.0.0:8420 CABINET_INSTALL=docker
 VOLUME /data
 EXPOSE 8420
+# The server's /api/health, or the updater's when the image runs as one
+# (docs/updates.md). Migrating a large database can take minutes after an update.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10m --retries=3 \
+    CMD ["media-cabinet", "healthcheck"]
 ENTRYPOINT ["media-cabinet"]

@@ -92,11 +92,13 @@ Set these in the environment, or in a `.env` file in the working directory (giti
 | `CABINET_OIDC_{KEY}_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` (or `_CLIENT_SECRET_FILE`) | none | A sign-in provider (Authentik, Keycloak, Pocket ID…), e.g. `CABINET_OIDC_AUTHENTIK_ISSUER`. Optional: `_NAME`, `_NEW_USERS` (`pending` or `active`), `_ADMIN_GROUP`, `_ALLOWED_GROUPS`, `_GROUPS_CLAIM`, `_SCOPES`, `_REDIRECT_URL`, `_ENABLED`. `_TYPE` names the provider (`keycloak`, `google`, `github`, `apple`…; `google`, `github`, `discord` and `apple` need no issuer, Apple adds `_TEAM_ID` and `_KEY_ID` with the `.p8` key as the secret); `_TYPE=oauth2` adds `_AUTHORIZE_URL`, `_TOKEN_URL`, `_USERINFO_URL` and `_ID_FIELD`, `_NAME_FIELD`, `_EMAIL_FIELD`, `_VERIFIED_FIELD`. Shown read-only in Manage → Users; see [docs/sign-in.md](docs/sign-in.md) |
 | `CABINET_PASSWORD_SIGN_IN` | from the UI | `false` shows only the providers on the login page (a "Use a password" link remains) |
 | `CABINET_GUEST_ACCESS` | from the UI (off) | `true` lets people continue as a guest without an account, for a demo server; see [docs/guests.md](docs/guests.md) |
+| `CABINET_UPDATE_CHECK` | `true` | `false` stops checking GitHub for newer versions; see [docs/updates.md](docs/updates.md) |
+| `CABINET_UPDATER_SOCKET` | `/run/cabinet-updater/updater.sock` | The updater's socket, in a volume the server and the updater share, to install updates from Manage; see `compose.yaml` |
 | `RUST_LOG` | `info` | Log filter |
 
 `media-cabinet export-settings <file>` writes the server's setup (users, libraries, sign-in, webhooks) without secrets, and `import-settings <file>` applies one; see [docs/settings-file.md](docs/settings-file.md).
 
-The database is backed up to `cabinet.db.<timestamp>.bak` before any migration runs.
+The database is backed up to `cabinet.db.<timestamp>.m<migration>.bak` before any migration runs, keeping the newest three. An older version started within an hour of an update goes back to the backup from before it, so an update can be undone.
 
 ## Building
 
@@ -110,7 +112,13 @@ cargo build --release
 
 If `web/dist` is missing when the server compiles, the binary still runs but serves a "Web UI not built" message. Rebuild the server after building the UI.
 
-**Docker.** Includes ffmpeg (the jellyfin-ffmpeg build the release archives ship, from `scripts/fetch-ffmpeg.sh`).
+**Docker.** The released image is `ghcr.io/jonastar/mediacabinet`, with ffmpeg (the jellyfin-ffmpeg build the release archives ship, from `scripts/fetch-ffmpeg.sh`). [`compose.yaml`](compose.yaml) runs it with the updater, which installs updates from Manage → General ([docs/updates.md](docs/updates.md)):
+
+```sh
+docker compose up -d
+```
+
+To build the image yourself:
 
 ```sh
 docker build -t media-cabinet .

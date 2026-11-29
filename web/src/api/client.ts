@@ -93,6 +93,11 @@ export type ServerSettings = Schemas['ServerSettings']
 export type ServerSettingsChanges = Schemas['ServerSettingsChanges']
 export type Motd = Schemas['Motd']
 export type MotdTone = Schemas['MotdTone']
+export type UpdatesView = Schemas['UpdatesView']
+export type Release = Schemas['Release']
+export type UpdaterStatus = Schemas['UpdaterStatus']
+export type UpdaterState = Schemas['UpdaterState']
+export type UpdateOutcome = Schemas['UpdateOutcome']
 export type ItemWatch = Schemas['ItemWatch']
 export type Playlist = Schemas['Playlist']
 export type PlaylistInput = Schemas['PlaylistInput']
@@ -467,6 +472,9 @@ export const api = {
   updateServerSettings: (changes: ServerSettingsChanges) =>
     request<void>('PUT', '/api/server-settings', changes),
   motd: () => request<Schemas['MotdView']>('GET', '/api/motd'),
+  updates: () => request<UpdatesView>('GET', '/api/updates'),
+  checkUpdates: () => request<UpdatesView>('POST', '/api/updates/check'),
+  installUpdate: () => request<void>('POST', '/api/updates/install'),
 
   versions: (itemId: number) => request<Version[]>('GET', `/api/items/${itemId}/versions`),
   play: (itemId: number, choice: PlayChoice, caps: ClientCaps, startSeconds?: number) =>

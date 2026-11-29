@@ -34,6 +34,8 @@ pub const SERIES_REFRESHED: &str = "series.refreshed";
 /// The server's name, address or banner changed (Manage → General).
 pub const SERVER_CHANGED: &str = "server.changed";
 pub const STATUS_CHANGED: &str = "status.changed";
+/// A server release newer than this one came out; `version` is the newest.
+pub const UPDATE_AVAILABLE: &str = "update.available";
 
 pub async fn emit(
     conn: &mut SqliteConnection,

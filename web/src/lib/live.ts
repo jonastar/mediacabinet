@@ -41,6 +41,7 @@ const EVENT_TYPES = [
   'series.refreshed',
   'server.changed',
   'status.changed',
+  'update.available',
 ]
 
 function connect() {

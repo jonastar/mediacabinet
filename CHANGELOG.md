@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- The web player is redesigned: a quality pill that shows whether the server is converting, one menu for audio and subtitles, a settings menu with playback speed and subtitle delay, a playback info panel, and a drawer with the series' episodes (keys C and E open the last two).
 - Manage → General shows when a newer version is out, with what changed and how to update (`GET /api/updates`, `update.available` events); `CABINET_UPDATE_CHECK=false` turns checking GitHub off.
 - An optional updater container (`media-cabinet updater`, in the new `compose.yaml`, reached over a socket in a shared volume) installs updates from Manage, or on its own at night, and goes back to the previous version if the new one doesn't start.
 - The image has a health check, and the `latest`, `2026` and `2026.N` tags follow releases.

@@ -243,7 +243,7 @@ function asText(list: Section[]): string {
     .join('\n\n')
 }
 
-/** Stats for nerds: how the stream is sent, downloaded and played. */
+/** Playback info: how the stream is sent, downloaded and played. */
 export function StatsPanel({
   plan,
   snapshot,
@@ -260,57 +260,59 @@ export function StatsPanel({
   }
   const list = sections(plan, snapshot)
   return (
-    <aside className={styles.stats} aria-label="Playback stats">
-      <div className={styles.statsHead}>
-        <b>Playback stats</b>
-        <button
-          type="button"
-          className={styles.statsButton}
-          onClick={() =>
-            navigator.clipboard?.writeText(asText(list)).then(() => {
-              setCopied(true)
-              window.setTimeout(() => setCopied(false), 1500)
-            })
-          }
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-        {rememberedFailures().length > 0 && (
+    <aside className={styles.info} aria-label="Playback info">
+      <div className={styles.infoHead}>
+        <span>Playback info</span>
+        <div className={styles.infoActions}>
+          {rememberedFailures().length > 0 && (
+            <button
+              type="button"
+              title="Try everything this browser says it can play again"
+              onClick={() => {
+                forgetFailures()
+                setForgotten((n) => n + 1)
+              }}
+            >
+              Forget failures
+            </button>
+          )}
           <button
             type="button"
-            className={styles.statsButton}
-            title="Try everything this browser says it can play again"
-            onClick={() => {
-              forgetFailures()
-              setForgotten((n) => n + 1)
-            }}
+            onClick={() =>
+              navigator.clipboard?.writeText(asText(list)).then(() => {
+                setCopied(true)
+                window.setTimeout(() => setCopied(false), 1500)
+              })
+            }
           >
-            Forget failures
+            {copied ? 'Copied' : 'Copy'}
           </button>
-        )}
-        <button type="button" className={styles.statsButton} onClick={onClose}>
-          Close
-        </button>
+          <button type="button" aria-label="Close playback info" onClick={onClose}>
+            ×
+          </button>
+        </div>
       </div>
-      {list.map((section) => (
-        <section key={section.title} className={styles.statsSection}>
-          <h2>{section.title}</h2>
-          <dl>
-            {section.rows.map(([label, value], i) => (
-              <div key={`${label}${i}`}>
-                <dt>{label}</dt>
-                <dd>{value}</dd>
-              </div>
+      <div className={styles.infoBody}>
+        {list.map((section) => (
+          <section key={section.title} className={styles.infoSection}>
+            <h2>{section.title}</h2>
+            <dl>
+              {section.rows.map(([label, value], i) => (
+                <div key={`${label}${i}`}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {section.blocks?.map(([label, text]) => (
+              <details key={label}>
+                <summary>{label}</summary>
+                <pre>{text}</pre>
+              </details>
             ))}
-          </dl>
-          {section.blocks?.map(([label, text]) => (
-            <details key={label}>
-              <summary>{label}</summary>
-              <pre>{text}</pre>
-            </details>
-          ))}
-        </section>
-      ))}
+          </section>
+        ))}
+      </div>
     </aside>
   )
 }

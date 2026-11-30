@@ -7,26 +7,20 @@ import {
   type PlayPlan,
 } from '../api/client'
 import { useApi } from '../api/useApi'
-import {
-  BackIcon,
-  FullscreenIcon,
-  PauseIcon,
-  PlayLargeIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
-  TracksIcon,
-  VolumeIcon,
-  FlagIcon,
-} from '../components/Icons'
 import { ReportDialog } from '../components/ReportProblem'
 import { playbackCaps } from '../core/caps'
 import { clock } from '../core/labels'
 import { needsNewStream } from '../core/tracks'
 import { episodeLabel } from '../lib/format'
 import { navigate, useQueryParam } from '../lib/router'
+import { EpisodeDrawer } from './player/EpisodeDrawer'
+import * as Icon from './player/icons'
 import { Meter } from './player/meter'
+import { QualityMenu } from './player/QualityMenu'
+import { SettingsMenu } from './player/SettingsMenu'
 import { StatsPanel } from './player/StatsPanel'
 import { TracksMenu } from './player/TracksMenu'
+import { qualityLabel, tracksLabel } from './player/trackLabels'
 import { useFallback } from './player/useFallback'
 import { preloadHls, useSource } from './player/useSource'
 import { useStats } from './player/useStats'
@@ -46,10 +40,17 @@ function statsWereOpen(): boolean {
   }
 }
 
-const MODE_HINT: Record<PlayPlan['mode'], string> = {
-  direct: 'Direct play',
-  remux: 'Repackaging',
-  transcode: 'Converting',
+type Menu = 'quality' | 'tracks' | 'settings'
+
+/** The end of the buffered range the playhead is in, in the video's time. */
+function bufferedEnd(video: HTMLVideoElement): number {
+  const t = video.currentTime
+  for (let i = 0; i < video.buffered.length; i++) {
+    if (video.buffered.start(i) <= t + 0.5 && video.buffered.end(i) >= t) {
+      return video.buffered.end(i)
+    }
+  }
+  return t
 }
 
 function title(plan: PlayPlan) {
@@ -73,6 +74,7 @@ export function PlayerPage({ id }: { id: number }) {
   const fromStart = useQueryParam('start') === '0'
   const videoRef = useRef<HTMLVideoElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
+  const controlsRef = useRef<HTMLDivElement>(null)
   const versions = useApi(`versions:${id}`, () => api.versions(id))
 
   const [plan, setPlan] = useState<PlayPlan | null>(null)
@@ -82,13 +84,19 @@ export function PlayerPage({ id }: { id: number }) {
   const [time, setTime] = useState(0)
   /** How far the stream can be seeked without restarting, in the video's time. */
   const [ready, setReady] = useState(0)
+  /** How far a direct-played file is buffered, in its time. */
+  const [buffered, setBuffered] = useState(0)
   const [videoDuration, setVideoDuration] = useState(0)
   const [restartingAt, setRestartingAt] = useState<number | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [waiting, setWaiting] = useState(true)
   const [muted, setMuted] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [speed, setSpeed] = useState(1)
+  /** Moves text subtitles later (positive) or earlier, in milliseconds. */
+  const [subtitleDelay, setSubtitleDelay] = useState(0)
   const [reporting, setReporting] = useState(false)
   const [idle, setIdle] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
@@ -138,6 +146,7 @@ export function PlayerPage({ id }: { id: number }) {
           setChoice(settled)
           setTime(0)
           setReady(0)
+          setBuffered(0)
           setRestartingAt(null)
           setError(null)
           setCountdown(null)
@@ -230,7 +239,7 @@ export function PlayerPage({ id }: { id: number }) {
   const snapshot = useStats(videoRef, plan, meter, statsOpen)
 
   const toggleStats = () => {
-    setMenuOpen(false)
+    setMenu(null)
     setStatsOpen((open) => {
       try {
         localStorage.setItem(STATS_KEY, open ? '0' : '1')
@@ -245,6 +254,8 @@ export function PlayerPage({ id }: { id: number }) {
   const duration = plan?.version.duration_seconds ?? offset + videoDuration
   const position = scrub ?? restartingAt ?? offset + time
   const next = plan?.context.next ?? null
+  const seriesId = plan?.context.kind === 'episode' ? (plan.context.series_id ?? null) : null
+  const hasEpisodes = seriesId !== null
 
   const subtitle = plan?.subtitles.find((s) => s.id === choice.subtitle && s.url) ?? null
   const subtitleUrl = subtitle?.url ?? null
@@ -257,6 +268,55 @@ export function PlayerPage({ id }: { id: number }) {
       track.mode = subtitleUrl ? 'showing' : 'disabled'
     }
   }, [subtitleUrl])
+
+  // Subtitle delay: each cue moves from where the file has it.
+  const cueTimes = useRef(new WeakMap<TextTrackCue, [number, number]>())
+  const delayRef = useRef(0)
+  const shiftCues = useCallback(() => {
+    const video = videoRef.current
+    if (!video) {
+      return
+    }
+    const d = delayRef.current / 1000
+    for (const track of Array.from(video.textTracks)) {
+      for (const cue of Array.from(track.cues ?? [])) {
+        let times = cueTimes.current.get(cue)
+        if (!times) {
+          times = [cue.startTime, cue.endTime]
+          cueTimes.current.set(cue, times)
+        }
+        cue.startTime = Math.max(0, times[0] + d)
+        cue.endTime = Math.max(0, times[1] + d)
+      }
+    }
+  }, [])
+  useEffect(() => {
+    delayRef.current = subtitleDelay
+    shiftCues()
+  }, [subtitleDelay, shiftCues])
+
+  // The speed outlasts a new stream.
+  useEffect(() => {
+    const video = videoRef.current
+    if (video) {
+      video.defaultPlaybackRate = speed
+      video.playbackRate = speed
+    }
+  }, [speed, plan])
+
+  // A click anywhere but the controls closes the open menu.
+  useEffect(() => {
+    if (!menu) {
+      return
+    }
+    const close = (e: PointerEvent) => {
+      if (!(e.target instanceof Node && controlsRef.current?.contains(e.target))) {
+        setMenu(null)
+      }
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [menu])
 
   // Counting down to the next episode.
   useEffect(() => {
@@ -346,7 +406,6 @@ export function PlayerPage({ id }: { id: number }) {
   }
 
   const change = (nextChoice: PlayChoice) => {
-    setMenuOpen(false)
     if (!plan) {
       return
     }
@@ -379,12 +438,25 @@ export function PlayerPage({ id }: { id: number }) {
       ArrowRight: () => seek(now() + 30),
       f: toggleFullscreen,
       i: toggleStats,
+      c: () => setMenu((m) => (m === 'tracks' ? null : 'tracks')),
+      e: () => {
+        if (hasEpisodes) {
+          setMenu(null)
+          setDrawerOpen((open) => !open)
+        }
+      },
       m: () => {
         if (videoRef.current) {
           videoRef.current.muted = !videoRef.current.muted
         }
       },
-      Escape: () => setMenuOpen(false),
+      Escape: () => {
+        if (menu) {
+          setMenu(null)
+        } else {
+          setDrawerOpen(false)
+        }
+      },
     }
     const action = keys[e.key]
     if (action) {
@@ -407,10 +479,24 @@ export function PlayerPage({ id }: { id: number }) {
 
   const pct = (seconds: number) => `${duration > 0 ? (seconds / duration) * 100 : 0}%`
   const heading = plan ? title(plan) : null
-  const hideControls = idle && playing && !menuOpen && countdown === null
+  const hideControls = idle && playing && !menu && !drawerOpen && countdown === null
+  const loadedTo = plan?.mode === 'direct' ? buffered : offset + Math.max(ready, time)
+  const toggleMenu = (which: Menu) => setMenu((m) => (m === which ? null : which))
+  const playNext = () => {
+    if (next) {
+      navigate(`/play/${next.item_id}`, { replace: true })
+    }
+  }
 
   return (
-    <div ref={frameRef} className={styles.frame} data-idle={hideControls} onPointerMove={wake}>
+    <div
+      ref={frameRef}
+      className={styles.frame}
+      data-idle={hideControls}
+      data-drawer={hasEpisodes && drawerOpen}
+      data-menu={menu !== null}
+      onPointerMove={wake}
+    >
       <video
         ref={videoRef}
         className={styles.video}
@@ -428,10 +514,14 @@ export function PlayerPage({ id }: { id: number }) {
             retriesRef.current = 0
           }
         }}
+        onProgress={(e) => setBuffered(bufferedEnd(e.currentTarget))}
         onDurationChange={(e) =>
           setVideoDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)
         }
-        onLoadedMetadata={() => meter.mark('metadata')}
+        onLoadedMetadata={(e) => {
+          meter.mark('metadata')
+          e.currentTarget.playbackRate = speed
+        }}
         onPlay={() => setPlaying(true)}
         onPause={() => {
           setPlaying(false)
@@ -469,6 +559,7 @@ export function PlayerPage({ id }: { id: number }) {
             srcLang={subtitle.language ?? undefined}
             label="Subtitles"
             default
+            onLoad={shiftCues}
           />
         )}
       </video>
@@ -477,13 +568,248 @@ export function PlayerPage({ id }: { id: number }) {
         <div className={styles.spinner} role="status" aria-label="Loading" />
       )}
 
+      <div className={styles.chrome}>
+        <div className={styles.scrimTop} />
+        <div className={styles.scrimBottom} />
+
+        <header className={styles.top}>
+          <button
+            type="button"
+            className={`${styles.icon} ${styles.glass}`}
+            aria-label={heading ? `Back to ${heading.main}` : 'Back'}
+            onClick={back}
+          >
+            <Icon.ChevronLeft />
+          </button>
+          {heading && (
+            <div className={styles.titles}>
+              <h1>{heading.main}</h1>
+              {heading.sub && <p>{heading.sub}</p>}
+            </div>
+          )}
+        </header>
+
+        <div ref={controlsRef} className={styles.controls}>
+          {plan && menu === 'quality' && (
+            <QualityMenu
+              plan={plan}
+              versions={versions.data ?? [plan.version]}
+              choice={choice}
+              onChange={(c) => {
+                setMenu(null)
+                change(c)
+              }}
+            />
+          )}
+          {plan && menu === 'tracks' && (
+            <TracksMenu plan={plan} choice={choice} onChange={change} />
+          )}
+          {menu === 'settings' && (
+            <SettingsMenu
+              speed={speed}
+              onSpeed={setSpeed}
+              subtitleDelay={subtitleDelay}
+              onSubtitleDelay={setSubtitleDelay}
+              canDelaySubtitles={subtitleUrl !== null}
+              info={statsOpen}
+              onInfo={toggleStats}
+              onReport={() => {
+                setMenu(null)
+                videoRef.current?.pause()
+                setReporting(true)
+              }}
+            />
+          )}
+
+          <div className={styles.timeline}>
+            <div className={styles.track} aria-hidden="true">
+              {plan && (
+                <div
+                  className={styles.loaded}
+                  style={{
+                    left: pct(plan.mode === 'direct' ? 0 : offset),
+                    width: pct(Math.max(loadedTo - (plan.mode === 'direct' ? 0 : offset), 0)),
+                  }}
+                />
+              )}
+              <div className={styles.played} style={{ width: pct(position) }} />
+            </div>
+            <input
+              type="range"
+              className={styles.range}
+              min={0}
+              max={Math.max(Math.floor(duration), 1)}
+              step={1}
+              value={Math.floor(position)}
+              aria-label="Position"
+              aria-valuetext={`${clock(position)} of ${clock(duration)}`}
+              onChange={(e) => setScrub(Number(e.target.value))}
+              onPointerUp={commitScrub}
+              onKeyUp={commitScrub}
+            />
+          </div>
+
+          <div className={styles.row}>
+            <div className={styles.group}>
+              <button
+                type="button"
+                className={styles.icon}
+                aria-label={playing ? 'Pause' : 'Play'}
+                onClick={toggle}
+              >
+                {playing ? <Icon.Pause /> : <Icon.Play />}
+              </button>
+              {next && (
+                <button
+                  type="button"
+                  className={styles.icon}
+                  aria-label="Next episode"
+                  title={`Next: ${next.title}`}
+                  onClick={playNext}
+                >
+                  <Icon.Next />
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.icon}
+                aria-label={muted ? 'Unmute' : 'Mute'}
+                onClick={() => {
+                  if (videoRef.current) {
+                    videoRef.current.muted = !videoRef.current.muted
+                  }
+                }}
+              >
+                <Icon.Volume muted={muted} />
+              </button>
+              <span className={styles.time}>
+                <b>{clock(position)}</b> <span>/ {clock(duration)}</span>
+              </span>
+              {speed !== 1 && <span className={styles.speedBadge}>{speed}×</span>}
+            </div>
+            <div className={styles.group}>
+              {plan && (
+                <button
+                  type="button"
+                  className={styles.pill}
+                  aria-haspopup="menu"
+                  aria-expanded={menu === 'quality'}
+                  onClick={() => toggleMenu('quality')}
+                >
+                  <span
+                    className={styles.dot}
+                    data-tone={plan.mode === 'transcode' ? 'warn' : undefined}
+                    aria-hidden="true"
+                  />
+                  {qualityLabel(plan, choice)}
+                  <Icon.ChevronUp />
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.textButton}
+                aria-haspopup="menu"
+                aria-expanded={menu === 'tracks'}
+                aria-label={
+                  plan ? `Audio and subtitles: ${tracksLabel(plan, choice)}` : 'Audio and subtitles'
+                }
+                disabled={!plan}
+                onClick={() => toggleMenu('tracks')}
+              >
+                <Icon.Subtitles />
+                {plan && <span className={styles.label}>{tracksLabel(plan, choice)}</span>}
+              </button>
+              {hasEpisodes && (
+                <button
+                  type="button"
+                  className={styles.icon}
+                  aria-label="Episodes"
+                  aria-expanded={drawerOpen}
+                  onClick={() => {
+                    setMenu(null)
+                    setDrawerOpen((open) => !open)
+                  }}
+                >
+                  <Icon.Panel />
+                </button>
+              )}
+              <button
+                type="button"
+                className={styles.icon}
+                aria-label="Settings"
+                aria-haspopup="menu"
+                aria-expanded={menu === 'settings'}
+                onClick={() => toggleMenu('settings')}
+              >
+                <Icon.Gear />
+              </button>
+              <button
+                type="button"
+                className={styles.icon}
+                aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+                onClick={toggleFullscreen}
+              >
+                <Icon.Fullscreen on={fullscreen} />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {hasEpisodes && (
+          <button
+            type="button"
+            className={styles.drawerTab}
+            aria-label="Show episodes"
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Icon.ChevronLeft size={16} />
+            <span>EPISODES</span>
+          </button>
+        )}
+      </div>
+
+      {statsOpen && plan && <StatsPanel plan={plan} snapshot={snapshot} onClose={toggleStats} />}
+
+      {seriesId !== null && plan && (
+        <EpisodeDrawer
+          seriesId={seriesId}
+          seriesTitle={plan.context.series_title ?? plan.context.title}
+          currentId={plan.context.item_id}
+          position={position}
+          open={drawerOpen}
+          onClose={() => setDrawerOpen(false)}
+        />
+      )}
+
+      {countdown !== null && next && (
+        <section className={styles.upNext} aria-label="Up next">
+          <span className={styles.upNextLabel}>Up next in {countdown}</span>
+          <b>
+            {next.number ? `${episodeLabel(next.number)} · ` : ''}
+            {next.title}
+          </b>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={`${styles.action} ${styles.primary}`}
+              onClick={playNext}
+            >
+              Play now
+            </button>
+            <button type="button" className={styles.action} onClick={() => setCountdown(null)}>
+              Cancel
+            </button>
+          </div>
+        </section>
+      )}
+
       {error && (
         <div className={styles.error} role="alert">
           <p>{error}</p>
-          <div className={styles.errorActions}>
+          <div className={styles.actions}>
             <button
               type="button"
-              className={styles.pill}
+              className={styles.action}
               onClick={() => {
                 retriesRef.current = 0
                 capsRef.current = playbackCaps()
@@ -494,164 +820,20 @@ export function PlayerPage({ id }: { id: number }) {
             >
               Try again
             </button>
-            <button type="button" className={styles.pill} onClick={back}>
+            <button type="button" className={styles.action} onClick={back}>
               Back
             </button>
           </div>
         </div>
       )}
 
-      <header className={styles.top}>
-        <button type="button" className={styles.icon} aria-label="Back" onClick={back}>
-          <BackIcon />
-        </button>
-        {heading && (
-          <div className={styles.titles}>
-            <h1>{heading.main}</h1>
-            {heading.sub && <p>{heading.sub}</p>}
-          </div>
-        )}
-      </header>
-
-      {statsOpen && plan && <StatsPanel plan={plan} snapshot={snapshot} onClose={toggleStats} />}
-
-      {countdown !== null && next && (
-        <section className={styles.upNext} aria-label="Up next">
-          <span className={styles.upNextLabel}>Up next in {countdown}</span>
-          <b>
-            {next.number ? `${episodeLabel(next.number)} · ` : ''}
-            {next.title}
-          </b>
-          <div className={styles.errorActions}>
-            <button
-              type="button"
-              className={`${styles.pill} ${styles.primary}`}
-              onClick={() => navigate(`/play/${next.item_id}`, { replace: true })}
-            >
-              Play now
-            </button>
-            <button type="button" className={styles.pill} onClick={() => setCountdown(null)}>
-              Cancel
-            </button>
-          </div>
-        </section>
+      {reporting && (
+        <ReportDialog
+          title={heading?.main ?? 'this'}
+          position={clock(position)}
+          onClose={() => setReporting(false)}
+        />
       )}
-
-      <div className={styles.bottom}>
-        <div className={styles.timeline}>
-          <div className={styles.track} aria-hidden="true">
-            {plan && plan.mode !== 'direct' && (
-              <div
-                className={styles.converted}
-                style={{ left: pct(offset), width: pct(Math.max(ready, time)) }}
-              />
-            )}
-            <div className={styles.played} style={{ width: pct(position) }} />
-          </div>
-          <input
-            type="range"
-            className={styles.range}
-            min={0}
-            max={Math.max(Math.floor(duration), 1)}
-            step={1}
-            value={Math.floor(position)}
-            aria-label="Position"
-            aria-valuetext={`${clock(position)} of ${clock(duration)}`}
-            onChange={(e) => setScrub(Number(e.target.value))}
-            onPointerUp={commitScrub}
-            onKeyUp={commitScrub}
-          />
-        </div>
-        <div className={styles.controls}>
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label={playing ? 'Pause' : 'Play'}
-            onClick={toggle}
-          >
-            {playing ? <PauseIcon /> : <PlayLargeIcon />}
-          </button>
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label="Back 10 seconds"
-            onClick={() => seek(now() - 10)}
-          >
-            <SkipBackIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label="Forward 30 seconds"
-            onClick={() => seek(now() + 30)}
-          >
-            <SkipForwardIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label={muted ? 'Unmute' : 'Mute'}
-            onClick={() => {
-              if (videoRef.current) {
-                videoRef.current.muted = !videoRef.current.muted
-              }
-            }}
-          >
-            <VolumeIcon muted={muted} />
-          </button>
-          <span className={styles.time}>
-            {clock(position)} / {clock(duration)}
-          </span>
-          <span className={styles.spacer} />
-          {plan && <span className={styles.mode}>{MODE_HINT[plan.mode]}</span>}
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label="Audio, subtitles and quality"
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            disabled={!plan}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <TracksIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label="Report a problem"
-            onClick={() => {
-              videoRef.current?.pause()
-              setReporting(true)
-            }}
-          >
-            <FlagIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.icon}
-            aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
-            onClick={toggleFullscreen}
-          >
-            <FullscreenIcon on={fullscreen} />
-          </button>
-        </div>
-        {reporting && (
-          <ReportDialog
-            title={heading?.main ?? 'this'}
-            position={clock(position)}
-            onClose={() => setReporting(false)}
-          />
-        )}
-        {menuOpen && plan && (
-          <TracksMenu
-            plan={plan}
-            versions={versions.data ?? [plan.version]}
-            choice={choice}
-            onChange={change}
-            onStats={toggleStats}
-          />
-        )}
-      </div>
     </div>
   )
 }

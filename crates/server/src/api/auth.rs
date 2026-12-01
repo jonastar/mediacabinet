@@ -352,6 +352,7 @@ mod tests {
         assert!(needs_admin(&Method::GET, "/api/items/4/events"));
         assert!(needs_admin(&Method::GET, "/api/files/3/probe"));
         assert!(needs_admin(&Method::GET, "/api/transcoding"));
+        assert!(needs_admin(&Method::PUT, "/api/transcoding"));
         assert!(!needs_admin(&Method::GET, "/api/files/3/stream"));
         assert!(needs_admin(&Method::DELETE, "/api/files/3/links/4"));
         assert!(needs_admin(&Method::POST, "/api/libraries"));

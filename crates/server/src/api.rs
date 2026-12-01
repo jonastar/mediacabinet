@@ -189,7 +189,10 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(playback::stats, playback::stop))
         .routes(routes!(playback::file_subtitles))
         .routes(routes!(playback::sidecar_subtitles))
-        .routes(routes!(transcoding::transcoding));
+        .routes(routes!(
+            transcoding::transcoding,
+            transcoding::update_transcoding
+        ));
     OpenApiRouter::with_openapi(ApiDoc::openapi()).nest("/api", api)
 }
 

@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use cabinet_core::playback::{self, Accel, Decision, HwAccel, Tonemapper, Version, VideoPlan};
@@ -143,10 +143,7 @@ fn shell_quote(arg: &str) -> String {
 pub struct Transcoder {
     dir: PathBuf,
     ffmpeg: PathBuf,
-    /// What to convert with, most accelerated first; the next is tried when
-    /// ffmpeg fails to start a stream with one.
-    ladder: Vec<Accel>,
-    detected: Detected,
+    setup: Arc<RwLock<Arc<Setup>>>,
     /// Codecs the GPU failed to decode, so streams of them start without.
     no_gpu_decode: Arc<Mutex<HashSet<String>>>,
     sessions: Arc<Mutex<HashMap<String, Session>>>,
@@ -321,116 +318,230 @@ async fn gpu_decodable(ffmpeg: &Path, scratch: &Path) -> Vec<String> {
     out
 }
 
-/// What the server converts with, as found at startup.
+/// What's asked for, each part `None` for auto: found by trying each.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Choices {
+    pub encoder: Option<HwAccel>,
+    pub tonemapper: Option<Tonemapper>,
+    /// Decode on the GPU the codecs it can, when tone mapping there.
+    pub gpu_decode: bool,
+}
+
+/// `CABINET_HWACCEL` and `CABINET_TONEMAP` where set (`auto` included), which
+/// win over what's picked in Manage.
+#[derive(Debug, Clone, Default)]
+pub struct EnvChoices {
+    pub encoder: Option<Option<HwAccel>>,
+    pub tonemapper: Option<Option<Tonemapper>>,
+}
+
+impl EnvChoices {
+    pub fn from_env() -> Result<EnvChoices, String> {
+        let set = |name| {
+            std::env::var(name)
+                .ok()
+                .filter(|v: &String| !v.trim().is_empty())
+        };
+        let encoder = match set("CABINET_HWACCEL") {
+            Some(v) if v.trim() == "auto" => Some(None),
+            Some(v) => Some(Some(HwAccel::parse(&v).ok_or(
+                "CABINET_HWACCEL must be auto, none, vaapi, vaapi:<device>, nvenc or qsv",
+            )?)),
+            None => None,
+        };
+        let tonemapper = match set("CABINET_TONEMAP") {
+            Some(v) => Some(
+                Tonemapper::parse(&v)
+                    .ok_or("CABINET_TONEMAP must be auto, libplacebo, tonemapx or zscale")?,
+            ),
+            None => None,
+        };
+        Ok(EnvChoices {
+            encoder,
+            tonemapper,
+        })
+    }
+
+    /// What applies: these where set, otherwise what's saved, which is auto
+    /// when it's something this version doesn't know.
+    pub fn choices(&self, saved: &cabinet_core::server_settings::Transcode) -> Choices {
+        Choices {
+            encoder: self
+                .encoder
+                .clone()
+                .unwrap_or_else(|| saved.encoder.as_deref().and_then(HwAccel::parse)),
+            tonemapper: self.tonemapper.unwrap_or_else(|| {
+                saved
+                    .tonemapper
+                    .as_deref()
+                    .and_then(Tonemapper::parse)
+                    .flatten()
+            }),
+            gpu_decode: saved.gpu_decode,
+        }
+    }
+}
+
+/// What streams convert with: found by trying it, at startup and when the
+/// choices change in Manage.
 #[derive(Debug, Clone)]
-pub struct Detected {
-    /// Picked by trying each, rather than set with `CABINET_HWACCEL`.
-    pub encoder_auto: bool,
+pub struct Setup {
+    pub choices: Choices,
+    /// Most accelerated first; the next is tried when ffmpeg fails to start
+    /// a stream with one.
+    pub ladder: Vec<Accel>,
     /// The Vulkan GPU libplacebo runs on.
     pub gpu: Option<String>,
+    /// What transcoding speeds are measured under.
+    pub fingerprint: String,
+}
+
+impl Setup {
+    /// What streams start with, all told.
+    pub fn accel(&self) -> &Accel {
+        &self.ladder[0]
+    }
+}
+
+/// Finds what converts fastest here for `choices`. Each part asked for is
+/// checked with a short self-test; one that fails falls back to the CPU, or
+/// with `strict` (a choice made in Manage) is an error saying why.
+pub async fn detect(
+    ffmpeg: &Path,
+    scratch: &Path,
+    choices: &Choices,
+    strict: bool,
+) -> Result<Setup, String> {
+    let encoder_auto = choices.encoder.is_none();
+    let candidates = match &choices.encoder {
+        Some(HwAccel::Software) => Vec::new(),
+        Some(hw) => vec![hw.clone()],
+        None => HwAccel::candidates(),
+    };
+    let mut chosen = HwAccel::Software;
+    for hw in candidates {
+        match self_test(ffmpeg, hw.test_args()).await {
+            Ok(_) => {
+                tracing::info!(encoder = hw.describe(), "hardware encoding works");
+                chosen = hw;
+                break;
+            }
+            Err(error) if encoder_auto => {
+                tracing::debug!(encoder = hw.describe(), error, "no hardware encoding")
+            }
+            Err(error) if strict => {
+                return Err(format!("{} doesn't work here: {error}", hw.describe()));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    encoder = hw.describe(),
+                    error,
+                    "hardware encoding failed; encoding in software"
+                )
+            }
+        }
+    }
+
+    // The CPU's tone mapper, for falling back to.
+    let cpu = match self_test(ffmpeg, Tonemapper::Tonemapx.test_args()).await {
+        Ok(_) => Tonemapper::Tonemapx,
+        Err(_) => Tonemapper::Zscale,
+    };
+    let mut gpu = None;
+    let tonemap = match choices.tonemapper {
+        Some(Tonemapper::Zscale) => Tonemapper::Zscale,
+        Some(Tonemapper::Tonemapx) => {
+            if cpu != Tonemapper::Tonemapx {
+                if strict {
+                    return Err("This ffmpeg has no tonemapx: it's in jellyfin-ffmpeg, which the image and release archives ship.".into());
+                }
+                tracing::warn!("this ffmpeg has no tonemapx; tone mapping with zscale");
+            }
+            cpu
+        }
+        Some(Tonemapper::Libplacebo) | None => {
+            let asked = choices.tonemapper.is_some();
+            match self_test(ffmpeg, Tonemapper::Libplacebo.test_args()).await {
+                Ok(log) => match playback::vulkan_device(&log) {
+                    // A Vulkan emulated on the CPU is slower than the CPU's own.
+                    Some((name, false)) if !asked => {
+                        tracing::info!(device = name, "only a CPU Vulkan; tone mapping on the CPU");
+                        cpu
+                    }
+                    device => {
+                        gpu = device.map(|(name, _)| name);
+                        tracing::info!(gpu, "tone mapping on the GPU with libplacebo");
+                        Tonemapper::Libplacebo
+                    }
+                },
+                Err(error) if asked && strict => {
+                    return Err(format!("libplacebo doesn't work here: {error}"));
+                }
+                Err(error) => {
+                    if asked {
+                        tracing::warn!(error, "libplacebo doesn't work; tone mapping on the CPU");
+                    }
+                    cpu
+                }
+            }
+        }
+    };
+    let gpu_decode = if tonemap == Tonemapper::Libplacebo && choices.gpu_decode {
+        gpu_decodable(ffmpeg, scratch).await
+    } else {
+        Vec::new()
+    };
+    tracing::info!(tonemapper = tonemap.name(), ?gpu_decode, "tone mapping HDR");
+    let best = Accel {
+        encoder: chosen,
+        tonemapper: tonemap,
+        gpu_decode,
+    };
+    Ok(Setup {
+        choices: choices.clone(),
+        fingerprint: cabinet_core::benchmark::fingerprint(ffmpeg, &best).await,
+        ladder: best.ladder(cpu),
+        gpu,
+    })
 }
 
 impl Transcoder {
-    /// Clears what earlier runs left, and finds what converts fastest here:
-    /// the encoder (`encoder`, or the first of the candidates that works when
-    /// none is set) and the tone mapper (likewise), each checked with a short
-    /// self-test and falling back to software.
-    pub async fn new(
-        dir: PathBuf,
-        ffmpeg: PathBuf,
-        encoder: Option<HwAccel>,
-        tonemapper: Option<Tonemapper>,
-    ) -> Transcoder {
+    /// Clears what earlier runs left, and finds what converts fastest here for
+    /// `choices`, falling back to the CPU for what doesn't work.
+    pub async fn new(dir: PathBuf, ffmpeg: PathBuf, choices: Choices) -> Transcoder {
         let _ = tokio::fs::remove_dir_all(&dir).await;
-        let encoder_auto = encoder.is_none();
-        let candidates = match encoder {
-            Some(HwAccel::Software) => Vec::new(),
-            Some(hw) => vec![hw],
-            None => HwAccel::candidates(),
-        };
-        let mut chosen = HwAccel::Software;
-        for hw in candidates {
-            match self_test(&ffmpeg, hw.test_args()).await {
-                Ok(_) => {
-                    tracing::info!(encoder = hw.describe(), "hardware encoding works");
-                    chosen = hw;
-                    break;
-                }
-                Err(error) if encoder_auto => {
-                    tracing::debug!(encoder = hw.describe(), error, "no hardware encoding")
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        encoder = hw.describe(),
-                        error,
-                        "hardware encoding failed; encoding in software"
-                    )
-                }
-            }
-        }
-
-        // The CPU's tone mapper, for falling back to.
-        let cpu = match self_test(&ffmpeg, Tonemapper::Tonemapx.test_args()).await {
-            Ok(_) => Tonemapper::Tonemapx,
-            Err(_) => Tonemapper::Zscale,
-        };
-        let mut gpu = None;
-        let tonemap = match tonemapper {
-            Some(Tonemapper::Zscale) => Tonemapper::Zscale,
-            Some(Tonemapper::Tonemapx) => {
-                if cpu != Tonemapper::Tonemapx {
-                    tracing::warn!("this ffmpeg has no tonemapx; tone mapping with zscale");
-                }
-                cpu
-            }
-            Some(Tonemapper::Libplacebo) | None => {
-                match self_test(&ffmpeg, Tonemapper::Libplacebo.test_args()).await {
-                    Ok(log) => match playback::vulkan_device(&log) {
-                        // A Vulkan emulated on the CPU is slower than the CPU's own.
-                        Some((name, false)) if tonemapper.is_none() => {
-                            tracing::info!(
-                                device = name,
-                                "only a CPU Vulkan; tone mapping on the CPU"
-                            );
-                            cpu
-                        }
-                        device => {
-                            gpu = device.map(|(name, _)| name);
-                            tracing::info!(gpu, "tone mapping on the GPU with libplacebo");
-                            Tonemapper::Libplacebo
-                        }
-                    },
-                    Err(error) => {
-                        if tonemapper.is_some() {
-                            tracing::warn!(
-                                error,
-                                "libplacebo doesn't work; tone mapping on the CPU"
-                            );
-                        }
-                        cpu
-                    }
-                }
-            }
-        };
-        let gpu_decode = if tonemap == Tonemapper::Libplacebo {
-            gpu_decodable(&ffmpeg, &dir.join("gpu-decode-test")).await
-        } else {
-            Vec::new()
-        };
-        tracing::info!(tonemapper = tonemap.name(), ?gpu_decode, "tone mapping HDR");
-        let best = Accel {
-            encoder: chosen,
-            tonemapper: tonemap,
-            gpu_decode,
-        };
+        let setup = detect(&ffmpeg, &dir.join("gpu-decode-test"), &choices, false)
+            .await
+            .expect("only strict detection fails");
         Transcoder {
             dir,
             ffmpeg,
-            ladder: best.ladder(cpu),
-            detected: Detected { encoder_auto, gpu },
+            setup: Arc::new(RwLock::new(Arc::new(setup))),
             no_gpu_decode: Arc::default(),
             sessions: Arc::default(),
         }
+    }
+
+    /// Switches to `choices` if each part asked for passes its self-test;
+    /// otherwise says why, and nothing changes. Streams already running keep
+    /// what they started with.
+    pub async fn reconfigure(&self, choices: Choices) -> Result<Arc<Setup>, String> {
+        let setup = detect(
+            &self.ffmpeg,
+            &self.dir.join("gpu-decode-test"),
+            &choices,
+            true,
+        )
+        .await?;
+        let setup = Arc::new(setup);
+        *self.setup.write().unwrap() = setup.clone();
+        self.no_gpu_decode.lock().unwrap().clear();
+        Ok(setup)
+    }
+
+    /// What streams start with now.
+    pub fn setup(&self) -> Arc<Setup> {
+        self.setup.read().unwrap().clone()
     }
 
     /// Starts ffmpeg and waits for the first segment. Stops the user's earlier
@@ -462,7 +573,8 @@ impl Transcoder {
         let codec = version.video_codec.clone().unwrap_or_default();
         let gpu_decode_ok = !self.no_gpu_decode.lock().unwrap().contains(&codec);
         let mut attempts: Vec<Accel> = Vec::new();
-        for accel in &self.ladder {
+        let setup = self.setup();
+        for accel in &setup.ladder {
             let accel = accel.for_codec(&codec, gpu_decode_ok);
             if !attempts.contains(&accel) && (encoding || attempts.is_empty()) {
                 attempts.push(accel);
@@ -706,24 +818,6 @@ impl Transcoder {
         sessions.values().filter_map(|s| s.child.id()).collect()
     }
 
-    /// The encoder streams start with.
-    pub fn hardware(&self) -> &HwAccel {
-        &self.ladder[0].encoder
-    }
-
-    /// What streams start with, all told.
-    pub fn accel(&self) -> &Accel {
-        &self.ladder[0]
-    }
-
-    pub fn ladder(&self) -> &[Accel] {
-        &self.ladder
-    }
-
-    pub fn detected(&self) -> &Detected {
-        &self.detected
-    }
-
     pub fn ffmpeg(&self) -> &Path {
         &self.ffmpeg
     }
@@ -738,7 +832,43 @@ async fn finish(mut session: Session) {
 
 #[cfg(test)]
 mod tests {
-    use super::Progress;
+    use super::{Choices, EnvChoices, HwAccel, Progress, Tonemapper};
+    use cabinet_core::server_settings::Transcode;
+
+    #[test]
+    fn the_environment_wins_over_manage() {
+        let saved = Transcode {
+            encoder: Some("nvenc".into()),
+            tonemapper: Some("tonemapx".into()),
+            gpu_decode: false,
+        };
+        assert_eq!(
+            EnvChoices::default().choices(&saved),
+            Choices {
+                encoder: Some(HwAccel::Nvenc),
+                tonemapper: Some(Tonemapper::Tonemapx),
+                gpu_decode: false,
+            }
+        );
+        // Set to auto is set: it wins too.
+        let env = EnvChoices {
+            encoder: Some(None),
+            tonemapper: Some(Some(Tonemapper::Zscale)),
+        };
+        let choices = env.choices(&saved);
+        assert_eq!(
+            (choices.encoder, choices.tonemapper),
+            (None, Some(Tonemapper::Zscale))
+        );
+        // What this version doesn't know is auto.
+        let odd = Transcode {
+            encoder: Some("quantum".into()),
+            tonemapper: Some("magic".into()),
+            gpu_decode: true,
+        };
+        let choices = EnvChoices::default().choices(&odd);
+        assert_eq!((choices.encoder, choices.tonemapper), (None, None));
+    }
 
     #[test]
     fn reads_progress() {

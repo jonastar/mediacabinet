@@ -7,7 +7,6 @@ import { codecName } from '../../core/labels'
 import { LOCALE } from '../../core/locale'
 import { usePoll } from '../../lib/poll'
 import { ManageFrame, Pill, SectionCard } from './ui'
-import styles from './Transcoding.module.css'
 import ui from './ui.module.css'
 
 const TONEMAPPERS: Record<string, string> = {
@@ -16,52 +15,143 @@ const TONEMAPPERS: Record<string, string> = {
   zscale: 'On the CPU (zscale, the slowest)',
 }
 
-/** The encoder, tone mapper and GPU found at startup. */
-function Setup({ data }: { data: Transcoding }) {
-  const rows: [string, string, string?][] = [
-    [
-      'Encoder',
-      data.encoder_name,
-      data.encoder_auto
-        ? 'Found by trying each; CABINET_HWACCEL picks one'
-        : 'Set with CABINET_HWACCEL',
-    ],
-    [
-      'HDR tone mapping',
-      TONEMAPPERS[data.tonemapper] ?? data.tonemapper,
-      'CABINET_TONEMAP picks one',
-    ],
-  ]
-  if (data.gpu) {
-    rows.push([
-      'GPU',
-      data.gpu,
-      data.gpu_decode.length
-        ? `Also decodes HDR video in ${data.gpu_decode.map(codecName).join(', ')}`
-        : undefined,
-    ])
+/** A choice of hardware, with what's in use under it. */
+function Choice({
+  label,
+  value,
+  options,
+  fromEnv,
+  disabledWhy,
+  inUse,
+  onChange,
+}: {
+  label: string
+  value: string
+  options: { value: string; label: string }[]
+  /** The variable that decides it, when set. */
+  fromEnv?: string
+  /** Why it can't be changed now, besides the environment. */
+  disabledWhy?: string
+  inUse: string
+  onChange: (value: string) => void
+}) {
+  const why = fromEnv ? `Set by ${fromEnv}` : disabledWhy
+  return (
+    <label className={ui.field} title={why}>
+      {label}
+      <select
+        className={ui.select}
+        value={value}
+        disabled={!!why}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <span className={ui.muted}>
+        {inUse}
+        {why && `. ${why}.`}
+      </span>
+    </label>
+  )
+}
+
+/**
+ * The encoder, tone mapper and GPU decoding: found by trying each, or picked
+ * here, which tests it before saving.
+ */
+function Setup({ data, onSaved }: { data: Transcoding; onSaved: () => void }) {
+  const s = data.settings
+  const [encoder, setEncoder] = useState(s.encoder)
+  const [tonemapper, setTonemapper] = useState(s.tonemapper)
+  const [gpuDecode, setGpuDecode] = useState(s.gpu_decode)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  const dirty = encoder !== s.encoder || tonemapper !== s.tonemapper || gpuDecode !== s.gpu_decode
+  const submit = async () => {
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      await api.updateTranscoding({
+        encoder: s.encoder_from_env ? undefined : encoder,
+        tonemapper: s.tonemapper_from_env ? undefined : tonemapper,
+        gpu_decode: gpuDecode,
+      })
+      setSaved(true)
+      onSaved()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
   }
+  const tonemapperInUse = TONEMAPPERS[data.tonemapper] ?? data.tonemapper
+  const onGpu = data.tonemapper === 'libplacebo'
   return (
     <SectionCard
       id="setup"
       title="Hardware"
-      description="Checked each time the server starts, falling back to the CPU for what doesn't work. A stream that fails to start is tried again with less on the GPU."
+      description="Automatic tries each when the server starts and uses the fastest that works, falling back to the CPU. Picking one tests it before saving. A stream that fails to start is tried again with less on the GPU."
+      aside={saved && !dirty ? <Pill tone="green">Saved</Pill> : null}
     >
-      <div className={ui.tableWrap}>
-        <table className={`${ui.table} ${styles.facts}`}>
-          <tbody>
-            {rows.map(([label, value, hint]) => (
-              <tr key={label}>
-                <th scope="row">{label}</th>
-                <td>
-                  {value}
-                  {hint && <div className={ui.muted}>{hint}</div>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <form
+        className={ui.section}
+        onSubmit={(e) => {
+          e.preventDefault()
+          submit()
+        }}
+      >
+        <Choice
+          label="Encoder"
+          value={encoder}
+          options={s.encoder_options}
+          fromEnv={s.encoder_from_env ? 'CABINET_HWACCEL' : undefined}
+          inUse={`In use: ${data.encoder_name}${data.encoder_auto ? ', found automatically' : ''}`}
+          onChange={setEncoder}
+        />
+        <Choice
+          label="HDR tone mapping"
+          value={tonemapper}
+          options={s.tonemapper_options}
+          fromEnv={s.tonemapper_from_env ? 'CABINET_TONEMAP' : undefined}
+          inUse={`In use: ${tonemapperInUse}${data.gpu ? `, on ${data.gpu}` : ''}`}
+          onChange={setTonemapper}
+        />
+        <Choice
+          label="Decoding HDR video"
+          value={gpuDecode ? 'gpu' : 'cpu'}
+          options={[
+            { value: 'gpu', label: 'On the GPU, where it can' },
+            { value: 'cpu', label: 'On the CPU' },
+          ]}
+          disabledWhy={onGpu ? undefined : 'Only when tone mapping on the GPU'}
+          inUse={
+            data.gpu_decode.length
+              ? `The GPU decodes ${data.gpu_decode.map(codecName).join(', ')}; other codecs on the CPU`
+              : 'On the CPU'
+          }
+          onChange={(v) => setGpuDecode(v === 'gpu')}
+        />
+        {error && (
+          <p className={ui.error} role="alert">
+            {error}
+          </p>
+        )}
+        <div className={ui.cardFooter}>
+          <button
+            type="submit"
+            className={`${ui.button} ${ui.primary}`}
+            disabled={busy || (!dirty && !error)}
+          >
+            {busy ? 'Testing…' : 'Test and save'}
+          </button>
+        </div>
+      </form>
     </SectionCard>
   )
 }
@@ -182,7 +272,7 @@ export function TranscodingPage() {
     <ManageFrame title="Transcoding" subtitle="Converting files the player can't play as they are.">
       {data ? (
         <>
-          <Setup data={data} />
+          <Setup data={data} onSaved={info.reload} />
           <Speeds data={data} onRun={info.reload} />
         </>
       ) : (

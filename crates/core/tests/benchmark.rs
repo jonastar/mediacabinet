@@ -93,14 +93,17 @@ async fn measures_each_preset_on_a_file_of_each_kind() {
             benchmarker: Some(Benchmarker {
                 ffmpeg: "ffmpeg".into(),
                 // A GPU that isn't there, so measuring falls back as playback does.
-                ladder: vec![
-                    Accel::from(HwAccel::Vaapi {
-                        device: "/dev/dri/no-such-device".into(),
-                    }),
-                    software.clone(),
-                ],
+                current: {
+                    let print = print.clone();
+                    let ladder = vec![
+                        Accel::from(HwAccel::Vaapi {
+                            device: "/dev/dri/no-such-device".into(),
+                        }),
+                        software.clone(),
+                    ];
+                    std::sync::Arc::new(move || (ladder.clone(), print.clone()))
+                },
                 dir: dir.path().join("bench"),
-                fingerprint: print.clone(),
             }),
             ..Services::default()
         },

@@ -141,11 +141,15 @@ Design: `docs/transcoding.md`.
 - [ ] Check each player with the HDR10 and HLG samples, and narrow its `hdr_formats` where it converts badly
 - [x] Benchmark task: real-time multiple per source type and preset; presets the server can't sustain shown disabled; Manage → Transcoding
 - [x] Hardware found by trying it (`CABINET_HWACCEL=auto`), and a stream that fails to start tried again with less on the GPU
+- [x] Manage → Transcoding: pick the encoder, tone mapper and GPU decoding, tested before saving
+- [ ] Decode and scale SDR video on the GPU too
 - [x] Tone mapping and decoding on the GPU with libplacebo (Vulkan), with self-tests; `tonemapx` on the CPU where ffmpeg has it
 - [ ] The image: `mesa-vulkan-drivers` (and VA drivers) for tone mapping on Intel and AMD GPUs
 - [ ] Audio: RFC 7845 stereo downmix, rate by preset, a Stereo option (surround conversion later)
 - [ ] Automatic quality by the client's measured bandwidth
 - [ ] 10-bit HEVC output with HDR tags for clients that tone map but can't decode the source
+- [ ] HEVC output to save bandwidth, picked from the client's codecs; presets with a bitrate factor per codec, speeds measured per codec
+- [ ] AV1 output where the encoder makes it in hardware, for tight bandwidth
 
 ## Phase 8 — Tasks and activity
 

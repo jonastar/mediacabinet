@@ -1021,10 +1021,20 @@ impl HwAccel {
         out
     }
 
+    /// As `parse` takes it: `none`, `nvenc`, `qsv`, `vaapi:<device>`.
+    pub fn value(&self) -> String {
+        match self {
+            HwAccel::Software => "none".into(),
+            HwAccel::Vaapi { device } => format!("vaapi:{device}"),
+            HwAccel::Nvenc => "nvenc".into(),
+            HwAccel::Qsv => "qsv".into(),
+        }
+    }
+
     /// For people: `NVIDIA (NVENC)`, `VA-API (/dev/dri/renderD128)`.
     pub fn describe(&self) -> String {
         match self {
-            HwAccel::Software => "software (x264)".into(),
+            HwAccel::Software => "Software (x264)".into(),
             HwAccel::Vaapi { device } => format!("VA-API ({device})"),
             HwAccel::Nvenc => "NVIDIA (NVENC)".into(),
             HwAccel::Qsv => "Intel Quick Sync".into(),

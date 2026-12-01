@@ -2204,9 +2204,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** How fast this server converts each kind of file to each quality. */
+        /**
+         * What converts video, and how fast each kind of file converts to each
+         *     quality.
+         */
         get: operations["transcoding"];
-        put?: never;
+        /**
+         * Picks the transcoding hardware. Each part picked is tested first: when one
+         *     doesn't work here, nothing is saved and the error says why. Otherwise new
+         *     streams use it straight away, and speeds are measured again.
+         */
+        put: operations["update_transcoding"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4423,6 +4431,10 @@ export interface components {
             /** @description `ordering:<id>` or `playlist:<id>` of this series. */
             view: string;
         };
+        SettingOption: {
+            label: string;
+            value: string;
+        };
         /** @description Sign-in providers and the password switch, for Manage → Users. */
         SignInSettings: {
             /** @description A provider's redirect URL is this plus `{key}/callback`. */
@@ -4790,12 +4802,10 @@ export interface components {
         Transcoding: {
             /** @description The H.264 encoder: `libx264`, `h264_nvenc`, `h264_vaapi` or `h264_qsv`. */
             encoder: string;
-            /** @description Found by trying each, as `CABINET_HWACCEL` isn't set. */
+            /** @description Found by trying each, as none is picked. */
             encoder_auto: boolean;
-            /** @description The encoder for people: `NVIDIA (NVENC)`, `software (x264)`. */
+            /** @description The encoder for people: `NVIDIA (NVENC)`, `Software (x264)`. */
             encoder_name: string;
-            /** @description ffmpeg's version, the encoder and the tone mapper, which speeds depend on. */
-            fingerprint: string;
             /** @description The GPU libplacebo runs on. */
             gpu?: string | null;
             /** @description Codecs of HDR video decoded on the GPU: `h264`, `hevc`, `av1`, `vp9`. */
@@ -4803,6 +4813,8 @@ export interface components {
             /** @description Speeds measured, best preset first within each kind of file. */
             measurements: components["schemas"]["Measurement"][];
             running?: components["schemas"]["Run"] | null;
+            /** @description What's picked, and what can be. */
+            settings: components["schemas"]["TranscodingSettings"];
             /**
              * Format: double
              * @description The multiple of real time a conversion needs to be offered.
@@ -4811,10 +4823,36 @@ export interface components {
             /** @description What tone-maps HDR: `libplacebo` (on the GPU), `tonemapx` or `zscale`. */
             tonemapper: string;
             /**
-             * @description Kinds of file in the library not measured with this fingerprint yet:
+             * @description Kinds of file in the library not measured with this hardware yet:
              *     `4K HDR`, `1080p`.
              */
             unmeasured: string[];
+        };
+        /** @description What to change; `None` leaves it as it is. */
+        TranscodingChanges: {
+            /** @description `auto`, `none`, `nvenc`, `qsv`, `vaapi` or `vaapi:<device>`. */
+            encoder?: string | null;
+            gpu_decode?: boolean | null;
+            /** @description `auto`, `libplacebo`, `tonemapx` or `zscale`. */
+            tonemapper?: string | null;
+        };
+        /** @description What's picked in Manage, or set by the environment. */
+        TranscodingSettings: {
+            /** @description `auto`, `none`, `nvenc`, `qsv` or `vaapi:<device>`. */
+            encoder: string;
+            /** @description `CABINET_HWACCEL` is set, so the encoder is read-only. */
+            encoder_from_env: boolean;
+            encoder_options: components["schemas"]["SettingOption"][];
+            /**
+             * @description Decode HDR video on the GPU where a test shows it can, when tone
+             *     mapping there.
+             */
+            gpu_decode: boolean;
+            /** @description `auto`, `libplacebo`, `tonemapx` or `zscale`. */
+            tonemapper: string;
+            /** @description `CABINET_TONEMAP` is set, so the tone mapper is read-only. */
+            tonemapper_from_env: boolean;
+            tonemapper_options: components["schemas"]["SettingOption"][];
         };
         /** @enum {string} */
         TransferMode: "hardlink" | "copy" | "move";
@@ -9526,6 +9564,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Transcoding"];
+                };
+            };
+        };
+    };
+    update_transcoding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranscodingChanges"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcoding"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

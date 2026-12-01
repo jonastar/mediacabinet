@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -21,16 +22,19 @@ const SAMPLE_SECONDS: u32 = 12;
 /// A measurement stops after this long, whatever it got to.
 const RUN_LIMIT: Duration = Duration::from_secs(45);
 
+/// The ladder streams start down and its fingerprint, as they are now: they
+/// change when the hardware is picked again in Manage.
+pub type Current = Arc<dyn Fn() -> (Vec<Accel>, String) + Send + Sync>;
+
 /// What measuring needs: ffmpeg as playback runs it.
 #[derive(Clone)]
 pub struct Benchmarker {
     pub ffmpeg: PathBuf,
-    /// As playback tries them: the first that works is measured.
-    pub ladder: Vec<Accel>,
+    /// As playback tries them, the first that works being measured, and what
+    /// the speeds are stored under; see `fingerprint`.
+    pub current: Current,
     /// Scratch space for the stream it writes.
     pub dir: PathBuf,
-    /// What the speeds depend on; see `fingerprint`.
-    pub fingerprint: String,
 }
 
 /// ffmpeg's version, the encoder, the tone mapper and where decoding happens:
@@ -213,6 +217,7 @@ pub(crate) async fn run_task(task: &Handle) -> Result<Finished, sqlx::Error> {
     let mut results = Vec::new();
     let mut problems = Vec::new();
     let mut cancelled = false;
+    let (ladder, fingerprint) = (bench.current)();
     for (done, (class, version, preset)) in plan.into_iter().enumerate() {
         task.wait_for_playback().await;
         task.progress(|p| p.phase = "measuring");
@@ -220,7 +225,7 @@ pub(crate) async fn run_task(task: &Handle) -> Result<Finished, sqlx::Error> {
             cancelled = true;
             break;
         }
-        match measure(bench, &version, preset).await {
+        match measure(bench, &ladder, &version, preset).await {
             Ok(speed) => {
                 tracing::info!(class, preset = preset.id, speed, "measured");
                 sqlx::query(
@@ -233,7 +238,7 @@ pub(crate) async fn run_task(task: &Handle) -> Result<Finished, sqlx::Error> {
                 .bind(&class)
                 .bind(preset.id)
                 .bind(speed)
-                .bind(&bench.fingerprint)
+                .bind(&fingerprint)
                 .bind(version.file_id)
                 .execute(pool)
                 .await?;
@@ -268,11 +273,12 @@ pub(crate) async fn run_task(task: &Handle) -> Result<Finished, sqlx::Error> {
 /// of the ladder that works.
 async fn measure(
     bench: &Benchmarker,
+    ladder: &[Accel],
     version: &Version,
     preset: &'static Preset,
 ) -> Result<f64, String> {
     let mut failed = String::new();
-    for accel in &bench.ladder {
+    for accel in ladder {
         match measure_with(bench, version, preset, accel).await {
             Ok(speed) => return Ok(speed),
             Err(e) => {

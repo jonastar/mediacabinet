@@ -95,6 +95,7 @@ export type Motd = Schemas['Motd']
 export type MotdTone = Schemas['MotdTone']
 export type UpdatesView = Schemas['UpdatesView']
 export type Transcoding = Schemas['Transcoding']
+export type TranscodingChanges = Schemas['TranscodingChanges']
 export type Measurement = Schemas['Measurement']
 export type Release = Schemas['Release']
 export type UpdaterStatus = Schemas['UpdaterStatus']
@@ -478,6 +479,8 @@ export const api = {
   motd: () => request<Schemas['MotdView']>('GET', '/api/motd'),
   updates: () => request<UpdatesView>('GET', '/api/updates'),
   transcoding: () => request<Transcoding>('GET', '/api/transcoding'),
+  updateTranscoding: (changes: TranscodingChanges) =>
+    request<Transcoding>('PUT', '/api/transcoding', changes),
   checkUpdates: () => request<UpdatesView>('POST', '/api/updates/check'),
   installUpdate: () => request<void>('POST', '/api/updates/install'),
 

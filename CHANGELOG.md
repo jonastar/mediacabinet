@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Manage → Transcoding picks the encoder, the tone mapper and whether to decode on the GPU, testing each before saving and showing ffmpeg's error when it doesn't work (`PUT /api/transcoding`); `CABINET_HWACCEL` and `CABINET_TONEMAP` still win when set.
 - Hardware encoding is found on its own: `CABINET_HWACCEL` now defaults to `auto`, trying NVENC, Quick Sync and VA-API (`none` turns it off), and a stream that fails to start on the GPU is tried again on the CPU.
 - HDR is tone-mapped on the GPU with libplacebo where one works, decoding there too, and otherwise with the bundled ffmpeg's faster `tonemapx` (`CABINET_TONEMAP`); Manage → Transcoding shows what was found.
 - The server measures how fast it converts each kind of file in the library to each quality (a new task, at startup and from Manage → Transcoding); a file it can't convert in real time starts at the best quality it can, and the player shows the others disabled (`GET /api/transcoding`, `unavailable` on `qualities`).

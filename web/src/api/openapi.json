@@ -5965,7 +5965,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "How fast this server converts each kind of file to each quality.",
+        "summary": "What converts video, and how fast each kind of file converts to each\nquality.",
         "operationId": "transcoding",
         "responses": {
           "200": {
@@ -5973,6 +5973,43 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Transcoding"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Picks the transcoding hardware. Each part picked is tested first: when one\ndoesn't work here, nothing is saved and the error says why. Otherwise new\nstreams use it straight away, and speeds are measured again.",
+        "operationId": "update_transcoding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TranscodingChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcoding"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -12840,6 +12877,21 @@
           }
         }
       },
+      "SettingOption": {
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "SignInSettings": {
         "type": "object",
         "description": "Sign-in providers and the password switch, for Manage → Users.",
@@ -13986,7 +14038,7 @@
           "encoder_auto",
           "tonemapper",
           "gpu_decode",
-          "fingerprint",
+          "settings",
           "sustained_speed",
           "measurements",
           "unmeasured"
@@ -13998,15 +14050,11 @@
           },
           "encoder_auto": {
             "type": "boolean",
-            "description": "Found by trying each, as `CABINET_HWACCEL` isn't set."
+            "description": "Found by trying each, as none is picked."
           },
           "encoder_name": {
             "type": "string",
-            "description": "The encoder for people: `NVIDIA (NVENC)`, `software (x264)`."
-          },
-          "fingerprint": {
-            "type": "string",
-            "description": "ffmpeg's version, the encoder and the tone mapper, which speeds depend on."
+            "description": "The encoder for people: `NVIDIA (NVENC)`, `Software (x264)`."
           },
           "gpu": {
             "type": [
@@ -14040,6 +14088,10 @@
               }
             ]
           },
+          "settings": {
+            "$ref": "#/components/schemas/TranscodingSettings",
+            "description": "What's picked, and what can be."
+          },
           "sustained_speed": {
             "type": "number",
             "format": "double",
@@ -14054,7 +14106,80 @@
             "items": {
               "type": "string"
             },
-            "description": "Kinds of file in the library not measured with this fingerprint yet:\n`4K HDR`, `1080p`."
+            "description": "Kinds of file in the library not measured with this hardware yet:\n`4K HDR`, `1080p`."
+          }
+        }
+      },
+      "TranscodingChanges": {
+        "type": "object",
+        "description": "What to change; `None` leaves it as it is.",
+        "properties": {
+          "encoder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`auto`, `none`, `nvenc`, `qsv`, `vaapi` or `vaapi:<device>`."
+          },
+          "gpu_decode": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "tonemapper": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`auto`, `libplacebo`, `tonemapx` or `zscale`."
+          }
+        }
+      },
+      "TranscodingSettings": {
+        "type": "object",
+        "description": "What's picked in Manage, or set by the environment.",
+        "required": [
+          "encoder",
+          "encoder_from_env",
+          "encoder_options",
+          "tonemapper",
+          "tonemapper_from_env",
+          "tonemapper_options",
+          "gpu_decode"
+        ],
+        "properties": {
+          "encoder": {
+            "type": "string",
+            "description": "`auto`, `none`, `nvenc`, `qsv` or `vaapi:<device>`."
+          },
+          "encoder_from_env": {
+            "type": "boolean",
+            "description": "`CABINET_HWACCEL` is set, so the encoder is read-only."
+          },
+          "encoder_options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingOption"
+            }
+          },
+          "gpu_decode": {
+            "type": "boolean",
+            "description": "Decode HDR video on the GPU where a test shows it can, when tone\nmapping there."
+          },
+          "tonemapper": {
+            "type": "string",
+            "description": "`auto`, `libplacebo`, `tonemapx` or `zscale`."
+          },
+          "tonemapper_from_env": {
+            "type": "boolean",
+            "description": "`CABINET_TONEMAP` is set, so the tone mapper is read-only."
+          },
+          "tonemapper_options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettingOption"
+            }
           }
         }
       },

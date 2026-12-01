@@ -2288,6 +2288,12 @@ data class SetView(
     val view: String,
 )
 
+@Serializable
+data class SettingOption(
+    val label: String,
+    val value: String,
+)
+
 /** Sign-in providers and the password switch, for Manage → Users. */
 @Serializable
 data class SignInSettings(
@@ -2672,12 +2678,10 @@ data class ThumbnailsStarted(
 data class Transcoding(
     /** The H.264 encoder: `libx264`, `h264_nvenc`, `h264_vaapi` or `h264_qsv`. */
     val encoder: String,
-    /** Found by trying each, as `CABINET_HWACCEL` isn't set. */
+    /** Found by trying each, as none is picked. */
     @SerialName("encoder_auto") val encoderAuto: Boolean = false,
-    /** The encoder for people: `NVIDIA (NVENC)`, `software (x264)`. */
+    /** The encoder for people: `NVIDIA (NVENC)`, `Software (x264)`. */
     @SerialName("encoder_name") val encoderName: String,
-    /** ffmpeg's version, the encoder and the tone mapper, which speeds depend on. */
-    val fingerprint: String,
     /** The GPU libplacebo runs on. */
     val gpu: String? = null,
     /** Codecs of HDR video decoded on the GPU: `h264`, `hevc`, `av1`, `vp9`. */
@@ -2686,15 +2690,47 @@ data class Transcoding(
     val measurements: List<Measurement> = emptyList(),
     /** The measuring under way or waiting for its turn, if any. */
     val running: Run? = null,
+    /** What's picked, and what can be. */
+    val settings: TranscodingSettings,
     /** The multiple of real time a conversion needs to be offered. */
     @SerialName("sustained_speed") val sustainedSpeed: Double,
     /** What tone-maps HDR: `libplacebo` (on the GPU), `tonemapx` or `zscale`. */
     val tonemapper: String,
     /**
-     * Kinds of file in the library not measured with this fingerprint yet:
+     * Kinds of file in the library not measured with this hardware yet:
      * `4K HDR`, `1080p`.
      */
     val unmeasured: List<String> = emptyList(),
+)
+
+/** What to change; `None` leaves it as it is. */
+@Serializable
+data class TranscodingChanges(
+    /** `auto`, `none`, `nvenc`, `qsv`, `vaapi` or `vaapi:<device>`. */
+    val encoder: String? = null,
+    @SerialName("gpu_decode") val gpuDecode: Boolean? = null,
+    /** `auto`, `libplacebo`, `tonemapx` or `zscale`. */
+    val tonemapper: String? = null,
+)
+
+/** What's picked in Manage, or set by the environment. */
+@Serializable
+data class TranscodingSettings(
+    /** `auto`, `none`, `nvenc`, `qsv` or `vaapi:<device>`. */
+    val encoder: String,
+    /** `CABINET_HWACCEL` is set, so the encoder is read-only. */
+    @SerialName("encoder_from_env") val encoderFromEnv: Boolean = false,
+    @SerialName("encoder_options") val encoderOptions: List<SettingOption> = emptyList(),
+    /**
+     * Decode HDR video on the GPU where a test shows it can, when tone
+     * mapping there.
+     */
+    @SerialName("gpu_decode") val gpuDecode: Boolean = false,
+    /** `auto`, `libplacebo`, `tonemapx` or `zscale`. */
+    val tonemapper: String,
+    /** `CABINET_TONEMAP` is set, so the tone mapper is read-only. */
+    @SerialName("tonemapper_from_env") val tonemapperFromEnv: Boolean = false,
+    @SerialName("tonemapper_options") val tonemapperOptions: List<SettingOption> = emptyList(),
 )
 
 @Serializable

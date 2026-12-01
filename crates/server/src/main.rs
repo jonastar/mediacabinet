@@ -46,8 +46,8 @@ pub struct AppState {
     pub updates: updates::Updates,
     /// Turns true when the server starts shutting down, so endless streams can end.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
-    /// What transcoding speeds depend on; speeds measured with another are stale.
-    pub transcode_fingerprint: String,
+    /// The transcoding hardware the environment decides, over Manage.
+    pub transcode_env: transcode::EnvChoices,
     /// Kinds of file playback has asked to measure, so it asks once per run.
     pub benchmark_asked: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
@@ -325,30 +325,27 @@ async fn main() -> anyhow::Result<()> {
             Err(_) => cabinet_core::matcher::MatchSettings::default().accept,
         },
     };
-    let hwaccel = std::env::var("CABINET_HWACCEL").unwrap_or_default();
-    let hwaccel =
-        match hwaccel.trim() {
-            "" | "auto" => None,
-            value => Some(cabinet_core::playback::HwAccel::parse(value).context(
-                "CABINET_HWACCEL must be auto, none, vaapi, vaapi:<device>, nvenc or qsv",
-            )?),
-        };
-    let tonemap = std::env::var("CABINET_TONEMAP").unwrap_or_default();
-    let tonemap = cabinet_core::playback::Tonemapper::parse(&tonemap)
-        .context("CABINET_TONEMAP must be auto, libplacebo, tonemapx or zscale")?;
+    let transcode_env = transcode::EnvChoices::from_env().map_err(anyhow::Error::msg)?;
+    let saved = cabinet_core::server_settings::transcode(&db).await?;
     let ffmpeg = cabinet_core::tools::program("CABINET_FFMPEG", "ffmpeg");
-    let transcoder =
-        transcode::Transcoder::new(data_dir.join("transcode"), ffmpeg.clone(), hwaccel, tonemap)
-            .await;
+    let transcoder = transcode::Transcoder::new(
+        data_dir.join("transcode"),
+        ffmpeg.clone(),
+        transcode_env.choices(&saved),
+    )
+    .await;
     transcoder.spawn_reaper();
 
-    let transcode_fingerprint =
-        cabinet_core::benchmark::fingerprint(&ffmpeg, transcoder.accel()).await;
     let benchmarker = cabinet_core::benchmark::Benchmarker {
         ffmpeg: ffmpeg.clone(),
-        ladder: transcoder.ladder().to_vec(),
+        current: {
+            let transcoder = transcoder.clone();
+            std::sync::Arc::new(move || {
+                let setup = transcoder.setup();
+                (setup.ladder.clone(), setup.fingerprint.clone())
+            })
+        },
         dir: data_dir.join("transcode-benchmark"),
-        fingerprint: transcode_fingerprint.clone(),
     };
     let thumbnailer = cabinet_core::thumbnails::Thumbnailer {
         ffmpeg,
@@ -383,7 +380,7 @@ async fn main() -> anyhow::Result<()> {
     tasks.resume().await?;
     // Measures transcoding when the library has kinds of file it hasn't been
     // measured on with this ffmpeg and encoder.
-    if !cabinet_core::benchmark::unmeasured(&db, &transcode_fingerprint)
+    if !cabinet_core::benchmark::unmeasured(&db, &transcoder.setup().fingerprint)
         .await?
         .is_empty()
     {
@@ -472,7 +469,7 @@ async fn main() -> anyhow::Result<()> {
         cache: data_dir.join("cache"),
         updates,
         shutdown: shutdown.clone(),
-        transcode_fingerprint,
+        transcode_env,
         benchmark_asked: Default::default(),
     })
     .fallback(web::serve)

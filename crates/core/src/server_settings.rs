@@ -345,3 +345,64 @@ mod tests {
         assert_eq!(env.public_url(&saved).as_deref(), Some("https://b.example"));
     }
 }
+
+/// Transcoding hardware picked in Manage → Transcoding; `None` is auto.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct Transcode {
+    /// `none`, `nvenc`, `qsv` or `vaapi:<device>`.
+    pub encoder: Option<String>,
+    /// `libplacebo`, `tonemapx` or `zscale`.
+    pub tonemapper: Option<String>,
+    /// Decode on the GPU the codecs it can, when tone mapping there.
+    pub gpu_decode: bool,
+}
+
+impl Default for Transcode {
+    fn default() -> Transcode {
+        Transcode {
+            encoder: None,
+            tonemapper: None,
+            gpu_decode: true,
+        }
+    }
+}
+
+pub async fn transcode(pool: &SqlitePool) -> Result<Transcode, sqlx::Error> {
+    let row = sqlx::query_as(
+        "SELECT transcode_encoder AS encoder, transcode_tonemapper AS tonemapper,
+                transcode_gpu_decode AS gpu_decode
+         FROM server_setting WHERE id = 1",
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.unwrap_or_default())
+}
+
+/// Saves `settings`. Returns the ones that changed, by name.
+pub async fn set_transcode(
+    pool: &SqlitePool,
+    settings: &Transcode,
+) -> Result<Vec<&'static str>, sqlx::Error> {
+    let before = transcode(pool).await?;
+    let mut changed = Vec::new();
+    if before.encoder != settings.encoder {
+        changed.push("transcode_encoder");
+    }
+    if before.tonemapper != settings.tonemapper {
+        changed.push("transcode_tonemapper");
+    }
+    if before.gpu_decode != settings.gpu_decode {
+        changed.push("transcode_gpu_decode");
+    }
+    sqlx::query(
+        "UPDATE server_setting SET transcode_encoder = ?, transcode_tonemapper = ?,
+                transcode_gpu_decode = ?
+         WHERE id = 1",
+    )
+    .bind(&settings.encoder)
+    .bind(&settings.tonemapper)
+    .bind(settings.gpu_decode)
+    .execute(pool)
+    .await?;
+    Ok(changed)
+}

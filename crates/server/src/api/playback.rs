@@ -135,14 +135,15 @@ pub async fn play(
         .start_seconds
         .unwrap_or(watch.position_seconds)
         .max(0.0);
-    let speeds = cabinet_core::benchmark::load(&state.db, &state.transcode_fingerprint).await?;
+    let setup = state.transcoder.setup();
+    let speeds = cabinet_core::benchmark::load(&state.db, &setup.fingerprint).await?;
     let decision = playback::decide_within(&version, &body.choice, &body.caps, &speeds);
     let qualities = playback::menu(&version, &body.choice, &body.caps, &speeds);
     if decision.mode == Mode::Transcode {
         measure_if_new(&state, &version, &speeds).await?;
     }
 
-    let mut accel = state.transcoder.accel().clone();
+    let mut accel = setup.accel().clone();
     let (url, session_id, offset) = match decision.mode {
         Mode::Direct => (format!("/api/files/{}/stream", version.file_id), None, 0.0),
         Mode::Remux | Mode::Transcode => {

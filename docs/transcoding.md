@@ -76,6 +76,8 @@ At startup (`Transcoder::new` in `crates/server/src/transcode.rs`), each part is
 - **Tone mapper** (`CABINET_TONEMAP`, default `auto`): libplacebo, if it tone-maps a moment of HDR test picture on a real GPU. ffmpeg names the Vulkan device it picks, and one emulated on the CPU (llvmpipe, `(software)`) is passed over, being slower than the CPU's own tone mapper. Otherwise `tonemapx` if ffmpeg has it, otherwise `zscale`. Separate from the encoder: a GPU can tone map while the encode stays in software.
 - **GPU decoding**, with libplacebo: a moment of H.264, HEVC (10-bit), AV1 and VP9 (10-bit) is made with ffmpeg's software encoders, and each the GPU decodes cleanly is decoded there (`-hwaccel vulkan`), so frames go to the GPU once and come back once; libplacebo scales them too (`w`, `h`). The RTX 2070 here decodes H.264, HEVC and VP9 but not AV1, which ffmpeg reports as errors while still writing an empty segment, rather than falling back. Video with picture subtitles is decoded on the CPU, where they're drawn.
 
+Each part can also be picked in Manage → Transcoding (`PUT /api/transcoding`, saved in `server_setting`, migration 0029): the encoder, the tone mapper, and whether to decode on the GPU. Picking one runs its self-test first; if it fails, nothing is saved and the error from ffmpeg is shown (`detect` with `strict`). Otherwise new streams use it straight away, streams already running keep what they started with, and speeds not yet measured with it are measured. `CABINET_HWACCEL` and `CABINET_TONEMAP`, when set (`auto` included), win, and the page shows them read-only.
+
 Each stream tries what it can (`Accel::ladder`): everything found, then without GPU decoding, then all on the CPU. A stream whose ffmpeg ends before its first segment, or has already failed by then, is started again with the next. A codec the GPU failed to decode is remembered until the server restarts. Manage → Transcoding shows what was found, and the stats panel what each stream uses.
 
 Measured end to end on the test server with this: 4K HDR to 4K at 4.8× real time (0.8× all on the CPU), and the AV1 clip, decoded on the CPU and tone-mapped on the GPU, at 2.4×.
@@ -107,6 +109,16 @@ Kept simple for now. Converting audio costs almost no CPU, so it isn't benchmark
 
 Surround over a stream is its own project: which codecs each client and receiver accept, passthrough, TrueHD and DTS (HLS can't carry them, so Atmos is lost over a stream), and 7.1. Until then a client that can't take the original surround track gets stereo. Also later: converting to 5.1 (E-AC-3, AC-3 or AAC), Night mode (dynamic range compression), and loudness levelling measured by a task, as Plex does.
 
+## Output codec (later)
+
+Not started; noted so the design is in one place. Everything converted is H.264 today: every client plays it, and every encoder makes it.
+
+- **Only matters when bandwidth is the limit.** At home H.264 at 20 Mbps costs nothing; away, on a weak upload or mobile data, the same picture in fewer bits is the gain. So the codec is picked together with the bitrate (item 6 below): the best picture that fits the connection.
+- **HEVC first.** `hevc_nvenc`, `hevc_qsv` and `hevc_vaapi` run about as fast as their H.264 versions, for roughly 30–40% less bitrate. It also carries 10-bit HDR, so a 4K HDR file can go to an HDR TV smaller with its HDR kept and no tone mapping. Plays on Android, TVs, Safari, and Chrome where the GPU decodes it; Firefox is patchy.
+- **AV1 only where it's cheap to make and to play.** About half the bitrate of H.264, but encoding is only realistic on recent GPUs (RTX 40-series, Intel Arc, AMD RDNA3 and newer); SVT-AV1 keeps up at 1080p on a strong CPU, not at 4K. Desktop browsers decode it in software, but many phones and TVs have no hardware decoder, so it won't play or drains the battery. An option for tight bandwidth when both ends handle it, not a default.
+- **Picked from the client's codecs.** Clients already send the codecs they play; the server picks the best one it can encode fast enough. A codec that then fails to play is remembered like other failures, and the stream steps down to the next.
+- **Fits what's there.** `hevc_*` and `av1_*` encoders get the same startup self-test as the H.264 ones; presets get a bitrate factor per codec (about ×0.65 for HEVC, ×0.5 for AV1); speeds are measured per output codec, only for those the encoder makes, so the benchmark takes longer.
+
 ## Order of work
 
 1. Presets in `decide()` and the player menus, with `max_height` mapped onto them.
@@ -116,4 +128,5 @@ Surround over a stream is its own project: which codecs each client and receiver
 5. Audio: the RFC 7845 downmix, rate by preset, the Stereo option.
 6. Automatic quality by the client's bandwidth.
 7. 10-bit HEVC output for clients that tone map but can't decode the source.
+8. HEVC output to save bandwidth, then AV1 where the encoder makes it in hardware (Output codec, above).
 

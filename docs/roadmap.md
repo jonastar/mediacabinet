@@ -6,6 +6,35 @@ The web UI is built early and grows with the backend: Phase 2 lays the foundatio
 
 Tick items as they land. Open questions from the spec are listed in the phase that needs the answer.
 
+## Current focus — the first test release
+
+Set Dec 1, 2026. The server and web UI are close to v1; what's missing is polish, players that work away from the browser, and a way for people to try it. New server features wait until this is done. Items that already exist further down are linked, not repeated.
+
+### Stage 1 — polish and players
+
+UI first, then the players, so the players are ported once.
+
+- [ ] Top bar, like Plex's: running tasks, and room for a cast and remote button
+- [ ] Casting: AirPlay in Safari; Chromecast with the default receiver and media tokens (a custom receiver needs a Cast developer registration)
+- [ ] Remote control of another device's session: needs a command channel to the players, so a design (`docs/remote.md`) comes first
+- [ ] Player UI adjustments
+- [ ] A pass over the other screens
+- [ ] Hide unfinished features behind one feature flag (on in dev, off in builds) instead of showing them disabled; update the rule in `CLAUDE.md`. Hide the Requests and Flagged placeholders first
+- [ ] A short wording guide in `CLAUDE.md` from real examples, then a pass over the UI text (`lib/wording.ts` and the screens), changelogs and docs to drop text that sounds machine-written
+- [ ] Players at parity with the web UI's Watch mode (Manage stays web-only): Android phone, then the TV app (`players/web`, packaged for Tizen and webOS). See Device players below
+- [ ] Start Samsung and LG seller registration now; review is slow
+
+### Stage 2 — test release
+
+- [ ] Release prerequisites from Phase 9: published Docker image and binaries, install and \*arr setup docs, upgrade test
+- [ ] Release the server, web UI and the Android, Tizen and webOS players (`docs/releasing.md`)
+- [ ] Offer the source of the bundled jellyfin-ffmpeg build (GPL) next to the release
+- [ ] A place for testers' feedback (GitHub issues, linked from the app)
+- [ ] Demo server: guest access, public domain and openly licensed content (Internet Archive films, Blender open movies with credit), transcoding limited, TMDB attribution
+- [ ] Website
+- [ ] Google Play closed test: new personal accounts need 12 testers for 14 days before production, so start it early
+- [ ] Samsung and LG: no invite-only beta like TestFlight; testers use TV mode (`/tv-mode/`) in the TV's browser, or developer mode (Samsung certificates are tied to each TV) until the stores accept the apps
+
 ## Phase 0 — Foundations
 
 - [x] Choose the stack (`docs/decisions.md`)

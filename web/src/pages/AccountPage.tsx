@@ -114,15 +114,6 @@ function OwnAccount() {
     }
   }
 
-  const setIncognito = async (on: boolean) => {
-    setMessage(null)
-    try {
-      signedIn(await api.updateMe({ incognito: on }))
-    } catch (err) {
-      setMessage({ ok: false, text: (err as Error).message })
-    }
-  }
-
   const clearWatchActivity = async () => {
     if (!window.confirm('Clear what you watched from the activity log? Resume points stay.')) {
       return
@@ -353,17 +344,10 @@ function OwnAccount() {
         )}
         <section className={styles.panel} aria-labelledby="privacy">
           <h2 id="privacy">Privacy</h2>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={user.incognito}
-              onChange={(e) => setIncognito(e.target.checked)}
-            />
-            Incognito
-          </label>
           <p className={styles.muted}>
-            Hides what you watch from other users from now on. Admins still see it. What you watched
-            before keeps the setting it had then.
+            Incognito is in the menu under your name, at the top right. It hides what you watch from
+            other users from then on. Admins still see it. What you watched before keeps the setting
+            it had then.
           </p>
           <div className={styles.row}>
             <button type="button" className={styles.button} onClick={clearWatchActivity}>

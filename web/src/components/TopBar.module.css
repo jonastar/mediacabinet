@@ -1,0 +1,147 @@
+/* Stays in view; the sidebars stick just below it (--top-bar in index.css). */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--top-bar);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-right: 16px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
+}
+
+/* As wide as the sidebar below it, so the logo sits over the nav. */
+.brand {
+  flex: none;
+  width: 220px;
+  min-width: 0;
+  padding-left: 28px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.search {
+  flex: 0 1 420px;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-control);
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.search:focus-within {
+  border-color: var(--accent);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.search input::placeholder {
+  color: var(--text-muted);
+}
+
+.actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.button {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.button:hover,
+.button[aria-current='page'] {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.button:disabled {
+  color: var(--text-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button:disabled:hover {
+  background: none;
+}
+
+.divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 8px;
+  background: var(--border);
+}
+
+/* Narrow screens have a search button instead of the field. */
+.searchButton {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .bar {
+    gap: 8px;
+    padding-right: 8px;
+  }
+
+  .brand {
+    width: auto;
+    padding-left: 16px;
+  }
+
+  .search {
+    display: none;
+  }
+
+  .searchButton {
+    display: grid;
+    margin-left: auto;
+  }
+
+  .actions {
+    margin-left: 0;
+    gap: 2px;
+  }
+
+  .divider {
+    margin: 0 4px;
+  }
+}
+
+/* Only the mark where the wordmark would crowd the buttons. */
+@media (max-width: 480px) {
+  .brand > :last-child {
+    display: none;
+  }
+}

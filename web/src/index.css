@@ -14,12 +14,20 @@
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
   --touch-target: 44px;
+  /* The top bar's height; what sticks to the top of the page sticks below it. */
+  --top-bar: 60px;
 
   /* Chart series, in this order; checked for colour-blind separation on --surface. */
   --chart-1: #2bb5a6;
   --chart-2: #4f86e8;
 
   color-scheme: dark;
+}
+
+@media (max-width: 800px) {
+  :root {
+    --top-bar: 56px;
+  }
 }
 
 *,

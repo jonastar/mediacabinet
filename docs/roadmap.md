@@ -14,7 +14,7 @@ Set Dec 1, 2026. The server and web UI are close to v1; what's missing is polish
 
 UI first, then the players, so the players are ported once.
 
-- [ ] Top bar, like Plex's: running tasks, and room for a cast and remote button
+- [x] Top bar, like Plex's: running tasks, and room for a cast and remote button
 - [ ] Casting: AirPlay in Safari; Chromecast with the default receiver and media tokens (a custom receiver needs a Cast developer registration)
 - [ ] Remote control of another device's session: needs a command channel to the players, so a design (`docs/remote.md`) comes first
 - [ ] Player UI adjustments

@@ -1,3 +1,23 @@
+/** Each kind of task, by name. */
+export const TASK_KINDS: Record<string, string> = {
+  scan: 'Scan',
+  metadata_refresh: 'Metadata refresh',
+  thumbnails: 'Thumbnails',
+  artwork: 'Artwork downloads',
+  inbox: 'Inbox imports',
+  transcode_benchmark: 'Transcoding test',
+}
+
+/** What a running task is doing, for a status line. */
+export const TASK_DOING: Record<string, string> = {
+  scan: 'Scanning',
+  metadata_refresh: 'Refreshing metadata',
+  thumbnails: 'Making thumbnails',
+  artwork: 'Downloading artwork',
+  inbox: 'Importing',
+  transcode_benchmark: 'Testing transcoding',
+}
+
 /** What grouping needs of a task; structural, so tests run without the API client. */
 interface Task {
   kind: string

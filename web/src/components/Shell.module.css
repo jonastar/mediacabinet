@@ -1,13 +1,19 @@
 .shell {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
+}
+
+.body {
+  flex: 1;
+  display: flex;
   flex-wrap: wrap;
   align-items: stretch;
 }
 
 .sidebar {
   flex: 1 1 220px;
-  padding: 24px 16px;
+  padding: 16px;
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border);
   display: flex;
@@ -15,32 +21,47 @@
   gap: 4px;
 }
 
-.brandBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 4px 12px 24px;
-}
-
-.brand {
+/* Which server this is, at the top of the sidebar under the logo in the top bar. The dot
+   is centred on the nav icons' axis. */
+.server {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--text);
-  text-decoration: none;
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  gap: 13px;
+  padding: 6px 12px 12px 17px;
+  min-width: 0;
 }
 
-/* Lined up with the wordmark, past the mark. */
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition:
+    background var(--duration-focus) ease,
+    box-shadow var(--duration-focus) ease;
+}
+
+.open {
+  background: var(--state-available);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-available) 18%, transparent);
+}
+
+.lost {
+  background: var(--state-attention);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--state-attention) 18%, transparent);
+}
+
 .serverName {
-  padding-left: 32px;
-  font-size: var(--type-small);
-  color: var(--text-muted);
+  min-width: 0;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--type-meta);
+  font-weight: 700;
+  color: var(--text-secondary);
 }
 
 .link {
@@ -82,153 +103,6 @@
   color: var(--text-muted);
 }
 
-/* Pinned to the bottom: Manage, then the user menu. */
-.bottom {
-  margin-top: auto;
-  padding-top: 16px;
-  display: flex;
-  flex-direction: column;
-}
-
-/* The user menu: who you are, under a divider, opening a menu upwards with your
-   account, TV mode and signing out. The avatar is centred on the same axis as the
-   nav icons. */
-.user {
-  position: relative;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  display: flex;
-}
-
-.who {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: var(--touch-target);
-  padding: 6px 8px 6px 7px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.who:hover,
-.who[aria-expanded='true'] {
-  background: var(--surface-raised);
-}
-
-.avatar {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--surface-raised);
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--accent);
-}
-
-.who:hover .avatar,
-.who[aria-expanded='true'] .avatar {
-  background: var(--bg-sidebar);
-}
-
-.identity {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-}
-
-.name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.role {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-/* Points up while closed, since the menu opens above. */
-.chevron {
-  flex: none;
-  display: grid;
-  color: var(--text-muted);
-  transform: rotate(180deg);
-  transition: transform 150ms ease;
-}
-
-.who[aria-expanded='true'] .chevron {
-  transform: none;
-}
-
-.userMenu {
-  position: absolute;
-  z-index: 20;
-  bottom: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  border-radius: 12px;
-  border: 1px solid var(--border-control);
-  background: var(--surface-raised);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-}
-
-.userItem {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 40px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.userItem svg {
-  color: var(--text-muted);
-}
-
-.userItem:hover,
-.userItem:focus-visible,
-.userItem[aria-current='page'] {
-  background: var(--surface);
-}
-
-.userDivider {
-  height: 1px;
-  margin: 6px 4px;
-  background: var(--border);
-}
-
-/* At the foot of the Manage sidebar, which has nothing pinned above it. */
-nav[aria-label='Manage'] > .user {
-  margin-top: auto;
-}
-
 .main {
   flex: 999 1 560px;
   min-width: 0;
@@ -236,13 +110,13 @@ nav[aria-label='Manage'] > .user {
   flex-direction: column;
 }
 
-/* Beside the page, the sidebar stays in view (with the user menu at its foot)
-   however long the page is. */
+/* Beside the page, the sidebar stays in view under the top bar however long the
+   page is. */
 @media (min-width: 801px) {
   .sidebar {
     position: sticky;
-    top: 0;
-    max-height: 100vh;
+    top: var(--top-bar);
+    max-height: calc(100vh - var(--top-bar));
     overflow-y: auto;
   }
 }
@@ -252,10 +126,6 @@ nav[aria-label='Manage'] > .user {
     border-right: 0;
     border-bottom: 1px solid var(--border);
     padding: 16px;
-  }
-
-  .bottom {
-    margin-top: 8px;
   }
 }
 
@@ -284,18 +154,4 @@ nav[aria-label='Manage'] > .user {
   from {
     opacity: 0;
   }
-}
-
-/* A count beside a link, such as what's playing now on Activity. */
-.badge {
-  margin-left: auto;
-  min-width: 22px;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: var(--type-small);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }

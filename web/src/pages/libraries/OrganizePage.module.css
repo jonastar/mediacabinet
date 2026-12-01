@@ -1,6 +1,6 @@
 .bar {
   position: sticky;
-  top: 0;
+  top: var(--top-bar);
   z-index: 1;
   display: flex;
   flex-wrap: wrap;

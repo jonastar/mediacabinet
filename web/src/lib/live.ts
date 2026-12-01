@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 /**
  * One shared connection to the server's event stream (`/api/events`, SSE).
@@ -10,6 +10,20 @@ type Listener = (type: string) => void
 
 const listeners = new Set<Listener>()
 let source: EventSource | null = null
+
+/** Whether the stream is up: `lost` after it drops, while the browser tries again. */
+export type Connection = 'connecting' | 'open' | 'lost'
+let connection: Connection = 'connecting'
+const connectionListeners = new Set<() => void>()
+
+function setConnection(next: Connection) {
+  if (next !== connection) {
+    connection = next
+    for (const l of connectionListeners) {
+      l()
+    }
+  }
+}
 
 /** Every event type the server emits (crates/core/src/events.rs). */
 const EVENT_TYPES = [
@@ -49,6 +63,8 @@ function connect() {
     return
   }
   source = new EventSource('/api/events')
+  source.onopen = () => setConnection('open')
+  source.onerror = () => setConnection('lost')
   // The stream sends named events (`event: file.added`); each name needs its own listener.
   for (const type of EVENT_TYPES) {
     source.addEventListener(type, () => dispatch(type))
@@ -59,6 +75,18 @@ function dispatch(type: string) {
   for (const l of listeners) {
     l(type)
   }
+}
+
+/** The state of the connection to the server, for showing whether it's reachable. */
+export function useLiveConnection(): Connection {
+  useEffect(connect, [])
+  return useSyncExternalStore(
+    (onChange) => {
+      connectionListeners.add(onChange)
+      return () => connectionListeners.delete(onChange)
+    },
+    () => connection,
+  )
 }
 
 /** Calls `onEvent` (debounced) whenever an event of one of `types` arrives. */

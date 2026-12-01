@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- A bar across the top holds search, Manage, your account menu and a status chip that says what's playing and, for admins, which tasks are running or failed; it opens to the details. Activity and the user menu move there from the sidebar, the incognito switch moves into that menu, and Home's search goes.
 - Manage → Transcoding picks the encoder, the tone mapper and whether to decode on the GPU, testing each before saving and showing ffmpeg's error when it doesn't work (`PUT /api/transcoding`); `CABINET_HWACCEL` and `CABINET_TONEMAP` still win when set.
 - Hardware encoding is found on its own: `CABINET_HWACCEL` now defaults to `auto`, trying NVENC, Quick Sync and VA-API (`none` turns it off), and a stream that fails to start on the GPU is tried again on the CPU.
 - HDR is tone-mapped on the GPU with libplacebo where one works, decoding there too, and otherwise with the bundled ffmpeg's faster `tonemapx` (`CABINET_TONEMAP`); Manage → Transcoding shows what was found.
@@ -22,7 +23,7 @@ Details belong in the commit, docs or API reference.
 - The image has a health check, and the `latest`, `2026` and `2026.N` tags follow releases.
 - Database backups before migrating keep the newest three, and an older version started within an hour of an update goes back to the backup from before it.
 - Activity shows what's playing now, with a count on its link; admins also see how each stream is sent (direct, repackaged or converted, bitrate, local or remote) and graphs of bandwidth and CPU for the last hour (`GET /api/activity/now`, `GET /api/monitor`, `state` on progress reports).
-- Manage → General sets the server's name, shown under the logo and in the browser tab, and public address (`CABINET_PUBLIC_URL`), which sign-in redirects, pairing links (`url`) and the Sonarr & Radarr URLs use, and a dated banner shown at the top of the page to everyone signed in (`GET /api/motd`).
+- Manage → General sets the server's name, shown at the top of the sidebar (with a dot that turns amber while the connection to the server is lost) and in the browser tab, and public address (`CABINET_PUBLIC_URL`), which sign-in redirects, pairing links (`url`) and the Sonarr & Radarr URLs use, and a dated banner shown at the top of the page to everyone signed in (`GET /api/motd`).
 - Home no longer shows today's date; the search sits beside Up next.
 - Manage is its own mode with a grouped sidebar (Content, Libraries, Server); each library has a page with tabs, and jobs such as Scan, Import and Organise are header buttons. Old Manage links still work.
 - Folder layouts are set once per library (`layout_template` on libraries); each folder follows it or overrides the folder or file part (`inherit_top`, `inherit_file` on roots). Upgrading takes the library's layout from the folder new items go to; folders that differ keep theirs as overrides, and no file is renamed.

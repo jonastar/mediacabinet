@@ -1,18 +1,12 @@
 import { useState } from 'react'
 import type { NowPlayingStream } from '../../api/client'
 import { Link } from '../../components/Link'
+import { itemLink } from './itemLink'
 import { episodeLabel } from '../../core/episode'
 import { bitrate, channelLayout, clock, codecName, MODE_NAMES, resolution } from '../../core/labels'
 import styles from './NowPlaying.module.css'
 
 type Detail = NonNullable<NowPlayingStream['detail']>
-
-function itemLink(item: NowPlayingStream['item']) {
-  if (item.kind === 'episode' && item.series_id) {
-    return `/tv/${item.series_id}/${item.id}`
-  }
-  return `/movies/${item.id}`
-}
 
 /** The series' poster for an episode, the movie's own otherwise. */
 function Poster({ item }: { item: NowPlayingStream['item'] }) {

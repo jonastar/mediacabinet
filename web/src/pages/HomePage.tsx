@@ -10,7 +10,7 @@ import {
 } from '../api/client'
 import { heroBackground } from '../lib/artwork'
 import { useLiveEvents } from '../lib/live'
-import { itemPath, navigate } from '../lib/router'
+import { itemPath } from '../lib/router'
 import { useApi } from '../api/useApi'
 import { PlayIcon } from '../components/Icons'
 import { CoverImage } from '../components/Artwork'
@@ -69,11 +69,7 @@ export function HomePage() {
   const data = home.data
   return (
     <div className={styles.page}>
-      {/* The search sits beside Up next, whose rail stops short of it. */}
-      <div className={styles.top}>
-        <UpNext home={data} />
-        <Search />
-      </div>
+      <UpNext home={data} />
       <ThisWeek home={data} />
       <RecentlyAdded home={data} />
       <FriendsWatching />
@@ -117,34 +113,6 @@ export function HomePage() {
   )
 }
 
-function Search() {
-  const [query, setQuery] = useState('')
-  return (
-    <form
-      role="search"
-      className={styles.searchForm}
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (query.trim()) {
-          navigate(`/search?q=${encodeURIComponent(query.trim())}`)
-        }
-      }}
-    >
-      <label htmlFor="home-search" className="visually-hidden">
-        Search
-      </label>
-      <input
-        id="home-search"
-        type="search"
-        className={styles.search}
-        placeholder="Search shows, movies, episodes…"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-    </form>
-  )
-}
-
 function backdropOf(home: Home, seriesId: number) {
   const show = home.shows.find((s) => s.id === seriesId)
   return show ? artworkUrl(show, 'backdrop') : null
@@ -153,8 +121,8 @@ function backdropOf(home: Home, seriesId: number) {
 /** The next episode of each series in progress, most recently watched first. */
 function UpNext({ home }: { home: Home }) {
   return (
-    <section aria-labelledby="home-up-next" className={`${styles.section} ${styles.upNext}`}>
-      <div className={`${styles.sectionHead} ${styles.besideSearch}`}>
+    <section aria-labelledby="home-up-next" className={styles.section}>
+      <div className={styles.sectionHead}>
         <h2 id="home-up-next">Up next</h2>
       </div>
       {home.keep_watching.length > 0 ? (

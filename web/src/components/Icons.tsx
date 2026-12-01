@@ -43,7 +43,7 @@ export const CalendarIcon = () => (
 
 export const ActivityIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
-    <path d="M2.5 10h3.5l2-5 4 10 2-5h3.5" />
+    <path d="M5 16V10M10 16V4M15 16V8" strokeLinecap="round" />
   </svg>
 )
 
@@ -131,8 +131,11 @@ export const MoreIcon = () => (
 
 export const SettingsIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <path
+      strokeLinejoin="round"
+      d="M15.8 7.82l2.01.43v3.5l-2.01.43-.15.38 1.11 1.73-2.47 2.47-1.73-1.11-.38.15-.43 2.01h-3.5l-.43-2.01-.38-.15-1.73 1.11-2.47-2.47 1.11-1.73-.15-.38-2.01-.43v-3.5l2.01-.43.15-.38-1.11-1.73 2.47-2.47 1.73 1.11.38-.15.43-2.01h3.5l.43 2.01.38.15 1.73-1.11 2.47 2.47-1.11 1.73z"
+    />
     <circle cx="10" cy="10" r="2.6" />
-    <path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" />
   </svg>
 )
 
@@ -146,6 +149,34 @@ export const UserIcon = () => (
 export const SignOutIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
     <path d="M8 3.5H5a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 5 16.5h3M12.5 6.5L16 10l-3.5 3.5M16 10H8" />
+  </svg>
+)
+
+export const SearchIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <circle cx="9" cy="9" r="5.5" />
+    <path d="M13 13l4 4" />
+  </svg>
+)
+
+export const IncognitoIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line} strokeLinecap="round">
+    <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" />
+    <circle cx="10" cy="10" r="2.3" />
+    <path d="M3.5 3.5l13 13" />
+  </svg>
+)
+
+export const CastIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <path d="M2.5 13.5a4 4 0 0 1 4 4M2.5 10.5a7 7 0 0 1 7 7M2.5 7.5V5A1.5 1.5 0 0 1 4 3.5h12A1.5 1.5 0 0 1 17.5 5v10a1.5 1.5 0 0 1-1.5 1.5h-3.5" />
+  </svg>
+)
+
+export const WarningIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line} strokeLinejoin="round">
+    <path d="M10 3l7.5 13h-15z" />
+    <path d="M10 8v3.5M10 13.8v.2" />
   </svg>
 )
 

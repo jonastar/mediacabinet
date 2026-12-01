@@ -131,8 +131,8 @@
 @media (min-width: 801px) {
   .sidebar {
     position: sticky;
-    top: 0;
-    height: 100vh;
+    top: var(--top-bar);
+    height: calc(100vh - var(--top-bar));
     overflow-y: auto;
   }
 }

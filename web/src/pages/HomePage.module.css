@@ -6,61 +6,6 @@
   min-width: 0;
 }
 
-/* Up next and the search share the first row; on narrow screens the search goes on top. */
-.top {
-  display: flex;
-  gap: 32px;
-  align-items: flex-start;
-  min-width: 0;
-}
-
-.upNext {
-  flex: 1;
-}
-
-/* As tall as the search, so the heading lines up with it. */
-.besideSearch {
-  min-height: var(--touch-target);
-  align-items: center;
-}
-
-/* The rail stops at the search instead of running to the page's edge, and fades
-   out there to show it scrolls. */
-.upNext .rail {
-  margin-right: 0;
-  padding-right: 0;
-  scroll-padding-right: 0;
-  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
-}
-
-@media (max-width: 800px) {
-  .top {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .top .searchForm {
-    flex-basis: auto;
-  }
-}
-
-.searchForm {
-  flex: 0 0 320px;
-  min-width: 0;
-}
-
-.search {
-  width: 100%;
-  height: var(--touch-target);
-  padding: 0 14px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-control);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 14px;
-}
-
 .section {
   display: flex;
   flex-direction: column;
@@ -315,10 +260,6 @@
   .page {
     padding: 24px 16px 56px;
     gap: 36px;
-  }
-
-  .searchForm {
-    flex-basis: 100%;
   }
 
   .rail,

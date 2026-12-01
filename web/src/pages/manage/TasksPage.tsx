@@ -8,20 +8,13 @@ import { ago, dayTimeLabel, shortDay } from '../../lib/format'
 import { groupBy } from '../../lib/groupBy'
 import { useQueryParam } from '../../lib/router'
 import { NotFoundPage } from '../NotFoundPage'
-import { groupScope, groupTasks, taskScope, worst } from './taskGroups'
+import { groupScope, groupTasks, TASK_KINDS, taskScope, worst } from './taskGroups'
 import { ManageFrame, SubTabs } from './ui'
 import ui from './ui.module.css'
 import styles from './Tasks.module.css'
 import { LOCALE } from '../../core/locale'
 
-const KINDS: Record<string, string> = {
-  scan: 'Scan',
-  metadata_refresh: 'Metadata refresh',
-  thumbnails: 'Thumbnails',
-  artwork: 'Artwork downloads',
-  inbox: 'Inbox imports',
-  transcode_benchmark: 'Transcoding test',
-}
+const KINDS = TASK_KINDS
 
 const STATES: Record<string, string> = {
   queued: 'Queued',

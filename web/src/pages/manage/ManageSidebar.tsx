@@ -4,7 +4,6 @@ import { useApi } from '../../api/useApi'
 import { useLiveEvents } from '../../lib/live'
 import { BackIcon, FolderIcon, InboxIcon, ServerIcon } from '../../components/Icons'
 import { Link } from '../../components/Link'
-import { UserMenu } from '../../components/UserMenu'
 import { LOCALE } from '../../core/locale'
 import { useLibraries } from '../libraries/useLibraries'
 import { LIBRARIES_CHANGED_EVENT } from './events'
@@ -148,7 +147,6 @@ export function ManageSidebar({ path }: { path: string }) {
           <SidebarItem key={item.to} item={item} path={path} />
         ))}
       </div>
-      <UserMenu path={path} />
     </nav>
   )
 }

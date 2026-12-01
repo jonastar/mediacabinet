@@ -8,6 +8,36 @@ const MODES: Record<PlayPlan['mode'], string> = {
   transcode: 'Converting for this TV',
 }
 
+interface QualityItem {
+  label: string
+  selected: boolean
+  choice: Pick<PlayChoice, 'quality' | 'max_height'>
+}
+
+/**
+ * The server's quality menu, or plain heights from a server older than presets.
+ * What the server can't convert smoothly is left out, rather than shown
+ * disabled where the remote would stop on it.
+ */
+function qualityOptions(plan: PlayPlan, choice: PlayChoice): QualityItem[] {
+  const own = plan.version.height ? ` (${resolution(plan.version.height)})` : ''
+  if (plan.qualities) {
+    const offered = plan.qualities.filter((q) => !q.unavailable || q.id === plan.quality)
+    return offered.map((q) => ({
+      label: q.id === 'original' ? `${q.label}${own}` : q.label,
+      selected: plan.quality === q.id,
+      choice: { quality: q.id, max_height: null },
+    }))
+  }
+  return QUALITIES.filter(([height]) => height === null || (plan.version.height ?? 0) > height).map(
+    ([height, label]) => ({
+      label: height === null ? `${label}${own}` : label,
+      selected: (choice.max_height ?? null) === height,
+      choice: { quality: null, max_height: height },
+    }),
+  )
+}
+
 /** The first option that's on gets focus when the panel opens. */
 function Option({
   selected,
@@ -47,9 +77,7 @@ export function TracksPanel({
   onChoose: (next: PlayChoice) => void
 }) {
   const version = plan.version
-  const qualities = QUALITIES.filter(
-    ([height]) => height === null || (version.height ?? 0) > height,
-  )
+  const qualities = qualityOptions(plan, choice)
   // Subtitles and audio are what people come here for, so focus starts there.
   const hasAudioChoice = version.audio.length > 1
   return (
@@ -93,14 +121,12 @@ export function TracksPanel({
         />
       ))}
       <h2>Quality</h2>
-      {qualities.map(([height, label]) => (
+      {qualities.map((option) => (
         <Option
-          key={label}
-          selected={(choice.max_height ?? null) === height}
-          label={
-            height === null && version.height ? `${label} (${resolution(version.height)})` : label
-          }
-          onSelect={() => onChoose({ ...choice, max_height: height })}
+          key={option.label}
+          selected={option.selected}
+          label={option.label}
+          onSelect={() => onChoose({ ...choice, ...option.choice })}
         />
       ))}
       {versions.length > 1 && (
@@ -112,7 +138,13 @@ export function TracksPanel({
               selected={option.file_id === version.file_id}
               label={versionLabel(option)}
               // Tracks differ between files; start from the new file's defaults.
-              onSelect={() => onChoose({ file_id: option.file_id, max_height: choice.max_height })}
+              onSelect={() =>
+                onChoose({
+                  file_id: option.file_id,
+                  quality: choice.quality,
+                  max_height: choice.max_height,
+                })
+              }
             />
           ))}
         </>

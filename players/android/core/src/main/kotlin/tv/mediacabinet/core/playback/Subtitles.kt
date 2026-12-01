@@ -54,7 +54,11 @@ fun List<Cue>.textAt(time: Double): String =
  * when turning them on and when turning them off.
  */
 fun needsNewStream(plan: PlayPlan, from: Choice, to: Choice): Boolean {
-    val sameStream = to.fileId == from.fileId && to.audioStream == from.audioStream && to.maxHeight == from.maxHeight
+    val sameStream =
+        to.fileId == from.fileId &&
+            to.audioStream == from.audioStream &&
+            to.maxHeight == from.maxHeight &&
+            to.quality == from.quality
     val track = plan.version.subtitles.firstOrNull { it.id == to.subtitle }
     val burning = plan.subtitles.any { it.url == null }
     return !sameStream || !(track?.text ?: true) || burning

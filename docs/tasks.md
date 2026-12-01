@@ -24,7 +24,7 @@ Two lanes, no general worker pool:
 | Lane | Kinds | Concurrency |
 | --- | --- | --- |
 | Light | scan, metadata refresh, artwork | As today: one scan per root; metadata limited by the provider's rate limit |
-| Heavy | thumbnails, trickplay, AI subtitles | One task at a time (a semaphore). A setting if someone wants more. |
+| Heavy | thumbnails, transcode_benchmark, trickplay, AI subtitles | One task at a time (a semaphore). A setting if someone wants more. |
 
 - A long heavy task must never block a scan or a metadata refresh; that's the only reason for the lanes.
 - **Playback comes first.** Between items, a heavy task waits while any HLS session (remux or transcode) is open. Checked per item, so a task pauses within one item's work. Direct play doesn't count: it costs the server next to nothing.
@@ -55,6 +55,7 @@ Two lanes, no general worker pool:
 
 - The `thumbnails` kind runs on a library. Its work list is present video files linked to a movie (folder videos are movies) or an episode with no provider art, and no thumbnail of the file as it is now: `file_thumbnail` (migration 0019) records each file's size and mtime when it was tried.
 - The frame comes from 25% in; if that's nearly black, 40%, 60% and 10%, keeping the brightest. One WebP at most 640 wide, tone-mapped if HDR, at `thumbnails/{file_id}.webp` in the data directory.
+- The `transcode_benchmark` kind runs on the whole server (no scope column set): it measures how fast ffmpeg converts a file of each kind in the library to each quality preset, as `docs/transcoding.md` describes.
 - Thumbnails are a fallback, not artwork: `item_artwork` holds provider images, and `artwork` on an item lists `thumbnail` as well when it has one (`GET /artwork/{id}/thumbnail`).
 - An episode has one picture, so clients don't choose: `artwork` lists `still` if it has either sort, and `GET /artwork/{id}/still` serves the provider's if there is one, otherwise the frame. A frame made before the provider had a still is simply no longer served.
 - A scan asks for a run, on its root's library, when that would find anything. A file that fails is listed in the outcome and remembered: scans skip it until the file changes, and asking by hand tries it again. Failing to start ffmpeg ends the run without marking anything.

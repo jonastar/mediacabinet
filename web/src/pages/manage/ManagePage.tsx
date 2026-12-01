@@ -16,6 +16,7 @@ import { MissingPage } from './MissingPage'
 import { Overview } from './Overview'
 import { RequestsPage } from './RequestsPage'
 import { TaskInspector, TasksPage } from './TasksPage'
+import { TranscodingPage } from './TranscodingPage'
 import { UsersPage } from './UsersPage'
 
 const isId = (id: string) => /^\d+$/.test(id)
@@ -56,6 +57,8 @@ export function ManagePage({ path: given }: { path: string }) {
       return <GeneralPage />
     case '/manage/tasks':
       return <TasksPage />
+    case '/manage/transcoding':
+      return <TranscodingPage />
     case '/manage/users':
       return <UsersPage />
     case '/manage/integrations':

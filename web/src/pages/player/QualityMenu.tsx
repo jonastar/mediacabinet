@@ -1,5 +1,5 @@
 import type { PlayChoice, PlayPlan, Version } from '../../api/client'
-import { codecName, MODE_NAMES, QUALITIES, resolution, versionLabel } from '../../core/labels'
+import { codecName, MODE_NAMES, resolution, versionLabel } from '../../core/labels'
 import { Option } from './Option'
 import styles from './Player.module.css'
 
@@ -45,20 +45,28 @@ export function QualityMenu({
               label={versionLabel(option)}
               detail={option.file_name}
               // Tracks differ between files; start from the new file's defaults.
-              onSelect={() => onChange({ file_id: option.file_id, max_height: choice.max_height })}
+              onSelect={() => onChange({ file_id: option.file_id, quality: plan.quality })}
             />
           ))}
         </div>
       )}
       <div className={styles.menuCol} role="group" aria-label="Quality">
         <div className={styles.menuLabel}>Quality</div>
-        {QUALITIES.filter(([h]) => h === null || (v.height ?? 0) > h).map(([height, label]) => (
+        {plan.qualities.map((option) => (
           <Option
-            key={label}
-            selected={(choice.max_height ?? null) === height}
-            label={label}
-            detail={height === null ? original : 'Converted by the server'}
-            onSelect={() => onChange({ ...choice, max_height: height })}
+            key={option.id}
+            selected={plan.quality === option.id}
+            label={option.label}
+            detail={
+              option.unavailable
+                ? 'Too slow to convert on this server'
+                : option.id === 'original'
+                  ? original
+                  : 'Converted by the server'
+            }
+            disabled={!!option.unavailable && plan.quality !== option.id}
+            title={option.unavailable ?? undefined}
+            onSelect={() => onChange({ ...choice, quality: option.id, max_height: null })}
           />
         ))}
       </div>

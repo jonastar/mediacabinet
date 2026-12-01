@@ -141,6 +141,7 @@ pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedul
         },
         schedule(Kind::Artwork, Some(s.artwork)),
         schedule(Kind::Thumbnails, None),
+        schedule(Kind::TranscodeBenchmark, None),
     ];
     if inboxes > 0 {
         out.push(schedule(Kind::Inbox, Some(s.inbox)));
@@ -150,7 +151,8 @@ pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedul
 
 #[derive(Deserialize, ToSchema)]
 pub struct RunTasks {
-    /// `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`.
+    /// `scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or
+    /// `transcode_benchmark`.
     kind: String,
 }
 
@@ -191,6 +193,13 @@ pub async fn run(
         Kind::Thumbnails => "SELECT id FROM library WHERE kind <> 'tv' ORDER BY id",
         Kind::Artwork => "SELECT id FROM library WHERE kind <> 'folders' ORDER BY id",
         Kind::Inbox => "SELECT id FROM library WHERE inbox_path IS NOT NULL ORDER BY id",
+        Kind::TranscodeBenchmark => {
+            state
+                .tasks
+                .request(kind, Scope::Server, Trigger::Manual)
+                .await?;
+            return Ok((StatusCode::ACCEPTED, Json(TasksRequested { requested: 1 })));
+        }
     };
     let ids: Vec<i64> = sqlx::query_scalar(ids).fetch_all(&state.db).await?;
     for id in &ids {

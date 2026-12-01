@@ -14,6 +14,7 @@ const copied: Output = {
   audio_bitrate_kbps: null,
   segment_seconds: 4,
   tonemap: false,
+  gpu_decode: false,
   burned_subtitle: false,
 }
 

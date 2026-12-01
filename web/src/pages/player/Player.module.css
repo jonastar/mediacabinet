@@ -432,6 +432,15 @@
   background: var(--accent-soft);
 }
 
+.option:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.option:disabled:hover {
+  background: transparent;
+}
+
 .option b {
   display: block;
   font-size: 14px;

@@ -81,6 +81,7 @@ export function ManageSidebar({ path }: { path: string }) {
       countTitle: `${newest} is out`,
     },
     { to: '/manage/tasks', label: 'Tasks & schedules' },
+    { to: '/manage/transcoding', label: 'Transcoding' },
     {
       to: '/manage/users',
       label: 'Users & sign-in',

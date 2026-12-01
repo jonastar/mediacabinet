@@ -79,6 +79,13 @@ pub struct PlayPlan {
     audio_stream: Option<i64>,
     subtitle: Option<String>,
     subtitles: Vec<SubtitleSource>,
+    /// The quality in effect: `original` or a preset's id. Optional in the
+    /// schema only, as servers before presets don't send it.
+    #[schema(required = false)]
+    quality: String,
+    /// The quality menu for this file: the original, then the presets that
+    /// make it smaller.
+    qualities: Vec<playback::QualityOption>,
     /// What the HLS stream carries; none when playing directly.
     output: Option<playback::StreamOutput>,
     /// The video encoder in use when transcoding: `software`, `vaapi`, `nvenc` or `qsv`.
@@ -97,6 +104,7 @@ pub struct PlayPlan {
     request_body = PlayRequest,
     responses(
         (status = 200, body = PlayPlan),
+        (status = 400, body = ErrorBody),
         (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody),
         (status = 503, body = ErrorBody)
@@ -109,6 +117,7 @@ pub async fn play(
     Path(id): Path<i64>,
     Json(body): Json<PlayRequest>,
 ) -> Result<Json<PlayPlan>, ApiError> {
+    body.choice.preset().map_err(ApiError::BadRequest)?;
     let versions = playback::versions(&state.db, id).await?;
     let version = match body.choice.file_id {
         Some(file) => versions
@@ -126,16 +135,23 @@ pub async fn play(
         .start_seconds
         .unwrap_or(watch.position_seconds)
         .max(0.0);
-    let decision = playback::decide(&version, &body.choice, &body.caps);
+    let speeds = cabinet_core::benchmark::load(&state.db, &state.transcode_fingerprint).await?;
+    let decision = playback::decide_within(&version, &body.choice, &body.caps, &speeds);
+    let qualities = playback::menu(&version, &body.choice, &body.caps, &speeds);
+    if decision.mode == Mode::Transcode {
+        measure_if_new(&state, &version, &speeds).await?;
+    }
 
+    let mut accel = state.transcoder.accel().clone();
     let (url, session_id, offset) = match decision.mode {
         Mode::Direct => (format!("/api/files/{}/stream", version.file_id), None, 0.0),
         Mode::Remux | Mode::Transcode => {
-            let session = state
+            let (session, used) = state
                 .transcoder
                 .start(user, id, &version, &decision, start)
                 .await
                 .map_err(ApiError::Unavailable)?;
+            accel = used;
             (
                 format!("/api/play/{session}/index.m3u8"),
                 Some(session),
@@ -175,14 +191,14 @@ pub async fn play(
             }
         })
         .collect();
-    let encoder = match state.transcoder.hardware() {
+    let encoder = match &accel.encoder {
         playback::HwAccel::Software => "software",
         playback::HwAccel::Vaapi { .. } => "vaapi",
         playback::HwAccel::Nvenc => "nvenc",
         playback::HwAccel::Qsv => "qsv",
     };
     let output = (decision.mode != Mode::Direct)
-        .then(|| playback::stream_output(&version, &decision, state.transcoder.hardware()));
+        .then(|| playback::stream_output(&version, &decision, &accel));
     let started = Started {
         context: context.clone(),
         plan: Some(Plan {
@@ -198,6 +214,8 @@ pub async fn play(
     };
     state.playing.start(user, &client, started, catalog::now());
     Ok(Json(PlayPlan {
+        quality: decision.quality.map_or("original", |p| p.id).into(),
+        qualities,
         mode: decision.mode,
         output,
         reasons: decision.reasons,
@@ -213,6 +231,30 @@ pub async fn play(
         watch,
         context,
     }))
+}
+
+/// Asks for transcoding to be measured on a kind of file it hasn't been, once
+/// per kind while the server runs. Until then, every quality is offered.
+async fn measure_if_new(
+    state: &AppState,
+    version: &Version,
+    speeds: &playback::Speeds,
+) -> Result<(), ApiError> {
+    let Some(class) = version.class() else {
+        return Ok(());
+    };
+    if speeds.knows(&class) || !state.benchmark_asked.lock().unwrap().insert(class) {
+        return Ok(());
+    }
+    state
+        .tasks
+        .request(
+            cabinet_core::tasks::Kind::TranscodeBenchmark,
+            cabinet_core::tasks::Scope::Server,
+            cabinet_core::tasks::Trigger::Scheduled,
+        )
+        .await?;
+    Ok(())
 }
 
 /// A file as it is, with range requests, for playing directly.

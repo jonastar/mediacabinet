@@ -39,6 +39,15 @@ function supported(type: string, video: HTMLVideoElement): boolean {
   return video.canPlayType(type) === 'probably'
 }
 
+/**
+ * Whether the browser converts HDR video to SDR itself on an SDR screen.
+ * Chromium and Safari do; Firefox shows it washed out. To be confirmed per
+ * browser with the HDR10 and HLG samples (`docs/transcoding.md`).
+ */
+function tonemapsHdr(): boolean {
+  return !/firefox/i.test(navigator.userAgent)
+}
+
 let cached: ClientCaps | null = null
 
 /** What this browser can play, for the server to decide how to send a file. */
@@ -54,12 +63,15 @@ export function clientCaps(): ClientCaps {
   )
   const videoCodecs = pick(VIDEO)
   const hdrScreen = window.matchMedia?.('(dynamic-range: high)').matches ?? false
+  // HDR plays correctly with a codec that carries it, and either a screen that
+  // shows it or a browser that converts it to SDR. Dolby Vision needs both.
+  const hdrCodec = videoCodecs.includes('hevc') || videoCodecs.includes('av1')
   cached = {
     containers,
     video_codecs: videoCodecs,
     audio_codecs: pick(AUDIO),
-    // HDR needs a screen for it and a codec that carries it.
-    hdr: hdrScreen && (videoCodecs.includes('hevc') || videoCodecs.includes('av1')),
+    hdr: hdrCodec && hdrScreen,
+    hdr_formats: hdrCodec && !hdrScreen && tonemapsHdr() ? ['hdr10', 'hlg'] : [],
   }
   return cached
 }

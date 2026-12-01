@@ -6,6 +6,7 @@ pub mod apikeys;
 pub mod apple;
 pub mod arr;
 pub mod artwork;
+pub mod benchmark;
 pub mod catalog;
 pub mod db;
 pub mod demo;

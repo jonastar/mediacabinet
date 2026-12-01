@@ -9,13 +9,13 @@
 //!
 //! ffmpeg reports its progress on stdout (`-progress`), for the player's stats.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use cabinet_core::playback::{self, Decision, HwAccel, Version};
+use cabinet_core::playback::{self, Accel, Decision, HwAccel, Tonemapper, Version, VideoPlan};
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
@@ -143,7 +143,12 @@ fn shell_quote(arg: &str) -> String {
 pub struct Transcoder {
     dir: PathBuf,
     ffmpeg: PathBuf,
-    hw: HwAccel,
+    /// What to convert with, most accelerated first; the next is tried when
+    /// ffmpeg fails to start a stream with one.
+    ladder: Vec<Accel>,
+    detected: Detected,
+    /// Codecs the GPU failed to decode, so streams of them start without.
+    no_gpu_decode: Arc<Mutex<HashSet<String>>>,
     sessions: Arc<Mutex<HashMap<String, Session>>>,
 }
 
@@ -207,47 +212,231 @@ fn segments_written(dir: &Path) -> usize {
     segments_size(dir).0
 }
 
+/// Why a stream didn't start.
+enum Failure {
+    /// ffmpeg ended before its first segment: worth trying with less on the GPU.
+    Exited(String),
+    Other(String),
+}
+
+/// Runs an ffmpeg self-test; its log when it works, why when it doesn't.
+async fn self_test(ffmpeg: &Path, args: Vec<String>) -> Result<String, String> {
+    let out = Command::new(ffmpeg)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .await
+        .map_err(|e| format!("can't run ffmpeg: {e}"))?;
+    let log = String::from_utf8_lossy(&out.stderr).into_owned();
+    if out.status.success() {
+        Ok(log)
+    } else {
+        let error = log
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("");
+        Err(error.trim().to_string())
+    }
+}
+
+/// Codecs the GPU decodes into frames libplacebo takes, each tried on a moment
+/// of video made here. One this ffmpeg can't make isn't tried, so isn't used.
+async fn gpu_decodable(ffmpeg: &Path, scratch: &Path) -> Vec<String> {
+    const SAMPLES: &[(&str, &[&str])] = &[
+        ("h264", &["-c:v", "libx264", "-pix_fmt", "yuv420p"]),
+        (
+            "hevc",
+            &[
+                "-c:v",
+                "libx265",
+                "-pix_fmt",
+                "yuv420p10le",
+                "-x265-params",
+                "log-level=error",
+            ],
+        ),
+        ("av1", &["-c:v", "libsvtav1", "-pix_fmt", "yuv420p10le"]),
+        ("vp9", &["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p10le"]),
+    ];
+    if tokio::fs::create_dir_all(scratch).await.is_err() {
+        return Vec::new();
+    }
+    let quiet = ["-nostdin", "-hide_banner", "-loglevel", "error"].map(String::from);
+    let mut out = Vec::new();
+    for (codec, encode) in SAMPLES {
+        let sample = scratch
+            .join(format!("{codec}.mkv"))
+            .to_string_lossy()
+            .into_owned();
+        let mut make = quiet.to_vec();
+        make.extend(
+            [
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=256x144:rate=10:duration=0.5",
+            ]
+            .map(String::from),
+        );
+        make.extend(encode.iter().map(|a| a.to_string()));
+        make.push(sample.clone());
+        if self_test(ffmpeg, make).await.is_err() {
+            continue;
+        }
+        let mut decode = quiet.to_vec();
+        decode.extend(
+            [
+                "-hwaccel",
+                "vulkan",
+                "-hwaccel_output_format",
+                "vulkan",
+                "-i",
+            ]
+            .map(String::from),
+        );
+        decode.push(sample);
+        decode.extend(
+            [
+                "-vf",
+                "libplacebo=format=yuv420p,hwdownload,format=yuv420p",
+                "-f",
+                "null",
+                "-",
+            ]
+            .map(String::from),
+        );
+        // It reports a codec it can't decode on the GPU, rather than failing.
+        if self_test(ffmpeg, decode)
+            .await
+            .is_ok_and(|log| log.trim().is_empty())
+        {
+            out.push(codec.to_string());
+        }
+    }
+    let _ = tokio::fs::remove_dir_all(scratch).await;
+    out
+}
+
+/// What the server converts with, as found at startup.
+#[derive(Debug, Clone)]
+pub struct Detected {
+    /// Picked by trying each, rather than set with `CABINET_HWACCEL`.
+    pub encoder_auto: bool,
+    /// The Vulkan GPU libplacebo runs on.
+    pub gpu: Option<String>,
+}
+
 impl Transcoder {
-    /// Clears what earlier runs left, and checks the hardware encoder works,
-    /// falling back to software if it doesn't.
-    pub async fn new(dir: PathBuf, ffmpeg: PathBuf, hw: HwAccel) -> Transcoder {
+    /// Clears what earlier runs left, and finds what converts fastest here:
+    /// the encoder (`encoder`, or the first of the candidates that works when
+    /// none is set) and the tone mapper (likewise), each checked with a short
+    /// self-test and falling back to software.
+    pub async fn new(
+        dir: PathBuf,
+        ffmpeg: PathBuf,
+        encoder: Option<HwAccel>,
+        tonemapper: Option<Tonemapper>,
+    ) -> Transcoder {
         let _ = tokio::fs::remove_dir_all(&dir).await;
-        let hw = if hw == HwAccel::Software {
-            hw
-        } else {
-            let test = Command::new(&ffmpeg)
-                .args(hw.test_args())
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped())
-                .output()
-                .await;
-            match test {
-                Ok(out) if out.status.success() => {
-                    tracing::info!(?hw, "hardware encoding works");
-                    hw
+        let encoder_auto = encoder.is_none();
+        let candidates = match encoder {
+            Some(HwAccel::Software) => Vec::new(),
+            Some(hw) => vec![hw],
+            None => HwAccel::candidates(),
+        };
+        let mut chosen = HwAccel::Software;
+        for hw in candidates {
+            match self_test(&ffmpeg, hw.test_args()).await {
+                Ok(_) => {
+                    tracing::info!(encoder = hw.describe(), "hardware encoding works");
+                    chosen = hw;
+                    break;
                 }
-                Ok(out) => {
-                    let error = String::from_utf8_lossy(&out.stderr);
-                    tracing::warn!(?hw, error = %error.trim(), "hardware encoding failed; encoding in software");
-                    HwAccel::Software
+                Err(error) if encoder_auto => {
+                    tracing::debug!(encoder = hw.describe(), error, "no hardware encoding")
                 }
-                Err(e) => {
-                    tracing::warn!(error = %e, "can't run ffmpeg; playback will only play files directly");
-                    HwAccel::Software
+                Err(error) => {
+                    tracing::warn!(
+                        encoder = hw.describe(),
+                        error,
+                        "hardware encoding failed; encoding in software"
+                    )
                 }
             }
+        }
+
+        // The CPU's tone mapper, for falling back to.
+        let cpu = match self_test(&ffmpeg, Tonemapper::Tonemapx.test_args()).await {
+            Ok(_) => Tonemapper::Tonemapx,
+            Err(_) => Tonemapper::Zscale,
+        };
+        let mut gpu = None;
+        let tonemap = match tonemapper {
+            Some(Tonemapper::Zscale) => Tonemapper::Zscale,
+            Some(Tonemapper::Tonemapx) => {
+                if cpu != Tonemapper::Tonemapx {
+                    tracing::warn!("this ffmpeg has no tonemapx; tone mapping with zscale");
+                }
+                cpu
+            }
+            Some(Tonemapper::Libplacebo) | None => {
+                match self_test(&ffmpeg, Tonemapper::Libplacebo.test_args()).await {
+                    Ok(log) => match playback::vulkan_device(&log) {
+                        // A Vulkan emulated on the CPU is slower than the CPU's own.
+                        Some((name, false)) if tonemapper.is_none() => {
+                            tracing::info!(
+                                device = name,
+                                "only a CPU Vulkan; tone mapping on the CPU"
+                            );
+                            cpu
+                        }
+                        device => {
+                            gpu = device.map(|(name, _)| name);
+                            tracing::info!(gpu, "tone mapping on the GPU with libplacebo");
+                            Tonemapper::Libplacebo
+                        }
+                    },
+                    Err(error) => {
+                        if tonemapper.is_some() {
+                            tracing::warn!(
+                                error,
+                                "libplacebo doesn't work; tone mapping on the CPU"
+                            );
+                        }
+                        cpu
+                    }
+                }
+            }
+        };
+        let gpu_decode = if tonemap == Tonemapper::Libplacebo {
+            gpu_decodable(&ffmpeg, &dir.join("gpu-decode-test")).await
+        } else {
+            Vec::new()
+        };
+        tracing::info!(tonemapper = tonemap.name(), ?gpu_decode, "tone mapping HDR");
+        let best = Accel {
+            encoder: chosen,
+            tonemapper: tonemap,
+            gpu_decode,
         };
         Transcoder {
             dir,
             ffmpeg,
-            hw,
+            ladder: best.ladder(cpu),
+            detected: Detected { encoder_auto, gpu },
+            no_gpu_decode: Arc::default(),
             sessions: Arc::default(),
         }
     }
 
     /// Starts ffmpeg and waits for the first segment. Stops the user's earlier
-    /// sessions of the same item that have started. Returns the session ID.
+    /// sessions of the same item that have started. When ffmpeg fails before
+    /// its first segment, tries again with less on the GPU, down to all on the
+    /// CPU. Returns the session ID and what it converts with.
     pub async fn start(
         &self,
         user: i64,
@@ -255,7 +444,7 @@ impl Transcoder {
         version: &Version,
         decision: &Decision,
         start: f64,
-    ) -> Result<String, String> {
+    ) -> Result<(String, Accel), String> {
         let old: Vec<String> = {
             let sessions = self.sessions.lock().unwrap();
             sessions
@@ -268,13 +457,59 @@ impl Transcoder {
             self.stop(user, &id).await;
         }
 
+        // Copied video doesn't use the GPU, so there's nothing to fall back from.
+        let encoding = matches!(decision.video, VideoPlan::Encode { .. });
+        let codec = version.video_codec.clone().unwrap_or_default();
+        let gpu_decode_ok = !self.no_gpu_decode.lock().unwrap().contains(&codec);
+        let mut attempts: Vec<Accel> = Vec::new();
+        for accel in &self.ladder {
+            let accel = accel.for_codec(&codec, gpu_decode_ok);
+            if !attempts.contains(&accel) && (encoding || attempts.is_empty()) {
+                attempts.push(accel);
+            }
+        }
+        let mut error = String::new();
+        for (i, accel) in attempts.iter().enumerate() {
+            match self
+                .attempt(user, item, version, decision, start, accel)
+                .await
+            {
+                Ok(id) => return Ok((id, accel.clone())),
+                Err(Failure::Exited(e)) if i + 1 < attempts.len() => {
+                    tracing::warn!(
+                        accel = accel.describe(),
+                        error = e,
+                        "ffmpeg failed to start a stream; trying with less on the GPU"
+                    );
+                    if playback::stream_output(version, decision, accel).gpu_decode {
+                        self.no_gpu_decode.lock().unwrap().insert(codec.clone());
+                    }
+                    error = e;
+                }
+                Err(Failure::Exited(e) | Failure::Other(e)) => return Err(e),
+            }
+        }
+        Err(error)
+    }
+
+    /// One go at starting a stream with `accel`.
+    async fn attempt(
+        &self,
+        user: i64,
+        item: i64,
+        version: &Version,
+        decision: &Decision,
+        start: f64,
+        accel: &Accel,
+    ) -> Result<String, Failure> {
         let id = cabinet_core::apikeys::random_secret().replacen("mc_", "", 1)[..20].to_string();
         let dir = self.dir.join(&id);
         tokio::fs::create_dir_all(&dir)
             .await
-            .map_err(|e| e.to_string())?;
-        let log = std::fs::File::create(dir.join("ffmpeg.log")).map_err(|e| e.to_string())?;
-        let args = playback::hls_args(version, decision, start, &dir, &self.hw);
+            .map_err(|e| Failure::Other(e.to_string()))?;
+        let log = std::fs::File::create(dir.join("ffmpeg.log"))
+            .map_err(|e| Failure::Other(e.to_string()))?;
+        let args = playback::hls_args(version, decision, start, &dir, accel);
         tracing::debug!(session = id, ?args, "starting ffmpeg");
         let mut child = Command::new(&self.ffmpeg)
             .args(["-progress", "pipe:1", "-stats_period", "1"])
@@ -284,7 +519,7 @@ impl Transcoder {
             .stderr(log)
             .kill_on_drop(true)
             .spawn()
-            .map_err(|e| format!("can't run ffmpeg: {e}"))?;
+            .map_err(|e| Failure::Other(format!("can't run ffmpeg: {e}")))?;
         let progress = Arc::new(Mutex::new(Progress::default()));
         if let Some(stdout) = child.stdout.take() {
             let progress = progress.clone();
@@ -321,22 +556,21 @@ impl Transcoder {
             let playlist = tokio::fs::read_to_string(dir.join("index.m3u8"))
                 .await
                 .unwrap_or_default();
-            if playlist.contains("#EXTINF") {
-                return match self.sessions.lock().unwrap().get_mut(&id) {
-                    Some(s) => {
-                        s.ready = true;
-                        s.ready_after = Some(s.started.elapsed());
-                        Ok(id)
-                    }
-                    None => Err("The stream was stopped.".into()),
-                };
-            }
+            let ready = playlist.contains("#EXTINF");
             let exited = {
                 let mut sessions = self.sessions.lock().unwrap();
-                match sessions.get_mut(&id) {
-                    Some(s) => s.child.try_wait().ok().flatten(),
-                    None => return Err("The stream was stopped.".into()),
+                let Some(s) = sessions.get_mut(&id) else {
+                    return Err(Failure::Other("The stream was stopped.".into()));
+                };
+                let exited = s.child.try_wait().ok().flatten();
+                // A segment from an ffmpeg that has already failed is likely
+                // empty, as when the GPU can't decode the video after all.
+                if ready && exited.is_none_or(|status| status.success()) {
+                    s.ready = true;
+                    s.ready_after = Some(s.started.elapsed());
+                    return Ok(id);
                 }
+                exited
             };
             if let Some(status) = exited {
                 let log = tokio::fs::read_to_string(dir.join("ffmpeg.log"))
@@ -344,14 +578,14 @@ impl Transcoder {
                     .unwrap_or_default();
                 self.stop(user, &id).await;
                 tracing::warn!(%status, log = log.trim(), "ffmpeg failed to start a stream");
-                return Err(format!(
+                return Err(Failure::Exited(format!(
                     "ffmpeg couldn't convert this file: {}",
                     log.trim().lines().last().unwrap_or("")
-                ));
+                )));
             }
             if Instant::now() > deadline {
                 self.stop(user, &id).await;
-                return Err("ffmpeg took too long to start.".into());
+                return Err(Failure::Other("ffmpeg took too long to start.".into()));
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -472,8 +706,22 @@ impl Transcoder {
         sessions.values().filter_map(|s| s.child.id()).collect()
     }
 
+    /// The encoder streams start with.
     pub fn hardware(&self) -> &HwAccel {
-        &self.hw
+        &self.ladder[0].encoder
+    }
+
+    /// What streams start with, all told.
+    pub fn accel(&self) -> &Accel {
+        &self.ladder[0]
+    }
+
+    pub fn ladder(&self) -> &[Accel] {
+        &self.ladder
+    }
+
+    pub fn detected(&self) -> &Detected {
+        &self.detected
     }
 
     pub fn ffmpeg(&self) -> &Path {

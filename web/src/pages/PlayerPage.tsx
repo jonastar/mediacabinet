@@ -701,7 +701,7 @@ export function PlayerPage({ id }: { id: number }) {
                     data-tone={plan.mode === 'transcode' ? 'warn' : undefined}
                     aria-hidden="true"
                   />
-                  {qualityLabel(plan, choice)}
+                  {qualityLabel(plan)}
                   <Icon.ChevronUp />
                 </button>
               )}

@@ -28,6 +28,7 @@ mod review;
 mod server;
 mod sign_in;
 mod tasks;
+mod transcoding;
 mod updates;
 mod wanted;
 mod watch;
@@ -187,7 +188,8 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(playback::session_file))
         .routes(routes!(playback::stats, playback::stop))
         .routes(routes!(playback::file_subtitles))
-        .routes(routes!(playback::sidecar_subtitles));
+        .routes(routes!(playback::sidecar_subtitles))
+        .routes(routes!(transcoding::transcoding));
     OpenApiRouter::with_openapi(ApiDoc::openapi()).nest("/api", api)
 }
 

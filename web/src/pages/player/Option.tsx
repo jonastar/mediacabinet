@@ -6,11 +6,16 @@ export function Option({
   selected,
   label,
   detail,
+  disabled,
+  title,
   onSelect,
 }: {
   selected: boolean
   label: string
   detail?: string | null
+  /** Shown but can't be picked; `title` says why. */
+  disabled?: boolean
+  title?: string
   onSelect: () => void
 }) {
   return (
@@ -19,6 +24,8 @@ export function Option({
       role="menuitemradio"
       aria-checked={selected}
       className={styles.option}
+      disabled={disabled}
+      title={title}
       onClick={onSelect}
     >
       <span>

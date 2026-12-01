@@ -2197,6 +2197,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/transcoding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How fast this server converts each kind of file to each quality. */
+        get: operations["transcoding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/updates": {
         parameters: {
             query?: never;
@@ -2615,9 +2632,14 @@ export interface components {
             file_id?: number | null;
             /**
              * Format: int64
-             * @description Transcode down to this height (a quality choice), e.g. 720.
+             * @description Older clients' quality choice, e.g. 720: the best preset at or under it.
              */
             max_height?: number | null;
+            /**
+             * @description A quality preset's id (see `PlayPlan.qualities`), or `original`. Wins
+             *     over `max_height`.
+             */
+            quality?: string | null;
             /** @description `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
             subtitle?: string | null;
         };
@@ -2634,13 +2656,15 @@ export interface components {
             audio_codecs?: string[];
             containers?: string[];
             /**
-             * @description The screen shows HDR (PQ/HLG). Otherwise HDR video is tone-mapped.
-             *     Ignored when `hdr_formats` lists any.
+             * @description HDR (PQ/HLG) plays correctly: the screen shows it, or the client
+             *     converts it to SDR itself. Otherwise the server tone-maps it. Ignored
+             *     when `hdr_formats` lists any.
              */
             hdr?: boolean;
             /**
-             * @description HDR formats the screen shows: `hdr10`, `hlg`, `dolby_vision`. Other HDR
-             *     video is tone-mapped.
+             * @description HDR formats that play correctly: `hdr10`, `hlg`, `dolby_vision`. Shown as
+             *     HDR, or converted to SDR by the client itself; a client that converts
+             *     one badly shouldn't list it. Other HDR video is tone-mapped.
              */
             hdr_formats?: string[];
             /**
@@ -3362,6 +3386,28 @@ export interface components {
             /** @description A new password; needs `current_password` if there is one. */
             password?: string | null;
         };
+        /** @description A measured speed, for Manage. */
+        Measurement: {
+            /** @description `2160p_hdr`, `2160p`, `1080p_hdr` or `1080p`. */
+            class: string;
+            /** @description `4K HDR`, `1080p`. */
+            class_name: string;
+            /** @description Measured with this ffmpeg, encoder and tone mapper. */
+            current: boolean;
+            file_name?: string | null;
+            /** Format: int64 */
+            measured_at: number;
+            preset: string;
+            /** @description `1080p · 8 Mbps`. */
+            preset_label: string;
+            /**
+             * Format: double
+             * @description A multiple of real time.
+             */
+            speed: number;
+            /** @description At least `SUSTAINED_SPEED`: offered in the player. */
+            sustained: boolean;
+        };
         /** @description A token for media requests, which can't send a header. */
         MediaToken: {
             /** Format: int64 */
@@ -3779,6 +3825,16 @@ export interface components {
              */
             offset_seconds: number;
             output?: components["schemas"]["StreamOutput"] | null;
+            /**
+             * @description The quality menu for this file: the original, then the presets that
+             *     make it smaller.
+             */
+            qualities: components["schemas"]["QualityOption"][];
+            /**
+             * @description The quality in effect: `original` or a preset's id. Optional in the
+             *     schema only, as servers before presets don't send it.
+             */
+            quality?: string;
             /** @description Why it isn't played directly. */
             reasons: string[];
             /** @description The HLS session, to stop when done. */
@@ -3996,6 +4052,28 @@ export interface components {
             users: number;
             verified_field?: string | null;
         };
+        /** @description A choice for the quality menu. */
+        QualityOption: {
+            /**
+             * Format: int32
+             * @description The video's bitrate ceiling, in kbit/s; none for the original.
+             */
+            bitrate_kbps?: number | null;
+            /**
+             * Format: int64
+             * @description The height it plays at.
+             */
+            height?: number | null;
+            /** @description `original` or a preset's id, to send back as `quality`. */
+            id: string;
+            /** @description `Original`, `1080p · 8 Mbps`. */
+            label: string;
+            /**
+             * @description Why this server can't convert to it smoothly; shown disabled. None when
+             *     it can, or hasn't been measured.
+             */
+            unavailable?: string | null;
+        };
         QualityProfile: {
             /** Format: int64 */
             id: number;
@@ -4104,8 +4182,18 @@ export interface components {
              */
             write_policy: string;
         };
+        Run: {
+            /** @description Conversions measured so far, of `total`; zero while it waits. */
+            done: number;
+            /** Format: int64 */
+            task_id: number;
+            total: number;
+        };
         RunTasks: {
-            /** @description `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`. */
+            /**
+             * @description `scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or
+             *     `transcode_benchmark`.
+             */
             kind: string;
         };
         Sample: {
@@ -4489,6 +4577,8 @@ export interface components {
             audio_codec?: string | null;
             /** @description A picture subtitle drawn onto the video. */
             burned_subtitle: boolean;
+            /** @description The video is decoded on the GPU. */
+            gpu_decode: boolean;
             /**
              * Format: int64
              * @description The height the video is encoded at; the file's own when copied.
@@ -4507,6 +4597,8 @@ export interface components {
             /** Format: int32 */
             segment_seconds: number;
             tonemap: boolean;
+            /** @description What tone-maps: `libplacebo` (on the GPU), `tonemapx` or `zscale`. */
+            tonemapper?: string | null;
             /** @description The video codec sent: the file's own when copied, otherwise `h264`. */
             video_codec?: string | null;
             /** @description The H.264 encoder (`libx264`, `h264_nvenc`…); none when the video is copied. */
@@ -4694,6 +4786,35 @@ export interface components {
         ThumbnailsStarted: {
             /** @description False when it has to wait: another of this library's is running or queued. */
             started: boolean;
+        };
+        Transcoding: {
+            /** @description The H.264 encoder: `libx264`, `h264_nvenc`, `h264_vaapi` or `h264_qsv`. */
+            encoder: string;
+            /** @description Found by trying each, as `CABINET_HWACCEL` isn't set. */
+            encoder_auto: boolean;
+            /** @description The encoder for people: `NVIDIA (NVENC)`, `software (x264)`. */
+            encoder_name: string;
+            /** @description ffmpeg's version, the encoder and the tone mapper, which speeds depend on. */
+            fingerprint: string;
+            /** @description The GPU libplacebo runs on. */
+            gpu?: string | null;
+            /** @description Codecs of HDR video decoded on the GPU: `h264`, `hevc`, `av1`, `vp9`. */
+            gpu_decode: string[];
+            /** @description Speeds measured, best preset first within each kind of file. */
+            measurements: components["schemas"]["Measurement"][];
+            running?: components["schemas"]["Run"] | null;
+            /**
+             * Format: double
+             * @description The multiple of real time a conversion needs to be offered.
+             */
+            sustained_speed: number;
+            /** @description What tone-maps HDR: `libplacebo` (on the GPU), `tonemapx` or `zscale`. */
+            tonemapper: string;
+            /**
+             * @description Kinds of file in the library not measured with this fingerprint yet:
+             *     `4K HDR`, `1080p`.
+             */
+            unmeasured: string[];
         };
         /** @enum {string} */
         TransferMode: "hardlink" | "copy" | "move";
@@ -6859,6 +6980,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayPlan"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             404: {
@@ -9378,6 +9507,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    transcoding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcoding"];
                 };
             };
         };

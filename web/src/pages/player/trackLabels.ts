@@ -40,10 +40,11 @@ export function tracksLabel(plan: PlayPlan, choice: PlayChoice): string {
   return [audio, subs].filter(Boolean).join(' · ')
 }
 
-/** The pill's text: the quality picked, e.g. `Original · 1080p` or `720p`. */
-export function qualityLabel(plan: PlayPlan, choice: PlayChoice): string {
-  if (choice.max_height) {
-    return `${choice.max_height}p`
+/** The pill's text: the quality picked, e.g. `Original · 1080p` or `720p · 4 Mbps`. */
+export function qualityLabel(plan: PlayPlan): string {
+  const picked = plan.qualities.find((q) => q.id === plan.quality)
+  if (picked && picked.id !== 'original') {
+    return picked.label
   }
   const own = resolution(plan.version.height)
   return own ? `Original · ${own}` : 'Original'

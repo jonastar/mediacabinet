@@ -11,6 +11,7 @@
 //! to draw. Everything here is pure apart from loading versions; running
 //! ffmpeg is the server's job.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -34,12 +35,14 @@ pub struct ClientCaps {
     pub video_codecs: Vec<String>,
     #[serde(default)]
     pub audio_codecs: Vec<String>,
-    /// The screen shows HDR (PQ/HLG). Otherwise HDR video is tone-mapped.
-    /// Ignored when `hdr_formats` lists any.
+    /// HDR (PQ/HLG) plays correctly: the screen shows it, or the client
+    /// converts it to SDR itself. Otherwise the server tone-maps it. Ignored
+    /// when `hdr_formats` lists any.
     #[serde(default)]
     pub hdr: bool,
-    /// HDR formats the screen shows: `hdr10`, `hlg`, `dolby_vision`. Other HDR
-    /// video is tone-mapped.
+    /// HDR formats that play correctly: `hdr10`, `hlg`, `dolby_vision`. Shown as
+    /// HDR, or converted to SDR by the client itself; a client that converts
+    /// one badly shouldn't list it. Other HDR video is tone-mapped.
     #[serde(default)]
     pub hdr_formats: Vec<String>,
     /// Audio with more channels than this is converted to stereo. No limit if unset.
@@ -66,8 +69,197 @@ pub struct Choice {
     pub audio_stream: Option<i64>,
     /// `stream:<index>` or `sidecar:<id>`; none for no subtitles.
     pub subtitle: Option<String>,
-    /// Transcode down to this height (a quality choice), e.g. 720.
+    /// A quality preset's id (see `PlayPlan.qualities`), or `original`. Wins
+    /// over `max_height`.
+    pub quality: Option<String>,
+    /// Older clients' quality choice, e.g. 720: the best preset at or under it.
     pub max_height: Option<i64>,
+}
+
+impl Choice {
+    /// The preset picked; none for the original. An error names an unknown id.
+    pub fn preset(&self) -> Result<Option<&'static Preset>, String> {
+        match self.quality.as_deref() {
+            Some("original") => Ok(None),
+            Some(id) => PRESETS
+                .iter()
+                .find(|p| p.id == id)
+                .map(Some)
+                .ok_or_else(|| format!("There's no quality called {id}.")),
+            None => Ok(self.max_height.map(|max| {
+                PRESETS
+                    .iter()
+                    .find(|p| p.height <= max)
+                    .unwrap_or(&PRESETS[PRESETS.len() - 1])
+            })),
+        }
+    }
+}
+
+/// A quality the server converts to: the video fits in `width` × `height`
+/// (never scaled up) at up to `video_kbps`.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Preset {
+    pub id: &'static str,
+    /// The size, as people say it: `4K`, `1080p`.
+    pub name: &'static str,
+    pub width: i64,
+    pub height: i64,
+    pub video_kbps: u32,
+    /// Audio converted to stereo AAC; copied audio counts towards it too.
+    pub audio_kbps: u32,
+}
+
+/// The presets, best first. Two at 1080p for watching away from home, where
+/// the connection is the limit rather than the server.
+pub static PRESETS: &[Preset] = &[
+    Preset {
+        id: "2160p",
+        name: "4K",
+        width: 3840,
+        height: 2160,
+        video_kbps: 20_000,
+        audio_kbps: 192,
+    },
+    Preset {
+        id: "1080p_high",
+        name: "1080p",
+        width: 1920,
+        height: 1080,
+        video_kbps: 12_000,
+        audio_kbps: 192,
+    },
+    Preset {
+        id: "1080p",
+        name: "1080p",
+        width: 1920,
+        height: 1080,
+        video_kbps: 8_000,
+        audio_kbps: 192,
+    },
+    Preset {
+        id: "720p",
+        name: "720p",
+        width: 1280,
+        height: 720,
+        video_kbps: 4_000,
+        audio_kbps: 160,
+    },
+    Preset {
+        id: "480p",
+        name: "480p",
+        width: 854,
+        height: 480,
+        video_kbps: 1_500,
+        audio_kbps: 128,
+    },
+];
+
+impl Preset {
+    /// `4K · 20 Mbps`, `480p · 1.5 Mbps`.
+    pub fn label(&self) -> String {
+        let mbps = self.video_kbps as f64 / 1000.0;
+        format!("{} · {mbps} Mbps", self.name)
+    }
+
+    fn total_kbps(&self) -> u32 {
+        self.video_kbps + self.audio_kbps
+    }
+}
+
+/// A choice for the quality menu.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct QualityOption {
+    /// `original` or a preset's id, to send back as `quality`.
+    pub id: String,
+    /// `Original`, `1080p · 8 Mbps`.
+    pub label: String,
+    /// The height it plays at.
+    pub height: Option<i64>,
+    /// The video's bitrate ceiling, in kbit/s; none for the original.
+    pub bitrate_kbps: Option<u32>,
+    /// Why this server can't convert to it smoothly; shown disabled. None when
+    /// it can, or hasn't been measured.
+    pub unavailable: Option<String>,
+}
+
+/// A conversion keeps up at this multiple of real time or more, which leaves
+/// room for seeking and a busy disk.
+pub const SUSTAINED_SPEED: f64 = 1.3;
+
+/// What a file is, for how fast it converts: `2160p_hdr`, `1080p`. None for
+/// smaller files, which any server converts fast enough.
+pub fn source_class(width: Option<i64>, height: Option<i64>, hdr: bool) -> Option<String> {
+    let over = |w: i64, h: i64| {
+        let (w, h) = oriented(width, height, w, h);
+        width.is_some_and(|x| x > w) || height.is_some_and(|y| y > h)
+    };
+    let size = if over(1920, 1080) {
+        "2160p"
+    } else if over(1280, 720) {
+        "1080p"
+    } else {
+        return None;
+    };
+    Some(if hdr {
+        format!("{size}_hdr")
+    } else {
+        size.into()
+    })
+}
+
+/// A landscape box `w` × `h`, turned on its side when the video is portrait.
+fn oriented(width: Option<i64>, height: Option<i64>, w: i64, h: i64) -> (i64, i64) {
+    match (width, height) {
+        (Some(x), Some(y)) if y > x => (h, w),
+        _ => (w, h),
+    }
+}
+
+/// `4K HDR`, `1080p`.
+pub fn class_name(class: &str) -> String {
+    let (size, hdr) = match class.strip_suffix("_hdr") {
+        Some(size) => (size, " HDR"),
+        None => (class, ""),
+    };
+    let size = if size == "2160p" {
+        "4K"
+    } else {
+        size
+    };
+    format!("{size}{hdr}")
+}
+
+/// How fast this server converts, as multiples of real time, by source class
+/// and preset. Measured by the benchmark task.
+#[derive(Debug, Clone, Default)]
+pub struct Speeds(HashMap<(String, String), f64>);
+
+impl Speeds {
+    pub fn insert(&mut self, class: &str, preset: &str, speed: f64) {
+        self.0.insert((class.into(), preset.into()), speed);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether anything was measured for files like this one.
+    pub fn knows(&self, class: &str) -> bool {
+        self.0.keys().any(|(c, _)| c == class)
+    }
+
+    /// None when not measured, or the file is small enough not to need it.
+    pub fn speed(&self, version: &Version, preset: &Preset) -> Option<f64> {
+        let class = version.class()?;
+        self.0.get(&(class, preset.id.to_string())).copied()
+    }
+
+    /// What isn't measured counts as keeping up.
+    pub fn sustains(&self, version: &Version, preset: &Preset) -> bool {
+        self.speed(version, preset)
+            .is_none_or(|speed| speed >= SUSTAINED_SPEED)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -110,6 +302,92 @@ pub struct Version {
     pub subtitles: Vec<SubtitleTrack>,
     #[serde(skip)]
     pub path: PathBuf,
+}
+
+impl Version {
+    /// See `source_class`.
+    pub fn class(&self) -> Option<String> {
+        source_class(self.width, self.height, self.hdr_format.is_some())
+    }
+
+    /// The whole file's average bitrate, in kbit/s.
+    pub fn bitrate_kbps(&self) -> Option<u32> {
+        let seconds = self.duration_seconds.filter(|d| *d > 0.0)?;
+        Some((self.size as f64 * 8.0 / seconds / 1000.0) as u32)
+    }
+
+    /// Bigger than the preset's box, in either direction.
+    pub(crate) fn exceeds(&self, preset: &Preset) -> bool {
+        let (w, h) = self.box_for(preset);
+        self.width.is_some_and(|x| x > w) || self.height.is_some_and(|y| y > h)
+    }
+
+    /// The preset's box, turned on its side for portrait video, so a phone's
+    /// 1080×1920 counts as 1080p rather than as more.
+    fn box_for(&self, preset: &Preset) -> (i64, i64) {
+        oriented(self.width, self.height, preset.width, preset.height)
+    }
+
+    /// The best preset for the file's own size: what it's converted at when it
+    /// has to be but no quality was picked.
+    pub(crate) fn own_preset(&self) -> &'static Preset {
+        if self.width.is_none() && self.height.is_none() {
+            return &PRESETS[1];
+        }
+        PRESETS
+            .iter()
+            .rev()
+            .find(|p| !self.exceeds(p))
+            .map(|fits| {
+                PRESETS
+                    .iter()
+                    .find(|p| p.width == fits.width && p.height == fits.height)
+                    .unwrap_or(fits)
+            })
+            .unwrap_or(&PRESETS[0])
+    }
+
+    /// The height the video plays at, scaled to fit `preset`.
+    fn height_in(&self, preset: &Preset) -> Option<i64> {
+        let (w, h) = (self.width.unwrap_or(0), self.height?);
+        let (box_w, box_h) = self.box_for(preset);
+        let mut scale = (box_h as f64 / h as f64).min(1.0);
+        if w > 0 {
+            scale = scale.min(box_w as f64 / w as f64);
+        }
+        Some(((h as f64 * scale) as i64) & !1)
+    }
+
+    /// Whether `preset` changes anything: a smaller size or a lower bitrate.
+    pub(crate) fn reduced_by(&self, preset: &Preset) -> bool {
+        self.exceeds(preset)
+            || (self.own_preset().height == preset.height
+                && self.bitrate_kbps().is_some_and(|b| b > preset.total_kbps()))
+    }
+
+    /// The quality menu: the original, then the presets that change something.
+    pub fn qualities(&self) -> Vec<QualityOption> {
+        let mut options = vec![QualityOption {
+            id: "original".into(),
+            label: "Original".into(),
+            height: self.height,
+            bitrate_kbps: None,
+            unavailable: None,
+        }];
+        options.extend(
+            PRESETS
+                .iter()
+                .filter(|p| self.height.is_none() || self.reduced_by(p))
+                .map(|p| QualityOption {
+                    id: p.id.into(),
+                    label: p.label(),
+                    height: self.height_in(p).or(Some(p.height)),
+                    bitrate_kbps: Some(p.video_kbps),
+                    unavailable: None,
+                }),
+        );
+        options
+    }
 }
 
 /// Picture subtitle codecs, which can't become WebVTT.
@@ -301,8 +579,8 @@ pub enum Mode {
 pub enum VideoPlan {
     Copy,
     Encode {
-        /// Scale down to this height.
-        height: Option<i64>,
+        /// Fit within its size, at up to its bitrate.
+        preset: &'static Preset,
         tonemap: bool,
         /// A picture subtitle stream to draw onto the video.
         burn_subtitle: Option<i64>,
@@ -317,6 +595,9 @@ pub struct Decision {
     pub audio: Option<(i64, bool)>,
     /// Why it isn't played directly, for the player to explain.
     pub reasons: Vec<String>,
+    /// The preset in effect; none for the original, also when the one picked
+    /// wouldn't make this file any smaller.
+    pub quality: Option<&'static Preset>,
 }
 
 fn upper(codec: &str) -> String {
@@ -334,8 +615,83 @@ fn has(list: &[String], value: &str) -> bool {
     list.iter().any(|v| v.eq_ignore_ascii_case(value))
 }
 
-/// Decides how `version` plays on a client with `caps`.
+/// Decides how `version` plays on a client with `caps`, as if the server kept
+/// up with any conversion.
 pub fn decide(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decision {
+    decide_within(version, choice, caps, &Speeds::default())
+}
+
+/// Decides how `version` plays on a client with `caps`. When no quality was
+/// picked and the file has to be converted faster than this server can, it
+/// steps down to the best preset that keeps up.
+pub fn decide_within(
+    version: &Version,
+    choice: &Choice,
+    caps: &ClientCaps,
+    speeds: &Speeds,
+) -> Decision {
+    let decision = decide_once(version, choice, caps);
+    let VideoPlan::Encode { preset, .. } = decision.video else {
+        return decision;
+    };
+    let picked = choice.quality.is_some() || choice.max_height.is_some();
+    if picked || speeds.sustains(version, preset) {
+        return decision;
+    }
+    let lower = PRESETS
+        .iter()
+        .skip_while(|p| *p != preset)
+        .skip(1)
+        .find(|p| version.reduced_by(p) && speeds.sustains(version, p));
+    let Some(lower) = lower else {
+        return decision;
+    };
+    let stepped = Choice {
+        quality: Some(lower.id.into()),
+        ..choice.clone()
+    };
+    let mut decision = decide_once(version, &stepped, caps);
+    decision
+        .reasons
+        .push("This server can't convert it any better in real time.".into());
+    decision
+}
+
+/// The quality menu for `version` on this client: `Version::qualities`, with
+/// those this server can't convert in real time marked unavailable.
+pub fn menu(
+    version: &Version,
+    choice: &Choice,
+    caps: &ClientCaps,
+    speeds: &Speeds,
+) -> Vec<QualityOption> {
+    let mut options = version.qualities();
+    let Some(class) = version.class() else {
+        return options;
+    };
+    for option in &mut options {
+        let picked = Choice {
+            quality: Some(option.id.clone()),
+            max_height: None,
+            ..choice.clone()
+        };
+        let VideoPlan::Encode { preset, .. } = decide_once(version, &picked, caps).video else {
+            continue;
+        };
+        if let Some(speed) = speeds.speed(version, preset)
+            && speed < SUSTAINED_SPEED
+        {
+            option.unavailable = Some(format!(
+                "This server converts {} to {} at {speed:.1}× real time, too slow to play smoothly.",
+                class_name(&class),
+                preset.name
+            ));
+        }
+    }
+    options
+}
+
+fn decide_once(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decision {
     let mut reasons = Vec::new();
     let codec = version.video_codec.as_deref().unwrap_or("unknown");
 
@@ -359,18 +715,25 @@ pub fn decide(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decision
         .as_deref()
         .is_some_and(|format| !caps.shows_hdr(format))
     {
-        reasons.push("HDR is tone-mapped for this screen.".into());
+        reasons.push("HDR is tone-mapped for this player.".into());
         copy_video = false;
         tonemap = true;
     }
-    let height = match (choice.max_height, version.height) {
-        (Some(max), Some(h)) if h > max => {
-            reasons.push(format!("Converted down to {max}p."));
+    let chosen_preset = choice
+        .preset()
+        .ok()
+        .flatten()
+        .filter(|p| version.reduced_by(p));
+    if let Some(p) = chosen_preset {
+        if version.exceeds(p) {
+            reasons.push(format!("Converted down to {}.", p.name));
             copy_video = false;
-            Some(max)
+        } else if version.reduced_by(p) {
+            reasons.push(format!("Converted to {}.", p.label()));
+            copy_video = false;
         }
-        _ => None,
-    };
+    }
+    let preset = chosen_preset.unwrap_or_else(|| version.own_preset());
     let burn = choice
         .subtitle
         .as_deref()
@@ -438,7 +801,7 @@ pub fn decide(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decision
         VideoPlan::Copy
     } else {
         VideoPlan::Encode {
-            height,
+            preset,
             tonemap,
             burn_subtitle,
         }
@@ -448,11 +811,166 @@ pub fn decide(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decision
         video,
         audio: chosen.map(|a| (a.index, convert_audio)),
         reasons,
+        quality: chosen_preset,
     }
 }
 
-/// Hardware video encoding. Decoding and filters stay in software, so anything
-/// ffmpeg reads works; only the H.264 encode moves to the GPU.
+/// How HDR is tone-mapped to SDR, fastest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tonemapper {
+    /// libplacebo on a Vulkan GPU, which scales too, from frames the GPU
+    /// decoded where it can.
+    Libplacebo,
+    /// jellyfin-ffmpeg's SIMD tone mapper, on the CPU.
+    Tonemapx,
+    /// zscale and tonemap, which any ffmpeg has: the slowest.
+    Zscale,
+}
+
+impl Tonemapper {
+    /// `auto` (none), `libplacebo`, `tonemapx` or `zscale`.
+    pub fn parse(value: &str) -> Option<Option<Tonemapper>> {
+        match value.trim() {
+            "" | "auto" => Some(None),
+            "libplacebo" | "gpu" => Some(Some(Tonemapper::Libplacebo)),
+            "tonemapx" => Some(Some(Tonemapper::Tonemapx)),
+            "zscale" | "software" => Some(Some(Tonemapper::Zscale)),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Tonemapper::Libplacebo => "libplacebo",
+            Tonemapper::Tonemapx => "tonemapx",
+            Tonemapper::Zscale => "zscale",
+        }
+    }
+
+    /// The filters that tone-map a frame, after any scaling.
+    fn filter(self) -> &'static str {
+        match self {
+            Tonemapper::Libplacebo => TONEMAP_LIBPLACEBO,
+            Tonemapper::Tonemapx => TONEMAP_TONEMAPX,
+            Tonemapper::Zscale => TONEMAP,
+        }
+    }
+
+    /// ffmpeg arguments that tone-map a moment of HDR test picture, to check it
+    /// works before relying on it. For libplacebo, on the Vulkan device ffmpeg
+    /// picks, which the verbose log names (`Device 0 selected: … (discrete)`).
+    pub fn test_args(self) -> Vec<String> {
+        let mut args: Vec<String> = ["-nostdin", "-hide_banner", "-loglevel", "verbose"]
+            .map(String::from)
+            .to_vec();
+        if self == Tonemapper::Libplacebo {
+            args.extend(
+                ["-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"].map(String::from),
+            );
+        }
+        args.extend(
+            [
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=duration=0.2:size=320x240:rate=10,format=yuv420p10le,\
+                 setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc",
+                "-vf",
+            ]
+            .map(String::from),
+        );
+        args.push(match self {
+            Tonemapper::Libplacebo => format!("libplacebo={}", self.filter()),
+            _ => self.filter().into(),
+        });
+        args.extend(["-f", "null", "-"].map(String::from));
+        args
+    }
+}
+
+/// The Vulkan device in a verbose ffmpeg log, and whether it's a real GPU
+/// rather than one emulated on the CPU (llvmpipe).
+pub fn vulkan_device(log: &str) -> Option<(String, bool)> {
+    let line = log
+        .lines()
+        .find_map(|l| l.split_once(" selected: ").map(|(_, d)| d))?;
+    let name = line.split(" (").next().unwrap_or(line).trim().to_string();
+    Some((name, !line.contains("(software)")))
+}
+
+/// libplacebo's tone mapping and output, after its size options.
+const TONEMAP_LIBPLACEBO: &str = "tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p";
+/// jellyfin-ffmpeg's tone mapper, as Jellyfin sets it up.
+const TONEMAP_TONEMAPX: &str =
+    "tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:r=tv:format=yuv420p";
+
+/// Everything that can move off the CPU: the encoder, the tone mapper and, with
+/// libplacebo, decoding.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accel {
+    pub encoder: HwAccel,
+    pub tonemapper: Tonemapper,
+    /// Codecs to decode on the GPU (Vulkan) when tone mapping with libplacebo,
+    /// so frames stay there: those it decoded in a test. Not with picture
+    /// subtitles, which are drawn on the CPU.
+    pub gpu_decode: Vec<String>,
+}
+
+impl From<HwAccel> for Accel {
+    fn from(encoder: HwAccel) -> Accel {
+        Accel {
+            encoder,
+            tonemapper: Tonemapper::Zscale,
+            gpu_decode: Vec::new(),
+        }
+    }
+}
+
+impl Accel {
+    /// `h264_nvenc · libplacebo · vulkan decode (h264, hevc)`: what speeds
+    /// depend on.
+    pub fn describe(&self) -> String {
+        let mut out = format!("{} · {}", self.encoder.encoder(), self.tonemapper.name());
+        if !self.gpu_decode.is_empty() {
+            out.push_str(&format!(
+                " · vulkan decode ({})",
+                self.gpu_decode.join(", ")
+            ));
+        }
+        out
+    }
+
+    /// As it applies to `codec`: decoding on the GPU only if it's one the GPU
+    /// decodes, and `allowed`.
+    pub fn for_codec(&self, codec: &str, allowed: bool) -> Accel {
+        let mut out = self.clone();
+        out.gpu_decode.retain(|c| allowed && c == codec);
+        out
+    }
+
+    /// What to try in turn when ffmpeg fails to start a stream: this, then
+    /// without decoding on the GPU, then all on the CPU with `cpu_tonemapper`.
+    pub fn ladder(&self, cpu_tonemapper: Tonemapper) -> Vec<Accel> {
+        let mut out = vec![self.clone()];
+        if !self.gpu_decode.is_empty() {
+            out.push(Accel {
+                gpu_decode: Vec::new(),
+                ..self.clone()
+            });
+        }
+        let cpu = Accel {
+            encoder: HwAccel::Software,
+            tonemapper: cpu_tonemapper,
+            gpu_decode: Vec::new(),
+        };
+        if !out.contains(&cpu) {
+            out.push(cpu);
+        }
+        out
+    }
+}
+
+/// Hardware video encoding, for the H.264 encode.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HwAccel {
     Software,
@@ -462,10 +980,11 @@ pub enum HwAccel {
 }
 
 impl HwAccel {
-    /// `none`, `vaapi` (or `vaapi:/dev/dri/renderD129`), `nvenc` or `qsv`.
+    /// `none`, `vaapi` (or `vaapi:/dev/dri/renderD129`), `nvenc` or `qsv`. Not
+    /// `auto`, which `candidates` serves.
     pub fn parse(value: &str) -> Option<HwAccel> {
         match value.trim() {
-            "" | "none" | "software" => Some(HwAccel::Software),
+            "none" | "software" => Some(HwAccel::Software),
             "vaapi" => Some(HwAccel::Vaapi {
                 device: "/dev/dri/renderD128".into(),
             }),
@@ -474,6 +993,41 @@ impl HwAccel {
             other => other.strip_prefix("vaapi:").map(|device| HwAccel::Vaapi {
                 device: device.into(),
             }),
+        }
+    }
+
+    /// The hardware encoders this machine might have, to try in turn: NVIDIA,
+    /// Intel's Quick Sync, then VA-API on each GPU (Intel or AMD).
+    pub fn candidates() -> Vec<HwAccel> {
+        let mut out = Vec::new();
+        if !cfg!(target_os = "linux") {
+            return vec![HwAccel::Nvenc, HwAccel::Qsv];
+        }
+        if Path::new("/dev/nvidia0").exists() {
+            out.push(HwAccel::Nvenc);
+        }
+        let mut renders: Vec<String> = std::fs::read_dir("/dev/dri")
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path().to_string_lossy().into_owned())
+            .filter(|p| p.contains("renderD"))
+            .collect();
+        renders.sort();
+        if !renders.is_empty() {
+            out.push(HwAccel::Qsv);
+        }
+        out.extend(renders.into_iter().map(|device| HwAccel::Vaapi { device }));
+        out
+    }
+
+    /// For people: `NVIDIA (NVENC)`, `VA-API (/dev/dri/renderD128)`.
+    pub fn describe(&self) -> String {
+        match self {
+            HwAccel::Software => "software (x264)".into(),
+            HwAccel::Vaapi { device } => format!("VA-API ({device})"),
+            HwAccel::Nvenc => "NVIDIA (NVENC)".into(),
+            HwAccel::Qsv => "Intel Quick Sync".into(),
         }
     }
 
@@ -578,6 +1132,10 @@ pub struct StreamOutput {
     /// The encoder's bitrate ceiling, in kbit/s.
     pub max_bitrate_kbps: Option<u32>,
     pub tonemap: bool,
+    /// What tone-maps: `libplacebo` (on the GPU), `tonemapx` or `zscale`.
+    pub tonemapper: Option<String>,
+    /// The video is decoded on the GPU.
+    pub gpu_decode: bool,
     /// A picture subtitle drawn onto the video.
     pub burned_subtitle: bool,
     /// The audio codec sent: the track's own when copied, otherwise `aac`.
@@ -591,7 +1149,8 @@ pub struct StreamOutput {
 }
 
 /// What `hls_args` makes of `version` under `decision`.
-pub fn stream_output(version: &Version, decision: &Decision, hw: &HwAccel) -> StreamOutput {
+pub fn stream_output(version: &Version, decision: &Decision, accel: &Accel) -> StreamOutput {
+    let hw = &accel.encoder;
     let audio = decision.audio.and_then(|(index, convert)| {
         Some((version.audio.iter().find(|a| a.index == index)?, convert))
     });
@@ -606,6 +1165,8 @@ pub fn stream_output(version: &Version, decision: &Decision, hw: &HwAccel) -> St
         height: version.height,
         max_bitrate_kbps: None,
         tonemap: false,
+        tonemapper: None,
+        gpu_decode: false,
         burned_subtitle: false,
         audio_codec,
         audio_channels,
@@ -614,32 +1175,39 @@ pub fn stream_output(version: &Version, decision: &Decision, hw: &HwAccel) -> St
         initial_segment_seconds: None,
     };
     if let VideoPlan::Encode {
-        height,
+        preset,
         tonemap,
         burn_subtitle,
     } = &decision.video
     {
-        let target = height.or(version.height).unwrap_or(1080);
         output.video_codec = Some("h264".into());
         output.video_encoder = Some(hw.encoder().into());
-        output.height = Some(version.height.map_or(target, |h| h.min(target)));
-        output.max_bitrate_kbps = Some(bitrate_for(target));
+        output.height = version.height_in(preset).or(Some(preset.height));
+        output.max_bitrate_kbps = Some(preset.video_kbps);
         output.tonemap = *tonemap;
+        output.tonemapper = tonemap.then(|| accel.tonemapper.name().into());
+        output.gpu_decode = gpu_decodes(accel, version, &decision.video);
         output.burned_subtitle = burn_subtitle.is_some();
         output.initial_segment_seconds = Some(INITIAL_SEGMENT_SECONDS);
     }
     output
 }
 
-/// A ceiling for the H.264 bitrate, in kbit/s, by output height.
-fn bitrate_for(height: i64) -> u32 {
-    match height {
-        h if h > 1440 => 20_000,
-        h if h > 1080 => 12_000,
-        h if h > 720 => 8_000,
-        h if h > 480 => 4_000,
-        _ => 2_000,
-    }
+/// Whether `video` is decoded on the GPU: tone mapping with libplacebo, a codec
+/// the GPU decodes, and nothing to draw on the CPU first.
+fn gpu_decodes(accel: &Accel, version: &Version, video: &VideoPlan) -> bool {
+    matches!(
+        video,
+        VideoPlan::Encode {
+            tonemap: true,
+            burn_subtitle: None,
+            ..
+        }
+    ) && accel.tonemapper == Tonemapper::Libplacebo
+        && version
+            .video_codec
+            .as_ref()
+            .is_some_and(|c| accel.gpu_decode.contains(c))
 }
 
 /// Software tone mapping from PQ or HLG to SDR BT.709.
@@ -652,14 +1220,19 @@ pub fn hls_args(
     decision: &Decision,
     start: f64,
     out_dir: &Path,
-    hw: &HwAccel,
+    accel: &Accel,
 ) -> Vec<String> {
+    let hw = &accel.encoder;
     let mut args: Vec<String> = ["-nostdin", "-hide_banner", "-loglevel", "error"]
         .map(String::from)
         .to_vec();
     let encoding = matches!(decision.video, VideoPlan::Encode { .. });
     if encoding {
         args.extend(hw.global_args());
+    }
+    let gpu_decode = gpu_decodes(accel, version, &decision.video);
+    if gpu_decode {
+        args.extend(["-hwaccel", "vulkan", "-hwaccel_output_format", "vulkan"].map(String::from));
     }
     if start > 0.0 {
         args.extend(["-ss".into(), format!("{start:.3}")]);
@@ -681,7 +1254,7 @@ pub fn hls_args(
         }
         (
             VideoPlan::Encode {
-                height,
+                preset,
                 tonemap,
                 burn_subtitle,
             },
@@ -691,19 +1264,34 @@ pub fn hls_args(
                 Some(s) => format!("[0:{v}][0:{s}]overlay"),
                 None => format!("[0:{v}]null"),
             };
-            // Scaled down before tone mapping, the slowest filter by far: 4K to
-            // 1080p first makes it a quarter of the work.
-            let target = height.or(version.height).unwrap_or(1080);
-            graph.push_str(&format!(",scale=-2:'min(ih,{target})'"));
-            if *tonemap {
-                graph.push(',');
-                graph.push_str(TONEMAP);
+            // Fitted in the box, so a wide film is limited by its width.
+            let (box_w, box_h) = version.box_for(preset);
+            let fit = format!(
+                "'min(iw,{box_w})':'min(ih,{box_h})':force_original_aspect_ratio=decrease:force_divisible_by=2"
+            );
+            if *tonemap && accel.tonemapper == Tonemapper::Libplacebo {
+                // libplacebo scales as it tone-maps, on the GPU.
+                let fit =
+                    fit.replacen("'min(iw", "w='min(iw", 1)
+                        .replacen(":'min(ih", ":h='min(ih", 1);
+                graph.push_str(&format!(",libplacebo={fit}:{TONEMAP_LIBPLACEBO}"));
+                if gpu_decode {
+                    graph.push_str(",hwdownload,format=yuv420p");
+                }
+            } else {
+                // Scaled down before tone mapping, the slowest filter by far:
+                // 4K to 1080p first makes it a quarter of the work.
+                graph.push_str(&format!(",scale={fit}"));
+                if *tonemap {
+                    graph.push(',');
+                    graph.push_str(accel.tonemapper.filter());
+                }
             }
             graph.push(',');
             graph.push_str(hw.upload());
             graph.push_str("[v]");
             args.extend(["-filter_complex".into(), graph, "-map".into(), "[v]".into()]);
-            args.extend(hw.encoder_args(bitrate_for(target)));
+            args.extend(hw.encoder_args(preset.video_kbps));
             // A keyframe at every segment boundary, so segments start cleanly:
             // every second at first, then every segment.
             let (init, seg) = (INITIAL_SEGMENT_SECONDS, SEGMENT_SECONDS);
@@ -1020,14 +1608,14 @@ mod tests {
     fn describes_the_stream_it_sends() {
         let v = version("mkv", "hevc", &["eac3"]);
         let d = decide(&v, &Choice::default(), &chrome());
-        let out = stream_output(&v, &d, &HwAccel::Nvenc);
+        let out = stream_output(&v, &d, &HwAccel::Nvenc.into());
         assert_eq!(
             (out.video_codec.as_deref(), out.video_encoder.as_deref()),
             (Some("h264"), Some("h264_nvenc"))
         );
         assert_eq!(
             (out.height, out.max_bitrate_kbps),
-            (Some(1080), Some(8_000))
+            (Some(1080), Some(12_000))
         );
         assert_eq!(
             (
@@ -1040,7 +1628,7 @@ mod tests {
 
         let v = version("mkv", "h264", &["aac"]);
         let d = decide(&v, &Choice::default(), &chrome());
-        let out = stream_output(&v, &d, &HwAccel::Software);
+        let out = stream_output(&v, &d, &HwAccel::Software.into());
         assert_eq!(
             (
                 out.video_codec.as_deref(),
@@ -1069,7 +1657,7 @@ mod tests {
         assert_eq!(
             d.video,
             VideoPlan::Encode {
-                height: None,
+                preset: &PRESETS[1],
                 tonemap: true,
                 burn_subtitle: None
             }
@@ -1084,7 +1672,7 @@ mod tests {
         assert_eq!(
             decide(&hdr, &lower, &caps).video,
             VideoPlan::Encode {
-                height: Some(720),
+                preset: &PRESETS[3],
                 tonemap: true,
                 burn_subtitle: None
             }
@@ -1107,7 +1695,7 @@ mod tests {
         assert_eq!(
             decide(&pgs, &choice, &chrome()).video,
             VideoPlan::Encode {
-                height: None,
+                preset: &PRESETS[1],
                 tonemap: false,
                 burn_subtitle: Some(5)
             }
@@ -1118,13 +1706,14 @@ mod tests {
     fn hls_commands() {
         let v = version("mkv", "hevc", &["eac3"]);
         let d = decide(&v, &Choice::default(), &chrome());
-        let args = hls_args(&v, &d, 90.0, Path::new("/tmp/s"), &HwAccel::Software).join(" ");
+        let args = hls_args(&v, &d, 90.0, Path::new("/tmp/s"), &HwAccel::Software.into()).join(" ");
         assert!(args.contains("-ss 90.000 -i /media/f.mkv"), "{args}");
         assert!(
-            args.contains("[0:0]null,scale=-2:'min(ih,1080)',format=yuv420p[v]"),
+            args.contains("[0:0]null,scale='min(iw,1920)':'min(ih,1080)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p[v]"),
             "{args}"
         );
         assert!(args.contains("-c:v libx264"), "{args}");
+        assert!(args.contains("-maxrate 12000k"), "{args}");
         assert!(args.contains("-threads:v 8"), "{args}");
         assert!(
             args.contains(
@@ -1139,16 +1728,23 @@ mod tests {
         );
 
         let mut hdr = version("mkv", "hevc", &["aac"]);
-        (hdr.height, hdr.hdr_format) = (Some(2160), Some("hdr10".into()));
+        (hdr.width, hdr.height, hdr.hdr_format) = (Some(3840), Some(2160), Some("hdr10".into()));
         let d = decide(&hdr, &Choice::default(), &chrome());
-        let args = hls_args(&hdr, &d, 0.0, Path::new("/tmp/s"), &HwAccel::Software).join(" ");
+        let args = hls_args(
+            &hdr,
+            &d,
+            0.0,
+            Path::new("/tmp/s"),
+            &HwAccel::Software.into(),
+        )
+        .join(" ");
         assert!(
-            args.contains("[0:0]null,scale=-2:'min(ih,2160)',zscale=t=linear"),
+            args.contains("[0:0]null,scale='min(iw,3840)':'min(ih,2160)':force_original_aspect_ratio=decrease:force_divisible_by=2,zscale=t=linear"),
             "{args}"
         );
 
         let vaapi = HwAccel::parse("vaapi").unwrap();
-        let args = hls_args(&v, &d, 0.0, Path::new("/tmp/s"), &vaapi).join(" ");
+        let args = hls_args(&v, &d, 0.0, Path::new("/tmp/s"), &vaapi.into()).join(" ");
         assert!(args.starts_with(
             "-nostdin -hide_banner -loglevel error -vaapi_device /dev/dri/renderD128 -i"
         ));
@@ -1160,10 +1756,385 @@ mod tests {
         let mut caps = chrome();
         caps.video_codecs.push("hevc".into());
         let d = decide(&v, &Choice::default(), &caps);
-        let args = hls_args(&v, &d, 0.0, Path::new("/tmp/s"), &HwAccel::Software).join(" ");
+        let args = hls_args(&v, &d, 0.0, Path::new("/tmp/s"), &HwAccel::Software.into()).join(" ");
         assert!(args.contains("-map 0:0 -c:v copy -tag:v hvc1"), "{args}");
         assert!(!args.contains("-hls_init_time"), "{args}");
         assert_eq!(HwAccel::parse("bogus"), None);
+    }
+
+    fn sized(width: i64, height: i64, mbps: f64) -> Version {
+        let mut v = version("mp4", "h264", &["aac"]);
+        (v.width, v.height) = (Some(width), Some(height));
+        // A minute long.
+        v.size = (mbps * 1_000_000.0 / 8.0 * 60.0) as i64;
+        v
+    }
+
+    fn ids(v: &Version) -> Vec<String> {
+        v.qualities().into_iter().map(|q| q.id).collect()
+    }
+
+    #[test]
+    fn picking_a_preset() {
+        let pick = |quality: Option<&str>, max_height: Option<i64>| {
+            Choice {
+                quality: quality.map(String::from),
+                max_height,
+                ..Default::default()
+            }
+            .preset()
+            .map(|p| p.map(|p| p.id))
+        };
+        assert_eq!(pick(None, None), Ok(None));
+        assert_eq!(pick(Some("original"), Some(720)), Ok(None));
+        assert_eq!(pick(Some("1080p"), None), Ok(Some("1080p")));
+        assert!(pick(Some("8k"), None).is_err());
+        // Older clients' heights map to the best preset at or under them.
+        assert_eq!(pick(None, Some(1080)), Ok(Some("1080p_high")));
+        assert_eq!(pick(None, Some(720)), Ok(Some("720p")));
+        assert_eq!(pick(None, Some(240)), Ok(Some("480p")));
+    }
+
+    #[test]
+    fn the_menu_lists_presets_that_change_something() {
+        assert_eq!(
+            ids(&sized(3840, 2160, 60.0)),
+            ["original", "2160p", "1080p_high", "1080p", "720p", "480p"]
+        );
+        // Already under 20 Mbps: 4K at 20 Mbps would change nothing.
+        assert_eq!(
+            ids(&sized(3840, 2160, 15.0)),
+            ["original", "1080p_high", "1080p", "720p", "480p"]
+        );
+        // A 1080p file at 10 Mbps: only the lower 1080p rung is smaller.
+        assert_eq!(
+            ids(&sized(1920, 1080, 10.0)),
+            ["original", "1080p", "720p", "480p"]
+        );
+        assert_eq!(ids(&sized(854, 480, 1.0)), ["original"]);
+    }
+
+    #[test]
+    fn wide_films_fit_by_width() {
+        let scope = sized(3840, 1600, 40.0);
+        let heights: Vec<_> = scope.qualities().iter().map(|q| q.height).collect();
+        assert_eq!(
+            heights,
+            [
+                Some(1600),
+                Some(1600),
+                Some(800),
+                Some(800),
+                Some(532),
+                Some(354)
+            ]
+        );
+        // Portrait video fits the box on its side.
+        let phone = sized(1080, 1920, 20.0);
+        assert_eq!(phone.own_preset().id, "1080p_high");
+        let heights: Vec<_> = phone.qualities().iter().map(|q| q.height).collect();
+        assert_eq!(
+            heights,
+            [Some(1920), Some(1920), Some(1920), Some(1280), Some(852)]
+        );
+        let d = decide(
+            &phone,
+            &Choice {
+                quality: Some("720p".into()),
+                ..Default::default()
+            },
+            &chrome(),
+        );
+        let args = hls_args(
+            &phone,
+            &d,
+            0.0,
+            Path::new("/tmp/s"),
+            &HwAccel::Software.into(),
+        )
+        .join(" ");
+        assert!(
+            args.contains("scale='min(iw,720)':'min(ih,1280)'"),
+            "{args}"
+        );
+        // Its own size is 4K, though it isn't 2160 tall.
+        assert_eq!(scope.own_preset().id, "2160p");
+        assert_eq!(sized(1920, 800, 5.0).own_preset().id, "1080p_high");
+    }
+
+    #[test]
+    fn presets_convert_for_size_or_bitrate() {
+        let caps = chrome();
+        let choose = |id: &str| Choice {
+            quality: Some(id.into()),
+            ..Default::default()
+        };
+        let file = sized(1920, 1080, 10.0);
+        let d = decide(&file, &choose("720p"), &caps);
+        assert_eq!(d.mode, Mode::Transcode);
+        assert_eq!(d.reasons, ["Converted down to 720p."]);
+        let d = decide(&file, &choose("1080p"), &caps);
+        assert_eq!(d.reasons, ["Converted to 1080p · 8 Mbps."]);
+        let out = stream_output(&file, &d, &HwAccel::Software.into());
+        assert_eq!(
+            (out.height, out.max_bitrate_kbps),
+            (Some(1080), Some(8_000))
+        );
+        assert_eq!(d.quality.map(|p| p.id), Some("1080p"));
+        // Within both: played as it is, as the original.
+        let d = decide(&file, &choose("1080p_high"), &caps);
+        assert_eq!((d.mode, d.quality), (Mode::Direct, None));
+        assert_eq!(decide(&file, &choose("2160p"), &caps).mode, Mode::Direct);
+        // Converted anyway, a preset that changes nothing doesn't raise the bitrate.
+        let mut hevc = sized(854, 480, 1.0);
+        hevc.video_codec = Some("hevc".into());
+        let d = decide(&hevc, &choose("720p"), &caps);
+        assert_eq!(d.quality, None);
+        let out = stream_output(&hevc, &d, &HwAccel::Software.into());
+        assert_eq!((out.height, out.max_bitrate_kbps), (Some(480), Some(1_500)));
+    }
+
+    #[test]
+    fn source_classes() {
+        assert_eq!(
+            source_class(Some(3840), Some(2160), true).as_deref(),
+            Some("2160p_hdr")
+        );
+        assert_eq!(
+            source_class(Some(3840), Some(1600), false).as_deref(),
+            Some("2160p")
+        );
+        assert_eq!(
+            source_class(Some(1920), Some(1080), false).as_deref(),
+            Some("1080p")
+        );
+        assert_eq!(source_class(Some(1280), Some(720), true), None);
+        // Phones film upright: that's 720p and 1080p, not more.
+        assert_eq!(source_class(Some(720), Some(1280), false), None);
+        assert_eq!(
+            source_class(Some(1080), Some(1920), false).as_deref(),
+            Some("1080p")
+        );
+        assert_eq!(class_name("2160p_hdr"), "4K HDR");
+        assert_eq!(class_name("1080p"), "1080p");
+    }
+
+    /// A 4K HDR file on a client that needs it converted, and a server that
+    /// keeps up with 1080p but not 4K.
+    fn slow_server() -> (Version, Speeds) {
+        let mut file = sized(3840, 2160, 60.0);
+        (file.video_codec, file.hdr_format) = (Some("hevc".into()), Some("hdr10".into()));
+        let mut speeds = Speeds::default();
+        speeds.insert("2160p_hdr", "2160p", 0.7);
+        speeds.insert("2160p_hdr", "1080p_high", 1.9);
+        speeds.insert("2160p_hdr", "1080p", 2.0);
+        (file, speeds)
+    }
+
+    #[test]
+    fn steps_down_to_what_the_server_keeps_up_with() {
+        let (file, speeds) = slow_server();
+        let d = decide_within(&file, &Choice::default(), &chrome(), &speeds);
+        assert_eq!(d.quality.map(|p| p.id), Some("1080p_high"));
+        assert_eq!(
+            d.reasons.last().map(String::as_str),
+            Some("This server can't convert it any better in real time.")
+        );
+        // A quality picked is played as picked, original included.
+        let original = Choice {
+            quality: Some("original".into()),
+            ..Default::default()
+        };
+        let d = decide_within(&file, &original, &chrome(), &speeds);
+        assert_eq!(d.quality, None);
+        assert!(matches!(d.video, VideoPlan::Encode { preset, .. } if preset.id == "2160p"));
+        // Nothing measured: nothing changes.
+        let d = decide_within(&file, &Choice::default(), &chrome(), &Speeds::default());
+        assert_eq!(d.quality, None);
+        // Played as it is, the speed doesn't matter.
+        let mut caps = chrome();
+        caps.video_codecs.push("hevc".into());
+        caps.hdr = true;
+        caps.containers.push("mkv".into());
+        let d = decide_within(&file, &Choice::default(), &caps, &speeds);
+        assert_eq!((d.mode, d.quality), (Mode::Direct, None));
+    }
+
+    #[test]
+    fn the_menu_marks_what_the_server_cant_keep_up_with() {
+        let (file, speeds) = slow_server();
+        let menu = menu(&file, &Choice::default(), &chrome(), &speeds);
+        let off: Vec<_> = menu
+            .iter()
+            .filter(|q| q.unavailable.is_some())
+            .map(|q| q.id.as_str())
+            .collect();
+        // The original is converted at 4K, as is the 4K preset.
+        assert_eq!(off, ["original", "2160p"]);
+        assert_eq!(
+            menu[0].unavailable.as_deref(),
+            Some("This server converts 4K HDR to 4K at 0.7× real time, too slow to play smoothly.")
+        );
+        // Where the original plays as it is, it's always on offer.
+        let mut caps = chrome();
+        caps.video_codecs.push("hevc".into());
+        caps.hdr = true;
+        caps.containers.push("mkv".into());
+        let menu = super::menu(&file, &Choice::default(), &caps, &speeds);
+        assert_eq!(menu[0].unavailable, None);
+        assert!(menu[1].unavailable.is_some());
+    }
+
+    fn gpu() -> Accel {
+        Accel {
+            encoder: HwAccel::Nvenc,
+            tonemapper: Tonemapper::Libplacebo,
+            gpu_decode: vec!["h264".into(), "hevc".into()],
+        }
+    }
+
+    #[test]
+    fn tone_mapping_on_the_gpu() {
+        let mut hdr = version("mkv", "hevc", &["aac"]);
+        (hdr.width, hdr.height, hdr.hdr_format) = (Some(3840), Some(2160), Some("hdr10".into()));
+        let lower = Choice {
+            quality: Some("1080p".into()),
+            ..Default::default()
+        };
+        let d = decide(&hdr, &lower, &chrome());
+        let args = hls_args(&hdr, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        assert!(
+            args.contains("-hwaccel vulkan -hwaccel_output_format vulkan -i /media/f.mkv"),
+            "{args}"
+        );
+        assert!(
+            args.contains(
+                "[0:0]null,libplacebo=w='min(iw,1920)':h='min(ih,1080)':force_original_aspect_ratio=decrease:force_divisible_by=2:tonemapping=bt.2390:"
+            ),
+            "{args}"
+        );
+        assert!(
+            args.contains("format=yuv420p,hwdownload,format=yuv420p,format=yuv420p[v]"),
+            "{args}"
+        );
+        assert!(
+            !args.contains("zscale") && !args.contains(",scale="),
+            "{args}"
+        );
+        let out = stream_output(&hdr, &d, &gpu());
+        assert_eq!(
+            (out.tonemapper.as_deref(), out.gpu_decode),
+            (Some("libplacebo"), true)
+        );
+
+        // Picture subtitles are drawn on the CPU first, so it decodes there.
+        let mut pgs = hdr.clone();
+        pgs.subtitles.push(SubtitleTrack {
+            id: "stream:5".into(),
+            codec: Some("hdmv_pgs_subtitle".into()),
+            language: None,
+            forced: false,
+            hearing_impaired: false,
+            text: false,
+            external: false,
+        });
+        let burn = Choice {
+            subtitle: Some("stream:5".into()),
+            ..Default::default()
+        };
+        let d = decide(&pgs, &burn, &chrome());
+        let args = hls_args(&pgs, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        assert!(!args.contains("-hwaccel"), "{args}");
+        assert!(
+            args.contains("overlay,libplacebo=") && !args.contains("hwdownload"),
+            "{args}"
+        );
+
+        // AV1, which this GPU doesn't decode, is decoded on the CPU.
+        let mut av1 = hdr.clone();
+        av1.video_codec = Some("av1".into());
+        let d = decide(&av1, &lower, &chrome());
+        let args = hls_args(&av1, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        assert!(
+            !args.contains("-hwaccel") && args.contains(",libplacebo="),
+            "{args}"
+        );
+        assert_eq!(
+            gpu().for_codec("av1", true).gpu_decode,
+            Vec::<String>::new()
+        );
+        assert_eq!(gpu().for_codec("hevc", true).gpu_decode, ["hevc"]);
+        assert!(gpu().for_codec("hevc", false).gpu_decode.is_empty());
+
+        // SDR video doesn't need it.
+        let sdr = version("mkv", "hevc", &["aac"]);
+        let d = decide(&sdr, &Choice::default(), &chrome());
+        let args = hls_args(&sdr, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        assert!(
+            !args.contains("libplacebo") && !args.contains("-hwaccel"),
+            "{args}"
+        );
+        assert!(!stream_output(&sdr, &d, &gpu()).gpu_decode);
+    }
+
+    #[test]
+    fn tone_mapping_with_tonemapx() {
+        let mut hdr = version("mkv", "hevc", &["aac"]);
+        hdr.hdr_format = Some("hdr10".into());
+        let d = decide(&hdr, &Choice::default(), &chrome());
+        let accel = Accel {
+            tonemapper: Tonemapper::Tonemapx,
+            ..HwAccel::Software.into()
+        };
+        let args = hls_args(&hdr, &d, 0.0, Path::new("/tmp/s"), &accel).join(" ");
+        assert!(
+            args.contains("force_divisible_by=2,tonemapx=tonemap=bt2390:"),
+            "{args}"
+        );
+        assert_eq!(
+            stream_output(&hdr, &d, &accel).tonemapper.as_deref(),
+            Some("tonemapx")
+        );
+    }
+
+    #[test]
+    fn falling_back_from_the_gpu() {
+        let ladder: Vec<String> = gpu()
+            .ladder(Tonemapper::Tonemapx)
+            .iter()
+            .map(Accel::describe)
+            .collect();
+        assert_eq!(
+            ladder,
+            [
+                "h264_nvenc · libplacebo · vulkan decode (h264, hevc)",
+                "h264_nvenc · libplacebo",
+                "libx264 · tonemapx"
+            ]
+        );
+        // Software already: nothing to fall back to.
+        let cpu = Accel {
+            tonemapper: Tonemapper::Zscale,
+            ..HwAccel::Software.into()
+        };
+        assert_eq!(cpu.ladder(Tonemapper::Zscale), std::slice::from_ref(&cpu));
+    }
+
+    #[test]
+    fn reading_the_vulkan_device() {
+        let log = "[AVHWDeviceContext @ 0x1]     0: NVIDIA GeForce RTX 2070 SUPER (discrete) (0x1e84)\n\
+                   [AVHWDeviceContext @ 0x1] Device 0 selected: NVIDIA GeForce RTX 2070 SUPER (discrete) (0x1e84)";
+        assert_eq!(
+            vulkan_device(log),
+            Some(("NVIDIA GeForce RTX 2070 SUPER".into(), true))
+        );
+        let cpu = "[AVHWDeviceContext @ 0x1] Device 0 selected: llvmpipe (LLVM 19.1.7, 256 bits) (software) (0x0)";
+        assert_eq!(vulkan_device(cpu), Some(("llvmpipe".into(), false)));
+        assert_eq!(vulkan_device("nothing"), None);
+        assert_eq!(Tonemapper::parse("auto"), Some(None));
+        assert_eq!(Tonemapper::parse("gpu"), Some(Some(Tonemapper::Libplacebo)));
+        assert_eq!(Tonemapper::parse("magic"), None);
+        assert_eq!(HwAccel::parse(""), None);
     }
 
     #[test]

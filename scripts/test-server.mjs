@@ -192,7 +192,7 @@ async function main() {
     }
     env.CABINET_TMDB_KEY = key
   }
-  for (const name of ['CABINET_FFMPEG', 'CABINET_FFPROBE', 'CABINET_HWACCEL']) {
+  for (const name of ['CABINET_FFMPEG', 'CABINET_FFPROBE', 'CABINET_HWACCEL', 'CABINET_TONEMAP']) {
     if (process.env[name]) {
       env[name] = process.env[name]
     }

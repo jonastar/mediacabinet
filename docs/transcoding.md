@@ -1,0 +1,119 @@
+# Transcoding qualities
+
+Nov 30, 2026 · Jonas
+
+Named quality presets in place of a bare `max_height`; a benchmark that measures which of them the server keeps up with; HDR handled by the cheapest path that still looks right; and audio that follows the video preset. Status: presets, `hdr_formats` as "plays correctly" (per-device checks still to do), the benchmark, and hardware found by trying it, with GPU tone mapping and decoding, are built (`crates/core/src/playback.rs`, `crates/core/src/benchmark.rs`, `crates/server/src/transcode.rs`); the rest is design.
+
+## Why
+
+A 4K HDR movie on an SDR screen is transcoded at 16 fps: software decode, then software tone mapping in 32-bit float at full 4K (`TONEMAP` in `crates/core/src/playback.rs`). Playback needs 24. A hardware encoder doesn't help, since the tone mapping is the slow part. Today nothing knows this ahead of time, so the player stalls.
+
+## Measurements
+
+Nov 2026, 16 cores, RTX 2070 Super, Debian ffmpeg 7.1. A 20 s 4K HEVC 10-bit HDR10 test pattern, which decodes more easily than a real film:
+
+| Pipeline | fps |
+| --- | --- |
+| Current tone mapping, 4K out, libx264 | 16 |
+| Current tone mapping, 4K out, NVENC | 17 |
+| Current tone mapping, 1080p out, NVENC | 49 |
+| Software decode only | 150 |
+| CUDA decode only | 111 |
+| libplacebo (Vulkan), software decode, 4K out, NVENC | 65 |
+| libplacebo, Vulkan decode, 4K out, NVENC | 82 |
+| libplacebo, Vulkan decode, 4K out, libx264 | 42 |
+| libplacebo, Vulkan decode, 1080p out, NVENC | 154 |
+
+`tonemap_opencl` found no OpenCL device on this machine.
+
+The same clip with jellyfin-ffmpeg 8.1, the build the image and release archives ship:
+
+| Pipeline | 4K out | 1080p out |
+| --- | --- | --- |
+| zscale, x264 | 17 fps | 50 fps |
+| tonemapx (SIMD, CPU), x264 | 30 fps | 89 fps |
+| tonemapx, NVENC | 80 fps | 97 fps |
+| libplacebo, Vulkan decode, NVENC | 79 fps | 164 fps |
+
+## Presets
+
+| Id | Output | Video cap | Audio |
+| --- | --- | --- | --- |
+| `original` | The file, sent directly or repackaged | — | Copied when the client plays it |
+| `2160p` | 2160p | 20 Mbps | Copied, or stereo at 192 kbps |
+| `1080p_high` | 1080p | 12 Mbps | Copied, or stereo at 192 kbps |
+| `1080p` | 1080p | 8 Mbps | Copied, or stereo at 192 kbps |
+| `720p` | 720p | 4 Mbps | Stereo, 160 kbps |
+| `480p` | 480p | 1.5 Mbps | Stereo, 128 kbps |
+
+- The two 1080p rungs are for remote viewing, where bandwidth is the limit, not the server.
+- A preset is a box (3840×2160, 1920×1080, 1280×720, 854×480): the video is fitted inside it and never scaled up, so a 3840×1600 film at 1080p is 1920×800. For portrait video the box is turned on its side, so a phone's 1080×1920 is 1080p.
+- The menu offers a preset only when it makes the file smaller: a smaller box, or the file's own box at a lower bitrate than the file's average. A preset that wouldn't (sent by an older client, or kept when switching version) counts as `original`, so it never raises the bitrate.
+- `original` that has to be converted anyway (codec, HDR, burned subtitles) uses the best preset of the file's own box.
+- `Choice` gains `quality`. `max_height` keeps working (API changes are additive) and maps to the highest preset at or under it.
+- No `quality` means automatic: the original, unless it has to be converted and the server can't keep up, when it steps down to the best preset that does (`decide_within`), with "This server can't convert it any better in real time." among the reasons. A quality picked, `original` included, is played as picked. Later, the client's bandwidth also limits it, from the player's measured download rate, as Plex and Jellyfin do.
+- The player's quality menu (`qualities` on the play response) lists the presets. One the server can't sustain for this file has `unavailable`, e.g. "This server converts 4K HDR to 4K at 0.8× real time, too slow to play smoothly.": the web player shows it disabled with that as its title, and the TV app leaves it out, as the remote would stop on a disabled option.
+
+## HDR on an SDR screen
+
+In order, for HDR video on a client whose screen doesn't show it:
+
+1. **Send it as it is** when the client decodes the codec and lists the format in `hdr_formats`. `hdr_formats` now means "HDR formats this client plays correctly": shown as HDR, or converted to SDR by the client itself. The field and `decide()` stay as they are; only its meaning and what each player sends change, as Jellyfin does with its per-client video range types. The web player (and the TV app, which shares its detection) sends `hdr10` and `hlg` on an SDR screen with an HEVC or AV1 decoder, except in Firefox; Android from Android 13, with a hardware Main 10 decoder. Dolby Vision still needs a screen for it.
+2. **Tone map on the GPU** with libplacebo (Vulkan: NVIDIA, AMD, Intel), when the self-test passes. The `bt.2390` curve, with peak detection and gamut mapping (saturated BT.2020 colours are mapped into BT.709 rather than clipped). See GPU filters.
+3. **Encode 10-bit HEVC with the HDR tags kept** (`hevc_nvenc`, `hevc_vaapi`, main10), when the client tone maps itself but can't decode the source codec (AV1 for example).
+4. **Tone map on the CPU** at the highest preset that keeps up: with jellyfin-ffmpeg's `tonemapx` where ffmpeg has it, otherwise `zscale`.
+5. **Skip tone mapping, for HLG only.** HLG is meant to look acceptable on SDR screens. HDR10 without tone mapping looks dim, grey and washed out (SDR white sits around half the PQ signal, BT.2020 colours read as BT.709), so it's never sent that way.
+
+Which formats each player declares is settled by playing the HDR10 and HLG test samples (`scripts/make-playback-media.sh`) on it: a player that declares a format but converts it badly can't be fixed from the server. Expected, to be confirmed: Safari and Chrome on macOS and Windows do; Firefox doesn't; Android 13+ converts HDR video for SDR screens when it composes the screen; TVs that play HDR show it anyway. A player found wrong gets its detection narrowed (`web/src/core/caps.ts`, `players/android/…/playback/Caps.kt`).
+
+Tone mapping in our own players isn't practical on the web: the browser converts the frame before a canvas or WebGL can read it.
+
+## Finding the hardware
+
+At startup (`Transcoder::new` in `crates/server/src/transcode.rs`), each part is tried with a short self-test, and what fails falls back to the CPU:
+
+- **Encoder** (`CABINET_HWACCEL`, default `auto`): NVENC if `/dev/nvidia0` exists, Quick Sync if there's a render node, then VA-API on each `/dev/dri/renderD*`; the first that encodes a moment of test picture is used. Elsewhere than Linux, NVENC and Quick Sync are tried. A GPU not passed into a container simply isn't found.
+- **Tone mapper** (`CABINET_TONEMAP`, default `auto`): libplacebo, if it tone-maps a moment of HDR test picture on a real GPU. ffmpeg names the Vulkan device it picks, and one emulated on the CPU (llvmpipe, `(software)`) is passed over, being slower than the CPU's own tone mapper. Otherwise `tonemapx` if ffmpeg has it, otherwise `zscale`. Separate from the encoder: a GPU can tone map while the encode stays in software.
+- **GPU decoding**, with libplacebo: a moment of H.264, HEVC (10-bit), AV1 and VP9 (10-bit) is made with ffmpeg's software encoders, and each the GPU decodes cleanly is decoded there (`-hwaccel vulkan`), so frames go to the GPU once and come back once; libplacebo scales them too (`w`, `h`). The RTX 2070 here decodes H.264, HEVC and VP9 but not AV1, which ffmpeg reports as errors while still writing an empty segment, rather than falling back. Video with picture subtitles is decoded on the CPU, where they're drawn.
+
+Each stream tries what it can (`Accel::ladder`): everything found, then without GPU decoding, then all on the CPU. A stream whose ffmpeg ends before its first segment, or has already failed by then, is started again with the next. A codec the GPU failed to decode is remembered until the server restarts. Manage → Transcoding shows what was found, and the stats panel what each stream uses.
+
+Measured end to end on the test server with this: 4K HDR to 4K at 4.8× real time (0.8× all on the CPU), and the AV1 clip, decoded on the CPU and tone-mapped on the GPU, at 2.4×.
+
+- Known: NVENC at 4K takes about 3.5 s to its first segment (1.9 s at 1080p), from NVENC itself rather than tone mapping; its low-latency options didn't help.
+- The image's ffmpeg finds NVIDIA's Vulkan through the container toolkit (with the `graphics` capability); Intel and AMD need `mesa-vulkan-drivers` in the image, which it doesn't have yet.
+- Later, if it measures worthwhile: map Vulkan frames to CUDA or VAAPI to skip the download before a hardware encoder.
+
+## Benchmark
+
+- The `transcode_benchmark` task, on the whole server, in the heavy lane (one at a time, waiting while anything plays converted). It runs the real playback command (`hls_args`) on 12 seconds from a quarter of the way into **a library file of each kind**: 4K or 1080p, HDR or not (`source_class`). The longest of each, so most likely a film, of at least 15 seconds. Smaller files aren't measured: any server keeps up with them. A kind the library doesn't have isn't measured either, until it does.
+- It measures the preset the original would be converted at and each the file can be converted down to. The result is how many seconds of video ffmpeg made per second once it got going (from `-progress`), for example "4K HDR → 1080p: 2.3×". A preset counts as sustained at 1.3× or more (`SUSTAINED_SPEED`), which leaves headroom for seeking and a busy disk. A run stops after 45 seconds and counts what it got.
+- Results are in `transcode_speed` (migration 0028), one row per kind and preset, with what they depend on: ffmpeg's version line, the encoder, the tone mapper and the codecs decoded on the GPU (`Accel::describe`). Rows with another fingerprint are stale and ignored. Measuring goes down the same ladder as playback.
+- It runs at startup when the library has a kind of file not measured with this fingerprint, when playback first converts such a kind (once per kind while the server runs), and from "Test performance" in Manage → Transcoding (`GET /api/transcoding`), which shows the table. Until a kind is measured, every quality is offered for it.
+- Measured on this machine with software encoding (Nov 2026): 4K HDR → 4K 0.8×, → 1080p 2.3×, → 720p 3.8×, → 480p 4.9×. So a 4K HDR film on a client that needs it converted starts at 1080p.
+- Not yet: AV1 sources, which decode more slowly in software than HEVC, aren't a kind of their own.
+- Later: the same numbers as a budget across streams. Two 1080p tone-mapped streams at 2.0× each use the whole server, so a third would start at a lower preset.
+
+## Audio
+
+Kept simple for now. Converting audio costs almost no CPU, so it isn't benchmarked and has no presets of its own:
+
+- **Copy** when the client plays the codec, HLS can carry it (AAC, AC-3, E-AC-3, FLAC, Opus) and it fits the preset: lossless audio is only kept at `original`.
+- **Stereo AAC** otherwise, at the preset's rate (as today, but the rate follows the preset).
+- **Downmixing** uses the RFC 7845 matrix, which keeps the front channels dominant, instead of ffmpeg's default `-ac 2`, which makes dialogue quiet. Jellyfin offers the same.
+- **Stereo** option per device: sets `max_audio_channels` to 2, for headphones.
+
+### Later
+
+Surround over a stream is its own project: which codecs each client and receiver accept, passthrough, TrueHD and DTS (HLS can't carry them, so Atmos is lost over a stream), and 7.1. Until then a client that can't take the original surround track gets stereo. Also later: converting to 5.1 (E-AC-3, AC-3 or AAC), Night mode (dynamic range compression), and loudness levelling measured by a task, as Plex does.
+
+## Order of work
+
+1. Presets in `decide()` and the player menus, with `max_height` mapped onto them.
+2. `hdr_formats` as "plays correctly", and the per-client check of the HDR samples.
+3. Benchmark task, stored results, disabled presets, Manage → Transcoding. Neither Plex nor Jellyfin measures this, and a stall is what users get without it.
+4. Hardware found by trying it; libplacebo tone mapping and Vulkan decode, with self-tests and a per-stream fallback.
+5. Audio: the RFC 7845 downmix, rate by preset, the Stereo option.
+6. Automatic quality by the client's bandwidth.
+7. 10-bit HEVC output for clients that tone map but can't decode the source.
+

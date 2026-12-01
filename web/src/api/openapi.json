@@ -2591,6 +2591,15 @@
               }
             }
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "content": {
               "application/json": {
@@ -5951,6 +5960,26 @@
         }
       }
     },
+    "/api/transcoding": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "How fast this server converts each kind of file to each quality.",
+        "operationId": "transcoding",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcoding"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/updates": {
       "get": {
         "tags": [
@@ -7232,7 +7261,14 @@
               "null"
             ],
             "format": "int64",
-            "description": "Transcode down to this height (a quality choice), e.g. 720."
+            "description": "Older clients' quality choice, e.g. 720: the best preset at or under it."
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A quality preset's id (see `PlayPlan.qualities`), or `original`. Wins\nover `max_height`."
           },
           "subtitle": {
             "type": [
@@ -7274,14 +7310,14 @@
           },
           "hdr": {
             "type": "boolean",
-            "description": "The screen shows HDR (PQ/HLG). Otherwise HDR video is tone-mapped.\nIgnored when `hdr_formats` lists any."
+            "description": "HDR (PQ/HLG) plays correctly: the screen shows it, or the client\nconverts it to SDR itself. Otherwise the server tone-maps it. Ignored\nwhen `hdr_formats` lists any."
           },
           "hdr_formats": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "HDR formats the screen shows: `hdr10`, `hlg`, `dolby_vision`. Other HDR\nvideo is tone-mapped."
+            "description": "HDR formats that play correctly: `hdr10`, `hlg`, `dolby_vision`. Shown as\nHDR, or converted to SDR by the client itself; a client that converts\none badly shouldn't list it. Other HDR video is tone-mapped."
           },
           "max_audio_channels": {
             "type": [
@@ -9595,6 +9631,60 @@
           }
         }
       },
+      "Measurement": {
+        "type": "object",
+        "description": "A measured speed, for Manage.",
+        "required": [
+          "class",
+          "class_name",
+          "preset",
+          "preset_label",
+          "speed",
+          "sustained",
+          "current",
+          "measured_at"
+        ],
+        "properties": {
+          "class": {
+            "type": "string",
+            "description": "`2160p_hdr`, `2160p`, `1080p_hdr` or `1080p`."
+          },
+          "class_name": {
+            "type": "string",
+            "description": "`4K HDR`, `1080p`."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Measured with this ffmpeg, encoder and tone mapper."
+          },
+          "file_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measured_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "preset": {
+            "type": "string"
+          },
+          "preset_label": {
+            "type": "string",
+            "description": "`1080p · 8 Mbps`."
+          },
+          "speed": {
+            "type": "number",
+            "format": "double",
+            "description": "A multiple of real time."
+          },
+          "sustained": {
+            "type": "boolean",
+            "description": "At least `SUSTAINED_SPEED`: offered in the player."
+          }
+        }
+      },
       "MediaToken": {
         "type": "object",
         "description": "A token for media requests, which can't send a header.",
@@ -10934,6 +11024,7 @@
           "start_seconds",
           "version",
           "subtitles",
+          "qualities",
           "encoder",
           "watch",
           "context"
@@ -10971,6 +11062,17 @@
                 "type": "null"
               }
             ]
+          },
+          "qualities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualityOption"
+            },
+            "description": "The quality menu for this file: the original, then the presets that\nmake it smaller."
+          },
+          "quality": {
+            "type": "string",
+            "description": "The quality in effect: `original` or a preset's id. Optional in the\nschema only, as servers before presets don't send it."
           },
           "reasons": {
             "type": "array",
@@ -11711,6 +11813,48 @@
           }
         }
       },
+      "QualityOption": {
+        "type": "object",
+        "description": "A choice for the quality menu.",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "bitrate_kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The video's bitrate ceiling, in kbit/s; none for the original.",
+            "minimum": 0
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The height it plays at."
+          },
+          "id": {
+            "type": "string",
+            "description": "`original` or a preset's id, to send back as `quality`."
+          },
+          "label": {
+            "type": "string",
+            "description": "`Original`, `1080p · 8 Mbps`."
+          },
+          "unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why this server can't convert to it smoothly; shown disabled. None when\nit can, or hasn't been measured."
+          }
+        }
+      },
       "QualityProfile": {
         "type": "object",
         "required": [
@@ -12032,6 +12176,29 @@
           }
         }
       },
+      "Run": {
+        "type": "object",
+        "required": [
+          "task_id",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "description": "Conversions measured so far, of `total`; zero while it waits.",
+            "minimum": 0
+          },
+          "task_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "RunTasks": {
         "type": "object",
         "required": [
@@ -12040,7 +12207,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`."
+            "description": "`scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or\n`transcode_benchmark`."
           }
         }
       },
@@ -13131,6 +13298,7 @@
         "description": "What an HLS stream is made of, for the player to show beside the source.",
         "required": [
           "tonemap",
+          "gpu_decode",
           "burned_subtitle",
           "segment_seconds"
         ],
@@ -13161,6 +13329,10 @@
           "burned_subtitle": {
             "type": "boolean",
             "description": "A picture subtitle drawn onto the video."
+          },
+          "gpu_decode": {
+            "type": "boolean",
+            "description": "The video is decoded on the GPU."
           },
           "height": {
             "type": [
@@ -13195,6 +13367,13 @@
           },
           "tonemap": {
             "type": "boolean"
+          },
+          "tonemapper": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What tone-maps: `libplacebo` (on the GPU), `tonemapx` or `zscale`."
           },
           "video_codec": {
             "type": [
@@ -13796,6 +13975,86 @@
           "started": {
             "type": "boolean",
             "description": "False when it has to wait: another of this library's is running or queued."
+          }
+        }
+      },
+      "Transcoding": {
+        "type": "object",
+        "required": [
+          "encoder",
+          "encoder_name",
+          "encoder_auto",
+          "tonemapper",
+          "gpu_decode",
+          "fingerprint",
+          "sustained_speed",
+          "measurements",
+          "unmeasured"
+        ],
+        "properties": {
+          "encoder": {
+            "type": "string",
+            "description": "The H.264 encoder: `libx264`, `h264_nvenc`, `h264_vaapi` or `h264_qsv`."
+          },
+          "encoder_auto": {
+            "type": "boolean",
+            "description": "Found by trying each, as `CABINET_HWACCEL` isn't set."
+          },
+          "encoder_name": {
+            "type": "string",
+            "description": "The encoder for people: `NVIDIA (NVENC)`, `software (x264)`."
+          },
+          "fingerprint": {
+            "type": "string",
+            "description": "ffmpeg's version, the encoder and the tone mapper, which speeds depend on."
+          },
+          "gpu": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The GPU libplacebo runs on."
+          },
+          "gpu_decode": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Codecs of HDR video decoded on the GPU: `h264`, `hevc`, `av1`, `vp9`."
+          },
+          "measurements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Measurement"
+            },
+            "description": "Speeds measured, best preset first within each kind of file."
+          },
+          "running": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Run",
+                "description": "The measuring under way or waiting for its turn, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sustained_speed": {
+            "type": "number",
+            "format": "double",
+            "description": "The multiple of real time a conversion needs to be offered."
+          },
+          "tonemapper": {
+            "type": "string",
+            "description": "What tone-maps HDR: `libplacebo` (on the GPU), `tonemapx` or `zscale`."
+          },
+          "unmeasured": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Kinds of file in the library not measured with this fingerprint yet:\n`4K HDR`, `1080p`."
           }
         }
       },

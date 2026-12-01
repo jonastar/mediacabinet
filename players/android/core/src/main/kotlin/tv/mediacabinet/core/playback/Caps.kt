@@ -69,7 +69,10 @@ class Caps(private val context: Context) {
         return PASSTHROUGH.filter { (_, encoding) -> capabilities.supportsEncoding(encoding) }.map { it.first }
     }
 
-    /** HDR the screen shows and a decoder carries; otherwise the server tone-maps. */
+    /**
+     * HDR that plays correctly: a decoder carries it, and the screen shows it or,
+     * from Android 13, the system converts it to SDR. Otherwise the server tone-maps.
+     */
     private fun hdrFormats(decoders: List<MediaCodecInfo>): List<String> {
         val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
             ?: return emptyList()
@@ -81,11 +84,13 @@ class Caps(private val context: Context) {
         }
         val main10 = decoders.any { it.decodes(HEVC, CodecProfileLevel.HEVCProfileMain10, needsHardware = true) }
         val dolbyVision = decoders.any { it.decodes(DOLBY_VISION, null, needsHardware = true) }
+        // To be confirmed per device with the HDR10 and HLG samples (docs/transcoding.md).
+        val systemTonemaps = Build.VERSION.SDK_INT >= 33
         return buildList {
-            if (Display.HdrCapabilities.HDR_TYPE_HDR10 in types && main10) {
+            if ((Display.HdrCapabilities.HDR_TYPE_HDR10 in types || systemTonemaps) && main10) {
                 add("hdr10")
             }
-            if (Display.HdrCapabilities.HDR_TYPE_HLG in types && main10) {
+            if ((Display.HdrCapabilities.HDR_TYPE_HLG in types || systemTonemaps) && main10) {
                 add("hlg")
             }
             if (Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in types && dolbyVision) {

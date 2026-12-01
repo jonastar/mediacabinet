@@ -23,6 +23,10 @@ function seconds(ms: number | null): string {
 }
 const size = (s: { width: number; height: number } | null) => (s ? `${s.width}×${s.height}` : '—')
 
+/** HDR the browser converts to SDR itself, e.g. `hdr10, hlg converted here`. */
+const hdrConverted = (formats: string[] | null | undefined) =>
+  formats?.length ? `${formats.join(', ')} converted here` : 'Converted by the server'
+
 const STEPS: Record<Step, string> = {
   planned: 'Server answered',
   hls: 'hls.js ready',
@@ -70,7 +74,9 @@ function outputSection(plan: PlayPlan): Section[] {
     ? []
     : [
         out.height !== v.height && `scaled from ${v.height}p`,
-        out.tonemap && `HDR tone-mapped to SDR`,
+        out.tonemap &&
+          `HDR tone-mapped to SDR${out.tonemapper === 'libplacebo' ? ' on the GPU' : ''}`,
+        out.gpu_decode && 'decoded on the GPU',
         out.burned_subtitle && 'subtitles burned in',
       ].filter((c): c is string => Boolean(c))
   const audio = [
@@ -223,7 +229,7 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
       ['Video codecs', (caps.video_codecs ?? []).join(', ') || 'None'],
       ['Audio codecs', (caps.audio_codecs ?? []).join(', ') || 'None'],
       ['Containers', (caps.containers ?? []).join(', ') || 'None'],
-      ['HDR', caps.hdr ? 'Yes' : 'No'],
+      ['HDR', caps.hdr ? 'Shown as HDR' : hdrConverted(caps.hdr_formats)],
       ['Found not to play', rememberedFailures().map(describeFailure).join(', ') || 'Nothing'],
       ['User agent', navigator.userAgent],
     ],

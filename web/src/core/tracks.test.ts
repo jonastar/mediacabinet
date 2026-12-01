@@ -39,6 +39,7 @@ test('another file, audio track or quality needs a new stream', () => {
   assert.equal(needsNewStream(plan(), from, { ...from, file_id: 2 }), true)
   assert.equal(needsNewStream(plan(), from, { ...from, audio_stream: 2 }), true)
   assert.equal(needsNewStream(plan(), from, { ...from, max_height: 720 }), true)
+  assert.equal(needsNewStream(plan(), from, { ...from, quality: '720p' }), true)
 })
 
 test('unset and null mean the same', () => {

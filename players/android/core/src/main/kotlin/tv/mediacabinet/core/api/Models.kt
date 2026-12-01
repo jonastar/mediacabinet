@@ -230,8 +230,13 @@ data class Choice(
     @SerialName("audio_stream") val audioStream: Long? = null,
     /** Which file; defaults to the best present one. */
     @SerialName("file_id") val fileId: Long? = null,
-    /** Transcode down to this height (a quality choice), e.g. 720. */
+    /** Older clients' quality choice, e.g. 720: the best preset at or under it. */
     @SerialName("max_height") val maxHeight: Long? = null,
+    /**
+     * A quality preset's id (see `PlayPlan.qualities`), or `original`. Wins
+     * over `max_height`.
+     */
+    val quality: String? = null,
     /** `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
     val subtitle: String? = null,
 )
@@ -251,13 +256,15 @@ data class ClientCaps(
     @SerialName("audio_codecs") val audioCodecs: List<String>? = null,
     val containers: List<String>? = null,
     /**
-     * The screen shows HDR (PQ/HLG). Otherwise HDR video is tone-mapped.
-     * Ignored when `hdr_formats` lists any.
+     * HDR (PQ/HLG) plays correctly: the screen shows it, or the client
+     * converts it to SDR itself. Otherwise the server tone-maps it. Ignored
+     * when `hdr_formats` lists any.
      */
     val hdr: Boolean? = null,
     /**
-     * HDR formats the screen shows: `hdr10`, `hlg`, `dolby_vision`. Other HDR
-     * video is tone-mapped.
+     * HDR formats that play correctly: `hdr10`, `hlg`, `dolby_vision`. Shown as
+     * HDR, or converted to SDR by the client itself; a client that converts
+     * one badly shouldn't list it. Other HDR video is tone-mapped.
      */
     @SerialName("hdr_formats") val hdrFormats: List<String>? = null,
     /** Audio with more channels than this is converted to stereo. No limit if unset. */
@@ -1116,6 +1123,26 @@ data class MeUpdate(
     val password: String? = null,
 )
 
+/** A measured speed, for Manage. */
+@Serializable
+data class Measurement(
+    /** `2160p_hdr`, `2160p`, `1080p_hdr` or `1080p`. */
+    val `class`: String,
+    /** `4K HDR`, `1080p`. */
+    @SerialName("class_name") val className: String,
+    /** Measured with this ffmpeg, encoder and tone mapper. */
+    val current: Boolean = false,
+    @SerialName("file_name") val fileName: String? = null,
+    @SerialName("measured_at") val measuredAt: Long,
+    val preset: String,
+    /** `1080p · 8 Mbps`. */
+    @SerialName("preset_label") val presetLabel: String,
+    /** A multiple of real time. */
+    val speed: Double,
+    /** At least `SUSTAINED_SPEED`: offered in the player. */
+    val sustained: Boolean = false,
+)
+
 /** A token for media requests, which can't send a header. */
 @Serializable
 data class MediaToken(
@@ -1631,6 +1658,16 @@ data class PlayPlan(
     @SerialName("offset_seconds") val offsetSeconds: Double,
     /** What the HLS stream carries; none when playing directly. */
     val output: StreamOutput? = null,
+    /**
+     * The quality menu for this file: the original, then the presets that
+     * make it smaller.
+     */
+    val qualities: List<QualityOption> = emptyList(),
+    /**
+     * The quality in effect: `original` or a preset's id. Optional in the
+     * schema only, as servers before presets don't send it.
+     */
+    val quality: String? = null,
     /** Why it isn't played directly. */
     val reasons: List<String> = emptyList(),
     /** The HLS session, to stop when done. */
@@ -1650,8 +1687,13 @@ data class PlayRequest(
     @SerialName("audio_stream") val audioStream: Long? = null,
     /** Which file; defaults to the best present one. */
     @SerialName("file_id") val fileId: Long? = null,
-    /** Transcode down to this height (a quality choice), e.g. 720. */
+    /** Older clients' quality choice, e.g. 720: the best preset at or under it. */
     @SerialName("max_height") val maxHeight: Long? = null,
+    /**
+     * A quality preset's id (see `PlayPlan.qualities`), or `original`. Wins
+     * over `max_height`.
+     */
+    val quality: String? = null,
     /** `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
     val subtitle: String? = null,
     val caps: ClientCaps? = null,
@@ -1867,6 +1909,24 @@ data class ProviderView(
     @SerialName("verified_field") val verifiedField: String? = null,
 )
 
+/** A choice for the quality menu. */
+@Serializable
+data class QualityOption(
+    /** The video's bitrate ceiling, in kbit/s; none for the original. */
+    @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
+    /** The height it plays at. */
+    val height: Long? = null,
+    /** `original` or a preset's id, to send back as `quality`. */
+    val id: String,
+    /** `Original`, `1080p · 8 Mbps`. */
+    val label: String,
+    /**
+     * Why this server can't convert to it smoothly; shown disabled. None when
+     * it can, or hasn't been measured.
+     */
+    val unavailable: String? = null,
+)
+
 @Serializable
 data class QualityProfile(
     val id: Long,
@@ -1986,8 +2046,19 @@ data class Root(
 )
 
 @Serializable
+data class Run(
+    /** Conversions measured so far, of `total`; zero while it waits. */
+    val done: Long,
+    @SerialName("task_id") val taskId: Long,
+    val total: Long,
+)
+
+@Serializable
 data class RunTasks(
-    /** `scan`, `metadata_refresh`, `artwork`, `thumbnails` or `inbox`. */
+    /**
+     * `scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or
+     * `transcode_benchmark`.
+     */
     val kind: String,
 )
 
@@ -2358,6 +2429,8 @@ data class StreamOutput(
     @SerialName("audio_codec") val audioCodec: String? = null,
     /** A picture subtitle drawn onto the video. */
     @SerialName("burned_subtitle") val burnedSubtitle: Boolean = false,
+    /** The video is decoded on the GPU. */
+    @SerialName("gpu_decode") val gpuDecode: Boolean = false,
     /** The height the video is encoded at; the file's own when copied. */
     val height: Long? = null,
     /** The length of the first segments, when shorter. */
@@ -2366,6 +2439,8 @@ data class StreamOutput(
     @SerialName("max_bitrate_kbps") val maxBitrateKbps: Int? = null,
     @SerialName("segment_seconds") val segmentSeconds: Int,
     val tonemap: Boolean = false,
+    /** What tone-maps: `libplacebo` (on the GPU), `tonemapx` or `zscale`. */
+    val tonemapper: String? = null,
     /** The video codec sent: the file's own when copied, otherwise `h264`. */
     @SerialName("video_codec") val videoCodec: String? = null,
     /** The H.264 encoder (`libx264`, `h264_nvenc`…); none when the video is copied. */
@@ -2591,6 +2666,35 @@ data class TestStarted(
 data class ThumbnailsStarted(
     /** False when it has to wait: another of this library's is running or queued. */
     val started: Boolean = false,
+)
+
+@Serializable
+data class Transcoding(
+    /** The H.264 encoder: `libx264`, `h264_nvenc`, `h264_vaapi` or `h264_qsv`. */
+    val encoder: String,
+    /** Found by trying each, as `CABINET_HWACCEL` isn't set. */
+    @SerialName("encoder_auto") val encoderAuto: Boolean = false,
+    /** The encoder for people: `NVIDIA (NVENC)`, `software (x264)`. */
+    @SerialName("encoder_name") val encoderName: String,
+    /** ffmpeg's version, the encoder and the tone mapper, which speeds depend on. */
+    val fingerprint: String,
+    /** The GPU libplacebo runs on. */
+    val gpu: String? = null,
+    /** Codecs of HDR video decoded on the GPU: `h264`, `hevc`, `av1`, `vp9`. */
+    @SerialName("gpu_decode") val gpuDecode: List<String> = emptyList(),
+    /** Speeds measured, best preset first within each kind of file. */
+    val measurements: List<Measurement> = emptyList(),
+    /** The measuring under way or waiting for its turn, if any. */
+    val running: Run? = null,
+    /** The multiple of real time a conversion needs to be offered. */
+    @SerialName("sustained_speed") val sustainedSpeed: Double,
+    /** What tone-maps HDR: `libplacebo` (on the GPU), `tonemapx` or `zscale`. */
+    val tonemapper: String,
+    /**
+     * Kinds of file in the library not measured with this fingerprint yet:
+     * `4K HDR`, `1080p`.
+     */
+    val unmeasured: List<String> = emptyList(),
 )
 
 @Serializable

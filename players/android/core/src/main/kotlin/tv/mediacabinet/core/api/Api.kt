@@ -72,6 +72,7 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
                 audioStream = choice.audioStream,
                 fileId = choice.fileId,
                 maxHeight = choice.maxHeight,
+                quality = choice.quality,
                 subtitle = choice.subtitle,
                 caps = caps,
                 startSeconds = startSeconds,

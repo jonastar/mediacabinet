@@ -79,6 +79,7 @@ const ADMIN_READS: &[&str] = &[
     "/api/server-settings",
     "/api/monitor",
     "/api/updates",
+    "/api/transcoding",
 ];
 
 /// Changes any signed-in user may make.
@@ -350,6 +351,7 @@ mod tests {
         assert!(needs_admin(&Method::GET, "/api/folders?path=/"));
         assert!(needs_admin(&Method::GET, "/api/items/4/events"));
         assert!(needs_admin(&Method::GET, "/api/files/3/probe"));
+        assert!(needs_admin(&Method::GET, "/api/transcoding"));
         assert!(!needs_admin(&Method::GET, "/api/files/3/stream"));
         assert!(needs_admin(&Method::DELETE, "/api/files/3/links/4"));
         assert!(needs_admin(&Method::POST, "/api/libraries"));

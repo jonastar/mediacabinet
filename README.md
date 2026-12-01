@@ -79,7 +79,8 @@ Set these in the environment, or in a `.env` file in the working directory (giti
 | `CABINET_WATCH` | `1` | Rescan a root shortly after its files change; `0` turns it off |
 | `CABINET_FFPROBE` | `ffprobe` | ffprobe to run. Without it, the one next to `media-cabinet` (release archives and the image ship one), else the PATH's |
 | `CABINET_FFMPEG` | `ffmpeg` | ffmpeg to run, for streams that aren't played directly and for subtitles; found like ffprobe |
-| `CABINET_HWACCEL` | `none` | Hardware video encoding: `vaapi` (or `vaapi:/dev/dri/renderD129`), `nvenc` or `qsv`. Checked at startup; falls back to software if it doesn't work |
+| `CABINET_HWACCEL` | `auto` | Hardware video encoding: `auto` tries NVENC, Quick Sync, then VA-API on each GPU and uses the first that works; or `nvenc`, `qsv`, `vaapi` (or `vaapi:/dev/dri/renderD129`), or `none` for software. Checked at startup; falls back to software if it doesn't work |
+| `CABINET_TONEMAP` | `auto` | How HDR is tone-mapped for SDR screens: `auto` uses the GPU (`libplacebo`, over Vulkan) if one works, else `tonemapx` on the CPU (in the bundled ffmpeg), else `zscale`, the slowest. Manage → Transcoding shows what was found |
 | `CABINET_SERVER_NAME` | from the UI (`Media Cabinet`) | What browser tabs and apps' connect screens call this server |
 | `CABINET_PUBLIC_URL` | from the UI (none) | The address people reach the server at, like `https://media.example.com`; sign-in redirects, pairing links and the URLs for Sonarr and Radarr start with it. Without it, each request's address is used (`Host`, or `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy) |
 | `CABINET_CORS_ORIGINS` | none | More origins allowed to call `/api` across sites, separated by commas, such as a TV app's dev server. Packaged TV apps are already allowed |
@@ -127,6 +128,6 @@ docker run -p 8420:8420 -v cabinet-data:/data -v /path/to/media:/media:ro media-
 
 On first start, open the web UI to create the admin account.
 
-For VAAPI, pass the GPU in with `--device /dev/dri` and set `CABINET_HWACCEL=vaapi`. The image's ffmpeg also needs the GPU's VA driver (for example `intel-media-va-driver` or `mesa-va-drivers`). For NVENC, use the NVIDIA container toolkit (`--gpus all`) and set `CABINET_HWACCEL=nvenc`.
+A GPU passed into the container is found and used on its own. For NVIDIA, use the NVIDIA container toolkit (`--gpus all`), with `NVIDIA_DRIVER_CAPABILITIES=compute,video,utility,graphics` so tone mapping can use Vulkan too. For Intel and AMD, pass the GPU in with `--device /dev/dri`; the image's ffmpeg also needs the GPU's VA driver (for example `intel-media-va-driver` or `mesa-va-drivers`) for encoding, and `mesa-vulkan-drivers` for tone mapping on the GPU. Without them, HDR is tone-mapped on the CPU.
 
 **Remote access.** Put the server behind your own reverse proxy with HTTPS (Caddy, nginx, Traefik) or reach it over a VPN (WireGuard, Tailscale). Have the proxy pass `X-Forwarded-Proto`, so the session cookie is marked Secure.

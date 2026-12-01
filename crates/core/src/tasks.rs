@@ -34,6 +34,8 @@ pub enum Kind {
     Artwork,
     /// Importing what's new in a library's inbox.
     Inbox,
+    /// Measuring how fast the server converts video, for the whole server.
+    TranscodeBenchmark,
 }
 
 impl Kind {
@@ -44,6 +46,7 @@ impl Kind {
             Kind::Thumbnails => "thumbnails",
             Kind::Artwork => "artwork",
             Kind::Inbox => "inbox",
+            Kind::TranscodeBenchmark => "transcode_benchmark",
         }
     }
 
@@ -54,20 +57,25 @@ impl Kind {
             "thumbnails" => Some(Kind::Thumbnails),
             "artwork" => Some(Kind::Artwork),
             "inbox" => Some(Kind::Inbox),
+            "transcode_benchmark" => Some(Kind::TranscodeBenchmark),
             _ => None,
         }
     }
 
     /// Heavy tasks run one at a time and give way to playback.
     fn is_heavy(self) -> bool {
-        self == Kind::Thumbnails
+        matches!(self, Kind::Thumbnails | Kind::TranscodeBenchmark)
     }
 
     /// Whether it stops when asked once it's running. A scan runs to the end.
     pub fn can_cancel(self) -> bool {
         matches!(
             self,
-            Kind::MetadataRefresh | Kind::Thumbnails | Kind::Artwork | Kind::Inbox
+            Kind::MetadataRefresh
+                | Kind::Thumbnails
+                | Kind::Artwork
+                | Kind::Inbox
+                | Kind::TranscodeBenchmark
         )
     }
 }
@@ -77,6 +85,8 @@ impl Kind {
 pub enum Scope {
     Root(i64),
     Library(i64),
+    /// The whole server.
+    Server,
 }
 
 impl Scope {
@@ -85,11 +95,23 @@ impl Scope {
         match self {
             Scope::Root(id) => (Some(id), None),
             Scope::Library(id) => (None, Some(id)),
+            Scope::Server => (None, None),
         }
     }
 
-    fn from_columns(root_id: Option<i64>, library_id: Option<i64>) -> Option<Scope> {
-        root_id.map(Scope::Root).or(library_id.map(Scope::Library))
+    /// From the task row's scope columns; none for an item or a file, which
+    /// no kind works on yet.
+    fn from_columns(
+        root_id: Option<i64>,
+        library_id: Option<i64>,
+        narrower: bool,
+    ) -> Option<Scope> {
+        match (root_id, library_id) {
+            (Some(id), _) => Some(Scope::Root(id)),
+            (None, Some(id)) => Some(Scope::Library(id)),
+            (None, None) if narrower => None,
+            (None, None) => Some(Scope::Server),
+        }
     }
 }
 
@@ -188,6 +210,8 @@ pub struct Services {
     pub transcoding: Arc<dyn Fn() -> bool + Send + Sync>,
     /// Seconds an inbox file must stay unchanged before it's imported.
     pub inbox_settle: i64,
+    /// Without this, transcoding speed isn't measured.
+    pub benchmarker: Option<crate::benchmark::Benchmarker>,
 }
 
 impl Default for Services {
@@ -201,6 +225,7 @@ impl Default for Services {
             artwork: None,
             transcoding: Arc::new(|| false),
             inbox_settle: crate::imports::SETTLE_SECONDS,
+            benchmarker: None,
         }
     }
 }
@@ -367,16 +392,17 @@ impl Tasks {
         sqlx::query("UPDATE task SET state = 'queued', started_at = NULL WHERE state = 'running'")
             .execute(pool)
             .await?;
-        type Open = (i64, String, Option<i64>, Option<i64>, String);
+        type Open = (i64, String, Option<i64>, Option<i64>, bool, String);
         let open: Vec<Open> = sqlx::query_as(
-            "SELECT id, kind, root_id, library_id, trigger FROM task
-             WHERE state = 'queued' ORDER BY id",
+            "SELECT id, kind, root_id, library_id, item_id IS NOT NULL OR file_id IS NOT NULL,
+                    trigger
+             FROM task WHERE state = 'queued' ORDER BY id",
         )
         .fetch_all(pool)
         .await?;
-        for (id, kind, root_id, library_id, trigger) in open {
+        for (id, kind, root_id, library_id, narrower, trigger) in open {
             let parsed = Kind::parse(&kind)
-                .zip(Scope::from_columns(root_id, library_id))
+                .zip(Scope::from_columns(root_id, library_id, narrower))
                 .zip(Trigger::parse(&trigger));
             let Some((key, trigger)) = parsed else {
                 sqlx::query(
@@ -596,6 +622,9 @@ impl Tasks {
                 }
                 (Kind::Inbox, Scope::Library(library_id)) => {
                     crate::inbox::run_task(&handle, library_id).await
+                }
+                (Kind::TranscodeBenchmark, Scope::Server) => {
+                    crate::benchmark::run_task(&handle).await
                 }
                 _ => Ok(Finished {
                     state: Ended::Cancelled,

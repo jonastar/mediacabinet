@@ -10,6 +10,11 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Hardware encoding is found on its own: `CABINET_HWACCEL` now defaults to `auto`, trying NVENC, Quick Sync and VA-API (`none` turns it off), and a stream that fails to start on the GPU is tried again on the CPU.
+- HDR is tone-mapped on the GPU with libplacebo where one works, decoding there too, and otherwise with the bundled ffmpeg's faster `tonemapx` (`CABINET_TONEMAP`); Manage → Transcoding shows what was found.
+- The server measures how fast it converts each kind of file in the library to each quality (a new task, at startup and from Manage → Transcoding); a file it can't convert in real time starts at the best quality it can, and the player shows the others disabled (`GET /api/transcoding`, `unavailable` on `qualities`).
+- Browsers other than Firefox play HDR files directly on an SDR screen, converting them themselves, instead of the server tone-mapping them.
+- The player's qualities are presets with a size and bitrate (4K at 20 Mbps down to 480p at 1.5 Mbps, two at 1080p), offered only when they make the file smaller; wide films are fitted by width (`quality` and `qualities` on `POST /api/items/{id}/play`; `max_height` still works).
 - The web player is redesigned: a quality pill that shows whether the server is converting, one menu for audio and subtitles, a settings menu with playback speed and subtitle delay, a playback info panel, and a drawer with the series' episodes (keys C and E open the last two).
 - Manage → General shows when a newer version is out, with what changed and how to update (`GET /api/updates`, `update.available` events); `CABINET_UPDATE_CHECK=false` turns checking GitHub off.
 - An optional updater container (`media-cabinet updater`, in the new `compose.yaml`, reached over a socket in a shared volume) installs updates from Manage, or on its own at night, and goes back to the previous version if the new one doesn't start.

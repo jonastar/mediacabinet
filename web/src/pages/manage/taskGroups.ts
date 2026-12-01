@@ -7,6 +7,16 @@ interface Task {
   error?: string | null
   root_path?: string | null
   library_name?: string | null
+  root_id?: number | null
+  library_id?: number | null
+}
+
+/** What a task worked on: a folder, a library, or the whole server. */
+export function taskScope(t: Task): string {
+  if (t.root_id == null && t.library_id == null) {
+    return 'Server'
+  }
+  return t.root_path ?? t.library_name ?? 'Removed'
 }
 
 /** Tasks asked for this close together, in seconds, count as one go. */
@@ -41,7 +51,7 @@ export function worst<T extends Task>(group: T[]): T {
 
 /** `3 folders`, `Shows, Movies · 3 runs`, or the one thing it worked on. */
 export function groupScope(group: Task[]): string {
-  const scopes = [...new Set(group.map((t) => t.root_path ?? t.library_name ?? 'Removed'))]
+  const scopes = [...new Set(group.map(taskScope))]
   if (scopes.length === 1) {
     return group.length > 1 ? `${scopes[0]} · ${group.length} runs` : scopes[0]
   }

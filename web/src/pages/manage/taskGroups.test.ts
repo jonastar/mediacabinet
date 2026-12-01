@@ -8,6 +8,7 @@ const task = (id: number, requested_at: number, rest: object = {}) => ({
   trigger: 'scheduled',
   state: 'ok',
   requested_at,
+  root_id: id,
   root_path: `/media/${id}`,
   ...rest,
 })
@@ -30,11 +31,14 @@ test('a group says what it worked on', () => {
   assert.equal(groupScope([task(1, 0)]), '/media/1')
   assert.equal(groupScope([task(1, 0), task(2, 0)]), '2 folders')
   assert.equal(groupScope([task(1, 0), task(1, 0)]), '/media/1 · 2 runs')
-  const library = (name: string) => task(1, 0, { root_path: null, library_name: name })
+  const library = (name: string) =>
+    task(1, 0, { root_id: null, root_path: null, library_id: 1, library_name: name })
   assert.equal(
     groupScope([library('Shows'), library('Movies'), library('Shows')]),
     'Shows, Movies · 3 runs',
   )
+  const server = task(1, 0, { kind: 'transcode_benchmark', root_id: null, root_path: null })
+  assert.equal(groupScope([server]), 'Server')
 })
 
 test('a group is as bad as its worst run', () => {

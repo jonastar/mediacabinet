@@ -94,6 +94,8 @@ export type ServerSettingsChanges = Schemas['ServerSettingsChanges']
 export type Motd = Schemas['Motd']
 export type MotdTone = Schemas['MotdTone']
 export type UpdatesView = Schemas['UpdatesView']
+export type Transcoding = Schemas['Transcoding']
+export type Measurement = Schemas['Measurement']
 export type Release = Schemas['Release']
 export type UpdaterStatus = Schemas['UpdaterStatus']
 export type UpdaterState = Schemas['UpdaterState']
@@ -135,6 +137,8 @@ export interface PlayChoice {
   file_id?: number
   audio_stream?: number
   subtitle?: string | null
+  /** `original` or a preset's id, from `PlayPlan.qualities`. */
+  quality?: string | null
   max_height?: number | null
 }
 
@@ -473,6 +477,7 @@ export const api = {
     request<void>('PUT', '/api/server-settings', changes),
   motd: () => request<Schemas['MotdView']>('GET', '/api/motd'),
   updates: () => request<UpdatesView>('GET', '/api/updates'),
+  transcoding: () => request<Transcoding>('GET', '/api/transcoding'),
   checkUpdates: () => request<UpdatesView>('POST', '/api/updates/check'),
   installUpdate: () => request<void>('POST', '/api/updates/install'),
 

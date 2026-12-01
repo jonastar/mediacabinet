@@ -15,6 +15,7 @@ export function needsNewStream(plan: PlayPlan, from: PlayChoice, to: PlayChoice)
   const sameStream =
     same(to.file_id, from.file_id) &&
     same(to.audio_stream, from.audio_stream) &&
+    same(to.quality, from.quality) &&
     same(to.max_height, from.max_height)
   const track = plan.version.subtitles.filter((t) => t.id === to.subtitle)[0]
   const burning = plan.subtitles.some((s) => !s.url)

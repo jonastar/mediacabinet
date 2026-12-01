@@ -8,7 +8,7 @@ import { ago, dayTimeLabel, shortDay } from '../../lib/format'
 import { groupBy } from '../../lib/groupBy'
 import { useQueryParam } from '../../lib/router'
 import { NotFoundPage } from '../NotFoundPage'
-import { groupScope, groupTasks, worst } from './taskGroups'
+import { groupScope, groupTasks, taskScope, worst } from './taskGroups'
 import { ManageFrame, SubTabs } from './ui'
 import ui from './ui.module.css'
 import styles from './Tasks.module.css'
@@ -20,6 +20,7 @@ const KINDS: Record<string, string> = {
   thumbnails: 'Thumbnails',
   artwork: 'Artwork downloads',
   inbox: 'Inbox imports',
+  transcode_benchmark: 'Transcoding test',
 }
 
 const STATES: Record<string, string> = {
@@ -51,7 +52,7 @@ function usePoll(reload: () => void, busy: boolean) {
 }
 
 function scopeLabel(t: TaskSummary) {
-  return t.root_path ?? t.library_name ?? 'Removed'
+  return taskScope(t)
 }
 
 function took(seconds: number) {
@@ -283,6 +284,8 @@ function runsWhen(s: Schedule) {
         : 'After scans'
     case 'thumbnails':
       return 'After each scan, paused while a converted stream plays'
+    case 'transcode_benchmark':
+      return 'When the library has a new kind of file, or ffmpeg or the encoder changes'
     default:
       return s.interval_seconds ? interval(s.interval_seconds) : '—'
   }

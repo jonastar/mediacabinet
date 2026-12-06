@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Home: Up next is hidden while nothing is in progress, instead of showing an empty message.
+- Manage → General: an admin can hide the calendar (the Calendar page and Home's week of airings) for everyone; `show_calendar` is in `/api/server-info` and `/api/server-settings`.
 - Web player: a volume slider beside the mute button, shown briefly whenever the volume changes (↑/↓ change it too), and the volume is remembered between videos.
 - Web player: Settings → Keyboard shortcuts lists the player's keys; `?` opens it too.
 - Review: each candidate links to its page on TMDB and shows its overview, to tell same-named results apart.

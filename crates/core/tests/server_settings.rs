@@ -146,3 +146,16 @@ async fn a_new_server_waits_for_its_setup() {
     let changed = server_settings::update(&pool, &done, 100).await.unwrap();
     assert!(changed.is_empty());
 }
+
+#[tokio::test]
+async fn the_calendar_can_be_hidden() {
+    let (_dir, pool) = db().await;
+    assert!(server_settings::saved(&pool).await.unwrap().show_calendar);
+    let hide = Changes {
+        show_calendar: Some(false),
+        ..Changes::default()
+    };
+    let changed = server_settings::update(&pool, &hide, 100).await.unwrap();
+    assert_eq!(changed, ["show_calendar"]);
+    assert!(!server_settings::saved(&pool).await.unwrap().show_calendar);
+}

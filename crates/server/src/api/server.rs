@@ -80,6 +80,9 @@ pub struct ServerSettings {
     motd: Option<String>,
     motd_tone: MotdTone,
     motd_changed_at: Option<i64>,
+    /// The first-run setup at `/onboard` is finished or skipped. Until then the
+    /// web app takes admins there.
+    onboarded: bool,
 }
 
 #[utoipa::path(
@@ -102,6 +105,7 @@ pub async fn settings(
         motd_tone: saved.motd_tone,
         motd_changed_at: saved.motd_changed_at,
         motd: saved.motd,
+        onboarded: saved.onboarded,
     }))
 }
 

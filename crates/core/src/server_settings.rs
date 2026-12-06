@@ -66,6 +66,8 @@ pub struct Saved {
     pub auto_update: bool,
     /// The hour, in the server's time, that window starts; it lasts two.
     pub auto_update_hour: i64,
+    /// The first admin finished or skipped the setup at `/onboard`.
+    pub onboarded: bool,
 }
 
 impl Default for Saved {
@@ -78,6 +80,7 @@ impl Default for Saved {
             motd_changed_at: None,
             auto_update: false,
             auto_update_hour: AUTO_UPDATE_HOUR,
+            onboarded: false,
         }
     }
 }
@@ -160,7 +163,8 @@ pub fn public_url(text: &str) -> Result<Option<String>, ServerSettingsError> {
 
 pub async fn saved(pool: &SqlitePool) -> Result<Saved, sqlx::Error> {
     let row = sqlx::query_as(
-        "SELECT name, public_url, motd, motd_tone, motd_changed_at, auto_update, auto_update_hour
+        "SELECT name, public_url, motd, motd_tone, motd_changed_at, auto_update, auto_update_hour,
+                onboarded
          FROM server_setting WHERE id = 1",
     )
     .fetch_optional(pool)
@@ -183,6 +187,8 @@ pub struct Changes {
     pub auto_update: Option<bool>,
     /// The hour (0 to 23, server time) the two-hour window for them starts.
     pub auto_update_hour: Option<i64>,
+    /// The setup at `/onboard` is finished or skipped, so admins aren't sent there.
+    pub onboarded: Option<bool>,
 }
 
 /// Saves `changes`. Returns the settings that actually changed, by name.
@@ -228,6 +234,9 @@ pub async fn update(
         }
         after.auto_update_hour = hour;
     }
+    if let Some(done) = changes.onboarded {
+        after.onboarded = done;
+    }
     let mut changed = vec![];
     if after.name != before.name {
         changed.push("name");
@@ -243,6 +252,9 @@ pub async fn update(
     {
         changed.push("auto_update");
     }
+    if after.onboarded != before.onboarded {
+        changed.push("onboarded");
+    }
     if changed.is_empty() {
         return Ok(changed);
     }
@@ -250,7 +262,7 @@ pub async fn update(
     sqlx::query(
         "UPDATE server_setting
          SET name = ?, public_url = ?, motd = ?, motd_tone = ?, motd_changed_at = ?,
-             auto_update = ?, auto_update_hour = ?
+             auto_update = ?, auto_update_hour = ?, onboarded = ?
          WHERE id = 1",
     )
     .bind(&after.name)
@@ -260,6 +272,7 @@ pub async fn update(
     .bind(after.motd_changed_at)
     .bind(after.auto_update)
     .bind(after.auto_update_hour)
+    .bind(after.onboarded)
     .execute(&mut *tx)
     .await?;
     events::emit(
@@ -270,6 +283,15 @@ pub async fn update(
     .await?;
     tx.commit().await?;
     Ok(changed)
+}
+
+/// Marks the setup at `/onboard` as done: a server set up some other way
+/// (a settings file, the demo) doesn't need it.
+pub async fn mark_onboarded(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE server_setting SET onboarded = 1 WHERE id = 1")
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Records `version` as the newest release announced; whether it wasn't already.

@@ -724,6 +724,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/folders/mounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the server runs in a container, and the folders mounted into it,
+         *     for picking a library folder.
+         */
+        get: operations["folder_mounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/folders/propose": {
         parameters: {
             query?: never;
@@ -3508,6 +3528,18 @@ export interface components {
         MotdView: {
             motd?: components["schemas"]["Motd"] | null;
         };
+        Mounts: {
+            /**
+             * @description Running in Docker, Podman or similar: the folders it sees are the
+             *     container's, not the host's.
+             */
+            container: boolean;
+            /**
+             * @description Folders mounted into the container from outside, for picking a library
+             *     folder. Empty outside a container.
+             */
+            folders: string[];
+        };
         MovePlan: {
             applied: boolean;
             moves: components["schemas"]["PlannedMove"][];
@@ -4386,6 +4418,11 @@ export interface components {
             /** @description `CABINET_SERVER_NAME` is set, so the name is read-only. */
             name_from_env: boolean;
             /**
+             * @description The first-run setup at `/onboard` is finished or skipped. Until then the
+             *     web app takes admins there.
+             */
+            onboarded: boolean;
+            /**
              * @description The address people reach this server at, for links it makes: sign-in
              *     redirects, pairing and the URLs to paste into other apps. `None` goes
              *     by the address each request came to.
@@ -4410,6 +4447,8 @@ export interface components {
             motd_tone?: components["schemas"]["MotdTone"] | null;
             /** @description Blank for "Media Cabinet". */
             name?: string | null;
+            /** @description The setup at `/onboard` is finished or skipped, so admins aren't sent there. */
+            onboarded?: boolean | null;
             /** @description Like `https://media.example.com`; blank to go by each request's address. */
             public_url?: string | null;
         };
@@ -6479,6 +6518,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    folder_mounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Mounts"];
                 };
             };
         };

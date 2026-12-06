@@ -25,7 +25,7 @@ export function NewLibraryPage() {
   )
 }
 
-function NewLibrary({ onCreated }: { onCreated: (l: Library) => void }) {
+export function NewLibrary({ onCreated }: { onCreated: (l: Library) => void }) {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<LibraryKind>('tv')
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +60,7 @@ function NewLibrary({ onCreated }: { onCreated: (l: Library) => void }) {
         options={[
           { value: 'tv', label: 'TV shows' },
           { value: 'movies', label: 'Movies' },
-          { value: 'folders', label: 'Folders' },
+          { value: 'folders', label: 'Plain folders' },
         ]}
       />
       {kind === 'folders' && (

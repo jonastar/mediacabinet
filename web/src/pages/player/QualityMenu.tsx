@@ -1,19 +1,64 @@
+import { Fragment } from 'react'
 import type { PlayChoice, PlayPlan, Version } from '../../api/client'
-import { codecName, MODE_NAMES, resolution, versionLabel } from '../../core/labels'
+import { channelLayout, codecName, MODE_NAMES, resolution, versionLabel } from '../../core/labels'
 import { Option } from './Option'
 import styles from './Player.module.css'
 
-/** What the server is doing, for the menu's footer. */
-function status(plan: PlayPlan): { title: string; detail: string } {
-  if (plan.mode === 'direct') {
-    return { title: MODE_NAMES.direct, detail: 'Your browser plays the file as it is' }
+const join = (parts: (string | null | false | undefined)[], by = ' · ') =>
+  parts.filter(Boolean).join(by)
+
+/** What happens to the video or the audio: copied as it is, or converted. */
+interface Stream {
+  name: string
+  what: string
+  copied: boolean
+}
+
+/** What the server sends, the video and the audio each, for the menu's footer. */
+function streams(plan: PlayPlan): Stream[] {
+  const out = plan.output
+  if (!out) {
+    return []
+  }
+  const v = plan.version
+  const videoCopied = !out.video_encoder
+  const video: Stream = {
+    name: 'Video',
+    what: videoCopied
+      ? join([codecName(v.video_codec), resolution(v.height)])
+      : join([
+          join([codecName(v.video_codec), codecName(out.video_codec)], ' → '),
+          resolution(out.height),
+        ]),
+    copied: videoCopied,
+  }
+  if (!out.audio_codec) {
+    return [video]
+  }
+  const track = v.audio.find((a) => a.index === plan.audio_stream)
+  const source = join([codecName(track?.codec), channelLayout(track?.channels)], ' ')
+  const audioCopied = !out.audio_bitrate_kbps
+  const sent = join(
+    [
+      codecName(out.audio_codec),
+      out.audio_channels !== track?.channels && channelLayout(out.audio_channels),
+    ],
+    ' ',
+  )
+  const audio: Stream = {
+    name: 'Audio',
+    what: audioCopied ? source || sent : join([source, sent], ' → '),
+    copied: audioCopied,
+  }
+  return [video, audio]
+}
+
+function title(plan: PlayPlan): string {
+  if (plan.mode !== 'transcode') {
+    return MODE_NAMES[plan.mode]
   }
   const encoder = plan.encoder === 'software' ? 'in software' : `on the GPU (${plan.encoder})`
-  const why = plan.reasons.join(' · ')
-  if (plan.mode === 'remux') {
-    return { title: MODE_NAMES.remux, detail: why || 'Sent in a container this browser plays' }
-  }
-  return { title: `${MODE_NAMES.transcode} ${encoder}`, detail: why || 'Uses more of the server' }
+  return `${MODE_NAMES.transcode} ${encoder}`
 }
 
 /** Picking a version and quality, and what the server does to send it. */
@@ -29,10 +74,8 @@ export function QualityMenu({
   onChange: (next: PlayChoice) => void
 }) {
   const v = plan.version
-  const { title, detail } = status(plan)
-  const original = [resolution(v.height), codecName(v.video_codec), 'no conversion']
-    .filter(Boolean)
-    .join(' · ')
+  const sent = streams(plan)
+  const original = join([resolution(v.height), codecName(v.video_codec)])
   return (
     <div className={`${styles.menu} ${styles.menuQuality}`} role="menu" aria-label="Quality">
       {versions.length > 1 && (
@@ -77,8 +120,22 @@ export function QualityMenu({
           aria-hidden="true"
         />
         <span>
-          <b>{title}</b>
-          <small>{detail}</small>
+          <b>{title(plan)}</b>
+          {sent.length === 0 ? (
+            <small>Your browser plays the file as it is</small>
+          ) : (
+            <span className={styles.streams}>
+              {sent.map((s) => (
+                <Fragment key={s.name}>
+                  <small>{s.name}</small>
+                  <span>{s.what}</span>
+                  <span className={styles.streamTag} data-copied={s.copied}>
+                    {s.copied ? 'Copy' : 'Converted'}
+                  </span>
+                </Fragment>
+              ))}
+            </span>
+          )}
         </span>
       </div>
     </div>

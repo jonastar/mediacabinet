@@ -130,3 +130,19 @@ async fn each_release_is_announced_once() {
     .unwrap();
     assert_eq!(announced, ["2026.2.0", "2026.3.0"]);
 }
+
+#[tokio::test]
+async fn a_new_server_waits_for_its_setup() {
+    let (_dir, pool) = db().await;
+    assert!(!server_settings::saved(&pool).await.unwrap().onboarded);
+    let done = Changes {
+        onboarded: Some(true),
+        ..Changes::default()
+    };
+    let changed = server_settings::update(&pool, &done, 100).await.unwrap();
+    assert_eq!(changed, ["onboarded"]);
+    assert!(server_settings::saved(&pool).await.unwrap().onboarded);
+    // Again changes nothing.
+    let changed = server_settings::update(&pool, &done, 100).await.unwrap();
+    assert!(changed.is_empty());
+}

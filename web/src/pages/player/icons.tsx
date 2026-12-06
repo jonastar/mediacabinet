@@ -68,6 +68,13 @@ export const Volume = ({ muted }: { muted: boolean }) => (
   </svg>
 )
 
+/** A waveform, so the audio track button isn't read as the mute button. */
+export const AudioTrack = () => (
+  <svg {...props(22)}>
+    <path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4" />
+  </svg>
+)
+
 export const Subtitles = () => (
   <svg {...props(22)}>
     <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -109,12 +116,5 @@ export const Flag = () => (
   <svg {...props(16)}>
     <path d="M4 22V4" />
     <path d="M4 4h12l-2 4 2 4H4" />
-  </svg>
-)
-
-export const Pen = () => (
-  <svg {...props(15)}>
-    <path d="M12 20h9" />
-    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
   </svg>
 )

@@ -1246,6 +1246,20 @@ data class MotdView(
 )
 
 @Serializable
+data class Mounts(
+    /**
+     * Running in Docker, Podman or similar: the folders it sees are the
+     * container's, not the host's.
+     */
+    val container: Boolean = false,
+    /**
+     * Folders mounted into the container from outside, for picking a library
+     * folder. Empty outside a container.
+     */
+    val folders: List<String> = emptyList(),
+)
+
+@Serializable
 data class MovePlan(
     val applied: Boolean = false,
     val moves: List<PlannedMove> = emptyList(),
@@ -2240,6 +2254,11 @@ data class ServerSettings(
     /** `CABINET_SERVER_NAME` is set, so the name is read-only. */
     @SerialName("name_from_env") val nameFromEnv: Boolean = false,
     /**
+     * The first-run setup at `/onboard` is finished or skipped. Until then the
+     * web app takes admins there.
+     */
+    val onboarded: Boolean = false,
+    /**
      * The address people reach this server at, for links it makes: sign-in
      * redirects, pairing and the URLs to paste into other apps. `None` goes
      * by the address each request came to.
@@ -2263,6 +2282,8 @@ data class ServerSettingsChanges(
     @SerialName("motd_tone") val motdTone: MotdTone? = null,
     /** Blank for "Media Cabinet". */
     val name: String? = null,
+    /** The setup at `/onboard` is finished or skipped, so admins aren't sent there. */
+    val onboarded: Boolean? = null,
     /** Like `https://media.example.com`; blank to go by each request's address. */
     @SerialName("public_url") val publicUrl: String? = null,
 )

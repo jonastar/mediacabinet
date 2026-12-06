@@ -1,0 +1,394 @@
+.page {
+  min-height: 100vh;
+  padding: 32px 16px 48px;
+}
+
+.inner {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.steps {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.steps li[aria-current='step'] {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.number {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-control);
+  font-size: 12px;
+}
+
+.number svg {
+  width: 12px;
+  height: 12px;
+}
+
+.passed .number {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.steps li[aria-current='step'] .number {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.lead {
+  margin: 8px 0 0;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 24px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.card h2,
+.libraryText h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.card h2 + p {
+  margin-top: 4px;
+}
+
+/* The three kinds of library, as the first thing to pick. */
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.kind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kind:hover {
+  border-color: var(--accent);
+}
+
+.kind strong {
+  font-size: 16px;
+}
+
+.kind > span:last-child {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.kindIcon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.kindIcon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.libraries {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.library {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.libraryHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.libraryText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The folder list sits in the library's card: its own box would be one too many. */
+.library > div:last-child:not(.libraryHead) {
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+
+.another {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--border-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip span {
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.chip:hover {
+  border-color: var(--accent);
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.optional {
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--state-neutral-bg);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.grow {
+  flex: 1 1 260px;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+}
+
+.footerEnd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.skip {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* How each library's first scan is going. */
+.scans {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 20px;
+  list-style: none;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.scanLine {
+  display: grid;
+  grid-template-columns: minmax(90px, 140px) minmax(60px, 1fr) minmax(0, 1.4fr);
+  gap: 14px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.scanLine strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--state-neutral-bg);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--state-upcoming);
+  transition: width 0.4s ease;
+}
+
+.full {
+  width: 100%;
+  background: var(--state-available);
+}
+
+.scanText {
+  color: var(--text-muted);
+}
+
+.busy {
+  color: var(--state-upcoming-text);
+}
+
+.ok {
+  color: var(--state-available-text);
+}
+
+.manageChip {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.manageChip svg {
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+.tips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tips li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 20px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.tips strong {
+  font-size: 14px;
+}
+
+.tips span {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.tips code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 560px) {
+  .scanLine {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}

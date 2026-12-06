@@ -23,7 +23,7 @@ services:
       - updater:/run/cabinet-updater
     # environment:
     #   TZ: Europe/Berlin
-    #   CABINET_TMDB_KEY: your TMDB key, to identify new folders
+    #   CABINET_TMDB_KEY: your own TMDB key, in place of the built-in one
     labels:
       # The container the updater updates.
       tv.mediacabinet.updater.target: "true"

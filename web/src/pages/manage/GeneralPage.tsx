@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import tmdbLogo from '../../assets/tmdb.svg'
 import {
   api,
   type MotdTone,
@@ -251,6 +252,23 @@ function Banner({
   )
 }
 
+/** Where the data comes from, as TMDB's terms ask (logo and notice). */
+function Credits() {
+  return (
+    <SectionCard id="credits" title="Credits">
+      <div className={ui.row}>
+        <a href="https://www.themoviedb.org/" target="_blank" rel="noreferrer">
+          <img src={tmdbLogo} alt="TMDB" width={137} height={18} />
+        </a>
+        <p className={ui.muted}>
+          Titles, artwork and people come from TMDB. This product uses TMDB and the TMDB APIs but is
+          not endorsed, certified, or otherwise approved by TMDB.
+        </p>
+      </div>
+    </SectionCard>
+  )
+}
+
 /** Manage → General: settings for the whole server. */
 export function GeneralPage() {
   const settings = useApi('server-settings', api.serverSettings)
@@ -286,6 +304,7 @@ export function GeneralPage() {
           {updates.data && <Updates updates={updates.data} onReload={updates.reload} />}
         </>
       )}
+      <Credits />
     </ManageFrame>
   )
 }

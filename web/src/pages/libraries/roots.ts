@@ -99,7 +99,7 @@ export function refreshStatus(library: Library): {
 export const filesOf = (library: Library) => library.roots.reduce((n, r) => n + r.files.present, 0)
 
 export const kindLabel = (library: Library) =>
-  ({ movies: 'Movies', tv: 'TV shows', folders: 'Folders' })[library.kind as LibraryKind]
+  ({ movies: 'Movies', tv: 'TV shows', folders: 'Plain folders' })[library.kind as LibraryKind]
 
 /** When any of its folders was last scanned; 0 when none was. */
 export const lastScan = (library: Library) =>

@@ -1872,6 +1872,26 @@
         }
       }
     },
+    "/api/folders/mounts": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Whether the server runs in a container, and the folders mounted into it,\nfor picking a library folder.",
+        "operationId": "folder_mounts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/folders/propose": {
       "post": {
         "tags": [
@@ -9965,6 +9985,26 @@
           }
         }
       },
+      "Mounts": {
+        "type": "object",
+        "required": [
+          "container",
+          "folders"
+        ],
+        "properties": {
+          "container": {
+            "type": "boolean",
+            "description": "Running in Docker, Podman or similar: the folders it sees are the\ncontainer's, not the host's."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Folders mounted into the container from outside, for picking a library\nfolder. Empty outside a container."
+          }
+        }
+      },
       "MovePlan": {
         "type": "object",
         "required": [
@@ -12726,7 +12766,8 @@
           "name_from_env",
           "public_url_from_env",
           "request_url",
-          "motd_tone"
+          "motd_tone",
+          "onboarded"
         ],
         "properties": {
           "motd": {
@@ -12753,6 +12794,10 @@
           "name_from_env": {
             "type": "boolean",
             "description": "`CABINET_SERVER_NAME` is set, so the name is read-only."
+          },
+          "onboarded": {
+            "type": "boolean",
+            "description": "The first-run setup at `/onboard` is finished or skipped. Until then the\nweb app takes admins there."
           },
           "public_url": {
             "type": [
@@ -12813,6 +12858,13 @@
               "null"
             ],
             "description": "Blank for \"Media Cabinet\"."
+          },
+          "onboarded": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The setup at `/onboard` is finished or skipped, so admins aren't sent there."
           },
           "public_url": {
             "type": [

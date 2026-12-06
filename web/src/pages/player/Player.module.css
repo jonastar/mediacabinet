@@ -316,19 +316,20 @@
   color: var(--text);
 }
 
+/* `--menu-right` lines each menu up with its button. */
 .menuQuality {
-  right: 200px;
+  right: var(--menu-right, 0);
+  width: 340px;
+}
+
+.menuAudio,
+.menuSubtitles {
+  right: var(--menu-right, 0);
   width: 320px;
 }
 
-.menuTracks {
-  right: 96px;
-  width: 540px;
-  max-width: calc(100vw - 64px);
-}
-
 .menuSettings {
-  right: 0;
+  right: var(--menu-right, 0);
   width: 340px;
   padding: 8px;
 }
@@ -342,11 +343,6 @@
   color: var(--text-muted);
 }
 
-.menuCols {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .menuCol {
   padding: 14px 8px 10px;
   display: flex;
@@ -355,11 +351,6 @@
 }
 
 .menuCol + .menuCol {
-  border-left: 1px solid var(--border);
-}
-
-.menuQuality .menuCol + .menuCol {
-  border-left: 0;
   border-top: 1px solid var(--border);
 }
 
@@ -391,6 +382,47 @@
 
 .menuStatus .dot {
   margin-top: 5px;
+}
+
+.menuStatus > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The video and the audio sent, each copied or converted. */
+.streams {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 12px;
+}
+
+.streamTag {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent-softer);
+  color: var(--accent);
+}
+
+.streamTag[data-copied='true'] {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+}
+
+/* Moving the subtitles earlier or later. */
+.menuOffset {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .menuStatus b {
@@ -461,8 +493,7 @@
   color: var(--accent);
 }
 
-.remember,
-.menuLink {
+.remember {
   height: var(--touch-target);
   border: 0;
   background: transparent;
@@ -470,24 +501,36 @@
   align-items: center;
   font: inherit;
   font-size: 13px;
-}
-
-.remember {
   gap: 10px;
   padding: 0;
   color: var(--text);
 }
 
-.menuLink {
-  gap: 6px;
-  padding: 0 8px;
-  font-weight: 600;
-  color: var(--accent);
+.remember:disabled {
+  color: var(--text-muted);
 }
 
-.remember:disabled,
-.menuLink:disabled {
+/* Disabled controls grey their text rather than fade, so a NotBuilt tag stays readable. */
+.remember:disabled .checkbox,
+button.setting:disabled .switch {
   opacity: 0.5;
+}
+
+/* On a control that does nothing yet. */
+.notBuilt {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px dashed var(--border-control);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.settingName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .checkbox {
@@ -525,7 +568,7 @@ button.setting:hover:not(:disabled) {
 }
 
 button.setting:disabled {
-  opacity: 0.5;
+  color: var(--text-muted);
 }
 
 .setting small {
@@ -1033,15 +1076,6 @@ a.episode:hover {
     left: 0;
     right: 0;
     width: auto;
-  }
-
-  .menuCols {
-    grid-template-columns: 1fr;
-  }
-
-  .menuCol + .menuCol {
-    border-left: 0;
-    border-top: 1px solid var(--border);
   }
 
   .row {

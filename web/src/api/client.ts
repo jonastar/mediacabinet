@@ -27,6 +27,7 @@ export type FolderProposal = Schemas['FolderProposal']
 export type TemplateCheck = Schemas['TemplateCheck']
 export type LayoutExample = Schemas['LayoutExample']
 export type FolderListing = Schemas['FolderListing']
+export type Mounts = Schemas['Mounts']
 export type PlacementExample = Schemas['PlacementExample']
 export type ScanProgress = Schemas['ScanProgress']
 export type RefreshProgress = Schemas['RefreshProgress']
@@ -313,6 +314,8 @@ export const api = {
     kind: LibraryKind,
     files: { library_id?: number; root_id?: number } = {},
   ) => request<TemplateCheck>('POST', '/api/templates/check', { template, kind, ...files }),
+  /** Whether the server runs in a container, and the folders mounted into it. */
+  folderMounts: () => request<Mounts>('GET', '/api/folders/mounts'),
   folders: (path: string) =>
     request<FolderListing>('GET', `/api/folders?path=${encodeURIComponent(path)}`),
   review: () => request<ReviewQueue>('GET', '/api/review'),

@@ -609,6 +609,25 @@ pub async fn list_folders(
     Ok(Json(library::list_folders(&query.path).await?))
 }
 
+/// Whether the server runs in a container, and the folders mounted into it,
+/// for picking a library folder.
+#[utoipa::path(
+    get,
+    path = "/folders/mounts",
+    tag = "libraries",
+    responses((status = 200, body = cabinet_core::mounts::Mounts))
+)]
+pub async fn folder_mounts(State(state): State<AppState>) -> Json<cabinet_core::mounts::Mounts> {
+    let own = state.cache.clone();
+    let mounts = tokio::task::spawn_blocking(move || cabinet_core::mounts::detect(&own))
+        .await
+        .unwrap_or(cabinet_core::mounts::Mounts {
+            container: false,
+            folders: vec![],
+        });
+    Json(mounts)
+}
+
 /// Where the next file for a series in this library would go, under each write policy.
 #[utoipa::path(
     get,

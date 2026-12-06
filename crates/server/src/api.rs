@@ -119,6 +119,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(library::propose_template))
         .routes(routes!(library::check_template))
         .routes(routes!(library::list_folders))
+        .routes(routes!(library::folder_mounts))
         .routes(routes!(library::placement_example))
         .routes(routes!(library::browse_library))
         .routes(routes!(library::file_probe))

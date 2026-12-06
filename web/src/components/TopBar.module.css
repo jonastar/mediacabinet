@@ -81,10 +81,14 @@
   cursor: pointer;
 }
 
-.button:hover,
-.button[aria-current='page'] {
+.button:hover {
   background: var(--surface-raised);
   color: var(--text);
+}
+
+/* Where you are (Manage) reads differently from hover, so it doesn't look stuck. */
+.button[aria-current='page'] {
+  color: var(--accent);
 }
 
 .button:disabled {

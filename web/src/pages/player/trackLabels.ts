@@ -27,17 +27,21 @@ export function subtitleDetail(track: SubtitleTrack): string {
     .join(' · ')
 }
 
-/** The button's text: both picks, e.g. `English 5.1 · Subs off`. */
-export function tracksLabel(plan: PlayPlan, choice: PlayChoice): string {
-  const v = plan.version
-  const i = v.audio.findIndex((a) => a.index === plan.audio_stream)
-  const audio =
-    i >= 0 && v.audio.length > 1
-      ? [audioName(v.audio[i], i), channelLayout(v.audio[i].channels)].filter(Boolean).join(' ')
-      : null
-  const s = v.subtitles.findIndex((t) => t.id === choice.subtitle)
-  const subs = s >= 0 ? subtitleName(v.subtitles[s], s) : 'Subs off'
-  return [audio, subs].filter(Boolean).join(' · ')
+/** The audio button's text: the track playing, e.g. `English 5.1`. */
+export function audioLabel(plan: PlayPlan): string {
+  const audio = plan.version.audio
+  const i = audio.findIndex((a) => a.index === plan.audio_stream)
+  if (i < 0) {
+    return audio.length > 0 ? audioName(audio[0], 0) : 'No audio'
+  }
+  return [audioName(audio[i], i), channelLayout(audio[i].channels)].filter(Boolean).join(' ')
+}
+
+/** The subtitles button's text: the track shown, or `Off`. */
+export function subtitlesLabel(plan: PlayPlan, choice: PlayChoice): string {
+  const subs = plan.version.subtitles
+  const i = subs.findIndex((t) => t.id === choice.subtitle)
+  return i >= 0 ? subtitleName(subs[i], i) : 'Off'
 }
 
 /** The pill's text: the quality picked, e.g. `Original · 1080p` or `720p · 4 Mbps`. */

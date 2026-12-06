@@ -269,6 +269,8 @@ pub async fn import(
     for webhook in &file.webhooks {
         import_webhook(pool, webhook, &mut report).await?;
     }
+    // A server set up from a file doesn't need the first-run setup.
+    server_settings::mark_onboarded(pool).await?;
     Ok(report)
 }
 

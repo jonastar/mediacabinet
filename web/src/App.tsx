@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import { api } from './api/client'
+import { useApi } from './api/useApi'
 import { Shell } from './components/Shell'
 import { ActivityPage } from './pages/ActivityPage'
 import { CalendarPage } from './pages/CalendarPage'
@@ -20,6 +22,7 @@ import { AuthPage, PendingPage } from './pages/AuthPage'
 import { AccountPage } from './pages/AccountPage'
 import { PairPage } from './pages/PairPage'
 import { PlayerPage } from './pages/PlayerPage'
+import { OnboardPage } from './pages/OnboardPage'
 import { Failed } from './components/Status'
 import { BootScreen } from './components/Brand'
 
@@ -98,6 +101,10 @@ export default function App() {
   const path = usePath()
   const session = useSession()
   const signedIn = session.state === 'signedIn'
+  const admin = signedIn && session.user.is_admin
+  // Admins go to the first-run setup until it's finished or skipped.
+  const server = useApi(admin ? 'onboarding' : null, api.serverSettings)
+  const toOnboard = server.data?.onboarded === false && path !== '/onboard' && path !== '/pair'
   // A pairing link survives a round trip to a sign-in provider, which lands elsewhere.
   useEffect(() => {
     if (signedIn) {
@@ -107,6 +114,11 @@ export default function App() {
       }
     }
   }, [signedIn])
+  useEffect(() => {
+    if (toOnboard) {
+      navigate('/onboard', { replace: true })
+    }
+  }, [toOnboard])
   if (session.state === 'checking') {
     return <BootScreen />
   }
@@ -122,6 +134,19 @@ export default function App() {
       <AuthPage
         setup={session.state === 'setup'}
         options={session.state === 'signedOut' ? session.options : undefined}
+      />
+    )
+  }
+  if (admin && ((!server.data && !server.error) || toOnboard)) {
+    return <BootScreen />
+  }
+  if (admin && path === '/onboard') {
+    return (
+      <OnboardPage
+        onDone={async (to) => {
+          await server.reload()
+          navigate(to, { replace: true })
+        }}
       />
     )
   }

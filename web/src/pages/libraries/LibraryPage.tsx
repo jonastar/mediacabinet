@@ -6,12 +6,11 @@ import { navigate, useQueryParam } from '../../lib/router'
 import { ActionMenu, ManageFrame, SectionCard, SubTabs } from '../manage/ui'
 import ui from '../manage/ui.module.css'
 import { NotFoundPage } from '../NotFoundPage'
-import { AddFolder } from './AddFolder'
+import { FolderList } from './FolderList'
 import { GeneralTab } from './GeneralTab'
 import { NamingTab } from './Naming'
 import { NewItemsTab } from './NewItemsTab'
 import { count, librarySummary, refreshStatus } from './roots'
-import { RootRow } from './RootRow'
 import { useLibraries } from './useLibraries'
 import { type LibraryTab, TABS } from './tabs'
 import styles from './Libraries.module.css'
@@ -34,40 +33,13 @@ function FoldersTab({
   const setAdding = (on: boolean) => navigate(on ? `${base}?add=1` : base, { replace: true })
   return (
     <section aria-label="Folders" className={styles.section}>
-      {library.roots.length > 0 ? (
-        <ul className={styles.rootList}>
-          {library.roots.map((r) => (
-            <RootRow
-              key={r.id}
-              root={r}
-              library={library}
-              startOpen={r.id === openRoot}
-              onChanged={onChanged}
-            />
-          ))}
-        </ul>
-      ) : (
-        <div className={ui.empty}>No folders in this library yet.</div>
-      )}
-      {adding ? (
-        <AddFolder
-          library={library}
-          onAdded={() => {
-            setAdding(false)
-            onChanged()
-          }}
-          onCancel={() => setAdding(false)}
-        />
-      ) : (
-        <button
-          type="button"
-          className={`${ui.button} ${library.roots.length === 0 ? ui.primary : ui.small}`}
-          style={{ alignSelf: 'flex-start' }}
-          onClick={() => setAdding(true)}
-        >
-          Add a folder
-        </button>
-      )}
+      <FolderList
+        library={library}
+        openRoot={openRoot}
+        adding={adding}
+        onAdding={setAdding}
+        onChanged={onChanged}
+      />
     </section>
   )
 }

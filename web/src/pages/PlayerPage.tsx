@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   api,
   type ClientCaps,
@@ -16,11 +16,12 @@ import { navigate, useQueryParam } from '../lib/router'
 import { EpisodeDrawer } from './player/EpisodeDrawer'
 import * as Icon from './player/icons'
 import { Meter } from './player/meter'
+import { AudioMenu } from './player/AudioMenu'
 import { QualityMenu } from './player/QualityMenu'
 import { SettingsMenu } from './player/SettingsMenu'
+import { SubtitlesMenu } from './player/SubtitlesMenu'
 import { StatsPanel } from './player/StatsPanel'
-import { TracksMenu } from './player/TracksMenu'
-import { qualityLabel, tracksLabel } from './player/trackLabels'
+import { audioLabel, qualityLabel, subtitlesLabel } from './player/trackLabels'
 import { useFallback } from './player/useFallback'
 import { preloadHls, useSource } from './player/useSource'
 import { useStats } from './player/useStats'
@@ -40,7 +41,7 @@ function statsWereOpen(): boolean {
   }
 }
 
-type Menu = 'quality' | 'tracks' | 'settings'
+type Menu = 'quality' | 'audio' | 'subtitles' | 'settings'
 
 /** The end of the buffered range the playhead is in, in the video's time. */
 function bufferedEnd(video: HTMLVideoElement): number {
@@ -318,6 +319,20 @@ export function PlayerPage({ id }: { id: number }) {
     return () => document.removeEventListener('pointerdown', close)
   }, [menu])
 
+  // The open menu lines up with the right edge of its button, as far as it fits.
+  useLayoutEffect(() => {
+    const controls = controlsRef.current
+    const button = controls?.querySelector<HTMLElement>(`[data-menu="${menu}"]`)
+    const popup = controls?.querySelector<HTMLElement>('[role="menu"]')
+    if (!controls || !button || !popup) {
+      return
+    }
+    const box = controls.getBoundingClientRect()
+    const right = box.right - button.getBoundingClientRect().right
+    const room = box.width - popup.offsetWidth
+    popup.style.setProperty('--menu-right', `${Math.max(0, Math.min(right, room))}px`)
+  }, [menu, plan])
+
   // Counting down to the next episode.
   useEffect(() => {
     if (countdown === null || !next) {
@@ -438,7 +453,7 @@ export function PlayerPage({ id }: { id: number }) {
       ArrowRight: () => seek(now() + 30),
       f: toggleFullscreen,
       i: toggleStats,
-      c: () => setMenu((m) => (m === 'tracks' ? null : 'tracks')),
+      c: () => setMenu((m) => (m === 'subtitles' ? null : 'subtitles')),
       e: () => {
         if (hasEpisodes) {
           setMenu(null)
@@ -601,16 +616,21 @@ export function PlayerPage({ id }: { id: number }) {
               }}
             />
           )}
-          {plan && menu === 'tracks' && (
-            <TracksMenu plan={plan} choice={choice} onChange={change} />
+          {plan && menu === 'audio' && <AudioMenu plan={plan} choice={choice} onChange={change} />}
+          {plan && menu === 'subtitles' && (
+            <SubtitlesMenu
+              plan={plan}
+              choice={choice}
+              onChange={change}
+              delay={subtitleDelay}
+              onDelay={setSubtitleDelay}
+              canDelay={subtitleUrl !== null}
+            />
           )}
           {menu === 'settings' && (
             <SettingsMenu
               speed={speed}
               onSpeed={setSpeed}
-              subtitleDelay={subtitleDelay}
-              onSubtitleDelay={setSubtitleDelay}
-              canDelaySubtitles={subtitleUrl !== null}
               info={statsOpen}
               onInfo={toggleStats}
               onReport={() => {
@@ -694,6 +714,7 @@ export function PlayerPage({ id }: { id: number }) {
                   className={styles.pill}
                   aria-haspopup="menu"
                   aria-expanded={menu === 'quality'}
+                  data-menu="quality"
                   onClick={() => toggleMenu('quality')}
                 >
                   <span
@@ -709,15 +730,27 @@ export function PlayerPage({ id }: { id: number }) {
                 type="button"
                 className={styles.textButton}
                 aria-haspopup="menu"
-                aria-expanded={menu === 'tracks'}
-                aria-label={
-                  plan ? `Audio and subtitles: ${tracksLabel(plan, choice)}` : 'Audio and subtitles'
-                }
+                aria-expanded={menu === 'audio'}
+                data-menu="audio"
+                aria-label={plan ? `Audio: ${audioLabel(plan)}` : 'Audio'}
+                disabled={!plan || plan.version.audio.length === 0}
+                onClick={() => toggleMenu('audio')}
+              >
+                <Icon.AudioTrack />
+                {plan && <span className={styles.label}>{audioLabel(plan)}</span>}
+              </button>
+              <button
+                type="button"
+                className={styles.textButton}
+                aria-haspopup="menu"
+                aria-expanded={menu === 'subtitles'}
+                data-menu="subtitles"
+                aria-label={plan ? `Subtitles: ${subtitlesLabel(plan, choice)}` : 'Subtitles'}
                 disabled={!plan}
-                onClick={() => toggleMenu('tracks')}
+                onClick={() => toggleMenu('subtitles')}
               >
                 <Icon.Subtitles />
-                {plan && <span className={styles.label}>{tracksLabel(plan, choice)}</span>}
+                {plan && <span className={styles.label}>{subtitlesLabel(plan, choice)}</span>}
               </button>
               {hasEpisodes && (
                 <button
@@ -739,6 +772,7 @@ export function PlayerPage({ id }: { id: number }) {
                 aria-label="Settings"
                 aria-haspopup="menu"
                 aria-expanded={menu === 'settings'}
+                data-menu="settings"
                 onClick={() => toggleMenu('settings')}
               >
                 <Icon.Gear />

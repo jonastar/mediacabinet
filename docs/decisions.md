@@ -21,7 +21,7 @@ Settles the stack and the build-blocking open questions in `media-cabinet-handof
 
 ## Metadata and matching
 
-- TMDB is v1's only metadata provider (`CABINET_TMDB_KEY`, read access token preferred). TVDB and AniDB are a separate stage after v1, behind the same `Provider` interface. An offline catalog (`CABINET_METADATA_CATALOG`) stands in for tests and trying the app without a key.
+- TMDB is v1's only metadata provider. A key ships built in (`DEFAULT_TMDB_KEY` in `crates/server/src/main.rs`), as Jellyfin, Kodi and Overseerr do; `CABINET_TMDB_KEY` replaces it, read access token preferred. Attribution (logo and TMDB's notice) is in Manage → General. A metadata proxy of our own, like Sonarr's SkyHook, may replace the shared key later. TVDB and AniDB are a separate stage after v1, behind the same `Provider` interface. An offline catalog (`CABINET_METADATA_CATALOG`) stands in for tests and trying the app without a key.
 - Providers that only know an air date (TMDB) store `airs_at` as the end of that day in UTC with `airs_tz` null, so nothing counts as aired early. The UI shows a date without a time when `airs_tz` is null.
 - When a provider offers no absolute ordering, one is derived from aired order (source `computed`), because anime releases are numbered absolutely.
 - Match confidence threshold: one global value, 0.85 (`CABINET_MATCH_THRESHOLD`). Per-root or per-source thresholds can come later if needed. Ambiguous search results (two candidates within 0.1) are capped below the threshold so they always go to review.

@@ -84,7 +84,7 @@ Set these in the environment, or in a `.env` file in the working directory (giti
 | `CABINET_SERVER_NAME` | from the UI (`Media Cabinet`) | What browser tabs and apps' connect screens call this server |
 | `CABINET_PUBLIC_URL` | from the UI (none) | The address people reach the server at, like `https://media.example.com`; sign-in redirects, pairing links and the URLs for Sonarr and Radarr start with it. Without it, each request's address is used (`Host`, or `X-Forwarded-Host` and `X-Forwarded-Proto` behind a proxy) |
 | `CABINET_CORS_ORIGINS` | none | More origins allowed to call `/api` across sites, separated by commas, such as a TV app's dev server. Packaged TV apps are already allowed |
-| `CABINET_TMDB_KEY` | none | TMDB API key (v3) or read access token (v4); needed to identify new folders |
+| `CABINET_TMDB_KEY` | built-in | Your own TMDB API key (v3) or read access token (v4), in place of the key Media Cabinet ships with; worth setting if matching ever stops |
 | `CABINET_TMDB_REGION` | `US` | Country whose age ratings to show (PG-13, FSK 12…), falling back to the US |
 | `CABINET_OMDB_KEY` | none | OMDb API key (free at omdbapi.com) for IMDb, Rotten Tomatoes and Metacritic ratings |
 | `CABINET_TMDB_URL`, `CABINET_TMDB_IMAGES_URL` | TMDB | Other addresses for TMDB's API and images, for tests |

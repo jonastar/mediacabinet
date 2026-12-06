@@ -70,6 +70,8 @@ pub async fn seed(pool: &SqlitePool, media_dir: &Path, now: i64) -> Result<(), D
     crate::wanted::sync_events(&mut tx).await?;
     activity(&mut tx, now).await?;
     tx.commit().await?;
+    // The demo comes set up, so its first visitor goes straight in.
+    crate::server_settings::mark_onboarded(pool).await?;
     Ok(())
 }
 

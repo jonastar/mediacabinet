@@ -97,7 +97,14 @@ const INBOX_SECONDS: u64 = 60;
 /// How long open requests (a video stream, a long poll) get to finish on shutdown.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 
-/// TMDB with CABINET_TMDB_KEY, or an offline catalog with CABINET_METADATA_CATALOG.
+/// Media Cabinet's own TMDB key (v3 key or v4 read access token), used when
+/// `CABINET_TMDB_KEY` isn't set, as Jellyfin and Kodi ship theirs. Shared by
+/// every install, so TMDB may limit or revoke it; an admin's own key then
+/// takes over. Attribution is in Manage → General.
+const DEFAULT_TMDB_KEY: &str = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiJhNDU4OGE3YmI4MzQ5N2VkZmNhMDg2ZWQyMjMxYTczMyIsIm5iZiI6MTc5Mjk2NDg3OS44MDYwMDAyLCJzdWIiOiI2YWRlNzkwZmI4MTBmYzlhNmM4NjVmYmMiLCJzY29wZXMiOlsiYXBpX3JlYWQiXSwidmVyc2lvbiI6MX0.F2py-zC1sZOg5PIWdAo1-3YBG5psGoaL2xIOUnylnXc";
+
+/// TMDB with CABINET_TMDB_KEY or the built-in key, or an offline catalog with
+/// CABINET_METADATA_CATALOG.
 fn metadata_provider() -> anyhow::Result<cabinet_core::metadata::Provider> {
     use cabinet_core::metadata::{Provider, fake::Catalog, tmdb::Tmdb};
     if let Ok(path) = std::env::var("CABINET_METADATA_CATALOG") {
@@ -109,11 +116,17 @@ fn metadata_provider() -> anyhow::Result<cabinet_core::metadata::Provider> {
         );
         return Ok(Provider::Fake(std::sync::Arc::new(catalog)));
     }
-    match std::env::var("CABINET_TMDB_KEY") {
-        Ok(key) if !key.trim().is_empty() => {
+    // The admin's own key, else the one Media Cabinet ships with.
+    let own = std::env::var("CABINET_TMDB_KEY").unwrap_or_default();
+    let key = match own.trim() {
+        "" => DEFAULT_TMDB_KEY,
+        own => own,
+    };
+    match key {
+        key if !key.is_empty() => {
             let mut tmdb = match env_url("CABINET_TMDB_URL") {
-                Some(base) => Tmdb::with_base(key.trim(), base),
-                None => Tmdb::new(key.trim()),
+                Some(base) => Tmdb::with_base(key, base),
+                None => Tmdb::new(key),
             };
             if let Ok(region) = std::env::var("CABINET_TMDB_REGION")
                 && !region.trim().is_empty()

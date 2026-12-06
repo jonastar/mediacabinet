@@ -10,6 +10,9 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- A TMDB key ships built in, so new folders are identified without setting `CABINET_TMDB_KEY`, which now replaces it; Manage → General credits TMDB.
+- After creating the admin account, a short setup at `/onboard` makes libraries and adds their folders, names the server and says where Manage is; admins are taken there until they complete or skip it, and servers already in use skip it (`onboarded` on `/api/server-settings`).
+- Adding a folder to a library is simpler: Check folder, then Add folder, with the layout on one line and Read-only as a checkbox. In a container it says the paths are the container's and offers the mounted folders (`GET /api/folders/mounts`).
 - A bar across the top holds search, Manage, your account menu and a status chip that says what's playing and, for admins, which tasks are running or failed; it opens to the details. Activity and the user menu move there from the sidebar, the incognito switch moves into that menu, and Home's search goes.
 - Manage → Transcoding picks the encoder, the tone mapper and whether to decode on the GPU, testing each before saving and showing ffmpeg's error when it doesn't work (`PUT /api/transcoding`); `CABINET_HWACCEL` and `CABINET_TONEMAP` still win when set.
 - Hardware encoding is found on its own: `CABINET_HWACCEL` now defaults to `auto`, trying NVENC, Quick Sync and VA-API (`none` turns it off), and a stream that fails to start on the GPU is tried again on the CPU.
@@ -17,7 +20,7 @@ Details belong in the commit, docs or API reference.
 - The server measures how fast it converts each kind of file in the library to each quality (a new task, at startup and from Manage → Transcoding); a file it can't convert in real time starts at the best quality it can, and the player shows the others disabled (`GET /api/transcoding`, `unavailable` on `qualities`).
 - Browsers other than Firefox play HDR files directly on an SDR screen, converting them themselves, instead of the server tone-mapping them.
 - The player's qualities are presets with a size and bitrate (4K at 20 Mbps down to 480p at 1.5 Mbps, two at 1080p), offered only when they make the file smaller; wide films are fitted by width (`quality` and `qualities` on `POST /api/items/{id}/play`; `max_height` still works).
-- The web player is redesigned: a quality pill that shows whether the server is converting, one menu for audio and subtitles, a settings menu with playback speed and subtitle delay, a playback info panel, and a drawer with the series' episodes (keys C and E open the last two).
+- The web player is redesigned: a quality pill whose menu says whether the video and the audio are copied or converted, separate audio and subtitle menus (the subtitle one with its delay), a settings menu with playback speed, a playback info panel, and a drawer with the series' episodes (keys C and E open the subtitles and the drawer).
 - Manage → General shows when a newer version is out, with what changed and how to update (`GET /api/updates`, `update.available` events); `CABINET_UPDATE_CHECK=false` turns checking GitHub off.
 - An optional updater container (`media-cabinet updater`, in the new `compose.yaml`, reached over a socket in a shared volume) installs updates from Manage, or on its own at night, and goes back to the previous version if the new one doesn't start.
 - The image has a health check, and the `latest`, `2026` and `2026.N` tags follow releases.

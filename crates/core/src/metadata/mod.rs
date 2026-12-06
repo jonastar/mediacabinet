@@ -5,6 +5,7 @@
 
 pub mod fake;
 pub mod import;
+pub mod limiter;
 pub mod model;
 pub mod omdb;
 pub mod refresh;
@@ -12,6 +13,7 @@ pub mod tmdb;
 
 use std::sync::Arc;
 
+pub use limiter::{Priority, with_priority};
 pub use model::*;
 
 #[derive(Debug, Clone, thiserror::Error)]

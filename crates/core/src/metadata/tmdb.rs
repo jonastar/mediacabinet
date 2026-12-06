@@ -6,6 +6,9 @@
 //!
 //! Credits come with the same requests: a series' cast from its aggregate
 //! credits, each episode's guest stars and crew from its season.
+//!
+//! Requests are paced by a shared [`Limiter`], since every install shares the
+//! built-in key, and seasons come appended to the series request in batches.
 
 use std::time::Duration;
 
@@ -13,6 +16,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use super::MetadataError;
+use super::limiter::Limiter;
 use super::model::*;
 
 const BASE: &str = "https://api.themoviedb.org/3";
@@ -20,6 +24,13 @@ pub const PROVIDER: &str = "tmdb";
 
 /// Cast members kept per series or movie, in billing order.
 const CAST_LIMIT: usize = 40;
+/// Two requests a second: TMDB allows far more, but the built-in key is shared.
+const REQUEST_INTERVAL: Duration = Duration::from_millis(500);
+/// Seasons appended to one series request: TMDB refuses more than 20 appended
+/// items. A season missing from the answer is asked for on its own.
+const SEASONS_PER_REQUEST: usize = 20;
+/// Tries after a 429 before giving up on a request.
+const RATE_LIMIT_RETRIES: u32 = 3;
 
 #[derive(Clone)]
 pub struct Tmdb {
@@ -28,6 +39,7 @@ pub struct Tmdb {
     base: String,
     /// ISO 3166-1 country whose age ratings to use.
     region: String,
+    limiter: Limiter,
 }
 
 impl Tmdb {
@@ -47,6 +59,7 @@ impl Tmdb {
             key: key.into(),
             base: base.into(),
             region: "US".into(),
+            limiter: Limiter::new(REQUEST_INTERVAL),
         }
     }
 
@@ -61,17 +74,27 @@ impl Tmdb {
         path: &str,
         query: &[(&str, String)],
     ) -> Result<T, MetadataError> {
-        let mut request = self.http.get(format!("{}{path}", self.base)).query(query);
-        // v4 read access tokens are JWTs; v3 keys are short hex strings.
-        request = if self.key.starts_with("eyJ") {
-            request.bearer_auth(&self.key)
-        } else {
-            request.query(&[("api_key", &self.key)])
+        let mut attempt = 0;
+        let response = loop {
+            self.limiter.acquire().await;
+            let mut request = self.http.get(format!("{}{path}", self.base)).query(query);
+            // v4 read access tokens are JWTs; v3 keys are short hex strings.
+            request = if self.key.starts_with("eyJ") {
+                request.bearer_auth(&self.key)
+            } else {
+                request.query(&[("api_key", &self.key)])
+            };
+            let response = request
+                .send()
+                .await
+                .map_err(|e| MetadataError::Unreachable(e.without_url().to_string()))?;
+            if response.status().as_u16() != 429 || attempt == RATE_LIMIT_RETRIES {
+                break response;
+            }
+            // Everyone waits, not just this request.
+            self.limiter.pause(retry_after(&response, attempt));
+            attempt += 1;
         };
-        let response = request
-            .send()
-            .await
-            .map_err(|e| MetadataError::Unreachable(e.without_url().to_string()))?;
         match response.status().as_u16() {
             200 => response
                 .json()
@@ -153,12 +176,25 @@ impl Tmdb {
                 )],
             )
             .await?;
+        let numbers: Vec<i64> = show.seasons.iter().map(|s| s.season_number).collect();
         let mut seasons = Vec::new();
-        for s in &show.seasons {
-            let season: RawSeason = self
-                .get(&format!("/tv/{id}/season/{}", s.season_number), &[])
+        for batch in numbers.chunks(SEASONS_PER_REQUEST) {
+            let append = batch
+                .iter()
+                .map(|n| format!("season/{n}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            let mut answer: serde_json::Map<String, serde_json::Value> = self
+                .get(&format!("/tv/{id}"), &[("append_to_response", append)])
                 .await?;
-            seasons.push(season);
+            for n in batch {
+                let season: RawSeason = match answer.remove(&format!("season/{n}")) {
+                    Some(value) if !value.is_null() => serde_json::from_value(value)
+                        .map_err(|e| MetadataError::Invalid(e.to_string()))?,
+                    _ => self.get(&format!("/tv/{id}/season/{n}"), &[]).await?,
+                };
+                seasons.push(season);
+            }
         }
         let mut groups = Vec::new();
         for g in show
@@ -202,6 +238,19 @@ impl Tmdb {
             deathday: non_empty(p.deathday),
             birthplace: non_empty(p.place_of_birth),
         })
+    }
+}
+
+/// How long TMDB asked us to wait, else a backoff doubling from two seconds.
+fn retry_after(response: &reqwest::Response, attempt: u32) -> Duration {
+    let asked = response
+        .headers()
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    match asked {
+        Some(seconds) => Duration::from_secs(seconds.min(60)),
+        None => Duration::from_secs(2 << attempt),
     }
 }
 

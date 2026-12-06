@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- TMDB is asked at most twice a second, with searches and other requests someone is waiting on ahead of scans and refreshes; series with many seasons look up in a few requests instead of one per season, and TMDB's "slow down" is waited out instead of failing the scan.
 - A TMDB key ships built in, so new folders are identified without setting `CABINET_TMDB_KEY`, which now replaces it; Manage → General credits TMDB.
 - After creating the admin account, a short setup at `/onboard` makes libraries and adds their folders, names the server and says where Manage is; admins are taken there until they complete or skip it, and servers already in use skip it (`onboarded` on `/api/server-settings`).
 - Adding a folder to a library is simpler: Check folder, then Add folder, with the layout on one line and Read-only as a checkbox. In a container it says the paths are the container's and offers the mounted folders (`GET /api/folders/mounts`).

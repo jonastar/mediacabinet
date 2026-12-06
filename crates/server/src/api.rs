@@ -203,10 +203,25 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             auth::require_auth,
         ))
+        .layer(axum::middleware::from_fn(interactive))
         .with_state(state)
         .split_for_parts();
     api.route("/api/openapi.json", get(move || async move { Json(spec) }))
         .layer(devices::cors())
+}
+
+/// Provider requests made while answering an API call go ahead of the scanner
+/// and background refreshes: someone is waiting on them. Work a handler starts
+/// in the background runs at its own priority.
+async fn interactive(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    cabinet_core::metadata::with_priority(
+        cabinet_core::metadata::Priority::Interactive,
+        next.run(request),
+    )
+    .await
 }
 
 /// The OpenAPI document, for generating clients without running the server.

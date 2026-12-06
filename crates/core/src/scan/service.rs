@@ -298,12 +298,15 @@ pub(crate) async fn run_task(task: &Handle, root_id: i64) -> Result<Finished, sq
                 Err(e) => (json!({ "scan": scan }), Some(e.to_string())),
             };
             step(Phase::Matching);
-            let matched = match_root_with_progress(
-                pool,
-                root_id,
-                &services.provider,
-                services.match_settings,
-                counted,
+            let matched = crate::metadata::with_priority(
+                crate::metadata::Priority::Matching,
+                match_root_with_progress(
+                    pool,
+                    root_id,
+                    &services.provider,
+                    services.match_settings,
+                    counted,
+                ),
             );
             match matched.await {
                 Ok(matched) => {

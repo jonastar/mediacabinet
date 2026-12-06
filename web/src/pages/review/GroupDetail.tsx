@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type FileReview } from '../../api/client'
 import { barColor, pct } from './confidence'
+import { ProviderLink } from './ProviderLink'
 import styles from './Review.module.css'
 
 /** Above this, a top candidate is ticked to accept to begin with. */
@@ -146,6 +147,7 @@ export function GroupDetail({
                 </button>
                 <span className={styles.candidateTitle}>
                   {top ? `→ ${top.title}` : 'No candidate'}
+                  {top && <ProviderLink url={top.url} />}
                 </span>
                 {top && <span className={styles.candidateReason}>{top.reason}</span>}
               </span>

@@ -11,8 +11,8 @@ use super::{MatchSettings, link, match_root, store_location};
 use crate::events;
 use crate::layout::inherit::{STORED_LAYOUT, StoredLayout};
 use crate::layout::{self, LibraryKind, Template, TemplateRole};
-use crate::metadata::Provider;
 use crate::metadata::import::{import_movie, import_series};
+use crate::metadata::{PageKind, Provider, page_url};
 use crate::parse::{Parsed, parse};
 
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +48,10 @@ pub struct Candidate {
     /// `path_id`, `nfo`, `parser`, `search` or `ai`.
     pub source: String,
     pub reason: String,
+    /// The candidate's page at its provider, to check it against.
+    pub url: Option<String>,
+    /// The provider's overview, to tell same-named candidates apart.
+    pub description: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -168,6 +172,7 @@ struct FolderCandidateRow {
     provider: String,
     provider_value: String,
     provider_title: Option<String>,
+    provider_overview: Option<String>,
     confidence: f64,
     source: String,
     reason: String,
@@ -185,6 +190,12 @@ struct FileCandidateRow {
     season: Option<i64>,
     number: Option<i64>,
     parent: i64,
+    kind: String,
+    overview: Option<String>,
+    ext_provider: Option<String>,
+    ext_value: Option<String>,
+    aired_season: Option<i64>,
+    aired_number: Option<i64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -203,7 +214,8 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
 
     // Folders.
     let rows: Vec<FolderCandidateRow> = sqlx::query_as(
-        "SELECT id, root_id, folder_path, provider, provider_value, provider_title, confidence, source, reason
+        "SELECT id, root_id, folder_path, provider, provider_value, provider_title, provider_overview,
+                confidence, source, reason
          FROM match_candidate WHERE state = 'pending' AND folder_path IS NOT NULL
          ORDER BY root_id, folder_path, confidence DESC, id",
     )
@@ -217,6 +229,7 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
         provider,
         provider_value: value,
         provider_title: title,
+        provider_overview,
         confidence,
         source,
         reason,
@@ -253,8 +266,15 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
                 candidates: Vec::new(),
             });
         }
+        let page = if root.kind == "movies" {
+            PageKind::Movie
+        } else {
+            PageKind::Series
+        };
         folders.last_mut().unwrap().candidates.push(Candidate {
             id,
+            url: page_url(&provider, &value, page),
+            description: provider_overview,
             provider: Some(provider),
             provider_value: Some(value),
             item_id: None,
@@ -277,12 +297,21 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
     .await?;
     let candidate_rows: Vec<FileCandidateRow> = sqlx::query_as(
         "SELECT c.id, c.file_id AS file, c.item_id AS item, i.title, c.confidence, c.source, c.reason,
-                os.number AS season, oe.episode_number AS number, coalesce(i.parent_id, i.id) AS parent
+                os.number AS season, oe.episode_number AS number, coalesce(i.parent_id, i.id) AS parent,
+                i.kind, i.overview, x.provider AS ext_provider, x.value AS ext_value,
+                (SELECT s.number FROM ordering ao
+                   JOIN ordering_entry e ON e.ordering_id = ao.id AND e.item_id = i.id
+                   JOIN ordering_season s ON s.id = e.ordering_season_id
+                 WHERE ao.series_id = i.parent_id AND ao.kind = 'aired' LIMIT 1) AS aired_season,
+                (SELECT e.episode_number FROM ordering ao
+                   JOIN ordering_entry e ON e.ordering_id = ao.id AND e.item_id = i.id
+                 WHERE ao.series_id = i.parent_id AND ao.kind = 'aired' LIMIT 1) AS aired_number
          FROM match_candidate c
          JOIN item i ON i.id = c.item_id
          LEFT JOIN ordering o ON o.series_id = i.parent_id AND o.is_default
          LEFT JOIN ordering_entry oe ON oe.ordering_id = o.id AND oe.item_id = i.id
          LEFT JOIN ordering_season os ON os.id = oe.ordering_season_id
+         LEFT JOIN external_id x ON x.item_id = coalesce(i.parent_id, i.id) AND x.is_primary
          WHERE c.state = 'pending' AND c.file_id IS NOT NULL
          GROUP BY c.id ORDER BY c.confidence DESC, c.id",
     )
@@ -301,15 +330,31 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
         season,
         number,
         parent,
+        kind,
+        overview,
+        ext_provider,
+        ext_value,
+        aired_season,
+        aired_number,
     } in candidate_rows
     {
         parent_of.insert(file, parent);
+        let page = match (kind.as_str(), aired_season, aired_number) {
+            ("movie", _, _) => PageKind::Movie,
+            ("episode", Some(season), Some(number)) => PageKind::Episode { season, number },
+            _ => PageKind::Series,
+        };
+        let url = ext_provider
+            .zip(ext_value)
+            .and_then(|(p, v)| page_url(&p, &v, page));
         let label = number_label(season, number);
         candidates.entry(file).or_default().push(Candidate {
             id,
             provider: None,
             provider_value: None,
             item_id: Some(item),
+            url,
+            description: overview,
             title: if label.is_empty() {
                 title
             } else {

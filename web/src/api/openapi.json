@@ -7194,6 +7194,13 @@
             "type": "number",
             "format": "double"
           },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The provider's overview, to tell same-named candidates apart."
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -7229,6 +7236,13 @@
           "title": {
             "type": "string",
             "description": "A title to show: the provider's, or the episode's with its number."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The candidate's page at its provider, to check it against."
           }
         }
       },

@@ -2610,6 +2610,8 @@ export interface components {
         Candidate: {
             /** Format: double */
             confidence: number;
+            /** @description The provider's overview, to tell same-named candidates apart. */
+            description?: string | null;
             /** Format: int64 */
             id: number;
             /**
@@ -2625,6 +2627,8 @@ export interface components {
             source: string;
             /** @description A title to show: the provider's, or the episode's with its number. */
             title: string;
+            /** @description The candidate's page at its provider, to check it against. */
+            url?: string | null;
         };
         /** @description What the provider says about the settings, without anyone signing in. */
         CheckReport: {

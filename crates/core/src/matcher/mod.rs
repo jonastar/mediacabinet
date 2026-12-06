@@ -98,6 +98,7 @@ struct Identified {
     confidence: f64,
     source: &'static str,
     reason: String,
+    overview: Option<String>,
 }
 
 pub async fn match_root(
@@ -380,8 +381,8 @@ async fn identify_folder(
     for c in found.iter().take(3) {
         sqlx::query(
             "INSERT INTO match_candidate (library_id, root_id, folder_path, provider, provider_value,
-                                          provider_title, confidence, source, reason)
-             SELECT library_id, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 FROM library_root WHERE id = ?1",
+                                          provider_title, confidence, source, reason, provider_overview)
+             SELECT library_id, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 FROM library_root WHERE id = ?1",
         )
         .bind(root_id)
         .bind(path)
@@ -391,6 +392,7 @@ async fn identify_folder(
         .bind(c.confidence)
         .bind(c.source)
         .bind(&c.reason)
+        .bind(&c.overview)
         .execute(&mut *tx)
         .await?;
     }
@@ -458,6 +460,7 @@ async fn identify(
                 id,
                 confidence: 1.0,
                 source,
+                overview: None,
             }]);
         }
     }
@@ -516,6 +519,7 @@ fn score(r: &SearchResult, title: &str, year: Option<i64>) -> Identified {
         confidence,
         source: "parser",
         reason: format!("title {:.0}% similar, {year_note}", sim * 100.0),
+        overview: r.overview.clone(),
     }
 }
 

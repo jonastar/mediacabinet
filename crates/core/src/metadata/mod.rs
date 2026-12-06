@@ -31,6 +31,34 @@ pub enum MetadataError {
     NotConfigured,
 }
 
+/// What a provider page shows, for [`page_url`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageKind {
+    Series,
+    Movie,
+    /// An episode, by its aired season and number.
+    Episode {
+        season: i64,
+        number: i64,
+    },
+}
+
+/// The provider's own web page for an ID, for people to check a match against.
+/// None for providers without public pages.
+pub fn page_url(provider: &str, value: &str, kind: PageKind) -> Option<String> {
+    match provider {
+        tmdb::PROVIDER => Some(match kind {
+            PageKind::Series => format!("https://www.themoviedb.org/tv/{value}"),
+            PageKind::Movie => format!("https://www.themoviedb.org/movie/{value}"),
+            PageKind::Episode { season, number } => {
+                format!("https://www.themoviedb.org/tv/{value}/season/{season}/episode/{number}")
+            }
+        }),
+        "imdb" => Some(format!("https://www.imdb.com/title/{value}/")),
+        _ => None,
+    }
+}
+
 /// The configured provider. An enum rather than a trait object, so its async
 /// methods need no boxing.
 #[derive(Clone)]
@@ -115,5 +143,35 @@ impl Provider {
             Provider::Fake(c) => Ok(c.find(provider, id)),
             Provider::None => Err(MetadataError::NotConfigured),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_urls() {
+        assert_eq!(
+            page_url("tmdb", "1399", PageKind::Series).as_deref(),
+            Some("https://www.themoviedb.org/tv/1399")
+        );
+        assert_eq!(
+            page_url("tmdb", "603", PageKind::Movie).as_deref(),
+            Some("https://www.themoviedb.org/movie/603")
+        );
+        assert_eq!(
+            page_url(
+                "tmdb",
+                "1399",
+                PageKind::Episode {
+                    season: 1,
+                    number: 2
+                }
+            )
+            .as_deref(),
+            Some("https://www.themoviedb.org/tv/1399/season/1/episode/2")
+        );
+        assert_eq!(page_url("none", "1", PageKind::Movie), None);
     }
 }

@@ -10,6 +10,7 @@ import { ActionMenu } from '../manage/ui'
 import { barColor, pct } from './confidence'
 import type { Entry } from './entries'
 import { EpisodePicker, SearchPicker } from './Pickers'
+import { ProviderLink } from './ProviderLink'
 import styles from './Review.module.css'
 
 interface Fact {
@@ -76,7 +77,11 @@ function Candidates({
             onChange={() => onPick(c.id)}
           />
           <span className={styles.candidateText}>
-            <span className={styles.candidateTitle}>{c.title}</span>
+            <span className={styles.candidateTitle}>
+              {c.title}
+              <ProviderLink url={c.url} />
+            </span>
+            {c.description && <span className={styles.candidateDescription}>{c.description}</span>}
             <span className={styles.candidateReason}>{c.reason}</span>
           </span>
           <span className={styles.confidence}>

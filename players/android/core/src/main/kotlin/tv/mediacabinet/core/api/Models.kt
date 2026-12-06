@@ -189,6 +189,8 @@ data class CalendarEntry(
 @Serializable
 data class Candidate(
     val confidence: Double,
+    /** The provider's overview, to tell same-named candidates apart. */
+    val description: String? = null,
     val id: Long,
     /** File candidates: the item. */
     @SerialName("item_id") val itemId: Long? = null,
@@ -200,6 +202,8 @@ data class Candidate(
     val source: String,
     /** A title to show: the provider's, or the episode's with its number. */
     val title: String,
+    /** The candidate's page at its provider, to check it against. */
+    val url: String? = null,
 )
 
 /** What the provider says about the settings, without anyone signing in. */

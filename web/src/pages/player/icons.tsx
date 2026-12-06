@@ -54,7 +54,7 @@ export const Next = () => (
   </svg>
 )
 
-export const Volume = ({ muted }: { muted: boolean }) => (
+export const Volume = ({ muted, low = false }: { muted: boolean; low?: boolean }) => (
   <svg {...props(22)}>
     <path d="M11 5L6 9H2v6h4l5 4z" />
     {muted ? (
@@ -62,7 +62,7 @@ export const Volume = ({ muted }: { muted: boolean }) => (
     ) : (
       <>
         <path d="M15.5 8.5a5 5 0 0 1 0 7" />
-        <path d="M19 5a10 10 0 0 1 0 14" />
+        {!low && <path d="M19 5a10 10 0 0 1 0 14" />}
       </>
     )}
   </svg>

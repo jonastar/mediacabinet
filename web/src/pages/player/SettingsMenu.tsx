@@ -1,4 +1,4 @@
-import { Flag } from './icons'
+import { ChevronRight, Flag } from './icons'
 import { NotBuilt } from './NotBuilt'
 import styles from './Player.module.css'
 
@@ -10,12 +10,14 @@ export function SettingsMenu({
   onSpeed,
   info,
   onInfo,
+  onShortcuts,
   onReport,
 }: {
   speed: number
   onSpeed: (speed: number) => void
   info: boolean
   onInfo: () => void
+  onShortcuts: () => void
   onReport: () => void
 }) {
   return (
@@ -55,6 +57,13 @@ export function SettingsMenu({
           <small>Codecs, bitrate, buffer, dropped frames (i)</small>
         </span>
         <span className={styles.switch} aria-hidden="true" />
+      </button>
+      <button type="button" className={styles.setting} role="menuitem" onClick={onShortcuts}>
+        <span>
+          Keyboard shortcuts
+          <small>Press ? to open them while watching</small>
+        </span>
+        <ChevronRight />
       </button>
       <button
         type="button"

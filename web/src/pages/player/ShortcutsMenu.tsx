@@ -1,0 +1,49 @@
+import { ChevronLeft } from './icons'
+import styles from './Player.module.css'
+
+/** The player's keys, opened from Settings or with `?`. */
+export function ShortcutsMenu({ episodes, onBack }: { episodes: boolean; onBack: () => void }) {
+  const keys: [string[], string][] = [
+    [['Space', 'K'], 'Play or pause'],
+    [['←'], 'Back 10 seconds'],
+    [['→'], 'Forward 30 seconds'],
+    [['↑', '↓'], 'Volume up or down'],
+    [['M'], 'Mute'],
+    [['F'], 'Full screen'],
+    [['C'], 'Subtitles'],
+    ...(episodes ? [[['E'], 'Episodes'] as [string[], string]] : []),
+    [['I'], 'Playback info'],
+    [['?'], 'These shortcuts'],
+    [['Esc'], 'Close a menu'],
+  ]
+  return (
+    <div
+      className={`${styles.menu} ${styles.menuSettings}`}
+      role="menu"
+      aria-label="Keyboard shortcuts"
+    >
+      <button
+        type="button"
+        className={`${styles.setting} ${styles.settingStart}`}
+        role="menuitem"
+        onClick={onBack}
+      >
+        <ChevronLeft />
+        Keyboard shortcuts
+      </button>
+      <div className={styles.sep} />
+      <dl className={styles.shortcuts}>
+        {keys.map(([combo, action]) => (
+          <div key={action}>
+            <dt>{action}</dt>
+            <dd>
+              {combo.map((k) => (
+                <kbd key={k}>{k}</kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}

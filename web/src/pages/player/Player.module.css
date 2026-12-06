@@ -303,6 +303,88 @@
   background: transparent;
 }
 
+/* Volume: the mute button, with a slider that opens on hover or focus. */
+.volume {
+  display: flex;
+  align-items: center;
+}
+
+.volumeSlider {
+  position: relative;
+  width: 0;
+  height: var(--touch-target);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  transition: width var(--duration-focus) ease;
+}
+
+.volume:hover .volumeSlider,
+.volume:focus-within .volumeSlider,
+.volume[data-shown] .volumeSlider {
+  width: 88px;
+  /* Room for the thumb's ring, which the overflow would clip. */
+  padding: 0 10px;
+}
+
+.volumeTrack {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.volumeSlider .range::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+.volumeSlider .range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+}
+
+/* Touch devices set the volume with their own buttons. */
+@media (hover: none) {
+  .volumeSlider {
+    display: none;
+  }
+}
+
+/* The keyboard shortcuts list: what each key does, then the key. */
+.shortcuts {
+  margin: 0;
+  padding: 0 10px 4px;
+}
+
+.shortcuts > div {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.shortcuts dd {
+  margin: 0;
+  display: flex;
+  gap: 4px;
+}
+
+.shortcuts kbd {
+  min-width: 26px;
+  padding: 2px 7px;
+  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 12px;
+  text-align: center;
+}
+
 /* Menus: popovers above the control bar, one at a time. */
 .menu {
   position: absolute;
@@ -1097,7 +1179,8 @@ a.episode:hover {
   .drawer,
   .controls,
   .chrome,
-  .upNext {
+  .upNext,
+  .volumeSlider {
     transition: none;
   }
 

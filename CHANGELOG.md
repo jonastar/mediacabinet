@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Web player: a volume slider beside the mute button, shown briefly whenever the volume changes (↑/↓ change it too), and the volume is remembered between videos.
+- Web player: Settings → Keyboard shortcuts lists the player's keys; `?` opens it too.
 - Review: each candidate links to its page on TMDB and shows its overview, to tell same-named results apart.
 - Security: users who aren't admins no longer see where files are on the server's disks (`root_path`, library folders and inbox are blank for them), and get only the type and IDs of each event on `/api/events`.
 - Security: `PUT`/`DELETE /api/items/{id}/status/{source}` needed only a sign-in when the source was `progress`, `played` or `play`; it's admin-only like other sources.

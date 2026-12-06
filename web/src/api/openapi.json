@@ -1459,6 +1459,7 @@
           "events"
         ],
         "summary": "The event outbox, from a cursor. With `Accept: text/event-stream` it streams\n(SSE, resumable with Last-Event-ID); otherwise it returns a page, long-polling\nwith `wait`. Consumers that keep their cursor never miss an event.",
+        "description": "Only admins (and API keys) get whole events. Other users get each event's\ntype and the IDs in it, enough to know what to reload: payloads can name\nfiles and folders on the server, and what admins did in Manage.",
         "operationId": "events",
         "parameters": [
           {

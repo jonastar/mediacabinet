@@ -485,8 +485,8 @@ async fn main() -> anyhow::Result<()> {
         transcode_env,
         benchmark_asked: Default::default(),
     })
-    .fallback(web::serve)
-    .layer(tower_http::trace::TraceLayer::new_for_http());
+    .fallback(web::serve);
+    let app = web::security_headers(app).layer(tower_http::trace::TraceLayer::new_for_http());
 
     let listener = tokio::net::TcpListener::bind(bind).await?;
     tracing::info!(%bind, data_dir = %data_dir.display(), "Media Cabinet listening");

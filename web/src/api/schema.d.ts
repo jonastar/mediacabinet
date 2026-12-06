@@ -588,6 +588,9 @@ export interface paths {
          * The event outbox, from a cursor. With `Accept: text/event-stream` it streams
          *     (SSE, resumable with Last-Event-ID); otherwise it returns a page, long-polling
          *     with `wait`. Consumers that keep their cursor never miss an event.
+         * @description Only admins (and API keys) get whole events. Other users get each event's
+         *     type and the IDs in it, enough to know what to reload: payloads can name
+         *     files and folders on the server, and what admins did in Manage.
          */
         get: operations["events"];
         put?: never;

@@ -16,7 +16,7 @@ use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
-use super::auth::Viewer;
+use super::auth::{Actor, Viewer, for_viewer};
 use super::catalog::LibraryQuery;
 use super::error::ErrorBody;
 use crate::AppState;
@@ -73,11 +73,11 @@ pub async fn list_movies(
 )]
 pub async fn movie_detail(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Actor(actor): Actor,
     Path(id): Path<i64>,
 ) -> Result<Json<MovieDetail>, ApiError> {
-    let user = Some(viewer.0);
-    Ok(Json(movies::movie_detail(&state.db, id, user).await?))
+    let detail = movies::movie_detail(&state.db, id, Some(actor.user)).await?;
+    Ok(Json(for_viewer(detail, actor.admin)))
 }
 
 #[derive(Deserialize, IntoParams)]

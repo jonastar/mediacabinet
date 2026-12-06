@@ -16,7 +16,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
 use super::activity::config_changed;
-use super::auth::{ActingUser, ApiKeyAuth};
+use super::auth::{ActingUser, Actor, ApiKeyAuth, for_viewer};
 use super::error::ErrorBody;
 use crate::AppState;
 
@@ -62,11 +62,13 @@ pub(crate) async fn resolve(state: &AppState, r: &str, q: &PositionQuery) -> Res
 )]
 pub async fn item(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     Path(r): Path<String>,
     Query(q): Query<PositionQuery>,
 ) -> Result<Json<ItemView>, ApiError> {
     let id = resolve(&state, &r, &q).await?;
-    Ok(Json(refs::item_view(&state.db, id, catalog::now()).await?))
+    let view = refs::item_view(&state.db, id, catalog::now()).await?;
+    Ok(Json(for_viewer(view, actor.admin)))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -85,6 +87,7 @@ pub struct GapsQuery {
 )]
 pub async fn gaps(
     State(state): State<AppState>,
+    Actor(actor): Actor,
     Path(r): Path<String>,
     Query(q): Query<GapsQuery>,
 ) -> Result<Json<Vec<Episode>>, ApiError> {
@@ -105,9 +108,8 @@ pub async fn gaps(
             .and_then(|v| ViewRef::parse(&v.id)),
     };
     let list = catalog::episodes(&state.db, id, default_view, None, catalog::now()).await?;
-    Ok(Json(
-        list.entries.into_iter().filter(|e| e.is_gap).collect(),
-    ))
+    let gaps: Vec<Episode> = list.entries.into_iter().filter(|e| e.is_gap).collect();
+    Ok(Json(for_viewer(gaps, actor.admin)))
 }
 
 #[derive(Deserialize, ToSchema)]

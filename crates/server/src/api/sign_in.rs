@@ -9,7 +9,7 @@
 
 use axum::Json;
 use axum::extract::{Form, Path, Query, State};
-use axum::http::header::{CONTENT_TYPE, LOCATION, SET_COOKIE};
+use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use cabinet_core::accounts::{self, User};
@@ -392,11 +392,17 @@ pub async fn posted_callback(
     );
     (
         StatusCode::OK,
-        [(CONTENT_TYPE, "text/html; charset=utf-8")],
+        [
+            (CONTENT_TYPE, "text/html; charset=utf-8"),
+            (CONTENT_SECURITY_POLICY, PAGE_CSP),
+        ],
         page,
     )
         .into_response()
 }
+
+/// The sign-in pages below run their own inline script and style, and nothing else.
+const PAGE_CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'";
 
 /// Closes a test sign-in's window once the page that opened it has the
 /// report's token, or shows the report in the window if that page is gone.
@@ -425,7 +431,10 @@ fn test_done(token: &str, clear_flow: HeaderValue) -> Response {
     // The token is base64url, safe in a script string.
     let mut response = (
         StatusCode::OK,
-        [(CONTENT_TYPE, "text/html; charset=utf-8")],
+        [
+            (CONTENT_TYPE, "text/html; charset=utf-8"),
+            (CONTENT_SECURITY_POLICY, PAGE_CSP),
+        ],
         PAGE.replace("TOKEN", token),
     )
         .into_response();

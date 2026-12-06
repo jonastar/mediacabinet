@@ -94,11 +94,12 @@ fn is_own_change(path: &str) -> bool {
     if path == "/api/activity/mine/watch" {
         return true;
     }
-    if path.starts_with("/api/series/") && path.ends_with("/view") {
-        return true;
-    }
-    path.starts_with("/api/items/")
-        && (path.ends_with("/progress") || path.ends_with("/played") || path.ends_with("/play"))
+    // Whole segments, so that `/api/items/4/status/progress` isn't one.
+    let parts: Vec<&str> = path.split('/').collect();
+    matches!(
+        parts.as_slice(),
+        ["", "api", "series", _, "view"] | ["", "api", "items", _, "progress" | "played" | "play"]
+    )
 }
 
 /// Changes a guest may not make, though other users may.
@@ -115,6 +116,7 @@ fn needs_admin(method: &Method, path: &str) -> bool {
             || (path.starts_with("/api/items/") && path.ends_with("/events"))
             || (path.starts_with("/api/files/") && path.ends_with("/probe"))
             || (path.starts_with("/api/libraries/") && path.ends_with("/inbox"))
+            || (path.starts_with("/api/libraries/") && path.ends_with("/placement-example"))
     } else {
         !is_own_change(path)
     }
@@ -274,6 +276,15 @@ impl FromRequestParts<AppState> for Actor {
     }
 }
 
+/// A response as the caller may see it: absolute paths on the server are for
+/// admins (`cabinet_core::server_paths`).
+pub fn for_viewer<T: cabinet_core::server_paths::HideServerPaths>(mut value: T, admin: bool) -> T {
+    if !admin {
+        value.hide_server_paths();
+    }
+    value
+}
+
 /// Who to credit with a change in the activity log: the signed-in user, or no
 /// one for an API key.
 pub struct ActingUser(pub Option<i64>);
@@ -352,6 +363,11 @@ mod tests {
         assert!(needs_admin(&Method::GET, "/api/items/4/events"));
         assert!(needs_admin(&Method::GET, "/api/files/3/probe"));
         assert!(needs_admin(&Method::GET, "/api/transcoding"));
+        assert!(needs_admin(
+            &Method::GET,
+            "/api/libraries/1/placement-example"
+        ));
+        assert!(!needs_admin(&Method::GET, "/api/libraries"));
         assert!(needs_admin(&Method::PUT, "/api/transcoding"));
         assert!(!needs_admin(&Method::GET, "/api/files/3/stream"));
         assert!(needs_admin(&Method::DELETE, "/api/files/3/links/4"));
@@ -360,6 +376,10 @@ mod tests {
         assert!(!needs_admin(&Method::PUT, "/api/series/1/view"));
         assert!(!needs_admin(&Method::PUT, "/api/items/4/progress"));
         assert!(!needs_admin(&Method::POST, "/api/items/4/play"));
+        assert!(needs_admin(&Method::PUT, "/api/items/4/status/progress"));
+        assert!(needs_admin(&Method::DELETE, "/api/items/4/status/played"));
+        assert!(needs_admin(&Method::PUT, "/api/items/4/status/play"));
+        assert!(needs_admin(&Method::PUT, "/api/series/1/x/view"));
         assert!(!needs_admin(&Method::DELETE, "/api/play/abc"));
         assert!(!needs_admin(&Method::POST, "/api/playlists"));
         assert!(!needs_admin(&Method::PATCH, "/api/me"));

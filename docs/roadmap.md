@@ -30,7 +30,7 @@ UI first, then the players, so the players are ported once.
 - [ ] Release the server, web UI and the Android, Tizen and webOS players (`docs/releasing.md`)
 - [ ] Offer the source of the bundled jellyfin-ffmpeg build (GPL) next to the release
 - [ ] A place for testers' feedback (GitHub issues, linked from the app)
-- [ ] Demo server: guest access, public domain and openly licensed content (Internet Archive films, Blender open movies with credit), transcoding limited, TMDB attribution
+- [ ] Demo server: guest access, public domain and openly licensed content (Internet Archive films, Blender open movies with credit), transcoding limited, TMDB attribution. First the "Before the demo goes public" items in `docs/security.md`
 - [ ] Website
 - [ ] Google Play closed test: new personal accounts need 12 testers for 14 days before production, so start it early
 - [ ] Samsung and LG: no invite-only beta like TestFlight; testers use TV mode (`/tv-mode/`) in the TV's browser, or developer mode (Samsung certificates are tied to each TV) until the stores accept the apps

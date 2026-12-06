@@ -10,6 +10,11 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Security: users who aren't admins no longer see where files are on the server's disks (`root_path`, library folders and inbox are blank for them), and get only the type and IDs of each event on `/api/events`.
+- Security: `PUT`/`DELETE /api/items/{id}/status/{source}` needed only a sign-in when the source was `progress`, `played` or `play`; it's admin-only like other sources.
+- Security: pages and API responses send a Content Security Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`.
+- Subtitles converted for a stream are converted once however many people ask at once, and at most two conversions run at a time.
+- Names can't differ from another user's only in case, as sign-in ignores case.
 - TMDB is asked at most twice a second, with searches and other requests someone is waiting on ahead of scans and refreshes; series with many seasons look up in a few requests instead of one per season, and TMDB's "slow down" is waited out instead of failing the scan.
 - A TMDB key ships built in, so new folders are identified without setting `CABINET_TMDB_KEY`, which now replaces it; Manage → General credits TMDB.
 - After creating the admin account, a short setup at `/onboard` makes libraries and adds their folders, names the server and says where Manage is; admins are taken there until they complete or skip it, and servers already in use skip it (`onboarded` on `/api/server-settings`).

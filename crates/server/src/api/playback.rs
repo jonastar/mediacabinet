@@ -387,7 +387,15 @@ pub struct SubtitleQuery {
     offset: f64,
 }
 
-/// Converts subtitles to WebVTT once, caching the result.
+/// Subtitle conversions running at once, across the server. Each can read a
+/// whole file, so requests for many tracks wait their turn.
+const SUBTITLE_CONVERSIONS: usize = 2;
+
+/// How long a request waits for its subtitles, queueing included.
+const SUBTITLE_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Converts subtitles to WebVTT once, caching the result. Requests for the same
+/// track share one conversion.
 async fn webvtt(
     state: &AppState,
     input: &FsPath,
@@ -397,16 +405,64 @@ async fn webvtt(
     if let Ok(text) = tokio::fs::read_to_string(&cache).await {
         return Ok(text);
     }
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(300),
-        Command::new(state.transcoder.ffmpeg())
-            .args(playback::webvtt_args(input, stream, 0.0))
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await
-    .map_err(|_| ApiError::Unavailable("Reading the subtitles took too long.".into()))?
-    .map_err(|e| ApiError::Unavailable(format!("can't run ffmpeg: {e}")))?;
+    tokio::time::timeout(SUBTITLE_WAIT, convert_once(state, input, stream, cache))
+        .await
+        .map_err(|_| ApiError::Unavailable("Reading the subtitles took too long.".into()))?
+}
+
+/// Tracks being converted, so a second request waits for the first.
+static CONVERTING: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<PathBuf, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+> = std::sync::LazyLock::new(Default::default);
+
+static CONVERSIONS: tokio::sync::Semaphore =
+    tokio::sync::Semaphore::const_new(SUBTITLE_CONVERSIONS);
+
+async fn convert_once(
+    state: &AppState,
+    input: &FsPath,
+    stream: Option<i64>,
+    cache: PathBuf,
+) -> Result<String, ApiError> {
+    let track = CONVERTING
+        .lock()
+        .unwrap()
+        .entry(cache.clone())
+        .or_default()
+        .clone();
+    let result = async {
+        let _track = track.lock().await;
+        // Done while this one waited.
+        if let Ok(text) = tokio::fs::read_to_string(&cache).await {
+            return Ok(text);
+        }
+        let _slot = CONVERSIONS
+            .acquire()
+            .await
+            .map_err(|_| ApiError::Unavailable("The server is shutting down.".into()))?;
+        convert(state, input, stream, &cache).await
+    }
+    .await;
+    let mut converting = CONVERTING.lock().unwrap();
+    // The map's own and this one: nobody else is waiting on it.
+    if std::sync::Arc::strong_count(&track) <= 2 {
+        converting.remove(&cache);
+    }
+    result
+}
+
+async fn convert(
+    state: &AppState,
+    input: &FsPath,
+    stream: Option<i64>,
+    cache: &FsPath,
+) -> Result<String, ApiError> {
+    let output = Command::new(state.transcoder.ffmpeg())
+        .args(playback::webvtt_args(input, stream, 0.0))
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|e| ApiError::Unavailable(format!("can't run ffmpeg: {e}")))?;
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr);
         return Err(ApiError::Conflict(format!(

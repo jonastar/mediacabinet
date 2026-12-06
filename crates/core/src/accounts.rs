@@ -143,6 +143,7 @@ pub async fn setup(pool: &SqlitePool, name: &str, password: &str) -> Result<User
     let name = check_name(name)?;
     let hash = hash_password(password.to_string()).await?;
     let admin = crate::catalog::ensure_default_user(pool).await?;
+    check_name_free(pool, &name, Some(admin)).await?;
     sqlx::query("UPDATE app_user SET name = ?, password_hash = ?, is_admin = 1 WHERE id = ?")
         .bind(&name)
         .bind(hash)
@@ -150,6 +151,26 @@ pub async fn setup(pool: &SqlitePool, name: &str, password: &str) -> Result<User
         .execute(pool)
         .await?;
     user(pool, admin).await
+}
+
+/// Names sign in whatever their case, so `Sam` and `sam` can't both be taken.
+/// `except` is the user being renamed.
+async fn check_name_free(
+    pool: &SqlitePool,
+    name: &str,
+    except: Option<i64>,
+) -> Result<(), AccountError> {
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM app_user WHERE name = ? COLLATE NOCASE AND id IS NOT ?)",
+    )
+    .bind(name)
+    .bind(except)
+    .fetch_one(pool)
+    .await?;
+    if taken {
+        return Err(AccountError::Invalid("That name is taken.".into()));
+    }
+    Ok(())
 }
 
 pub async fn user(pool: &SqlitePool, id: i64) -> Result<User, AccountError> {
@@ -178,6 +199,7 @@ pub async fn create(
     is_admin: bool,
 ) -> Result<User, AccountError> {
     let name = check_name(name)?;
+    check_name_free(pool, &name, None).await?;
     let hash = hash_password(password.to_string()).await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO app_user (name, password_hash, is_admin) VALUES (?, ?, ?) RETURNING id",
@@ -211,8 +233,10 @@ pub async fn update(
         ));
     }
     if let Some(name) = name {
+        let name = check_name(name)?;
+        check_name_free(pool, &name, Some(id)).await?;
         sqlx::query("UPDATE app_user SET name = ? WHERE id = ?")
-            .bind(check_name(name)?)
+            .bind(name)
             .bind(id)
             .execute(pool)
             .await
@@ -303,8 +327,13 @@ pub async fn login_device(
 
 async fn check_login(pool: &SqlitePool, name: &str, password: &str) -> Result<i64, AccountError> {
     let row: Option<(i64, Option<String>)> =
-        sqlx::query_as("SELECT id, password_hash FROM app_user WHERE name = ? COLLATE NOCASE")
-            .bind(name.trim())
+        // Names that differ only in case may be left from before they couldn't;
+        // the exact one wins.
+        sqlx::query_as(
+            "SELECT id, password_hash FROM app_user WHERE name = ?1 COLLATE NOCASE
+             ORDER BY name = ?1 DESC, id LIMIT 1",
+        )
+        .bind(name.trim())
             .fetch_optional(pool)
             .await?;
     let id = match row {

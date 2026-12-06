@@ -29,6 +29,7 @@ pub mod playback;
 pub mod playlists;
 pub mod refs;
 pub mod scan;
+pub mod server_paths;
 pub mod server_settings;
 pub mod settings;
 pub mod sign_in;

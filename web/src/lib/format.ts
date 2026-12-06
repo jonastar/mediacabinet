@@ -102,7 +102,8 @@ export function filesSummary(files: LinkedFile[], now = Date.now() / 1000): stri
   if (missing) {
     const seen =
       now - missing.last_seen < 86400 ? time(missing.last_seen) : shortDay(missing.last_seen)
-    return `${missing.root_path} · last seen ${seen}`
+    // Only admins get the folder.
+    return [missing.root_path, `last seen ${seen}`].filter(Boolean).join(' · ')
   }
   return null
 }

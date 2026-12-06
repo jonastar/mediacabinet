@@ -250,3 +250,42 @@ async fn media_tokens_end_with_their_session() {
             .is_none()
     );
 }
+
+#[tokio::test]
+async fn names_are_taken_whatever_their_case() {
+    let (_dir, pool) = db().await;
+    accounts::setup(&pool, "Admin", "long enough")
+        .await
+        .unwrap();
+    assert!(matches!(
+        accounts::create(&pool, "admin", "long enough", false).await,
+        Err(AccountError::Invalid(_))
+    ));
+    let sam = accounts::create(&pool, "sam", "long enough", false)
+        .await
+        .unwrap();
+    assert!(matches!(
+        accounts::update(&pool, sam.id, Some("ADMIN"), None, None).await,
+        Err(AccountError::Invalid(_))
+    ));
+    // Renaming to another case of one's own name is fine.
+    let renamed = accounts::update(&pool, sam.id, Some("Sam"), None, None)
+        .await
+        .unwrap();
+    assert_eq!(renamed.name, "Sam");
+
+    // Left from before: the exact name wins, and other cases still sign in.
+    sqlx::query("INSERT INTO app_user (name, password_hash) SELECT 'ADMIN', password_hash FROM app_user WHERE id = ?")
+        .bind(sam.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (exact, _) = accounts::login(&pool, "ADMIN", "long enough")
+        .await
+        .unwrap();
+    assert_eq!(exact.name, "ADMIN");
+    let (other, _) = accounts::login(&pool, "Admin", "long enough")
+        .await
+        .unwrap();
+    assert_eq!(other.name, "Admin");
+}

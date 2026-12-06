@@ -18,7 +18,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
 use super::activity::config_changed;
-use super::auth::{ActingUser, Viewer};
+use super::auth::{ActingUser, Actor, Viewer, for_viewer};
 use super::error::ErrorBody;
 use crate::AppState;
 
@@ -47,9 +47,15 @@ fn kind(kind: &str) -> Result<LibraryKind, ApiError> {
 
 /// Every library with its roots, file counts and scan state.
 #[utoipa::path(get, path = "/libraries", tag = "libraries", responses((status = 200, body = Vec<Library>)))]
-pub async fn list_libraries(State(state): State<AppState>) -> Result<Json<Vec<Library>>, ApiError> {
+pub async fn list_libraries(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+) -> Result<Json<Vec<Library>>, ApiError> {
     let libraries = library::list(&state.db).await?;
-    Ok(Json(with_progress(&state, libraries)))
+    Ok(Json(for_viewer(
+        with_progress(&state, libraries),
+        actor.admin,
+    )))
 }
 
 #[derive(Deserialize, IntoParams)]

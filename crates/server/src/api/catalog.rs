@@ -8,7 +8,7 @@ use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
-use super::auth::Viewer;
+use super::auth::{Actor, Viewer, for_viewer};
 use super::error::ErrorBody;
 use crate::AppState;
 
@@ -23,9 +23,12 @@ fn parse_view(view: &str) -> Result<ViewRef, ApiError> {
 /// Everything the home screen shows: continue watching, coming up, shows, and
 /// what needs attention.
 #[utoipa::path(get, path = "/home", tag = "catalog", responses((status = 200, body = Home)))]
-pub async fn home(State(state): State<AppState>, viewer: Viewer) -> Result<Json<Home>, ApiError> {
-    let user = Some(viewer.0);
-    Ok(Json(catalog::home(&state.db, user, catalog::now()).await?))
+pub async fn home(
+    State(state): State<AppState>,
+    Actor(actor): Actor,
+) -> Result<Json<Home>, ApiError> {
+    let home = catalog::home(&state.db, Some(actor.user), catalog::now()).await?;
+    Ok(Json(for_viewer(home, actor.admin)))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -63,13 +66,11 @@ pub async fn list_series(
 )]
 pub async fn series_detail(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Actor(actor): Actor,
     Path(id): Path<i64>,
 ) -> Result<Json<SeriesDetail>, ApiError> {
-    let user = Some(viewer.0);
-    Ok(Json(
-        catalog::series_detail(&state.db, id, user, catalog::now()).await?,
-    ))
+    let detail = catalog::series_detail(&state.db, id, Some(actor.user), catalog::now()).await?;
+    Ok(Json(for_viewer(detail, actor.admin)))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -93,15 +94,13 @@ pub struct EpisodesQuery {
 )]
 pub async fn series_episodes(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Actor(actor): Actor,
     Path(id): Path<i64>,
     Query(query): Query<EpisodesQuery>,
 ) -> Result<Json<EpisodeList>, ApiError> {
     let view = query.view.as_deref().map(parse_view).transpose()?;
-    let user = Some(viewer.0);
-    Ok(Json(
-        catalog::episodes(&state.db, id, view, user, catalog::now()).await?,
-    ))
+    let list = catalog::episodes(&state.db, id, view, Some(actor.user), catalog::now()).await?;
+    Ok(Json(for_viewer(list, actor.admin)))
 }
 
 #[derive(Deserialize, ToSchema)]

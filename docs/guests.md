@@ -55,3 +55,4 @@ A guest is removed:
 
 - Limits per address on how many guests can be made, or how many streams one guest can run.
 - Starting new guests with some watch history, so Up next and Continue watching aren't empty on a first visit.
+- Stream limits and rate limits, and the rest of what a public server needs: `docs/security.md`.

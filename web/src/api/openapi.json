@@ -12743,7 +12743,8 @@
           "version",
           "min_app_version",
           "min_app_versions",
-          "guest_access"
+          "guest_access",
+          "show_calendar"
         ],
         "properties": {
           "guest_access": {
@@ -12769,6 +12770,10 @@
             ],
             "description": "The address people reach this server at, when an admin has set one. An\napp connected some other way (an address on the home network) may\noffer it."
           },
+          "show_calendar": {
+            "type": "boolean",
+            "description": "Show the calendar; an admin can hide it for everyone."
+          },
           "version": {
             "type": "string"
           }
@@ -12782,7 +12787,8 @@
           "public_url_from_env",
           "request_url",
           "motd_tone",
-          "onboarded"
+          "onboarded",
+          "show_calendar"
         ],
         "properties": {
           "motd": {
@@ -12828,6 +12834,10 @@
           "request_url": {
             "type": "string",
             "description": "The address this request came to, to suggest."
+          },
+          "show_calendar": {
+            "type": "boolean",
+            "description": "The calendar, and Home's week of airings, are shown."
           }
         }
       },
@@ -12887,6 +12897,13 @@
               "null"
             ],
             "description": "Like `https://media.example.com`; blank to go by each request's address."
+          },
+          "show_calendar": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Show the calendar, and Home's week of airings, to everyone."
           }
         }
       },

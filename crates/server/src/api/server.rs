@@ -83,6 +83,8 @@ pub struct ServerSettings {
     /// The first-run setup at `/onboard` is finished or skipped. Until then the
     /// web app takes admins there.
     onboarded: bool,
+    /// The calendar, and Home's week of airings, are shown.
+    show_calendar: bool,
 }
 
 #[utoipa::path(
@@ -106,6 +108,7 @@ pub async fn settings(
         motd_changed_at: saved.motd_changed_at,
         motd: saved.motd,
         onboarded: saved.onboarded,
+        show_calendar: saved.show_calendar,
     }))
 }
 

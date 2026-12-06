@@ -25,6 +25,7 @@ import { PlayerPage } from './pages/PlayerPage'
 import { OnboardPage } from './pages/OnboardPage'
 import { Failed } from './components/Status'
 import { BootScreen } from './components/Brand'
+import { useShowCalendar } from './lib/serverInfo'
 
 function Page({ path, admin }: { path: string; admin: boolean }) {
   if (path === '/manage' || path.startsWith('/manage/')) {
@@ -51,7 +52,7 @@ function Page({ path, admin }: { path: string; admin: boolean }) {
     return <ActivityPage />
   }
   if (path === '/calendar') {
-    return <CalendarPage />
+    return <CalendarRoute />
   }
   if (path === '/search') {
     return <SearchPage />
@@ -93,6 +94,15 @@ function Page({ path, admin }: { path: string; admin: boolean }) {
     )
   }
   return <NotFoundPage />
+}
+
+/** The calendar, unless an admin has hidden it. */
+function CalendarRoute() {
+  const show = useShowCalendar()
+  if (show === null) {
+    return null
+  }
+  return show ? <CalendarPage /> : <NotFoundPage />
 }
 
 checkSession()

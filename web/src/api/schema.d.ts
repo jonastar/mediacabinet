@@ -4412,6 +4412,8 @@ export interface components {
              *     offer it.
              */
             public_url?: string | null;
+            /** @description Show the calendar; an admin can hide it for everyone. */
+            show_calendar: boolean;
             version: string;
         };
         ServerSettings: {
@@ -4439,6 +4441,8 @@ export interface components {
             public_url_from_env: boolean;
             /** @description The address this request came to, to suggest. */
             request_url: string;
+            /** @description The calendar, and Home's week of airings, are shown. */
+            show_calendar: boolean;
         };
         /** @description What to change; `None` leaves a setting as it is, and blank text clears it. */
         ServerSettingsChanges: {
@@ -4458,6 +4462,8 @@ export interface components {
             onboarded?: boolean | null;
             /** @description Like `https://media.example.com`; blank to go by each request's address. */
             public_url?: string | null;
+            /** @description Show the calendar, and Home's week of airings, to everyone. */
+            show_calendar?: boolean | null;
         };
         SetMonitor: {
             /** @description `null` inherits from the parent (an episode from its series). */

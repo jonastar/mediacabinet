@@ -17,10 +17,8 @@ interface NavItem {
   icon: ReactNode
 }
 
-const WATCH_NAV: NavItem[] = [
-  { to: '/', label: 'Home', icon: <HomeIcon /> },
-  { to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> },
-]
+const HOME: NavItem = { to: '/', label: 'Home', icon: <HomeIcon /> }
+const CALENDAR: NavItem = { to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> }
 
 const LIBRARY_ICONS: Record<LibraryKind, ReactNode> = {
   tv: <TvIcon />,
@@ -96,14 +94,14 @@ function MainSidebar({ path }: { path: string }) {
   const server = useApi('server-info', api.serverInfo)
   useLiveEvents(['server.changed'], server.reload)
   const name = server.data?.name
+  const showCalendar = server.data?.show_calendar
 
   return (
     <nav aria-label="Main" className={styles.sidebar}>
       {/* The default name would only repeat the wordmark above. */}
       {name && name !== 'Media Cabinet' && <ServerName name={name} />}
-      {WATCH_NAV.map((item) => (
-        <NavLink key={item.to} item={item} path={path} />
-      ))}
+      <NavLink item={HOME} path={path} />
+      {showCalendar && <NavLink item={CALENDAR} path={path} />}
       {libraries.data && libraries.data.length > 0 && (
         <>
           <div className={styles.divider} />

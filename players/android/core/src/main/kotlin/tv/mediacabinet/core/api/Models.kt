@@ -2244,6 +2244,8 @@ data class ServerInfo(
      * offer it.
      */
     @SerialName("public_url") val publicUrl: String? = null,
+    /** Show the calendar; an admin can hide it for everyone. */
+    @SerialName("show_calendar") val showCalendar: Boolean = false,
     val version: String,
 )
 
@@ -2272,6 +2274,8 @@ data class ServerSettings(
     @SerialName("public_url_from_env") val publicUrlFromEnv: Boolean = false,
     /** The address this request came to, to suggest. */
     @SerialName("request_url") val requestUrl: String,
+    /** The calendar, and Home's week of airings, are shown. */
+    @SerialName("show_calendar") val showCalendar: Boolean = false,
 )
 
 /** What to change; `None` leaves a setting as it is, and blank text clears it. */
@@ -2290,6 +2294,8 @@ data class ServerSettingsChanges(
     val onboarded: Boolean? = null,
     /** Like `https://media.example.com`; blank to go by each request's address. */
     @SerialName("public_url") val publicUrl: String? = null,
+    /** Show the calendar, and Home's week of airings, to everyone. */
+    @SerialName("show_calendar") val showCalendar: Boolean? = null,
 )
 
 @Serializable

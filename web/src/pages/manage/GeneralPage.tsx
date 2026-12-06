@@ -252,6 +252,43 @@ function Banner({
   )
 }
 
+/** Which pages everyone sees. Saves on change. */
+function Pages({ settings: s, onSaved }: { settings: ServerSettings; onSaved: () => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const toggle = async (show: boolean) => {
+    const failed = await save({ show_calendar: show })
+    setError(failed)
+    if (!failed) {
+      onSaved()
+    }
+  }
+  return (
+    <SectionCard id="pages" title="Pages" description="What everyone sees in the web app.">
+      <div className={ui.section}>
+        <label className={ui.check}>
+          <input
+            type="checkbox"
+            checked={s.show_calendar}
+            onChange={(e) => toggle(e.target.checked)}
+          />
+          <span>
+            Show the calendar
+            <span className={ui.muted}>
+              The Calendar page, and the week of airings on Home. Turn it off if nobody here follows
+              shows as they air.
+            </span>
+          </span>
+        </label>
+        {error && (
+          <p className={ui.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </SectionCard>
+  )
+}
+
 /** Where the data comes from, as TMDB's terms ask (logo and notice). */
 function Credits() {
   return (
@@ -300,6 +337,7 @@ export function GeneralPage() {
             saved={saved === 'motd'}
             onSaved={done('motd')}
           />
+          <Pages settings={s} onSaved={settings.reload} />
           {updates.error && <Failed error={updates.error} onRetry={updates.reload} />}
           {updates.data && <Updates updates={updates.data} onReload={updates.reload} />}
         </>

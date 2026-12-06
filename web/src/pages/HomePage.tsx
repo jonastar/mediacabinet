@@ -22,6 +22,7 @@ import { useMode } from '../lib/prefs'
 import { Link } from '../components/Link'
 import { ActivityList } from '../components/ActivityFeed'
 import { useUser } from '../lib/session'
+import { useShowCalendar } from '../lib/serverInfo'
 import styles from './HomePage.module.css'
 import { LOCALE } from '../core/locale'
 
@@ -44,6 +45,7 @@ function leftLine(c: ContinueItem) {
 
 export function HomePage() {
   const [mode] = useMode()
+  const showCalendar = useShowCalendar()
   const home = useApi('home', api.home)
   useLiveEvents(
     [
@@ -70,7 +72,7 @@ export function HomePage() {
   return (
     <div className={styles.page}>
       <UpNext home={data} />
-      <ThisWeek home={data} />
+      {showCalendar && <ThisWeek home={data} />}
       <RecentlyAdded home={data} />
       <FriendsWatching />
       {data.movies.length > 0 && (
@@ -118,22 +120,21 @@ function backdropOf(home: Home, seriesId: number) {
   return show ? artworkUrl(show, 'backdrop') : null
 }
 
-/** The next episode of each series in progress, most recently watched first. */
+/** The next episode of each series in progress, most recently watched first. Hidden while there's nothing. */
 function UpNext({ home }: { home: Home }) {
+  if (home.keep_watching.length === 0) {
+    return null
+  }
   return (
     <section aria-labelledby="home-up-next" className={styles.section}>
       <div className={styles.sectionHead}>
         <h2 id="home-up-next">Up next</h2>
       </div>
-      {home.keep_watching.length > 0 ? (
-        <div className={`${styles.rail} ${styles.upNextRail}`}>
-          {home.keep_watching.slice(0, RAIL_LIMIT).map((c) => (
-            <UpNextCard key={c.series_id} item={c} home={home} />
-          ))}
-        </div>
-      ) : (
-        <p className={styles.muted}>Nothing in progress. Pick something from your shows below.</p>
-      )}
+      <div className={`${styles.rail} ${styles.upNextRail}`}>
+        {home.keep_watching.slice(0, RAIL_LIMIT).map((c) => (
+          <UpNextCard key={c.series_id} item={c} home={home} />
+        ))}
+      </div>
     </section>
   )
 }

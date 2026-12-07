@@ -71,14 +71,14 @@ export function filesSummary(files: LinkedFile[], now = Date.now() / 1000): stri
   const present = files.filter((f) => f.status === 'present')
   if (present.length > 1) {
     const versions = present.map((f) =>
-      [resolution(f.height), hdrName(f.hdr_format)].filter(Boolean).join(' '),
+      [resolution(f.height, f.width), hdrName(f.hdr_format)].filter(Boolean).join(' '),
     )
     return `${present.length} versions · ${versions.join(', ')}`
   }
   if (present.length === 1) {
     const f = present[0]
     return [
-      [resolution(f.height), hdrName(f.hdr_format), codecName(f.video_codec)]
+      [resolution(f.height, f.width), hdrName(f.hdr_format), codecName(f.video_codec)]
         .filter(Boolean)
         .join(' '),
       bytes(f.size),
@@ -99,7 +99,8 @@ export function filesSummary(files: LinkedFile[], now = Date.now() / 1000): stri
 /** `1080p · H.264`: what a file is, without its size. */
 export function fileLabel(f: LinkedFile): string {
   return (
-    [resolution(f.height), codecName(f.video_codec)].filter(Boolean).join(' · ') || 'Unknown format'
+    [resolution(f.height, f.width), codecName(f.video_codec)].filter(Boolean).join(' · ') ||
+    'Unknown format'
   )
 }
 

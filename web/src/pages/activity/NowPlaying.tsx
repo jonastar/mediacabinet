@@ -32,13 +32,15 @@ function videoLine(d: Detail): [string, string] | null {
     return null
   }
   const hdr = s.hdr_format ? s.hdr_format.toUpperCase().replace('_', ' ') : null
-  const from = [resolution(s.height), hdr, codecName(s.video_codec)].filter(Boolean).join(' ')
+  const from = [resolution(s.height, s.width), hdr, codecName(s.video_codec)]
+    .filter(Boolean)
+    .join(' ')
   const out = d.output
   let to: string = MODE_NAMES.direct
   if (out && out.video_encoder) {
     const notes = [out.tonemap && 'tone-mapped', out.burned_subtitle && 'subtitles burned in']
     const note = notes.filter(Boolean).join(', ')
-    to = `${resolution(out.height)} ${codecName(out.video_codec)} (${out.video_encoder})`
+    to = `${resolution(out.height, out.width)} ${codecName(out.video_codec)} (${out.video_encoder})`
     to += note ? `, ${note}` : ''
   } else if (out) {
     to = 'Copied'

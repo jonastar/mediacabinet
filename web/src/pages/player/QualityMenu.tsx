@@ -25,10 +25,10 @@ function streams(plan: PlayPlan): Stream[] {
   const video: Stream = {
     name: 'Video',
     what: videoCopied
-      ? join([codecName(v.video_codec), resolution(v.height)])
+      ? join([codecName(v.video_codec), resolution(v.height, v.width)])
       : join([
           join([codecName(v.video_codec), codecName(out.video_codec)], ' → '),
-          resolution(out.height),
+          resolution(out.height, out.width),
         ]),
     copied: videoCopied,
   }
@@ -75,7 +75,12 @@ export function QualityMenu({
 }) {
   const v = plan.version
   const sent = streams(plan)
-  const original = join([resolution(v.height), codecName(v.video_codec)])
+  const mbps = v.duration_seconds ? (v.size * 8) / v.duration_seconds / 1e6 : null
+  const original = join([
+    resolution(v.height, v.width),
+    codecName(v.video_codec),
+    !!mbps && `${mbps < 10 ? mbps.toFixed(1) : Math.round(mbps)} Mbps`,
+  ])
   return (
     <div className={`${styles.menu} ${styles.menuQuality}`} role="menu" aria-label="Quality">
       {versions.length > 1 && (

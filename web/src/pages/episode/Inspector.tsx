@@ -16,7 +16,7 @@ function linkMeta(f: LinkedFile) {
   const source = f.link_source === 'user' ? 'user' : `${f.link_source} ${f.confidence.toFixed(2)}`
   return [
     `edition: ${f.edition ?? '—'}`,
-    [resolution(f.height), f.video_codec, f.hdr_format].filter(Boolean).join(' '),
+    [resolution(f.height, f.width), f.video_codec, f.hdr_format].filter(Boolean).join(' '),
     f.status === 'present' ? bytes(f.size) : f.status,
     source,
     f.pinned ? 'pinned' : null,

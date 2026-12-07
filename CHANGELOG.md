@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Video sizes count the width as well as the height, so a 3840×1600 film shows as 4K rather than 1440p; Original in the player's quality menu shows its bitrate.
 - Security: after 10 wrong passwords in 15 minutes, an account's password sign-in (web, devices, confirming another account, changing the password) is refused for a while with 429, even with the right password.
 - Changing an account (from Account, Manage → Users or a settings file) is all or nothing: a refused change, such as a taken name, no longer keeps the other fields it came with.
 - `DELETE /api/items/{id}/status/{source}` takes a reference such as `tmdb:123` and `?ordering=&episode=`, as `PUT` does.

@@ -4525,6 +4525,8 @@ export interface components {
             /** Format: int64 */
             height?: number | null;
             video_codec?: string | null;
+            /** Format: int64 */
+            width?: number | null;
         };
         StateCounts: {
             /** Format: int64 */
@@ -4667,6 +4669,11 @@ export interface components {
             video_codec?: string | null;
             /** @description The H.264 encoder (`libx264`, `h264_nvenc`…); none when the video is copied. */
             video_encoder?: string | null;
+            /**
+             * Format: int64
+             * @description The width the video is encoded at; the file's own when copied.
+             */
+            width?: number | null;
         };
         /** @description How an HLS session is doing on the server, for the player's stats. */
         StreamStats: {

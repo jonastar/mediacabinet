@@ -2361,6 +2361,7 @@ data class Source(
     @SerialName("hdr_format") val hdrFormat: String? = null,
     val height: Long? = null,
     @SerialName("video_codec") val videoCodec: String? = null,
+    val width: Long? = null,
 )
 
 @Serializable
@@ -2482,6 +2483,8 @@ data class StreamOutput(
     @SerialName("video_codec") val videoCodec: String? = null,
     /** The H.264 encoder (`libx264`, `h264_nvenc`…); none when the video is copied. */
     @SerialName("video_encoder") val videoEncoder: String? = null,
+    /** The width the video is encoded at; the file's own when copied. */
+    val width: Long? = null,
 )
 
 /** How an HLS session is doing on the server, for the player's stats. */

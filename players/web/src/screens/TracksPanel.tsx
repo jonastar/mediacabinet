@@ -20,7 +20,7 @@ interface QualityItem {
  * disabled where the remote would stop on it.
  */
 function qualityOptions(plan: PlayPlan, choice: PlayChoice): QualityItem[] {
-  const own = plan.version.height ? ` (${resolution(plan.version.height)})` : ''
+  const own = plan.version.height ? ` (${resolution(plan.version.height, plan.version.width)})` : ''
   if (plan.qualities) {
     const offered = plan.qualities.filter((q) => !q.unavailable || q.id === plan.quality)
     return offered.map((q) => ({

@@ -50,6 +50,6 @@ export function qualityLabel(plan: PlayPlan): string {
   if (picked && picked.id !== 'original') {
     return picked.label
   }
-  const own = resolution(plan.version.height)
+  const own = resolution(plan.version.height, plan.version.width)
   return own ? `Original · ${own}` : 'Original'
 }

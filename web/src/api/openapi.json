@@ -13145,6 +13145,13 @@
               "string",
               "null"
             ]
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -13569,6 +13576,14 @@
               "null"
             ],
             "description": "The H.264 encoder (`libx264`, `h264_nvenc`…); none when the video is copied."
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The width the video is encoded at; the file's own when copied."
           }
         }
       },

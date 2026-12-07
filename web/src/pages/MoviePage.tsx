@@ -34,7 +34,7 @@ const SHORT_HDR: Record<string, string> = { dolby_vision: 'DV', hdr10: 'HDR10', 
 /** `Extended · 2160p`. */
 function versionName(f: LinkedFile) {
   return (
-    [f.edition, resolution(f.height), f.part ? `part ${f.part}` : null]
+    [f.edition, resolution(f.height, f.width), f.part ? `part ${f.part}` : null]
       .filter(Boolean)
       .join(' · ') || 'Main version'
   )
@@ -42,7 +42,7 @@ function versionName(f: LinkedFile) {
 
 /** `4K DV`, for the Play button. */
 function shortName(f: LinkedFile) {
-  const height = resolution(f.height)
+  const height = resolution(f.height, f.width)
   return (
     [height === '2160p' ? '4K' : height, f.hdr_format ? SHORT_HDR[f.hdr_format] : null]
       .filter(Boolean)
@@ -116,7 +116,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
 
   const viewerFacts = folderVideo
     ? facts(
-        { label: 'File', value: present[0] && resolution(present[0].height) },
+        { label: 'File', value: present[0] && resolution(present[0].height, present[0].width) },
         { label: 'Size', value: present[0] && bytes(present[0].size) },
       )
     : facts(

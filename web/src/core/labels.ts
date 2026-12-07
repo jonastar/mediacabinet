@@ -67,13 +67,26 @@ export function bytes(n: number): string {
   return `${Math.max(1, Math.round(n / 1e3))} KB`
 }
 
-export function resolution(height: number | null | undefined): string | null {
+/**
+ * The size as people say it: `4K`, `1080p`. A wide film cropped to 3840×1600 is
+ * still 4K, so the width counts as much as the height.
+ */
+export function resolution(
+  height: number | null | undefined,
+  width?: number | null,
+): string | null {
   if (!height) {
     return null
   }
+  // Portrait video counts by its short side, like landscape.
+  const short = width ? Math.min(width, height) : height
+  const long = width ? Math.max(width, height) : 0
   const steps = [2160, 1440, 1080, 720, 576, 480]
-  const step = steps.find((s) => height >= s * 0.9)
-  return `${step ?? height}p`
+  const step = steps.find((s) => short >= s * 0.9 || long >= ((s * 16) / 9) * 0.9)
+  if (step === 2160) {
+    return '4K'
+  }
+  return `${step ?? short}p`
 }
 
 /** The heights a stream can be converted down to; `null` is the file as it is. */
@@ -145,7 +158,7 @@ export function subtitleLabel(track: Version['subtitles'][number], index: number
 
 export function versionLabel(v: Version): string {
   const parts = [
-    resolution(v.height),
+    resolution(v.height, v.width),
     v.hdr_format ? v.hdr_format.toUpperCase().replace('_', ' ') : null,
     codecName(v.video_codec),
     bytes(v.size),

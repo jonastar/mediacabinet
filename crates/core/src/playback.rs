@@ -349,13 +349,25 @@ impl Version {
 
     /// The height the video plays at, scaled to fit `preset`.
     fn height_in(&self, preset: &Preset) -> Option<i64> {
+        let h = self.height?;
+        Some(((h as f64 * self.scale_in(preset)?) as i64) & !1)
+    }
+
+    /// The width the video plays at, scaled to fit `preset`.
+    fn width_in(&self, preset: &Preset) -> Option<i64> {
+        let w = self.width.filter(|w| *w > 0)?;
+        Some(((w as f64 * self.scale_in(preset)?) as i64) & !1)
+    }
+
+    /// How much the video shrinks to fit `preset`; never above 1.
+    fn scale_in(&self, preset: &Preset) -> Option<f64> {
         let (w, h) = (self.width.unwrap_or(0), self.height?);
         let (box_w, box_h) = self.box_for(preset);
         let mut scale = (box_h as f64 / h as f64).min(1.0);
         if w > 0 {
             scale = scale.min(box_w as f64 / w as f64);
         }
-        Some(((h as f64 * scale) as i64) & !1)
+        Some(scale)
     }
 
     /// Whether `preset` changes anything: a smaller size or a lower bitrate.
@@ -1136,6 +1148,8 @@ pub struct StreamOutput {
     pub video_encoder: Option<String>,
     /// The height the video is encoded at; the file's own when copied.
     pub height: Option<i64>,
+    /// The width the video is encoded at; the file's own when copied.
+    pub width: Option<i64>,
     /// The encoder's bitrate ceiling, in kbit/s.
     pub max_bitrate_kbps: Option<u32>,
     pub tonemap: bool,
@@ -1170,6 +1184,7 @@ pub fn stream_output(version: &Version, decision: &Decision, accel: &Accel) -> S
         video_codec: version.video_codec.clone(),
         video_encoder: None,
         height: version.height,
+        width: version.width,
         max_bitrate_kbps: None,
         tonemap: false,
         tonemapper: None,
@@ -1190,6 +1205,7 @@ pub fn stream_output(version: &Version, decision: &Decision, accel: &Accel) -> S
         output.video_codec = Some("h264".into());
         output.video_encoder = Some(hw.encoder().into());
         output.height = version.height_in(preset).or(Some(preset.height));
+        output.width = version.width_in(preset);
         output.max_bitrate_kbps = Some(preset.video_kbps);
         output.tonemap = *tonemap;
         output.tonemapper = tonemap.then(|| accel.tonemapper.name().into());

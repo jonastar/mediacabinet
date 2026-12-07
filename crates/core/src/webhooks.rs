@@ -97,10 +97,16 @@ struct WebhookRow {
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Webhook>, WebhookError> {
+    read(pool, None).await
+}
+
+/// Every webhook, or just the one with ID `only`.
+async fn read(pool: &SqlitePool, only: Option<i64>) -> Result<Vec<Webhook>, WebhookError> {
     let rows: Vec<WebhookRow> = sqlx::query_as(
         "SELECT id, name, url, event_types, enabled, cursor, failures, next_attempt_at, last_error,
-                last_delivered_at, created_at FROM webhook ORDER BY id",
+                last_delivered_at, created_at FROM webhook WHERE ?1 IS NULL OR id = ?1 ORDER BY id",
     )
+    .bind(only)
     .fetch_all(pool)
     .await?;
     let mut out = Vec::new();
@@ -145,7 +151,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Webhook>, WebhookError> {
 }
 
 async fn get(pool: &SqlitePool, id: i64) -> Result<Webhook, WebhookError> {
-    list(pool)
+    read(pool, Some(id))
         .await?
         .into_iter()
         .find(|w| w.id == id)
@@ -154,8 +160,9 @@ async fn get(pool: &SqlitePool, id: i64) -> Result<Webhook, WebhookError> {
 
 pub async fn create(pool: &SqlitePool, input: WebhookInput) -> Result<NewWebhook, WebhookError> {
     let url = input.url.unwrap_or_default();
-    check_url(&url)?;
-    let secret = crate::apikeys::random_secret().replacen("mc_", "whsec_", 1);
+    let url = url.trim();
+    check_url(url)?;
+    let secret = format!("whsec_{}", crate::apikeys::random_token());
     let cursor = if input.from_start {
         0
     } else {
@@ -166,7 +173,7 @@ pub async fn create(pool: &SqlitePool, input: WebhookInput) -> Result<NewWebhook
          VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(input.name.unwrap_or_default().trim())
-    .bind(url.trim())
+    .bind(url)
     .bind(json!(input.event_types.unwrap_or_default()).to_string())
     .bind(&secret)
     .bind(cursor)
@@ -185,7 +192,8 @@ pub async fn update(
     input: WebhookInput,
 ) -> Result<Webhook, WebhookError> {
     get(pool, id).await?;
-    if let Some(url) = &input.url {
+    let url = input.url.as_deref().map(str::trim);
+    if let Some(url) = url {
         check_url(url)?;
     }
     sqlx::query(
@@ -196,7 +204,7 @@ pub async fn update(
          WHERE id = ?",
     )
     .bind(input.name.map(|n| n.trim().to_string()))
-    .bind(input.url.map(|u| u.trim().to_string()))
+    .bind(url)
     .bind(input.event_types.map(|t| json!(t).to_string()))
     .bind(input.enabled)
     .bind(id)
@@ -295,13 +303,18 @@ impl Deliverer {
         let mut delivered = 0;
         for (id, url, types, secret, cursor, failures) in due {
             let types: Vec<String> = serde_json::from_str(&types).unwrap_or_default();
+            // Taken first, so an event added after the batch is read is never
+            // skipped as unwanted.
+            let newest = events::latest(&self.pool).await?;
             let batch = events::since(&self.pool, cursor, BATCH, &types).await?;
             if batch.is_empty() {
                 // Skip past events this subscription doesn't want.
                 let skipped: Option<i64> = sqlx::query_scalar(
-                    "SELECT max(id) FROM (SELECT id FROM event WHERE id > ? ORDER BY id LIMIT ?)",
+                    "SELECT max(id) FROM
+                         (SELECT id FROM event WHERE id > ? AND id <= ? ORDER BY id LIMIT ?)",
                 )
                 .bind(cursor)
+                .bind(newest)
                 .bind(SCAN)
                 .fetch_one(&self.pool)
                 .await?;

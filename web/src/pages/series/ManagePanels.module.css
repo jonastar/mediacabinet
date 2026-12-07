@@ -121,6 +121,27 @@
   color: var(--state-missing-text);
 }
 
+.location {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.wrap {
+  flex-wrap: wrap;
+}
+
+/* The whole row: across the panels' grid, or a line of its own in a wrapping row. */
+.fullWidth {
+  grid-column: 1 / -1;
+  flex: 1 1 100%;
+}
+
 .ordering {
   display: flex;
   flex-direction: column;

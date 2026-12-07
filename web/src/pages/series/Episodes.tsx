@@ -18,7 +18,13 @@ import { Progress } from '../../components/Progress'
 import { Segmented } from '../../components/Segmented'
 import { airDayLabel } from '../../lib/format'
 import { useEpisodeLayout } from '../../lib/prefs'
-import { episodeView, groupBySeason, type EpisodeView, type SeasonGroup } from './episodeView'
+import {
+  episodeView,
+  groupBySeason,
+  withIds,
+  type EpisodeView,
+  type SeasonGroup,
+} from './episodeView'
 import styles from './Episodes.module.css'
 
 const played = (e: Episode) => e.watch?.played ?? false
@@ -75,19 +81,8 @@ export function Episodes({
 
   const selectable = (list: SeasonGroup[]) =>
     list.flatMap((g) => g.views.map((v) => v.episode)).filter((e) => !isUpcoming(e))
-  const setChosen = (ids: number[], on: boolean) => {
-    setSelected((current) => {
-      const next = new Set(current)
-      for (const id of ids) {
-        if (on) {
-          next.add(id)
-        } else {
-          next.delete(id)
-        }
-      }
-      return next
-    })
-  }
+  const setChosen = (ids: number[], on: boolean) =>
+    setSelected((current) => withIds(current, ids, on))
   const chosen = entries.filter((e) => selected.has(e.item_id))
   const stopSelecting = () => {
     setSelecting(false)
@@ -393,8 +388,8 @@ function WatchedToggle({
 }
 
 /** Light over a picture or a tinted placeholder; dim on an empty one. */
-const numberColor = (v: EpisodeView) =>
-  v.hasArt || v.episode.artwork.includes('still') ? 'rgba(255, 255, 255, 0.92)' : '#5C6270'
+const numberTone = (v: EpisodeView) =>
+  v.hasArt || v.episode.artwork.includes('still') ? styles.numberLight : styles.numberDim
 
 function EpisodeTitle({ v, episodeLink, selecting }: EpisodeProps) {
   const e = v.episode
@@ -433,9 +428,7 @@ function EpisodeRow(props: EpisodeProps) {
         />
       )}
       <Still v={v} selecting={selecting} className={styles.still}>
-        <span className={styles.stillNumber} style={{ color: numberColor(v) }}>
-          {v.label}
-        </span>
+        <span className={`${styles.stillNumber} ${numberTone(v)}`}>{v.label}</span>
       </Still>
       <span className={styles.text}>
         <span className={styles.titleLine}>
@@ -486,9 +479,7 @@ function EpisodeCard(props: EpisodeProps) {
             <Badge badge={v.badge} small />
           </span>
         </span>
-        <span className={styles.cardNumber} style={{ color: numberColor(v) }}>
-          {v.label}
-        </span>
+        <span className={`${styles.cardNumber} ${numberTone(v)}`}>{v.label}</span>
       </Still>
       <span className={styles.cardText}>
         <span className={styles.cardTitleLine}>

@@ -8,6 +8,7 @@ import {
 } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { LOCALE } from '../../core/locale'
+import { ServerFolders } from './FolderBrowser'
 import { FolderLayout } from './FolderLayout'
 import styles from './Libraries.module.css'
 
@@ -240,33 +241,14 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
       </div>
 
       {browser && (
-        <div className={styles.browser} role="listbox" aria-label={`Folders in ${browser.path}`}>
-          {browser.parent && (
-            <button type="button" onClick={() => browse(browser.parent ?? '/')}>
-              ..
-            </button>
-          )}
-          {browser.folders.map((name) => {
-            const full = `${browser.path.replace(/\/$/, '')}/${name}`
-            return (
-              <button
-                key={name}
-                type="button"
-                onClick={() => {
-                  changePath(full)
-                  browse(full)
-                }}
-              >
-                {name}/
-              </button>
-            )
-          })}
-          {browser.folders.length === 0 && (
-            <p className={styles.muted} style={{ padding: 12 }}>
-              No subfolders.
-            </p>
-          )}
-        </div>
+        <ServerFolders
+          listing={browser}
+          onOpen={browse}
+          onPick={(full) => {
+            changePath(full)
+            browse(full)
+          }}
+        />
       )}
 
       {proposal && <Fit proposal={proposal} isFolders={isFolders} />}

@@ -223,10 +223,12 @@ function ApiKeys({ keys }: { keys: ApiState<ApiKey[]> }) {
               <button
                 type="button"
                 className={`${styles.button} ${styles.danger}`}
-                onClick={() =>
-                  window.confirm(`Revoke the key for ${k.name}?`) &&
-                  api.revokeApiKey(k.id).then(keys.reload)
-                }
+                onClick={() => {
+                  if (window.confirm(`Revoke the key for ${k.name}?`)) {
+                    setError(null)
+                    api.revokeApiKey(k.id).then(keys.reload, (e: Error) => setError(e.message))
+                  }
+                }}
               >
                 Revoke
               </button>
@@ -367,13 +369,25 @@ function Webhooks() {
   const [adding, setAdding] = useState(false)
   const [created, setCreated] = useState<NewWebhook | null>(null)
   const [tests, setTests] = useState<Record<number, string>>({})
+  const [error, setError] = useState<string | null>(null)
   if (hooks.error) {
     return <Failed error={hooks.error} onRetry={hooks.reload} />
   }
   const test = async (id: number) => {
     setTests((t) => ({ ...t, [id]: 'Sending…' }))
-    const r = await api.testWebhook(id)
-    setTests((t) => ({ ...t, [id]: r.ok ? 'Delivered' : `Failed: ${r.error}` }))
+    let result: string
+    try {
+      const r = await api.testWebhook(id)
+      result = r.ok ? 'Delivered' : `Failed: ${r.error}`
+    } catch (e) {
+      result = `Failed: ${(e as Error).message}`
+    }
+    setTests((t) => ({ ...t, [id]: result }))
+  }
+  /** Pausing, resuming or deleting, then the list again. */
+  const change = (action: () => Promise<unknown>) => {
+    setError(null)
+    action().then(hooks.reload, (e: Error) => setError(e.message))
   }
   return (
     <SectionCard
@@ -403,6 +417,11 @@ function Webhooks() {
           onDone={() => setCreated(null)}
         />
       )}
+      {error && (
+        <p className={ui.error} role="alert">
+          {error}
+        </p>
+      )}
       {!hooks.data && <Loading />}
       {hooks.data && hooks.data.length === 0 && <div className={ui.empty}>No webhooks yet.</div>}
       {hooks.data && hooks.data.length > 0 && (
@@ -427,19 +446,18 @@ function Webhooks() {
                 <button
                   type="button"
                   className={styles.button}
-                  onClick={() =>
-                    api.updateWebhook(w.id, { enabled: !w.enabled }).then(hooks.reload)
-                  }
+                  onClick={() => change(() => api.updateWebhook(w.id, { enabled: !w.enabled }))}
                 >
                   {w.enabled ? 'Pause' : 'Resume'}
                 </button>
                 <button
                   type="button"
                   className={`${styles.button} ${styles.danger}`}
-                  onClick={() =>
-                    window.confirm(`Delete the webhook to ${w.url}?`) &&
-                    api.deleteWebhook(w.id).then(hooks.reload)
-                  }
+                  onClick={() => {
+                    if (window.confirm(`Delete the webhook to ${w.url}?`)) {
+                      change(() => api.deleteWebhook(w.id))
+                    }
+                  }}
                 >
                   Delete
                 </button>

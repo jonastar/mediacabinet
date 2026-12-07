@@ -10,6 +10,20 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Ignoring a folder, and other folder lookups, match that folder exactly: `Night_Harbor` no longer also catches `NightXHarbor`, nor `Movies` catch `movies`.
+- Layout examples work for templates that use `{letter}`, and proposing a layout for a folder whose name has `{` or `}` no longer fails.
+- An episode listed twice in a playlist shows its files both times.
+- Deleting a playlist that a series' wanted episodes follow tells Sonarr, Radarr and webhooks at once.
+- Webhooks no longer skip an event that arrives while the server is looking for the next one to send.
+- Names can use up to 64 characters in any script; non-Latin names were cut off sooner.
+- `PATCH /api/me` changes nothing when the current password is wrong; before, the email and incognito setting were saved anyway.
+- The updater waits for a new container to be running for 30 seconds before calling it healthy, counted from when it starts running.
+- The web UI no longer shows an older answer over a newer one when two requests finish out of order, and live updates come back after signing in again.
+- A malformed link shows Not found instead of a blank page, and a cover that fails to load no longer hides the next one.
+- Errors are shown, instead of nothing happening, when marking a movie watched, changing monitoring, testing or changing a webhook, checking for updates, scanning all libraries or loading your account's devices; an error applying Organize stays on screen.
+- Search: searching from the top bar updates the search box on the page.
+- Episodes without a number show just their title in Now playing and the import and review pickers.
+- The inbox task counts files it skips because they are already in a library.
 - Home: Up next is hidden while nothing is in progress, instead of showing an empty message.
 - Manage → General: an admin can hide the calendar (the Calendar page and Home's week of airings) for everyone; `show_calendar` is in `/api/server-info` and `/api/server-settings`.
 - Web player: a volume slider beside the mute button, shown briefly whenever the volume changes (↑/↓ change it too), and the volume is remembered between videos.

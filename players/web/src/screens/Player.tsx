@@ -293,8 +293,7 @@ export function Player({
   const seekToClick = (event: MouseEvent) => {
     const bar = (event.currentTarget as HTMLElement).getBoundingClientRect()
     if (playback && duration > 0) {
-      const target = ((event.clientX - bar.left) / bar.width) * duration
-      playback.seekBy(target - position)
+      playback.seekTo(((event.clientX - bar.left) / bar.width) * duration)
       hideLater()
     }
   }

@@ -291,30 +291,60 @@ async fn values(
     Ok(v)
 }
 
+/// A series' stored folder on a root, if it has one there.
+async fn stored_series_folder(
+    pool: &SqlitePool,
+    series: i64,
+    root: i64,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT path FROM series_location WHERE series_item_id = ? AND root_id = ? ORDER BY is_primary DESC LIMIT 1",
+    )
+    .bind(series)
+    .bind(root)
+    .fetch_optional(pool)
+    .await
+}
+
+/// The folder the root's layout makes for a series.
+async fn new_series_folder(
+    pool: &SqlitePool,
+    series: i64,
+    root: &RootRow,
+) -> Result<String, OrganizeError> {
+    let template = root.template()?;
+    let values = values(pool, series).await?;
+    Ok(template
+        .render_segments(0..template.item_index + 1, &values)
+        .map_err(|e| OrganizeError::Invalid(e.0))?
+        .join("/"))
+}
+
 /// A series' folder on a root, resolved and stored once if it has none there.
 async fn series_folder(
     pool: &SqlitePool,
     series: i64,
     root: &RootRow,
 ) -> Result<String, OrganizeError> {
-    if let Some(path) = sqlx::query_scalar::<_, String>(
-        "SELECT path FROM series_location WHERE series_item_id = ? AND root_id = ? ORDER BY is_primary DESC LIMIT 1",
-    )
-    .bind(series)
-    .bind(root.id)
-    .fetch_optional(pool)
-    .await?
-    {
+    if let Some(path) = stored_series_folder(pool, series, root.id).await? {
         return Ok(path);
     }
-    let template = root.template()?;
-    let values = values(pool, series).await?;
-    let folder = template
-        .render_segments(0..template.item_index + 1, &values)
-        .map_err(|e| OrganizeError::Invalid(e.0))?
-        .join("/");
+    let folder = new_series_folder(pool, series, root).await?;
     crate::matcher::store_location(pool, series, root.id, &folder).await?;
     Ok(folder)
+}
+
+/// A series' folder on a root without storing one: the stored folder, or the
+/// one the layout would make.
+async fn series_folder_preview(
+    pool: &SqlitePool,
+    series: i64,
+    root: &RootRow,
+) -> Result<String, OrganizeError> {
+    match stored_series_folder(pool, series, root.id).await? {
+        Some(path) => Ok(path),
+        None => new_series_folder(pool, series, root).await,
+    }
 }
 
 // ── Import ─────────────────────────────────────────────────────────────────
@@ -438,14 +468,8 @@ pub async fn import_file(
         .and_then(|n| n.to_str())
         .unwrap_or("video.mkv")
         .to_string();
-    let mut v = values(pool, first).await?;
+    let mut v = file_values(pool, first, &filename).await?;
     let parsed = parse(&filename);
-    if let Some(r) = parsed.resolution.clone() {
-        v.insert("resolution", r);
-    }
-    if let Some(e) = parsed.edition.clone() {
-        v.insert("edition", e);
-    }
     if items.len() > 1 {
         // A multi-episode file: name it after the first, as the template allows.
         v.entry("title")
@@ -454,13 +478,7 @@ pub async fn import_file(
 
     let (location, sibling) = if kind == "episode" {
         let folder = if dry_run {
-            sqlx::query_scalar::<_, String>(
-                "SELECT path FROM series_location WHERE series_item_id = ? AND root_id = ? LIMIT 1",
-            )
-            .bind(top)
-            .bind(dest_root.id)
-            .fetch_optional(pool)
-            .await?
+            stored_series_folder(pool, top, dest_root.id).await?
         } else {
             Some(series_folder(pool, top, &dest_root).await?)
         };
@@ -751,30 +769,6 @@ impl Roots {
     }
 }
 
-/// A series' folder on a root without storing one: the stored folder, or the
-/// one the layout would make.
-async fn series_folder_preview(
-    pool: &SqlitePool,
-    series: i64,
-    root: &RootRow,
-) -> Result<String, OrganizeError> {
-    if let Some(path) = sqlx::query_scalar::<_, String>(
-        "SELECT path FROM series_location WHERE series_item_id = ? AND root_id = ? ORDER BY is_primary DESC LIMIT 1",
-    )
-    .bind(series)
-    .bind(root.id)
-    .fetch_optional(pool)
-    .await?
-    {
-        return Ok(path);
-    }
-    let template = root.template()?;
-    Ok(template
-        .render_segments(0..template.item_index + 1, &values(pool, series).await?)
-        .map_err(|e| OrganizeError::Invalid(e.0))?
-        .join("/"))
-}
-
 fn file_name(path: &str) -> String {
     path.rsplit('/').next().unwrap_or(path).to_string()
 }
@@ -854,7 +848,7 @@ async fn plan_item(
             continue;
         }
         files += 1;
-        let r = roots.get(pool, f.root_id).await?.clone();
+        let r = roots.get(pool, f.root_id).await?;
         let group = match groups.iter().position(|g| g.root_id == r.id) {
             Some(i) => &mut groups[i],
             None => {
@@ -880,8 +874,8 @@ async fn plan_item(
         }
         let template = r.template()?;
         let location = match (kind.as_str(), store) {
-            ("series", true) => Some(series_folder(pool, top, &r).await?),
-            ("series", false) => Some(series_folder_preview(pool, top, &r).await?),
+            ("series", true) => Some(series_folder(pool, top, r).await?),
+            ("series", false) => Some(series_folder_preview(pool, top, r).await?),
             _ => None,
         };
         let name = file_name(&f.relative_path);
@@ -1070,7 +1064,7 @@ pub async fn apply_organize(
                 .push(fail(format!("{} changed since the preview.", m.from)));
             continue;
         }
-        let r = roots.get(pool, root_id).await?.clone();
+        let r = roots.get(pool, root_id).await?;
         if r.policy() == WritePolicy::ReadOnly {
             done.failed.push(fail(format!("{} is read-only.", r.path)));
             continue;
@@ -1095,7 +1089,7 @@ pub async fn apply_organize(
             if let Some(series) = series
                 && series_seen.insert((series, root_id))
             {
-                series_folder(pool, series, &r).await?;
+                series_folder(pool, series, r).await?;
             }
         }
         match apply_moves(pool, std::slice::from_ref(m), None).await {
@@ -1138,22 +1132,7 @@ pub async fn move_series(
         return invalid("Move a series into a TV library's root.");
     }
     let new_folder = if dry_run {
-        match sqlx::query_scalar::<_, String>(
-            "SELECT path FROM series_location WHERE series_item_id = ? AND root_id = ?",
-        )
-        .bind(series)
-        .bind(to_root)
-        .fetch_optional(pool)
-        .await?
-        {
-            Some(p) => p,
-            None => {
-                let t = target.template()?;
-                t.render_segments(0..t.item_index + 1, &values(pool, series).await?)
-                    .map_err(|e| OrganizeError::Invalid(e.0))?
-                    .join("/")
-            }
-        }
+        series_folder_preview(pool, series, &target).await?
     } else {
         series_folder(pool, series, &target).await?
     };
@@ -1231,7 +1210,7 @@ pub async fn move_series(
                                JOIN item e ON e.id = l.item_id
                                WHERE e.parent_id = ?1 AND f.root_id = series_location.root_id
                                  AND f.status <> 'removed'
-                                 AND f.relative_path LIKE series_location.path || '/%')",
+                                 AND substr(f.relative_path, 1, length(series_location.path) + 1) = series_location.path || '/')",
         )
         .bind(series)
         .bind(to_root)

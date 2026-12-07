@@ -11,17 +11,15 @@ import { useApi } from '../../api/useApi'
 import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
 import { LOCALE } from '../../core/locale'
-import { episodeLabel } from '../../lib/format'
+import { episodeLine } from '../../core/episode'
 import { useQueryParam } from '../../lib/router'
 import { ManageFrame } from '../manage/ui'
 import { NotFoundPage } from '../NotFoundPage'
 import { FolderBrowser } from './FolderBrowser'
+import { count, withYear } from './roots'
 import { useLibraries } from './useLibraries'
 import styles from './Libraries.module.css'
 import own from './OrganizePage.module.css'
-
-const count = (n: number, noun: string) =>
-  `${n.toLocaleString(LOCALE)} ${noun}${n === 1 ? '' : 's'}`
 
 function size(bytes: number) {
   const gb = bytes / 1024 ** 3
@@ -53,7 +51,7 @@ function guessed(file: ImportCandidate): Match | null {
   if (!g) {
     return null
   }
-  const name = g.year ? `${g.title} (${g.year})` : g.title
+  const name = withYear(g.title, g.year)
   if (g.kind === 'movie') {
     return { items: [g.item_id], label: name }
   }
@@ -117,7 +115,7 @@ function MatchPicker({
     api.episodes(item ?? 0),
   )
   const chosen = titles.data?.find((t) => t.id === item)
-  const name = chosen ? (chosen.year ? `${chosen.title} (${chosen.year})` : chosen.title) : ''
+  const name = chosen ? withYear(chosen.title, chosen.year) : ''
 
   return (
     <div className={own.picker}>
@@ -130,7 +128,7 @@ function MatchPicker({
           setItem(id || null)
           const t = titles.data?.find((x) => x.id === id)
           if (isMovies && t) {
-            onPick({ items: [id], label: t.year ? `${t.title} (${t.year})` : t.title })
+            onPick({ items: [id], label: withYear(t.title, t.year) })
           }
         }}
       >
@@ -139,7 +137,7 @@ function MatchPicker({
         </option>
         {titles.data?.map((t) => (
           <option key={t.id} value={t.id}>
-            {t.year ? `${t.title} (${t.year})` : t.title}
+            {withYear(t.title, t.year)}
           </option>
         ))}
       </select>
@@ -151,8 +149,7 @@ function MatchPicker({
           onChange={(e) => {
             const ep = episodes.data?.entries.find((x) => x.item_id === Number(e.target.value))
             if (ep) {
-              const num = ep.number ? `${episodeLabel(ep.number)} · ` : ''
-              onPick({ items: [ep.item_id], label: `${name} · ${num}${ep.title}` })
+              onPick({ items: [ep.item_id], label: `${name} · ${episodeLine(ep)}` })
             }
           }}
         >
@@ -161,8 +158,7 @@ function MatchPicker({
             .filter((ep) => !ep.is_gap)
             .map((ep) => (
               <option key={ep.item_id} value={ep.item_id}>
-                {ep.number ? `${episodeLabel(ep.number)} · ` : ''}
-                {ep.title}
+                {episodeLine(ep)}
               </option>
             ))}
         </select>
@@ -189,7 +185,7 @@ function FileRow({
   const f = row.file
   return (
     <li className={own.group}>
-      <label className={own.move} style={{ background: 'none', padding: 0 }}>
+      <label className={`${own.move} ${own.bare}`}>
         <input
           type="checkbox"
           checked={row.chosen}

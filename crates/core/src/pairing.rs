@@ -9,7 +9,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use sha2::{Digest, Sha256};
+use crate::apikeys::{hash_secret, random_token};
 
 /// How long a pairing waits to be approved and collected.
 pub const WAIT: Duration = Duration::from_secs(10 * 60);
@@ -95,10 +95,6 @@ impl Default for Pairings {
     }
 }
 
-fn hash(secret: &str) -> String {
-    hex::encode(Sha256::digest(secret.as_bytes()))
-}
-
 fn new_code() -> String {
     let mut bytes = [0u8; CODE_LENGTH];
     getrandom::fill(&mut bytes).expect("the OS random source works");
@@ -156,11 +152,11 @@ impl Pairings {
         while inner.by_code.contains_key(&code) {
             code = new_code();
         }
-        let secret = crate::apikeys::random_secret().replacen("mc_", "", 1);
+        let secret = random_token();
         inner.by_code.insert(
             code.clone(),
             Pairing {
-                secret_hash: hash(&secret),
+                secret_hash: hash_secret(&secret),
                 device_name,
                 started: Instant::now(),
                 answer: Answer::Waiting,
@@ -196,7 +192,7 @@ impl Pairings {
     /// once, and ends the pairing.
     pub fn poll(&self, secret: &str) -> Poll {
         let mut inner = self.lock();
-        let secret_hash = hash(secret);
+        let secret_hash = hash_secret(secret);
         let Some(code) = inner
             .by_code
             .iter()

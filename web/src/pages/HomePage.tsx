@@ -17,21 +17,18 @@ import { CoverImage } from '../components/Artwork'
 import { MoviePoster, Poster } from '../components/Poster'
 import { Progress } from '../components/Progress'
 import { Failed, Loading } from '../components/Status'
-import { ago, airDay, episodeLabel, minutesLeft, progress, seriesTone } from '../lib/format'
+import { ago, airDay, minutesLeft, progress, seriesTone } from '../lib/format'
 import { useMode } from '../lib/prefs'
 import { Link } from '../components/Link'
 import { ActivityList } from '../components/ActivityFeed'
 import { useUser } from '../lib/session'
 import { useShowCalendar } from '../lib/serverInfo'
 import styles from './HomePage.module.css'
+import { episodeLine } from '../core/episode'
 import { LOCALE } from '../core/locale'
 
 const RAIL_LIMIT = 12
 const ADDED_LIMIT = 12
-
-function episodeLine(c: ContinueItem) {
-  return `${episodeLabel(c.episode.number)} · ${c.episode.title}`
-}
 
 /** `49 min left`, or how far into the series this episode is. */
 function leftLine(c: ContinueItem) {
@@ -145,7 +142,7 @@ function UpNextCard({ item: c, home }: { item: ContinueItem; home: Home }) {
       <Link
         to={`/tv/${c.series_id}/${c.episode.item_id}`}
         className={styles.upNextLink}
-        aria-label={`${c.series_title} · ${episodeLine(c)}`}
+        aria-label={`${c.series_title} · ${episodeLine(c.episode)}`}
       >
         <span
           className={styles.still}
@@ -158,7 +155,7 @@ function UpNextCard({ item: c, home }: { item: ContinueItem; home: Home }) {
         <span className={styles.stack}>
           <b className={styles.clip}>{c.series_title}</b>
           <span className={`${styles.muted} ${styles.clip}`}>
-            {[episodeLine(c), leftLine(c), c.view_name].filter(Boolean).join(' · ')}
+            {[episodeLine(c.episode), leftLine(c), c.view_name].filter(Boolean).join(' · ')}
           </span>
         </span>
       </Link>
@@ -166,7 +163,7 @@ function UpNextCard({ item: c, home }: { item: ContinueItem; home: Home }) {
       <Link
         to={`/play/${c.episode.item_id}`}
         className={styles.play}
-        aria-label={`${c.position_seconds > 0 ? 'Resume' : 'Play'} ${c.series_title} ${episodeLine(c)}`}
+        aria-label={`${c.position_seconds > 0 ? 'Resume' : 'Play'} ${c.series_title} ${episodeLine(c.episode)}`}
         title={c.position_seconds > 0 ? 'Resume' : 'Play'}
       >
         <PlayIcon />
@@ -228,9 +225,7 @@ function ThisWeek({ home }: { home: Home }) {
                 className={styles.weekEpisode}
               >
                 <b>{u.series_title}</b>
-                <span>
-                  {episodeLabel(u.episode.number)} · {u.episode.title}
-                </span>
+                <span>{episodeLine(u.episode)}</span>
               </Link>
             ))}
           </li>

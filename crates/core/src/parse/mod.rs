@@ -332,13 +332,12 @@ fn find_marker(text: &str, p: &mut Parsed) -> Option<(usize, usize)> {
 
 /// The last plausible year that isn't the start of the title ("1917 (2019)").
 fn movie_year(text: &str) -> Option<(i64, usize, usize)> {
-    let tag = TAG.find(text).map_or(text.len(), |m| m.start());
     let candidates: Vec<(i64, usize, usize)> = YEAR
         .captures_iter(text)
         .filter_map(|c| {
             let m = c.get(0).unwrap();
             let y: i64 = c[1].parse().ok()?;
-            (m.start() > 0 && m.start() <= tag.max(m.start())).then_some((y, m.start(), m.end()))
+            (m.start() > 0).then_some((y, m.start(), m.end()))
         })
         .collect();
     // Prefer a year in parentheses, then the last one.

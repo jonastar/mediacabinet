@@ -10,7 +10,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
-use crate::catalog::{Availability, ExternalId, ExternalStatus, LinkedFile};
+use crate::catalog::{Availability, ExternalId, ExternalStatus, FILE_ROWS, FileRow, LinkedFile};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RefError {
@@ -193,12 +193,7 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
             .bind(id)
             .fetch_optional(pool)
             .await?;
-    let external_ids: Vec<(String, String, bool)> = sqlx::query_as(
-        "SELECT provider, value, is_primary FROM external_id WHERE item_id = ? ORDER BY is_primary DESC, provider",
-    )
-    .bind(id)
-    .fetch_all(pool)
-    .await?;
+    let external_ids = crate::catalog::external_ids(pool, id).await?;
     let numbers: Vec<(String, String, Option<i64>, Option<i64>)> = sqlx::query_as(
         "SELECT o.name, o.kind, os.number, oe.episode_number FROM ordering_entry oe
          JOIN ordering o ON o.id = oe.ordering_id
@@ -208,26 +203,13 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
     .bind(id)
     .fetch_all(pool)
     .await?;
-    let files: Vec<crate::catalog::FileRow> = sqlx::query_as(
-        "SELECT l.item_id, f.id AS file_id, r.path AS root_path, f.relative_path, f.status,
-                f.size, f.last_seen, f.container, v.codec AS video_codec, v.width, v.height,
-                v.hdr_format, l.edition, l.part, l.source AS link_source, l.confidence, l.pinned
-         FROM file_link l
-         JOIN media_file f ON f.id = l.file_id
-         JOIN library_root r ON r.id = f.root_id
-         LEFT JOIN media_stream v ON v.file_id = f.id AND v.stream_index =
-             (SELECT min(stream_index) FROM media_stream WHERE file_id = f.id AND kind = 'video')
-         WHERE l.item_id = ? AND f.status <> 'removed' ORDER BY f.id",
-    )
+    let files: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{FILE_ROWS} WHERE l.item_id = ? AND f.status <> 'removed' ORDER BY f.id"
+    )))
     .bind(id)
     .fetch_all(pool)
     .await?;
-    let statuses: Vec<(String, String, Option<String>, i64, i64)> = sqlx::query_as(
-        "SELECT source, status, detail, updated_at, expires_at FROM item_status WHERE item_id = ?",
-    )
-    .bind(id)
-    .fetch_all(pool)
-    .await?;
+    let statuses = crate::catalog::item_statuses(pool, id, now).await?;
     Ok(ItemView {
         id,
         kind,
@@ -239,14 +221,7 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
         monitored: state.map(|(_, m)| m),
         wanted_reason,
         airs_at,
-        external_ids: external_ids
-            .into_iter()
-            .map(|(provider, value, is_primary)| ExternalId {
-                provider,
-                value,
-                is_primary,
-            })
-            .collect(),
+        external_ids,
         numbers: numbers
             .into_iter()
             .map(|(ordering, kind, season, number)| OrderingNumber {
@@ -257,19 +232,7 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
             })
             .collect(),
         files: files.into_iter().map(Into::into).collect(),
-        statuses: statuses
-            .into_iter()
-            .map(
-                |(source, status, detail, updated_at, expires_at)| ExternalStatus {
-                    source,
-                    status,
-                    detail: detail.and_then(|d| serde_json::from_str(&d).ok()),
-                    updated_at,
-                    expires_at,
-                    stale: expires_at <= now,
-                },
-            )
-            .collect(),
+        statuses,
     })
 }
 

@@ -178,6 +178,8 @@ fun SeriesScreen(model: AppModel, seriesId: Long, title: String) {
             is Load.Ready -> {
                 val (series, list) = state.value
                 val seasons = list.entries.filterNot { it.isGap }.groupBy { seasonOf(it.number) }
+                // `upNext` is an index into `entries`, not an item ID.
+                val upNextId = list.upNext?.let { list.entries.getOrNull(it.toInt())?.itemId }
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.Space.space32.dp)) {
                     item(key = "header") {
                         Column(Modifier.padding(horizontal = Tokens.Space.space16.dp)) {
@@ -212,7 +214,7 @@ fun SeriesScreen(model: AppModel, seriesId: Long, title: String) {
                         }
                         items(episodes.size, key = { episodes[it].itemId }) { i ->
                             val episode = episodes[i]
-                            EpisodeRow(model, episode, upNext = episode.itemId == list.upNext, seriesTitle = series.title)
+                            EpisodeRow(model, episode, upNext = episode.itemId == upNextId, seriesTitle = series.title)
                         }
                     }
                     item(key = "inset") {

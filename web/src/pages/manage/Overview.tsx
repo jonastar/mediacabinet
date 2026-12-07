@@ -144,7 +144,7 @@ export function Overview() {
   const counts = useCounts()
   const libraries = useLibraries()
   const recent = useApi('tasks:recent', () => api.tasks({ limit: 30 }))
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
 
   const error = counts.error ?? libraries.error
   if (error) {
@@ -163,22 +163,22 @@ export function Overview() {
   }
   const all = libraries.data
   const scanned = all.map(lastScan).reduce((a, b) => Math.max(a, b), 0)
+  const queue = counts.queue
   const reviewIn = (l: Library) => {
-    const q = counts.queue
     const roots = new Set(l.roots.map((r) => r.id))
-    return q
-      ? [...q.folders, ...q.files, ...q.unmatched].filter((x) => roots.has(x.root_id)).length
-      : 0
+    return [...queue.folders, ...queue.files, ...queue.unmatched].filter((x) =>
+      roots.has(x.root_id),
+    ).length
   }
   const groups = groupTasks(recent.data?.finished ?? []).slice(0, 3)
 
   const scan = async () => {
     try {
       const { requested } = await api.runTasks('scan')
-      setNotice(`Scanning ${count(requested, 'folder')}.`)
+      setNotice({ text: `Scanning ${count(requested, 'folder')}.` })
       libraries.reload()
     } catch (e) {
-      setNotice((e as Error).message)
+      setNotice({ text: (e as Error).message, error: true })
     }
   }
 
@@ -205,8 +205,8 @@ export function Overview() {
       }
     >
       {notice && (
-        <p className={ui.muted} role="status">
-          {notice} <Link to="/manage/tasks">See how it’s going</Link>
+        <p className={notice.error ? ui.error : ui.muted} role={notice.error ? 'alert' : 'status'}>
+          {notice.text} {!notice.error && <Link to="/manage/tasks">See how it’s going</Link>}
         </p>
       )}
       <section aria-labelledby="overview-attention" className={ui.section}>

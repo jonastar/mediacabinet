@@ -158,10 +158,7 @@ export function ManagePanels({
         <h2 id="p-loc">Location</h2>
         {series.locations.length === 0 && <span className={styles.muted}>No folder yet</span>}
         {series.locations.map((l) => (
-          <div
-            key={`${l.root_id}:${l.path}`}
-            style={{ display: 'flex', flexDirection: 'column', gap: 4 }}
-          >
+          <div key={`${l.root_id}:${l.path}`} className={styles.location}>
             <span className={`${styles.mono} ${l.online ? '' : styles.offline}`}>
               {`${l.root_path.replace(/\/$/, '')}/${l.path}`}
             </span>
@@ -204,7 +201,7 @@ export function ManagePanels({
         <LocationActions series={series} onDone={onChanged} />
       </section>
       {error && (
-        <p className={styles.warning} role="alert" style={{ gridColumn: '1 / -1' }}>
+        <p className={`${styles.warning} ${styles.fullWidth}`} role="alert">
           {error}
         </p>
       )}

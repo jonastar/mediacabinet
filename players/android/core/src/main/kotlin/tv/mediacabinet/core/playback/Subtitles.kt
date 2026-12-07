@@ -18,8 +18,12 @@ private fun seconds(hours: String, minutes: String, whole: String, fraction: Str
     return hour * 3600 + minutes.toInt() * 60 + whole.toInt() + "0.$fraction".toDouble()
 }
 
+private val TAG = Regex("<[^>]*>")
+private val LINE_BREAK = Regex("\r\n?")
+private val BLANK_LINES = Regex("\n{2,}")
+
 private fun plainText(lines: List<String>) = lines.joinToString("\n")
-    .replace(Regex("<[^>]*>"), "")
+    .replace(TAG, "")
     .replace("&nbsp;", " ")
     .replace("&lt;", "<")
     .replace("&gt;", ">")
@@ -29,7 +33,7 @@ private fun plainText(lines: List<String>) = lines.joinToString("\n")
 /** Reads WebVTT. Styling and positions are left out: cues are shown as plain text. */
 fun parseVtt(vtt: String): List<Cue> {
     val cues = mutableListOf<Cue>()
-    for (block in vtt.replace(Regex("\r\n?"), "\n").split(Regex("\n{2,}"))) {
+    for (block in vtt.replace(LINE_BREAK, "\n").split(BLANK_LINES)) {
         val lines = block.split("\n")
         for ((i, line) in lines.withIndex()) {
             val timing = TIMING.find(line) ?: continue

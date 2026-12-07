@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { api, type StoredProbe, type StoredStream } from '../api/client'
 import { useApi } from '../api/useApi'
-import { ago } from '../lib/format'
+import { ago, hdrName } from '../lib/format'
 import { useLiveEvents } from '../lib/live'
 import { channelLayout, clock, codecName, language } from '../core/labels'
 import styles from './Streams.module.css'
-
-const HDR: Record<string, string> = { hdr10: 'HDR10', hlg: 'HLG', dolby_vision: 'Dolby Vision' }
 
 function bitrate(bps: number | null | undefined) {
   if (!bps) {
@@ -18,8 +16,9 @@ function bitrate(bps: number | null | undefined) {
 /** `3840×2160 · HDR10 · 18.2 Mb/s`, `5.1 · 640 kb/s`. */
 function details(s: StoredStream) {
   const size = s.width && s.height ? `${s.width}×${s.height}` : null
-  const hdr = s.hdr_format ? (HDR[s.hdr_format] ?? s.hdr_format) : null
-  return [size, hdr, channelLayout(s.channels), bitrate(s.bitrate)].filter(Boolean).join(' · ')
+  return [size, hdrName(s.hdr_format), channelLayout(s.channels), bitrate(s.bitrate)]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function summary(p: StoredProbe) {

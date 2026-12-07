@@ -518,3 +518,36 @@ async fn ignored_folders_stay_ignored_until_undone() {
     let queue = review::queue(&lib.pool).await.unwrap();
     assert_eq!((queue.folders.len(), queue.folders[0].files), (1, 2));
 }
+
+#[tokio::test]
+async fn an_ignored_folder_is_matched_exactly() {
+    // `_` means any character to LIKE, and `Night_Harbor` must not take in `Night_Harbor 2`.
+    let lib = Lib::new().await;
+    let tv = lib.base.join("tv");
+    video(&tv, "Night_Harbor/Season 01/Night Harbor - S01E01.mkv");
+    video(&tv, "NightXHarbor/Season 01/Night Harbor - S01E02.mkv");
+    video(&tv, "Night_Harbor 2/Season 01/Night Harbor - S01E03.mkv");
+    let root = lib
+        .root("TV", "tv", "tv", "{series}/Season {season:00}/{filename}")
+        .await;
+    lib.scan_and_match(root).await;
+
+    review::ignore_folder(&lib.pool, root, "Night_Harbor")
+        .await
+        .unwrap();
+    let ignored: Vec<String> = sqlx::query_scalar(
+        "SELECT relative_path FROM media_file WHERE root_id = ? AND status = 'ignored'",
+    )
+    .bind(root)
+    .fetch_all(&lib.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        ignored,
+        ["Night_Harbor/Season 01/Night Harbor - S01E01.mkv"]
+    );
+    assert_eq!(
+        review::ignored_folders(&lib.pool).await.unwrap()[0].files,
+        1
+    );
+}

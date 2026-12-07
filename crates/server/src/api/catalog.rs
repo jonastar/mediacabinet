@@ -47,12 +47,11 @@ pub struct LibraryQuery {
 )]
 pub async fn list_series(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Viewer(user): Viewer,
     Query(query): Query<LibraryQuery>,
 ) -> Result<Json<Vec<SeriesSummary>>, ApiError> {
-    let user = Some(viewer.0);
     Ok(Json(
-        catalog::list_series(&state.db, user, catalog::now(), query.library).await?,
+        catalog::list_series(&state.db, Some(user), catalog::now(), query.library).await?,
     ))
 }
 
@@ -124,12 +123,11 @@ pub struct SetView {
 )]
 pub async fn set_series_view(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Viewer(user): Viewer,
     Path(id): Path<i64>,
     Json(body): Json<SetView>,
 ) -> Result<StatusCode, ApiError> {
     let view = parse_view(&body.view)?;
-    let Viewer(user) = viewer;
     catalog::set_view(&state.db, id, user, view).await?;
     Ok(StatusCode::NO_CONTENT)
 }

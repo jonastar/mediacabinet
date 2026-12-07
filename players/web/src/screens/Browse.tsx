@@ -2,7 +2,7 @@ import { episodeLine } from '@core/episode'
 import { progress } from '@core/progress'
 import { useEffect, useState } from 'preact/hooks'
 import type { Screen } from '../App'
-import { api, hosted, mediaToken, mediaUrl, type Home } from '../api'
+import { api, artworkUrl, hosted, mediaToken, type Home } from '../api'
 import { useInitialFocus } from '../focus'
 import { Rail } from './Rail'
 
@@ -86,7 +86,7 @@ export function Browse({
 
   const artwork = (id: number, kinds: string[], wanted: string[]) => {
     const kind = wanted.filter((k) => kinds.indexOf(k) >= 0)[0] ?? kinds[0]
-    return kind && token ? mediaUrl(`/api/artwork/${id}/${kind}`, token) : null
+    return kind && token ? artworkUrl(id, kind, token) : null
   }
   const poster = (id: number, kinds: string[]) => artwork(id, kinds, ['poster'])
 

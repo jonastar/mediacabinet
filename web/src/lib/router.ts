@@ -62,7 +62,7 @@ export function seasonPath(seriesPath: string, season: number) {
   return `${seriesPath}?season=${season}`
 }
 
-/** Matches `/tv/:id`-style patterns. Returns the params, or null. */
+/** Matches `/tv/:id`-style patterns. Returns the params, or null (also for a malformed `%` escape). */
 export function match(pattern: string, path: string): Record<string, string> | null {
   const want = pattern.split('/')
   const have = path.replace(/\/+$/, '').split('/')
@@ -72,7 +72,11 @@ export function match(pattern: string, path: string): Record<string, string> | n
   const params: Record<string, string> = {}
   for (let i = 0; i < want.length; i++) {
     if (want[i].startsWith(':')) {
-      params[want[i].slice(1)] = decodeURIComponent(have[i])
+      try {
+        params[want[i].slice(1)] = decodeURIComponent(have[i])
+      } catch {
+        return null
+      }
     } else if (want[i] !== have[i]) {
       return null
     }

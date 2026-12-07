@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
-import { Loading } from '../components/Status'
+import { Failed, Loading } from '../components/Status'
 import { Link } from '../components/Link'
 import { ago } from '../lib/format'
 import { signedIn, signOut, useUser } from '../lib/session'
@@ -196,7 +196,8 @@ function OwnAccount() {
         </form>
         <section className={styles.panel} aria-labelledby="linked">
           <h2 id="linked">Sign-in</h2>
-          {!signIn.data && <Loading />}
+          {signIn.error && <Failed error={signIn.error} onRetry={signIn.reload} />}
+          {!signIn.data && !signIn.error && <Loading />}
           {signIn.data && (
             <>
               <p className={styles.muted}>
@@ -299,7 +300,8 @@ function OwnAccount() {
         </form>
         <section className={styles.panel} aria-labelledby="devices">
           <h2 id="devices">Devices</h2>
-          {!devices.data && <Loading />}
+          {devices.error && <Failed error={devices.error} onRetry={devices.reload} />}
+          {!devices.data && !devices.error && <Loading />}
           {devices.data && (
             <>
               <p className={styles.muted}>
@@ -332,16 +334,14 @@ function OwnAccount() {
             </>
           )}
         </section>
-        {!user.is_guest && (
-          // TODO: list them, with where each has got to.
-          <section className={styles.panel} aria-labelledby="requests">
-            <h2 id="requests">My requests</h2>
-            <p className={styles.muted}>
-              Titles you’ve asked for and where they’ve got to will be listed here. Requests aren’t
-              built yet.
-            </p>
-          </section>
-        )}
+        {/* TODO: list them, with where each has got to. */}
+        <section className={styles.panel} aria-labelledby="requests">
+          <h2 id="requests">My requests</h2>
+          <p className={styles.muted}>
+            Titles you’ve asked for and where they’ve got to will be listed here. Requests aren’t
+            built yet.
+          </p>
+        </section>
         <section className={styles.panel} aria-labelledby="privacy">
           <h2 id="privacy">Privacy</h2>
           <p className={styles.muted}>

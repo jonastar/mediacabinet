@@ -6,6 +6,8 @@ import { useSession } from './session'
  * default when storage is unavailable.
  */
 const listeners = new Set<() => void>()
+/** What's been chosen on this page, for when storage can't keep it. */
+const memory = new Map<string, string>()
 
 function read(key: string): string | null {
   try {
@@ -24,8 +26,6 @@ function write(key: string, value: string) {
   memory.set(key, value)
   listeners.forEach((l) => l())
 }
-
-const memory = new Map<string, string>()
 
 function subscribe(onChange: () => void) {
   listeners.add(onChange)

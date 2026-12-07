@@ -29,8 +29,8 @@ export interface Snapshot {
   server: StreamStats | null
 }
 
-/** The end of the buffered range the playhead is in. */
-function bufferedEnd(video: HTMLVideoElement): number {
+/** The end of the buffered range the playhead is in, in the video's time. */
+export function bufferedEnd(video: HTMLVideoElement): number {
   const t = video.currentTime
   for (let i = 0; i < video.buffered.length; i++) {
     if (video.buffered.start(i) <= t + 0.5 && video.buffered.end(i) >= t) {
@@ -38,6 +38,11 @@ function bufferedEnd(video: HTMLVideoElement): number {
     }
   }
   return t
+}
+
+/** The file's average bitrate, in bits per second, when its length is known. */
+export function fileBitrate(v: PlayPlan['version']): number | null {
+  return v.duration_seconds && v.duration_seconds > 0 ? (v.size * 8) / v.duration_seconds : null
 }
 
 /**
@@ -88,9 +93,7 @@ export function useStats(
     if (!open || !plan) {
       return
     }
-    const v = plan.version
-    const fileBitrate =
-      v.duration_seconds && v.duration_seconds > 0 ? (v.size * 8) / v.duration_seconds : null
+    const average = fileBitrate(plan.version)
     const sample = () => {
       const el = video.current
       if (!el) {
@@ -110,9 +113,9 @@ export function useStats(
 
       let download = meter.downloadRate()
       let downloadEstimated = false
-      if (!meter.usingHls && fileBitrate !== null && past.length > 1) {
+      if (!meter.usingHls && average !== null && past.length > 1) {
         const first = past[0]
-        download = ((end - first.end) * fileBitrate) / ((now - first.at) / 1000)
+        download = ((end - first.end) * average) / ((now - first.at) / 1000)
         downloadEstimated = true
       }
       const segmentRate = meter.bitrateAt(el.currentTime)
@@ -125,7 +128,7 @@ export function useStats(
         download,
         downloadEstimated,
         hlsEstimate: meter.estimate(),
-        bitrate: segmentRate ?? (meter.usingHls ? null : fileBitrate),
+        bitrate: segmentRate ?? (meter.usingHls ? null : average),
         bitrateAverage: segmentRate === null,
         decoded: el.videoWidth > 0 ? { width: el.videoWidth, height: el.videoHeight } : null,
         display: { width: Math.round(box.width * dpr), height: Math.round(box.height * dpr) },

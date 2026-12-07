@@ -68,26 +68,10 @@ pub fn place(
     sibling_folder: Option<&str>,
     incoming: &Incoming,
 ) -> Result<Placement, TemplateError> {
-    let mut values = incoming.values.clone();
-    values.insert("filename", incoming.filename.to_string());
-    if let Some((_, ext)) = incoming.filename.rsplit_once('.') {
-        values.entry("ext").or_insert_with(|| ext.to_string());
-    }
-    if let Some(series) = values
-        .get("series")
-        .or_else(|| values.get("movie"))
-        .cloned()
-        && let Some(first) = series.chars().find(|c| c.is_alphanumeric())
-    {
-        values
-            .entry("letter")
-            .or_insert_with(|| first.to_uppercase().to_string());
-    }
-
-    let item = template.item_index;
+    let values = token_values(incoming);
     let folder = match location {
         Some(location) => location.to_string(),
-        None => template.render_segments(0..item + 1, &values)?.join("/"),
+        None => item_folder(template, &values)?,
     };
     let stored = if location.is_some() {
         "from the stored location, not today's metadata"
@@ -138,6 +122,36 @@ pub fn place(
             })
         }
     }
+}
+
+/// The incoming file's token values, with those its name and title give:
+/// `filename`, `ext` and `letter`.
+fn token_values<'a>(incoming: &Incoming<'a>) -> HashMap<&'a str, String> {
+    let mut values = incoming.values.clone();
+    values.insert("filename", incoming.filename.to_string());
+    if let Some((_, ext)) = incoming.filename.rsplit_once('.') {
+        values.entry("ext").or_insert_with(|| ext.to_string());
+    }
+    let first = values
+        .get("series")
+        .or_else(|| values.get("movie"))
+        .and_then(|name| name.chars().find(|c| c.is_alphanumeric()));
+    if let Some(first) = first {
+        values
+            .entry("letter")
+            .or_insert_with(|| first.to_uppercase().to_string());
+    }
+    values
+}
+
+/// The item's folder, relative to the root, as the template makes it.
+fn item_folder(
+    template: &Template,
+    values: &HashMap<&str, String>,
+) -> Result<String, TemplateError> {
+    Ok(template
+        .render_segments(0..template.item_index + 1, values)?
+        .join("/"))
 }
 
 /// The folders between the item folder and the file name.
@@ -240,9 +254,7 @@ pub fn examples(template: &Template, kind: super::LibraryKind) -> Vec<LayoutExam
 /// A file placed by `template` as a new item, renamed to the layout.
 pub fn example(template: &Template, incoming: &Incoming<'_>) -> LayoutExample {
     let filename = incoming.filename.to_string();
-    let folder = template
-        .render_segments(0..template.item_index + 1, &incoming.values)
-        .map(|parts| parts.join("/"));
+    let folder = item_folder(template, &token_values(incoming));
     let placed = place(WritePolicy::Managed, template, None, None, incoming);
     match (folder, placed) {
         (Ok(folder), Ok(placed)) => LayoutExample {
@@ -355,6 +367,11 @@ mod tests {
                 .unwrap()
                 .contains("{resolution}")
         );
+
+        // Values that come from the name, such as {letter}, are filled in for the folder too.
+        let lettered = examples(&template("{letter}/{series}/{filename}"), LibraryKind::Tv);
+        assert_eq!(lettered[0].folder.as_deref(), Some("L/Lowland"));
+        assert_eq!(lettered[0].problem, None);
 
         let kept = examples(&template("{series}"), LibraryKind::Tv);
         assert_eq!(

@@ -368,12 +368,14 @@ impl Updater {
                 Some("healthy") => return Ok(()),
                 Some("unhealthy") => anyhow::bail!("the new container's health check failed"),
                 Some(_) => {}
-                None => {
+                // Counted from when it's first seen running, not from the first look.
+                None if state["Status"] == "running" => {
                     let since = *running_since.get_or_insert_with(Instant::now);
-                    if state["Status"] == "running" && since.elapsed() >= RUNNING_FOR {
+                    if since.elapsed() >= RUNNING_FOR {
                         return Ok(());
                     }
                 }
+                None => {}
             }
             if start.elapsed() > HEALTH_WAIT {
                 anyhow::bail!(
@@ -393,11 +395,11 @@ impl Updater {
             .containers_labelled(&format!("{TARGET_LABEL}=true"))
             .await?;
         for summary in &found {
-            let Some(previous) = names(summary).into_iter().find(|n| n.ends_with(PREVIOUS)) else {
+            let summary_names = names(summary);
+            let Some(name) = summary_names.iter().find_map(|n| n.strip_suffix(PREVIOUS)) else {
                 continue;
             };
             let previous_id = summary["Id"].as_str().unwrap_or_default();
-            let name = previous.trim_end_matches(PREVIOUS);
             let current = self.docker.container(name).await?;
             let healthy = current.as_ref().is_some_and(|c| {
                 c["State"]["Status"] == "running"

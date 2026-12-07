@@ -92,7 +92,7 @@ pub fn walk_with_progress(root: &Path, found: impl Fn(usize)) -> io::Result<Walk
         if !entry.file_type().is_file() {
             continue;
         }
-        let is_sidecar = super::sidecar::kind_of(entry.path()).is_some();
+        let is_sidecar = is_sidecar(entry.path());
         if !is_video(entry.path()) && !is_sidecar {
             continue;
         }

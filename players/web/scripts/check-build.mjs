@@ -3,11 +3,12 @@
 
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parse, tokenizer, tokTypes } from 'acorn'
 
 const dist = process.env.TV_OUT_DIR
   ? process.env.TV_OUT_DIR.replace(/\/?$/, '/')
-  : new URL('../dist/', import.meta.url).pathname
+  : fileURLToPath(new URL('../dist/', import.meta.url))
 
 /** Features of CSS, with what's the oldest engine they work on (docs/clients.md). */
 const CSS_RULES = [
@@ -16,7 +17,7 @@ const CSS_RULES = [
   [/(^|[;{])\s*((row|column)-)?gap\s*:/, 'flexbox gap needs Chromium 84: use margins'],
   [/aspect-ratio/, 'aspect-ratio needs Chromium 88: use fixed sizes'],
   [/:has\(/, ':has() needs Chromium 105'],
-  [/:focus-visible/, ':focus-visible needs Chromium 86: use the .focused class'],
+  [/:focus-visible/, ':focus-visible needs Chromium 86: use :focus'],
   [/color-mix\(/, 'color-mix() needs Chromium 111'],
   [/#[0-9a-f]{8}\b|#[0-9a-f]{4}\b/i, '#RRGGBBAA needs Chromium 62: use rgba() with commas'],
   [/rgba?\([^)]*\//, 'rgb(0 0 0 / 50%) needs Chromium 65: use rgba() with commas'],

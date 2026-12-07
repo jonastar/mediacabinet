@@ -306,7 +306,13 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
               <button
                 type="button"
                 className={detail.secondary}
-                onClick={() => api.setPlayed(m.id, !played).then(movie.reload)}
+                onClick={() =>
+                  api
+                    .setPlayed(m.id, !played)
+                    .then(movie.reload, (e: Error) =>
+                      setNotice(`Couldn't change watched state: ${e.message}`),
+                    )
+                }
               >
                 {played ? 'Mark unwatched' : 'Mark watched'}
               </button>

@@ -454,7 +454,7 @@ pub async fn versions(pool: &SqlitePool, item: i64) -> Result<Vec<Version>, sqlx
     Ok(out)
 }
 
-/// One present file, if it's linked to something.
+/// One present file, linked or not, even on a root that's offline.
 pub async fn version_of_file(pool: &SqlitePool, file: i64) -> Result<Option<Version>, sqlx::Error> {
     let row: Option<FileRow> = sqlx::query_as(
         "SELECT f.id, r.path AS root_path, f.relative_path, f.size, f.container, f.duration_seconds
@@ -727,11 +727,10 @@ fn decide_once(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decisio
     if let Some(p) = chosen_preset {
         if version.exceeds(p) {
             reasons.push(format!("Converted down to {}.", p.name));
-            copy_video = false;
-        } else if version.reduced_by(p) {
+        } else {
             reasons.push(format!("Converted to {}.", p.label()));
-            copy_video = false;
         }
+        copy_video = false;
     }
     let preset = chosen_preset.unwrap_or_else(|| version.own_preset());
     let burn = choice
@@ -1100,9 +1099,7 @@ impl HwAccel {
         args.extend(["-maxrate".into(), rate, "-bufsize".into(), buffer]);
         args
     }
-}
 
-impl HwAccel {
     /// ffmpeg arguments that encode a moment of test picture, to check the
     /// hardware works before relying on it.
     pub fn test_args(&self) -> Vec<String> {

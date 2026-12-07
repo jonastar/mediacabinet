@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
@@ -86,7 +86,6 @@ pub struct Flow {
     scopes: String,
     /// The name Apple sends only on someone's first sign-in.
     name: Option<String>,
-    started: Instant,
 }
 
 /// Someone back from a provider, checked.
@@ -107,9 +106,9 @@ pub struct Identity {
 pub struct PendingLink {
     pub identity: Identity,
     pub user: i64,
-    started: Instant,
 }
 
+/// Entries that last [`WAIT`] from when they're put.
 struct Waiting<T> {
     entries: HashMap<String, (Instant, T)>,
 }
@@ -250,12 +249,7 @@ impl SignIn {
         purpose: Purpose,
     ) -> Result<(String, String), SignInError> {
         let s = &provider.settings;
-        if !s.enabled {
-            return Err(SignInError::Refused(format!(
-                "Signing in with {} is turned off.",
-                s.name
-            )));
-        }
+        check_enabled(s)?;
         self.start_flow(s, provider.id, redirect_uri, purpose).await
     }
 
@@ -276,7 +270,6 @@ impl SignIn {
             redirect_uri,
             scopes: check::scopes(s, &doc),
             name: None,
-            started: Instant::now(),
         };
         let url = oidc::authorize_url(
             &doc,
@@ -307,7 +300,6 @@ impl SignIn {
                 "This sign-in expired or was already used. Try again.".into(),
             ));
         };
-        debug_assert!(flow.started.elapsed() < WAIT);
         if matches!(flow.purpose, Purpose::Test { .. }) {
             return Err(SignInError::Invalid("That was a test.".into()));
         }
@@ -315,12 +307,7 @@ impl SignIn {
             .await?
             .ok_or_else(|| SignInError::Invalid("That provider was removed.".into()))?;
         let s = &provider.settings;
-        if !s.enabled {
-            return Err(SignInError::Refused(format!(
-                "Signing in with {} is turned off.",
-                s.name
-            )));
-        }
+        check_enabled(s)?;
         let (claims, _) = self.claims(s, &flow, code).await?;
         let identity = identity(provider.id, s, claims);
         Ok((flow, provider, identity))
@@ -399,11 +386,7 @@ impl SignIn {
     /// them. Returns the token for the cookie.
     pub fn hold_link(&self, identity: Identity, user: i64) -> String {
         let token = oidc::random_token();
-        let link = PendingLink {
-            identity,
-            user,
-            started: Instant::now(),
-        };
+        let link = PendingLink { identity, user };
         self.0.links.lock().unwrap().put(token.clone(), link);
         token
     }
@@ -413,9 +396,25 @@ impl SignIn {
     }
 
     pub fn take_link(&self, token: &str) -> Option<PendingLink> {
-        let link = self.0.links.lock().unwrap().take(token);
-        link.filter(|l| l.started.elapsed() < WAIT)
+        self.0.links.lock().unwrap().take(token)
     }
+}
+
+fn check_enabled(s: &Settings) -> Result<(), SignInError> {
+    if s.enabled {
+        return Ok(());
+    }
+    Err(SignInError::Refused(format!(
+        "Signing in with {} is turned off.",
+        s.name
+    )))
+}
+
+/// Records something that happened to `user`, for admins to see.
+async fn record(pool: &SqlitePool, kind: &'static str, actor: Option<i64>, user: i64, data: Value) {
+    let mut entry = NewEntry::admins(kind, now(), actor, data);
+    entry.subject = Some(user);
+    activity::record_or_warn(pool, entry).await;
 }
 
 fn identity(provider_id: i64, s: &Settings, claims: oidc::Claims) -> Identity {
@@ -534,29 +533,17 @@ async fn signed_in(
         && admin != current.is_admin
     {
         let changed = accounts::set_admin(pool, user, admin).await?;
-        let mut entry = NewEntry::admins(
-            activity::USER_CHANGED,
-            now(),
-            None,
-            if changed {
-                json!({ "name": current.name, "is_admin": admin, "fields": ["is_admin"], "via": via })
-            } else {
-                json!({ "name": current.name, "is_admin": true, "fields": [], "via": via, "kept_admin": true })
-            },
-        );
-        entry.subject = Some(user);
-        activity::record_or_warn(pool, entry).await;
+        let data = if changed {
+            json!({ "name": current.name, "is_admin": admin, "fields": ["is_admin"], "via": via })
+        } else {
+            json!({ "name": current.name, "is_admin": true, "fields": [], "via": via, "kept_admin": true })
+        };
+        record(pool, activity::USER_CHANGED, None, user, data).await;
     }
     if current.status == UserStatus::Pending && (access.approved || access.admin == Some(true)) {
         accounts::set_status(pool, user, UserStatus::Active).await?;
-        let mut entry = NewEntry::admins(
-            activity::USER_STATUS,
-            now(),
-            None,
-            json!({ "name": current.name, "status": "active", "via": via }),
-        );
-        entry.subject = Some(user);
-        activity::record_or_warn(pool, entry).await;
+        let data = json!({ "name": current.name, "status": "active", "via": via });
+        record(pool, activity::USER_STATUS, None, user, data).await;
     }
     Ok(accounts::user(pool, user).await?)
 }
@@ -585,19 +572,13 @@ pub async fn create_user(
     )
     .await?;
     insert_link(pool, identity, user.id).await?;
-    let mut entry = NewEntry::admins(
-        activity::USER_CREATED,
-        now(),
-        None,
-        json!({
-            "name": user.name,
-            "is_admin": user.is_admin,
-            "via": s.name,
-            "pending": status == UserStatus::Pending,
-        }),
-    );
-    entry.subject = Some(user.id);
-    activity::record_or_warn(pool, entry).await;
+    let data = json!({
+        "name": user.name,
+        "is_admin": user.is_admin,
+        "via": s.name,
+        "pending": status == UserStatus::Pending,
+    });
+    record(pool, activity::USER_CREATED, None, user.id, data).await;
     Ok(user)
 }
 
@@ -641,14 +622,8 @@ pub async fn link(
     }
     insert_link(pool, identity, user).await?;
     let target = accounts::user(pool, user).await?;
-    let mut entry = NewEntry::admins(
-        activity::LOGIN_LINKED,
-        now(),
-        actor,
-        json!({ "name": target.name, "via": name }),
-    );
-    entry.subject = Some(user);
-    activity::record_or_warn(pool, entry).await;
+    let data = json!({ "name": target.name, "via": name });
+    record(pool, activity::LOGIN_LINKED, actor, user, data).await;
     Ok(())
 }
 
@@ -699,14 +674,8 @@ pub async fn unlink(
         .execute(pool)
         .await?;
     let target = accounts::user(pool, user).await?;
-    let mut entry = NewEntry::admins(
-        activity::LOGIN_UNLINKED,
-        now(),
-        actor,
-        json!({ "name": target.name, "via": gone.provider_name }),
-    );
-    entry.subject = Some(user);
-    activity::record_or_warn(pool, entry).await;
+    let data = json!({ "name": target.name, "via": gone.provider_name });
+    record(pool, activity::LOGIN_UNLINKED, actor, user, data).await;
     Ok(())
 }
 

@@ -3,7 +3,7 @@ import type { Episode, LinkedFile } from '../../api/client'
 import { Badge } from '../../components/Badge'
 import { Link } from '../../components/Link'
 import { airDate, bytes, fileLabel, runtime } from '../../lib/format'
-import { episodeView, groupBySeason, type EpisodeView } from './episodeView'
+import { episodeView, groupBySeason, withIds, type EpisodeView } from './episodeView'
 import styles from './Episodes.module.css'
 
 const present = (e: Episode) => e.files.filter((f: LinkedFile) => f.status === 'present')
@@ -58,19 +58,7 @@ export function EpisodeTable({
   const chosen = entries.filter((e) => selected.has(e.item_id))
   const allChosen = rows.length > 0 && rows.every((v) => selected.has(v.episode.item_id))
 
-  const choose = (ids: number[], on: boolean) => {
-    setSelected((current) => {
-      const next = new Set(current)
-      for (const id of ids) {
-        if (on) {
-          next.add(id)
-        } else {
-          next.delete(id)
-        }
-      }
-      return next
-    })
-  }
+  const choose = (ids: number[], on: boolean) => setSelected((current) => withIds(current, ids, on))
 
   return (
     <section aria-labelledby="episodes-title" className={styles.section}>

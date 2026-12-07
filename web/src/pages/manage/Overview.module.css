@@ -80,12 +80,15 @@ a.card:hover {
   color: var(--text-muted);
 }
 
-.rowLink {
-  color: inherit;
+/* So the hover background keeps to the list's rounded corners. */
+li:first-child > .library {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
 }
 
-.rows > li:first-child .library {
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
+li:last-child > .library {
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
 }
 
 @media (max-width: 640px) {

@@ -58,7 +58,7 @@ impl Catalog {
                 hit && year.is_none_or(|want| y.is_none_or(|y| y == want))
             })
             .map(|(id, title, original, year, overview)| SearchResult {
-                provider: "tmdb".into(),
+                provider: super::tmdb::PROVIDER.into(),
                 id: id.into(),
                 title: title.into(),
                 original_title: original.map(Into::into),

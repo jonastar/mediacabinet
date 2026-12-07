@@ -19,6 +19,13 @@ export const ACCESS = [
 export const count = (n: number, noun: string, plural = `${noun}s`) =>
   `${n.toLocaleString(LOCALE)} ${n === 1 ? noun : plural}`
 
+/** `Title (2004)`, or the title alone when the year isn't known. */
+export const withYear = (title: string, year?: number | null) =>
+  year ? `${title} (${year})` : title
+
+/** The colour of a status line. */
+export type StatusTone = 'ok' | 'busy' | 'bad' | 'idle'
+
 function since(seconds: number) {
   return Date.now() / 1000 - seconds < 86400 ? time(seconds) : dayTimeLabel(seconds)
 }
@@ -42,7 +49,7 @@ function scanStep(s: ScanProgress) {
 }
 
 /** One line on how the root is doing, and its colour. */
-export function rootStatus(r: Root): { text: string; tone: 'ok' | 'busy' | 'bad' | 'idle' } {
+export function rootStatus(r: Root): { text: string; tone: StatusTone } {
   const files = r.files
   if (r.scanning) {
     const s = r.scanning
@@ -72,10 +79,7 @@ export function rootStatus(r: Root): { text: string; tone: 'ok' | 'busy' | 'bad'
 }
 
 /** One line on the library's last or running metadata refresh, and its colour. */
-export function refreshStatus(library: Library): {
-  text: string
-  tone: 'ok' | 'busy' | 'bad' | 'idle'
-} {
+export function refreshStatus(library: Library): { text: string; tone: StatusTone } {
   const r = library.refreshing
   if (r) {
     const step = r.total > 0 ? `Refreshing · ${ofTotal(r)}` : 'Refreshing…'
@@ -120,10 +124,7 @@ export function librarySummary(library: Library) {
 }
 
 /** How a library's folders are doing together, in a word or two. */
-export function libraryStatus(library: Library): {
-  text: string
-  tone: 'ok' | 'busy' | 'bad' | 'idle'
-} {
+export function libraryStatus(library: Library): { text: string; tone: StatusTone } {
   const roots = library.roots
   if (roots.length === 0) {
     return { text: 'No folders', tone: 'idle' }

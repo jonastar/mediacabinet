@@ -640,8 +640,7 @@
   gap: 12px;
 }
 
-.sectionHead h2,
-.sectionTitle {
+.sectionHead h2 {
   margin: 0;
   font-size: 24px;
   font-weight: 700;

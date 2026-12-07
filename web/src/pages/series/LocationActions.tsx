@@ -59,9 +59,14 @@ export function LocationActions({
     }
   }
 
+  const cancel = () => {
+    setPlan(null)
+    setAction(null)
+  }
+
   return (
     <>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <div className={`${styles.buttons} ${styles.wrap}`}>
         {writable && (
           <button
             type="button"
@@ -72,7 +77,7 @@ export function LocationActions({
           </button>
         )}
         {targets.length > 0 && (
-          <label className={styles.field} style={{ flex: '1 1 100%' }}>
+          <label className={`${styles.field} ${styles.fullWidth}`}>
             Move series to
             <select
               value={action?.kind === 'move' ? action.rootId : ''}
@@ -118,7 +123,7 @@ export function LocationActions({
             </span>
           ))}
           {!plan.applied && plan.moves.length > 0 && (
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div className={styles.buttons}>
               <button
                 type="button"
                 className={`${styles.button} ${styles.primary}`}
@@ -127,7 +132,7 @@ export function LocationActions({
               >
                 {busy ? 'Moving…' : action?.kind === 'organize' ? 'Rename files' : 'Move files'}
               </button>
-              <button type="button" className={styles.button} onClick={() => setPlan(null)}>
+              <button type="button" className={styles.button} onClick={cancel}>
                 Cancel
               </button>
             </div>

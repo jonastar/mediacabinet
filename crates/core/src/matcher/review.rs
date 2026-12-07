@@ -98,31 +98,31 @@ pub struct ReviewQueue {
     pub unmatched: Vec<FileReview>,
 }
 
-fn pieces(template: Option<&Template>, path: &str) -> Vec<PathPiece> {
+/// A path split into its components, each with the template level it sits at.
+/// The last component of a file's path is the file.
+fn pieces(template: Option<&Template>, path: &str, is_file: bool) -> Vec<PathPiece> {
+    let levels: Vec<TemplateRole> = template
+        .map(|t| {
+            t.pieces()
+                .into_iter()
+                .filter(|p| p.role != TemplateRole::Separator)
+                .map(|p| p.role)
+                .collect()
+        })
+        .unwrap_or_default();
     let parts: Vec<&str> = path.split('/').collect();
     parts
         .iter()
         .enumerate()
-        .map(|(i, p)| {
-            let role = if i == parts.len() - 1 && path.contains('.') {
-                "file".to_string()
+        .map(|(i, text)| {
+            let role = if is_file && i == parts.len() - 1 {
+                "file"
             } else {
-                match template.and_then(|t| {
-                    t.pieces()
-                        .into_iter()
-                        .filter(|x| x.role != TemplateRole::Separator)
-                        .nth(i)
-                }) {
-                    Some(x) => serde_json::to_value(x.role)
-                        .ok()
-                        .and_then(|v| v.as_str().map(String::from))
-                        .unwrap_or_default(),
-                    None => "below".to_string(),
-                }
+                levels.get(i).map_or("below", |r| r.as_str())
             };
             PathPiece {
-                text: p.to_string(),
-                role,
+                text: text.to_string(),
+                role: role.to_string(),
             }
         })
         .collect()
@@ -244,7 +244,7 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
         {
             let files: i64 = sqlx::query_scalar(
                 "SELECT count(*) FROM media_file WHERE root_id = ? AND status = 'present'
-                   AND (relative_path LIKE ?2 || '/%' OR relative_path = ?2)",
+                   AND (substr(relative_path, 1, length(?2) + 1) = ?2 || '/' OR relative_path = ?2)",
             )
             .bind(root_id)
             .bind(&folder_path)
@@ -258,8 +258,13 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
             folders.push(FolderReview {
                 root_id,
                 root_path: root.path.clone(),
-                path_pieces: pieces(template.as_ref(), &folder_path),
-                folder_path: folder_path.clone(),
+                // A loose movie's "folder" is its file.
+                path_pieces: pieces(
+                    template.as_ref(),
+                    &folder_path,
+                    crate::scan::is_video(std::path::Path::new(&folder_path)),
+                ),
+                folder_path,
                 kind: root.kind.clone(),
                 hints,
                 files,
@@ -414,7 +419,7 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
             kind: root.kind.clone(),
             item_folder,
             folder_hints,
-            path_pieces: pieces(template.as_ref(), &relative_path),
+            path_pieces: pieces(template.as_ref(), &relative_path, true),
             relative_path: relative_path.clone(),
             parsed: parse(name),
             duration_seconds: duration,
@@ -678,7 +683,7 @@ pub async fn identify_as(
             .item_id;
         let files: Vec<i64> = sqlx::query_scalar(
             "SELECT id FROM media_file WHERE root_id = ?1 AND status = 'present'
-               AND (relative_path = ?2 OR relative_path LIKE ?2 || '/%')",
+               AND (relative_path = ?2 OR substr(relative_path, 1, length(?2) + 1) = ?2 || '/')",
         )
         .bind(root)
         .bind(folder)
@@ -727,7 +732,9 @@ pub async fn ignored_folders(pool: &SqlitePool) -> Result<Vec<IgnoredFolder>, Re
     Ok(sqlx::query_as(
         "SELECT g.id, g.root_id, r.path AS root_path, g.folder_path, g.ignored_at,
                 (SELECT count(*) FROM media_file f WHERE f.root_id = g.root_id AND f.status = 'ignored'
-                   AND (f.relative_path = g.folder_path OR f.relative_path LIKE g.folder_path || '/%')) AS files
+                   AND (f.relative_path = g.folder_path
+                        OR substr(f.relative_path, 1, length(g.folder_path) + 1) = g.folder_path || '/'))
+                AS files
          FROM ignored_folder g JOIN library_root r ON r.id = g.root_id
          ORDER BY g.ignored_at DESC, g.id DESC",
     )
@@ -762,7 +769,7 @@ pub async fn ignore_folder(pool: &SqlitePool, root: i64, folder: &str) -> Result
     let files: Vec<i64> = sqlx::query_scalar(
         "UPDATE media_file SET status = 'ignored'
          WHERE root_id = ?1 AND status = 'present'
-           AND (relative_path = ?2 OR relative_path LIKE ?2 || '/%')
+           AND (relative_path = ?2 OR substr(relative_path, 1, length(?2) + 1) = ?2 || '/')
          RETURNING id",
     )
     .bind(root)
@@ -772,9 +779,9 @@ pub async fn ignore_folder(pool: &SqlitePool, root: i64, folder: &str) -> Result
     sqlx::query(
         "DELETE FROM match_candidate
          WHERE state = 'pending' AND (
-             (root_id = ?1 AND (folder_path = ?2 OR folder_path LIKE ?2 || '/%'))
+             (root_id = ?1 AND (folder_path = ?2 OR substr(folder_path, 1, length(?2) + 1) = ?2 || '/'))
              OR file_id IN (SELECT id FROM media_file WHERE root_id = ?1
-                            AND (relative_path = ?2 OR relative_path LIKE ?2 || '/%')))",
+                            AND (relative_path = ?2 OR substr(relative_path, 1, length(?2) + 1) = ?2 || '/')))",
     )
     .bind(root)
     .bind(folder)
@@ -806,9 +813,9 @@ pub async fn unignore_folder(
     let files: Vec<i64> = sqlx::query_scalar(
         "UPDATE media_file SET status = 'present'
          WHERE root_id = ?1 AND status = 'ignored'
-           AND (relative_path = ?2 OR relative_path LIKE ?2 || '/%')
+           AND (relative_path = ?2 OR substr(relative_path, 1, length(?2) + 1) = ?2 || '/')
            AND NOT EXISTS (SELECT 1 FROM ignored_folder g WHERE g.root_id = ?1
-                           AND relative_path LIKE g.folder_path || '/%')
+                           AND substr(relative_path, 1, length(g.folder_path) + 1) = g.folder_path || '/')
          RETURNING id",
     )
     .bind(root)

@@ -44,8 +44,7 @@ export function NewLibrary({ onCreated }: { onCreated: (l: Library) => void }) {
       <label className={styles.field}>
         Name
         <input
-          className={styles.input}
-          style={{ fontFamily: 'inherit' }}
+          className={`${styles.input} ${styles.prose}`}
           value={name}
           placeholder={PLACEHOLDERS[kind]}
           onChange={(e) => setName(e.target.value)}

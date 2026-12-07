@@ -187,9 +187,7 @@ export function LibraryPage({
             className={ui.button}
             disabled={jobs.busy || empty}
             title={empty ? 'Add a folder first' : undefined}
-            onClick={() =>
-              jobs.run(`Scanning ${count(library.roots.length, 'folder')}.`, (l) => scan(l))
-            }
+            onClick={() => jobs.run(`Scanning ${count(library.roots.length, 'folder')}.`, scan)}
           >
             {scanning ? 'Scan again after this' : 'Scan'}
           </button>

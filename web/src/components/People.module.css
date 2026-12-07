@@ -115,7 +115,7 @@
   font-size: 34px;
   font-weight: 800;
   letter-spacing: 0.02em;
-  color: rgba(232, 230, 225, 0.85);
+  color: color-mix(in srgb, var(--text) 85%, transparent);
 }
 
 .name {

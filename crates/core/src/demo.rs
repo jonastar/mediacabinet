@@ -497,6 +497,8 @@ impl Seeder<'_> {
         Ok(id)
     }
 
+    /// Watch state for the demo user. Played items have no resume position,
+    /// as playing to the end leaves them.
     async fn watch(
         &mut self,
         item: i64,
@@ -748,7 +750,7 @@ async fn kitsune_road(s: &mut Seeder<'_>, tv: i64, old: i64) -> Result<(), sqlx:
     .await?;
 
     for i in [0, 1, 3] {
-        s.watch(ids[i], 1440.0, true, now - (10 - i as i64) * DAY)
+        s.watch(ids[i], 0.0, true, now - (10 - i as i64) * DAY)
             .await?;
     }
     // 62% into Two Tails: 14 minutes left of 24... the mockup's numbers, rounded.
@@ -999,13 +1001,8 @@ async fn other_show(s: &mut Seeder<'_>, tv: i64, show: &Show) -> Result<(), sqlx
             if let Some(days) = show.last_watched_days {
                 let last = now - days * DAY;
                 if i < show.played {
-                    s.watch(
-                        id,
-                        (show.runtime * 60) as f64,
-                        true,
-                        last - (show.played - i) * 3600,
-                    )
-                    .await?;
+                    s.watch(id, 0.0, true, last - (show.played - i) * 3600)
+                        .await?;
                 } else if i == show.played
                     && let Some(fraction) = show.in_progress
                 {

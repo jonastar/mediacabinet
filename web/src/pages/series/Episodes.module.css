@@ -757,3 +757,11 @@ a.title:hover {
     transition: none;
   }
 }
+
+.numberLight {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.numberDim {
+  color: #5c6270;
+}

@@ -26,8 +26,6 @@ const TASKS_IDLE_MS = 10_000
 /** Enough to find this session's failures among the newest finished tasks. */
 const TASKS_LIMIT = 50
 
-const noop = () => {}
-
 function percent(t: TaskSummary) {
   const p = t.progress
   return t.state === 'running' && p && p.total > 0 ? Math.round((p.done / p.total) * 100) : null
@@ -76,7 +74,7 @@ export function ActivityStatus({ path }: { path: string }) {
     api.tasks({ limit: TASKS_LIMIT }),
   )
   const openTasks = tasks.data?.open ?? []
-  usePoll(user.is_admin ? tasks.reload : noop, openTasks.length ? TASKS_BUSY_MS : TASKS_IDLE_MS)
+  usePoll(tasks.reload, openTasks.length ? TASKS_BUSY_MS : TASKS_IDLE_MS)
 
   const failures = (tasks.data?.finished ?? []).filter(
     (t) => t.state === 'failed' && (t.finished_at ?? 0) >= OPENED_AT,

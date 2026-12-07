@@ -128,6 +128,30 @@ fn yes() -> bool {
     true
 }
 
+/// Adds a `series` or `movie`: 201 when it's new, 200 when it was there already.
+async fn add(
+    state: &AppState,
+    kind: &str,
+    body: AddItem,
+) -> Result<(StatusCode, Json<ImportReport>), ApiError> {
+    let r = items::add(
+        &state.db,
+        &state.provider,
+        kind,
+        &body.provider_id,
+        body.library_id,
+        body.monitored,
+        body.quality_profile_id,
+    )
+    .await?;
+    let status = if r.created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((status, Json(r)))
+}
+
 /// Adds a series by provider ID: imports every episode and its orderings, and
 /// monitors it. Files arrive later, by scan or import.
 #[utoipa::path(
@@ -141,24 +165,7 @@ pub async fn add_series(
     State(state): State<AppState>,
     Json(body): Json<AddItem>,
 ) -> Result<(StatusCode, Json<ImportReport>), ApiError> {
-    let r = items::add(
-        &state.db,
-        &state.provider,
-        "series",
-        &body.provider_id,
-        body.library_id,
-        body.monitored,
-        body.quality_profile_id,
-    )
-    .await?;
-    Ok((
-        if r.created {
-            StatusCode::CREATED
-        } else {
-            StatusCode::OK
-        },
-        Json(r),
-    ))
+    add(&state, "series", body).await
 }
 
 /// Adds a movie by provider ID and monitors it.
@@ -173,24 +180,7 @@ pub async fn add_movie(
     State(state): State<AppState>,
     Json(body): Json<AddItem>,
 ) -> Result<(StatusCode, Json<ImportReport>), ApiError> {
-    let r = items::add(
-        &state.db,
-        &state.provider,
-        "movie",
-        &body.provider_id,
-        body.library_id,
-        body.monitored,
-        body.quality_profile_id,
-    )
-    .await?;
-    Ok((
-        if r.created {
-            StatusCode::CREATED
-        } else {
-            StatusCode::OK
-        },
-        Json(r),
-    ))
+    add(&state, "movie", body).await
 }
 
 // ── API keys ───────────────────────────────────────────────────────────────

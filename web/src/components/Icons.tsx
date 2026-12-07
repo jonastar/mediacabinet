@@ -47,25 +47,6 @@ export const ActivityIcon = () => (
   </svg>
 )
 
-export const WantedIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
-    <circle cx="10" cy="10" r="7" />
-    <circle cx="10" cy="10" r="3" />
-  </svg>
-)
-
-export const FlagIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 20 20" {...line}>
-    <path d="M5 17.5v-15M5 3.5h10l-2.5 3.5L15 10.5H5" />
-  </svg>
-)
-
-export const ReviewIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
-    <path d="M4 10.5l3.5 3.5L16 5.5" />
-  </svg>
-)
-
 export const FolderIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
     <path d="M2.5 6V15.5h15V7.5H9.5L8 5.5H3z" />
@@ -118,14 +99,6 @@ export const GridIcon = () => (
     <rect x="9" y="2" width="5" height="5" rx="1" />
     <rect x="2" y="9" width="5" height="5" rx="1" />
     <rect x="9" y="9" width="5" height="5" rx="1" />
-  </svg>
-)
-
-export const MoreIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-    <circle cx="3" cy="8" r="1.5" />
-    <circle cx="8" cy="8" r="1.5" />
-    <circle cx="13" cy="8" r="1.5" />
   </svg>
 )
 

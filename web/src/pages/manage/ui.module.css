@@ -315,6 +315,20 @@ a.button:hover,
   color: var(--text-secondary);
 }
 
+.value {
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* A row that is a link, its title in the text colour. */
+a.listRow {
+  text-decoration: none;
+}
+
+a.listRow .grow {
+  color: var(--text);
+}
+
 .error {
   margin: 0;
   font-size: 13.5px;

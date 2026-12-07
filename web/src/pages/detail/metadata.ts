@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { OrderingNumber } from '../../api/client'
 
 export interface Fact {
   label: string
@@ -29,6 +30,16 @@ export function matchedTo(ids: { provider: string; is_primary: boolean }[]): str
     .sort((a, b) => Number(b.is_primary) - Number(a.is_primary))
     .map((x) => provider(x.provider))
   return [...new Set(names)].join(' · ') || 'Not matched'
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** An episode's number in one ordering: `S01E08`, or `8` without seasons; null when it has none. */
+export function orderingCode(n: OrderingNumber): string | null {
+  if (n.number == null) {
+    return null
+  }
+  return n.season != null ? `S${pad(n.season)}E${pad(n.number)}` : String(n.number)
 }
 
 export const lockedLabel = (fields: string[]) => fields.join(', ') || 'None'

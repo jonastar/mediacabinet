@@ -26,6 +26,12 @@
   border: 1px solid var(--border);
 }
 
+.detailHead {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .label {
   margin: 0;
   font-size: 12px;
@@ -49,12 +55,12 @@
 }
 
 .grouping {
-  background: rgba(110, 168, 254, 0.12);
+  background: color-mix(in srgb, var(--state-upcoming) 12%, transparent);
   color: var(--template-grouping);
 }
 
 .item {
-  background: rgba(242, 181, 68, 0.14);
+  background: color-mix(in srgb, var(--state-attention) 14%, transparent);
   color: var(--template-item);
 }
 
@@ -243,7 +249,7 @@
 .bar {
   height: 6px;
   border-radius: 3px;
-  background: #2a2e37;
+  background: var(--border-control);
   overflow: hidden;
 }
 

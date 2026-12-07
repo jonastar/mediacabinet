@@ -94,8 +94,6 @@ export interface SeasonGroup {
   views: EpisodeView[]
 }
 
-export { seasonName }
-
 /** Episodes by season in the ordering's order, with specials last. */
 export function groupBySeason(views: EpisodeView[]): SeasonGroup[] {
   const groups = new Map<number | null, SeasonGroup>()
@@ -115,4 +113,17 @@ export function groupBySeason(views: EpisodeView[]): SeasonGroup[] {
   }
   const all = [...groups.values()]
   return [...all.filter((g) => g.season !== 0), ...all.filter((g) => g.season === 0)]
+}
+
+/** A copy of `set` with `ids` added (`on`) or taken out. */
+export function withIds(set: Set<number>, ids: number[], on: boolean): Set<number> {
+  const next = new Set(set)
+  for (const id of ids) {
+    if (on) {
+      next.add(id)
+    } else {
+      next.delete(id)
+    }
+  }
+  return next
 }

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::catalog::{EpisodeNumber, NumberStyle};
+use crate::catalog::EpisodeNumber;
 use crate::events;
 
 pub mod library;
@@ -351,15 +351,7 @@ fn entry(r: Row) -> ActivityEntry {
             library_id,
             series_id: r.series_id,
             series_title: r.series_title,
-            number: r.number.map(|n| EpisodeNumber {
-                style: if r.season.is_some() {
-                    NumberStyle::Season
-                } else {
-                    NumberStyle::Absolute
-                },
-                season: r.season,
-                number: Some(n),
-            }),
+            number: EpisodeNumber::from_parts(r.season, r.number),
         }),
         _ => None,
     };

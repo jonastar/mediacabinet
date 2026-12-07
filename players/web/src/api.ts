@@ -186,6 +186,11 @@ export function mediaUrl(path: string, withToken: string): string {
   return `${server}${path}${separator}media_token=${withToken}`
 }
 
+/** An item's artwork of one kind (`poster`, `backdrop`, `still`), for an `<img>`. */
+export function artworkUrl(itemId: number, kind: string, withToken: string): string {
+  return mediaUrl(`/api/artwork/${itemId}/${kind}`, withToken)
+}
+
 export const sessionApi: SessionApi = {
   play: (itemId, choice, caps, startSeconds) =>
     call('post', '/api/items/{id}/play', {

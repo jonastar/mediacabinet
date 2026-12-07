@@ -5,7 +5,7 @@ import { describeFailure } from '../../core/fallback'
 import { clientCaps, forgetFailures, rememberedFailures } from '../../core/caps'
 import { audioLabel, bitrate, channelLayout, clock, codecName, MODE_NAMES } from '../../core/labels'
 import type { Step } from './meter'
-import type { Snapshot } from './useStats'
+import { fileBitrate, type Snapshot } from './useStats'
 import styles from './Player.module.css'
 
 interface Section {
@@ -110,8 +110,6 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
   const v = plan.version
   const offset = plan.offset_seconds
   const audio = v.audio.find((a) => a.index === plan.audio_stream)
-  const fileBitrate =
-    v.duration_seconds && v.duration_seconds > 0 ? (v.size * 8) / v.duration_seconds : null
   const how =
     plan.mode === 'transcode' ? `${MODE_NAMES.transcode} (${plan.encoder})` : MODE_NAMES[plan.mode]
 
@@ -136,7 +134,7 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
             .join(' · ') || '—',
         ],
         ['Audio', audio ? audioLabel(audio, 0) : '—'],
-        ['Average bitrate', bitrate(fileBitrate)],
+        ['Average bitrate', bitrate(fileBitrate(v))],
       ],
     },
     startupSection(s),

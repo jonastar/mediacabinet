@@ -7,7 +7,7 @@ import {
   type PathPiece,
 } from '../../api/client'
 import { ActionMenu } from '../manage/ui'
-import { barColor, pct } from './confidence'
+import { Confidence } from './Confidence'
 import type { Entry } from './entries'
 import { EpisodePicker, SearchPicker } from './Pickers'
 import { ProviderLink } from './ProviderLink'
@@ -84,15 +84,7 @@ function Candidates({
             {c.description && <span className={styles.candidateDescription}>{c.description}</span>}
             <span className={styles.candidateReason}>{c.reason}</span>
           </span>
-          <span className={styles.confidence}>
-            <span className={styles.confidenceLine}>
-              <span>{SOURCES[c.source] ?? c.source}</span>
-              <b>{pct(c.confidence)}</b>
-            </span>
-            <span className={styles.bar} aria-hidden="true">
-              <span style={{ width: pct(c.confidence), background: barColor(c.confidence) }} />
-            </span>
-          </span>
+          <Confidence confidence={c.confidence} source={SOURCES[c.source] ?? c.source} />
         </label>
       ))}
     </fieldset>
@@ -254,7 +246,7 @@ export function Detail({
 
   return (
     <section aria-labelledby="review-detail" className={styles.detail}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className={styles.detailHead}>
         <h2 id="review-detail" className={styles.label}>
           {entry.kind === 'folder' ? 'Folder' : 'File'}
         </h2>

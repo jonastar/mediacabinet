@@ -42,6 +42,11 @@ pub struct AppState {
     pub thumbnailer: cabinet_core::thumbnails::Thumbnailer,
     /// Derived files that can be rebuilt, such as subtitles as WebVTT.
     pub cache: PathBuf,
+    /// Reads what's in a video, for imports.
+    pub prober: cabinet_core::scan::Prober,
+    /// Seconds a file must stay unchanged to count as finished downloading
+    /// (`CABINET_IMPORT_SETTLE_SECONDS`).
+    pub import_settle: i64,
     /// Releases newer than this one, and the updater.
     pub updates: updates::Updates,
     /// Turns true when the server starts shutting down, so endless streams can end.
@@ -122,24 +127,16 @@ fn metadata_provider() -> anyhow::Result<cabinet_core::metadata::Provider> {
         "" => DEFAULT_TMDB_KEY,
         own => own,
     };
-    match key {
-        key if !key.is_empty() => {
-            let mut tmdb = match env_url("CABINET_TMDB_URL") {
-                Some(base) => Tmdb::with_base(key, base),
-                None => Tmdb::new(key),
-            };
-            if let Ok(region) = std::env::var("CABINET_TMDB_REGION")
-                && !region.trim().is_empty()
-            {
-                tmdb = tmdb.with_region(region.trim());
-            }
-            Ok(Provider::Tmdb(tmdb))
-        }
-        _ => {
-            tracing::warn!("no metadata provider: set CABINET_TMDB_KEY to identify new folders");
-            Ok(Provider::None)
-        }
+    let mut tmdb = match env_url("CABINET_TMDB_URL") {
+        Some(base) => Tmdb::with_base(key, base),
+        None => Tmdb::new(key),
+    };
+    if let Ok(region) = std::env::var("CABINET_TMDB_REGION")
+        && !region.trim().is_empty()
+    {
+        tmdb = tmdb.with_region(region.trim());
     }
+    Ok(Provider::Tmdb(tmdb))
 }
 
 /// OMDb, for Rotten Tomatoes and Metacritic ratings, with CABINET_OMDB_KEY.
@@ -265,11 +262,12 @@ fn env_number(name: &str, default: u64) -> anyhow::Result<u64> {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    if std::env::args().nth(1).as_deref() == Some("openapi") {
+    let command = std::env::args().nth(1);
+    if command.as_deref() == Some("openapi") {
         println!("{}", api::spec().to_pretty_json()?);
         return Ok(());
     }
-    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+    if command.as_deref() == Some("healthcheck") {
         return healthcheck().await;
     }
 
@@ -286,7 +284,7 @@ async fn main() -> anyhow::Result<()> {
     if let Some(path) = env_file {
         tracing::info!(path = %path.display(), "loaded settings from .env");
     }
-    if std::env::args().nth(1).as_deref() == Some("updater") {
+    if command.as_deref() == Some("updater") {
         return cabinet_updater::run().await;
     }
 
@@ -303,14 +301,13 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("creating {}", data_dir.display()))?;
     let db = cabinet_core::db::open(&data_dir.join("cabinet.db")).await?;
 
-    if std::env::args().nth(1).as_deref() == Some("seed-demo") {
+    if command.as_deref() == Some("seed-demo") {
         let media = data_dir.join("demo-media");
         cabinet_core::demo::seed(&db, &media, cabinet_core::catalog::now()).await?;
         println!("Seeded demo data into {}", data_dir.display());
         return Ok(());
     }
 
-    let command = std::env::args().nth(1);
     if let Some(command @ ("export-settings" | "import-settings")) = command.as_deref() {
         let path = std::env::args()
             .nth(2)
@@ -372,11 +369,14 @@ async fn main() -> anyhow::Result<()> {
     };
     cabinet_core::tasks::log::spawn_writer(db.clone(), task_log_lines);
     let omdb = omdb();
-    let inbox_settle = env_number("CABINET_IMPORT_SETTLE_SECONDS", 120)? as i64;
+    let inbox_settle = env_number(
+        "CABINET_IMPORT_SETTLE_SECONDS",
+        cabinet_core::imports::SETTLE_SECONDS as u64,
+    )? as i64;
     let tasks = cabinet_core::tasks::Tasks::new(
         db.clone(),
         cabinet_core::tasks::Services {
-            prober,
+            prober: prober.clone(),
             provider: provider.clone(),
             match_settings,
             omdb: omdb.clone(),
@@ -480,6 +480,8 @@ async fn main() -> anyhow::Result<()> {
         monitor,
         thumbnailer,
         cache: data_dir.join("cache"),
+        prober,
+        import_settle: inbox_settle,
         updates,
         shutdown: shutdown.clone(),
         transcode_env,

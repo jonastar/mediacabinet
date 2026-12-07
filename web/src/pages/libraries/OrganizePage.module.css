@@ -59,6 +59,12 @@
   background: var(--surface-raised);
 }
 
+/* A file to import: a move's checkbox and paths, without its box. */
+.bare {
+  padding: 0;
+  background: none;
+}
+
 .move input {
   flex: none;
   width: 18px;

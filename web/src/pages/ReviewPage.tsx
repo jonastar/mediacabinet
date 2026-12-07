@@ -63,6 +63,11 @@ export function ReviewPage() {
     unmatched: within(queue.data.unmatched),
   })
   const current = list.find((e) => e.key === selected) ?? list[0]
+  const refresh = () => {
+    queue.reload()
+    ignored.reload()
+    announce(REVIEW_CHANGED_EVENT)
+  }
   // A series' files show while it or one of them is selected, and it stays
   // selected after deciding one of them.
   const group = current && ('group' in current && current.group ? current.group : current.key)
@@ -71,9 +76,7 @@ export function ReviewPage() {
     const at = list.findIndex((e) => e.key === current?.key)
     const next = list[at + 1] ?? list[at - 1]
     setSelected(group?.startsWith('group:') ? group : (next?.key ?? null))
-    queue.reload()
-    ignored.reload()
-    announce(REVIEW_CHANGED_EVENT)
+    refresh()
   }
   // Clicking the selected series again folds its files away, and back.
   const select = (key: string) => {
@@ -161,14 +164,7 @@ export function ReviewPage() {
         </div>
       )}
       {ignored.data && ignored.data.length > 0 && (
-        <Ignored
-          folders={ignored.data}
-          onDone={() => {
-            queue.reload()
-            ignored.reload()
-            announce(REVIEW_CHANGED_EVENT)
-          }}
-        />
+        <Ignored folders={ignored.data} onDone={refresh} />
       )}
     </ManageFrame>
   )

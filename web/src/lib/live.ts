@@ -58,16 +58,33 @@ const EVENT_TYPES = [
   'update.available',
 ]
 
+/** How long to wait before starting over when the browser has stopped trying. */
+const RECONNECT_MS = 5000
+
 function connect() {
   if (source || typeof EventSource === 'undefined') {
     return
   }
-  source = new EventSource('/api/events')
-  source.onopen = () => setConnection('open')
-  source.onerror = () => setConnection('lost')
+  const events = new EventSource('/api/events')
+  source = events
+  events.onopen = () => setConnection('open')
+  events.onerror = () => {
+    setConnection('lost')
+    // The browser only retries by itself after a dropped connection. After an
+    // error response (signed out, a proxy's 502) it gives up, so start over
+    // while anything still listens.
+    if (events.readyState === EventSource.CLOSED) {
+      source = null
+      window.setTimeout(() => {
+        if (listeners.size > 0 || connectionListeners.size > 0) {
+          connect()
+        }
+      }, RECONNECT_MS)
+    }
+  }
   // The stream sends named events (`event: file.added`); each name needs its own listener.
   for (const type of EVENT_TYPES) {
-    source.addEventListener(type, () => dispatch(type))
+    events.addEventListener(type, () => dispatch(type))
   }
 }
 

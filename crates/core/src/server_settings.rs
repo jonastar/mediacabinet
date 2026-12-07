@@ -331,56 +331,6 @@ pub async fn announce_update(pool: &SqlitePool, version: &str) -> Result<bool, s
     Ok(changed)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn addresses_are_kept_to_scheme_host_and_port() {
-        let ok = |text: &str| public_url(text).unwrap();
-        assert_eq!(ok(""), None);
-        assert_eq!(ok("  "), None);
-        assert_eq!(
-            ok(" https://Media.Example.com/ "),
-            Some("https://media.example.com".into())
-        );
-        assert_eq!(
-            ok("http://192.168.1.5:8420"),
-            Some("http://192.168.1.5:8420".into())
-        );
-        assert_eq!(
-            ok("https://media.example.com:443"),
-            Some("https://media.example.com".into())
-        );
-        for bad in [
-            "media.example.com",
-            "ftp://media.example.com",
-            "https://media.example.com/cabinet",
-            "https://media.example.com/?a=1",
-            "https://jo:pw@media.example.com",
-        ] {
-            assert!(public_url(bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn the_environment_wins() {
-        let saved = Saved {
-            name: Some("Den".into()),
-            public_url: Some("https://a.example".into()),
-            ..Saved::default()
-        };
-        assert_eq!(Env::default().name(&saved), "Den");
-        assert_eq!(Env::default().name(&Saved::default()), DEFAULT_NAME);
-        let env = Env {
-            name: Some("Attic".into()),
-            public_url: Some("https://b.example".into()),
-        };
-        assert_eq!(env.name(&saved), "Attic");
-        assert_eq!(env.public_url(&saved).as_deref(), Some("https://b.example"));
-    }
-}
-
 /// Transcoding hardware picked in Manage → Transcoding; `None` is auto.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct Transcode {
@@ -440,4 +390,54 @@ pub async fn set_transcode(
     .execute(pool)
     .await?;
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn addresses_are_kept_to_scheme_host_and_port() {
+        let ok = |text: &str| public_url(text).unwrap();
+        assert_eq!(ok(""), None);
+        assert_eq!(ok("  "), None);
+        assert_eq!(
+            ok(" https://Media.Example.com/ "),
+            Some("https://media.example.com".into())
+        );
+        assert_eq!(
+            ok("http://192.168.1.5:8420"),
+            Some("http://192.168.1.5:8420".into())
+        );
+        assert_eq!(
+            ok("https://media.example.com:443"),
+            Some("https://media.example.com".into())
+        );
+        for bad in [
+            "media.example.com",
+            "ftp://media.example.com",
+            "https://media.example.com/cabinet",
+            "https://media.example.com/?a=1",
+            "https://jo:pw@media.example.com",
+        ] {
+            assert!(public_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_environment_wins() {
+        let saved = Saved {
+            name: Some("Den".into()),
+            public_url: Some("https://a.example".into()),
+            ..Saved::default()
+        };
+        assert_eq!(Env::default().name(&saved), "Den");
+        assert_eq!(Env::default().name(&Saved::default()), DEFAULT_NAME);
+        let env = Env {
+            name: Some("Attic".into()),
+            public_url: Some("https://b.example".into()),
+        };
+        assert_eq!(env.name(&saved), "Attic");
+        assert_eq!(env.public_url(&saved).as_deref(), Some("https://b.example"));
+    }
 }

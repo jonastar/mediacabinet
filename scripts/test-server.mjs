@@ -25,7 +25,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { connect } from 'node:net'
-import { tmpdir } from 'node:os'
+import { constants as os, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
@@ -70,7 +70,8 @@ function close() {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, async () => {
     await close()
-    process.exit(130)
+    // As a shell reports it: 128 and the signal's number.
+    process.exit(128 + os.signals[signal])
   })
 }
 

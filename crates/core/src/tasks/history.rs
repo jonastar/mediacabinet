@@ -23,7 +23,8 @@ pub struct TaskProgress {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct TaskSummary {
     pub id: i64,
-    /// `scan`, `metadata_refresh` or `thumbnails`.
+    /// `scan`, `metadata_refresh`, `thumbnails`, `artwork`, `inbox` or
+    /// `transcode_benchmark`.
     pub kind: String,
     /// What asked for it: `added`, `manual`, `scheduled` or `watch`.
     pub trigger: String,
@@ -104,8 +105,20 @@ type Row = (
 );
 
 fn summary(row: Row, progress: &HashMap<i64, TaskProgress>) -> TaskSummary {
-    let (id, kind, trigger, state, library_id, library_name, root_id, root_path, ..) = row.clone();
-    let (.., requested_at, started_at, finished_at, error) = row;
+    let (
+        id,
+        kind,
+        trigger,
+        state,
+        library_id,
+        library_name,
+        root_id,
+        root_path,
+        requested_at,
+        started_at,
+        finished_at,
+        error,
+    ) = row;
     let can_cancel = Kind::parse(&kind).is_some_and(Kind::can_cancel);
     let cancellable = state == "queued" || (state == "running" && can_cancel);
     TaskSummary {

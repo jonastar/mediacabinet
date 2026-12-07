@@ -4,6 +4,7 @@ import { Segmented } from '../../components/Segmented'
 import settings from '../Settings.module.css'
 import { ProviderTest } from './ProviderTest'
 import { GROUPS, PRESETS, type Preset, type Step, presetOf } from './providerPresets'
+import { CopyButton } from './ui'
 import styles from './Users.module.css'
 
 /** The server's rule for a key made from a name. */
@@ -216,23 +217,6 @@ function Text({
   )
 }
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false)
-  if (!window.isSecureContext) {
-    return null
-  }
-  const copy = async () => {
-    await navigator.clipboard.writeText(text)
-    setCopied(true)
-    window.setTimeout(() => setCopied(false), 1500)
-  }
-  return (
-    <button type="button" className={settings.button} onClick={copy}>
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  )
-}
-
 /** The callback URL to paste into the provider. */
 function RedirectUrl({ url }: { url: string | null }) {
   return (
@@ -241,7 +225,7 @@ function RedirectUrl({ url }: { url: string | null }) {
       {url ? (
         <span className={styles.redirect}>
           <code>{url}</code>
-          <CopyButton text={url} />
+          <CopyButton text={url} className={settings.button} />
         </span>
       ) : (
         <span className={styles.redirect}>
@@ -305,7 +289,7 @@ function Setup({
               {s.code.map((code, j) => (
                 <div key={j} className={styles.codeBlock}>
                   <pre>{fill(code)}</pre>
-                  <CopyButton text={fill(code)} />
+                  <CopyButton text={fill(code)} className={settings.button} />
                 </div>
               ))}
             </li>

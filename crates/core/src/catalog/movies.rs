@@ -5,7 +5,10 @@ use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
 use super::rules::Availability;
-use super::{CatalogError, EpisodeRef, ExternalId, LinkedFile, SeriesSummary, WatchState};
+use super::{
+    CatalogError, EpisodeNumber, EpisodeRef, ExternalId, FILE_ROWS, LinkedFile, SeriesSummary,
+    WatchState,
+};
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MovieSummary {
@@ -170,24 +173,12 @@ pub async fn movie_detail(
     .bind(id)
     .fetch_one(&mut *conn)
     .await?;
-    let external_ids: Vec<(String, String, bool)> = sqlx::query_as(
-        "SELECT provider, value, is_primary FROM external_id WHERE item_id = ? ORDER BY is_primary DESC, provider",
-    )
-    .bind(id)
-    .fetch_all(&mut *conn)
-    .await?;
-    let files: Vec<super::FileRow> = sqlx::query_as(
-        "SELECT l.item_id, f.id AS file_id, r.path AS root_path, f.relative_path, f.status,
-                f.size, f.last_seen, f.container, v.codec AS video_codec, v.width, v.height,
-                v.hdr_format, l.edition, l.part, l.source AS link_source, l.confidence, l.pinned
-         FROM file_link l
-         JOIN media_file f ON f.id = l.file_id
-         JOIN library_root r ON r.id = f.root_id
-         LEFT JOIN media_stream v ON v.file_id = f.id AND v.stream_index =
-             (SELECT min(stream_index) FROM media_stream WHERE file_id = f.id AND kind = 'video')
+    let external_ids = super::external_ids(&mut *conn, id).await?;
+    let files: Vec<super::FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{FILE_ROWS}
          WHERE l.item_id = ? AND f.status <> 'removed'
-         ORDER BY f.status = 'present' DESC, l.edition IS NOT NULL, v.height DESC, l.part, f.id",
-    )
+         ORDER BY f.status = 'present' DESC, l.edition IS NOT NULL, v.height DESC, l.part, f.id"
+    )))
     .bind(id)
     .fetch_all(&mut *conn)
     .await?;
@@ -196,14 +187,7 @@ pub async fn movie_detail(
         original_title: extra.original_title,
         overview: extra.overview,
         primary_provider: extra.primary_provider,
-        external_ids: external_ids
-            .into_iter()
-            .map(|(provider, value, is_primary)| ExternalId {
-                provider,
-                value,
-                is_primary,
-            })
-            .collect(),
+        external_ids,
         files: files.into_iter().map(Into::into).collect(),
         locked_fields: serde_json::from_str(&extra.metadata_locked).unwrap_or_default(),
         refreshed_at: extra.refreshed_at,
@@ -255,14 +239,14 @@ pub async fn search(
     .bind(&pattern)
     .fetch_all(pool)
     .await?;
+    let mut conn = pool.acquire().await?;
     let mut series = Vec::new();
     for id in series_ids {
-        if let Ok(detail) = super::series_detail(pool, id, user, now).await {
-            series.push(detail.summary);
+        if let Ok(summary) = super::series_summary(&mut conn, id, user, now).await {
+            series.push(summary);
         }
     }
 
-    let mut conn = pool.acquire().await?;
     let rows: Vec<MovieRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{MOVIE_SELECT} AND (i.title LIKE ?2 ESCAPE '\\' OR i.original_title LIKE ?2 ESCAPE '\\')
          ORDER BY i.title COLLATE NOCASE LIMIT 20"
@@ -315,15 +299,7 @@ pub async fn search(
                     episode: EpisodeRef {
                         item_id: id,
                         title,
-                        number: number.map(|n| super::EpisodeNumber {
-                            style: if season.is_some() {
-                                super::NumberStyle::Season
-                            } else {
-                                super::NumberStyle::Absolute
-                            },
-                            season,
-                            number: Some(n),
-                        }),
+                        number: EpisodeNumber::from_parts(season, number),
                         airs_at,
                         airs_time_known: airs_tz.is_some(),
                         runtime_seconds: runtime,

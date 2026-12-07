@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 
 /**
  * Calls `reload` every `everyMs` while the tab is visible, and once when it
- * becomes visible again; with `now`, also right away. For what has no event to wait for, such as what's
- * playing right now.
+ * becomes visible again; with `now`, also right away. For what has no event to
+ * wait for, such as what's playing right now.
  */
 export function usePoll(reload: () => void, everyMs: number, { now = false } = {}) {
   const callback = useRef(reload)

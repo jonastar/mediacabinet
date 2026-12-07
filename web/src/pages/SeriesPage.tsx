@@ -203,6 +203,8 @@ export function SeriesPage({ id }: { id: number }) {
     try {
       await api.setMonitored(itemId, !e.monitored)
       await Promise.all([episodes.reload(), series.reload()])
+    } catch (err) {
+      setNotice(`Couldn't change monitoring: ${(err as Error).message}`)
     } finally {
       setPendingMonitor((m) => {
         const next = new Map(m)
@@ -217,6 +219,8 @@ export function SeriesPage({ id }: { id: number }) {
     try {
       await api.setMonitored(id, !s.monitored)
       await Promise.all([series.reload(), episodes.reload()])
+    } catch (err) {
+      setNotice(`Couldn't change monitoring: ${(err as Error).message}`)
     } finally {
       setSeriesMonitorPending(false)
     }

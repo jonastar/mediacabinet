@@ -76,12 +76,12 @@ pub struct BrowseQuery {
 )]
 pub async fn browse_library(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Viewer(user): Viewer,
     Path(id): Path<i64>,
     Query(query): Query<BrowseQuery>,
 ) -> Result<Json<FolderPage>, ApiError> {
     Ok(Json(
-        folders::browse(&state.db, id, &query.path, Some(viewer.0)).await?,
+        folders::browse(&state.db, id, &query.path, Some(user)).await?,
     ))
 }
 

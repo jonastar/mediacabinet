@@ -5,7 +5,7 @@ import { Failed, Loading } from '../../components/Status'
 import { airDate, episodeLabel } from '../../lib/format'
 import { useLiveEvents } from '../../lib/live'
 import { itemPath, seasonPath } from '../../lib/router'
-import { count } from '../libraries/roots'
+import { count, withYear } from '../libraries/roots'
 import { ManageFrame, SectionCard } from './ui'
 import ui from './ui.module.css'
 
@@ -15,11 +15,9 @@ const SHOWN = 12
 function EpisodeRow({ episode: e, path }: { episode: EpisodeRef; path: string }) {
   return (
     <li>
-      <Link to={`${path}/${e.item_id}`} className={ui.listRow} style={{ textDecoration: 'none' }}>
+      <Link to={`${path}/${e.item_id}`} className={ui.listRow}>
         <span className={ui.mono}>{episodeLabel(e.number)}</span>
-        <span className={ui.grow} style={{ color: 'var(--text)' }}>
-          {e.title}
-        </span>
+        <span className={ui.grow}>{e.title}</span>
         <span className={ui.muted}>{airDate(e.airs_at, e.airs_time_known)}</span>
       </Link>
     </li>
@@ -55,7 +53,7 @@ export function GapsPage() {
           <SectionCard
             key={s.series_id}
             id={`gaps-${s.series_id}`}
-            title={s.year ? `${s.title} (${s.year})` : s.title}
+            title={withYear(s.title, s.year)}
             description={`${count(s.episodes.length, 'episode')} missing`}
             aside={
               <Link

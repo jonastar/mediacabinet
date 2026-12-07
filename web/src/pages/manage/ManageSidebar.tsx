@@ -5,6 +5,7 @@ import { useLiveEvents } from '../../lib/live'
 import { BackIcon, FolderIcon, InboxIcon, ServerIcon } from '../../components/Icons'
 import { Link } from '../../components/Link'
 import { LOCALE } from '../../core/locale'
+import { filesOf } from '../libraries/roots'
 import { useLibraries } from '../libraries/useLibraries'
 import { LIBRARIES_CHANGED_EVENT } from './events'
 import { useCounts } from './useCounts'
@@ -126,7 +127,7 @@ export function ManageSidebar({ path }: { path: string }) {
             item={{
               to: `/manage/libraries/${l.id}`,
               label: l.name,
-              count: l.roots.reduce((n, r) => n + r.files.present, 0),
+              count: filesOf(l),
               tone: 'quiet',
               countTitle: 'Files',
             }}

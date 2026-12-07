@@ -14,12 +14,6 @@ mod docker;
 #[cfg(unix)]
 mod recreate;
 
-/// Runs the updater until it's stopped.
-#[cfg(unix)]
-pub async fn run() -> anyhow::Result<()> {
-    daemon::run().await
-}
-
 /// Where the updater listens: `CABINET_UPDATER_SOCKET`, or
 /// [`wire::SOCKET`] in the volume it shares with the server.
 pub fn socket_path() -> std::path::PathBuf {
@@ -29,6 +23,12 @@ pub fn socket_path() -> std::path::PathBuf {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| wire::SOCKET.into())
         .into()
+}
+
+/// Runs the updater until it's stopped.
+#[cfg(unix)]
+pub async fn run() -> anyhow::Result<()> {
+    daemon::run().await
 }
 
 #[cfg(not(unix))]

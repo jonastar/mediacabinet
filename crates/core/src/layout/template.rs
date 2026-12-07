@@ -177,6 +177,18 @@ pub enum TemplateRole {
     Separator,
 }
 
+impl TemplateRole {
+    /// As it's serialised.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TemplateRole::Grouping => "grouping",
+            TemplateRole::Item => "item",
+            TemplateRole::Below => "below",
+            TemplateRole::Separator => "separator",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct TemplatePiece {
     pub text: String,
@@ -440,6 +452,9 @@ mod tests {
     fn pieces_carry_roles_for_colouring() {
         let t = tv("{year}/{series}/Season {season:00}/{filename}").unwrap();
         let roles: Vec<TemplateRole> = t.pieces().iter().map(|p| p.role).collect();
+        for role in &roles {
+            assert_eq!(serde_json::to_value(role).unwrap(), role.as_str());
+        }
         use TemplateRole::*;
         assert_eq!(
             roles,

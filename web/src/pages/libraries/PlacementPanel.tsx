@@ -24,7 +24,7 @@ export function PlacementPanel({ libraryId, version }: { libraryId: number; vers
       <summary>Where does a new file go?</summary>
       <p className={styles.muted}>
         Example:{' '}
-        <b style={{ color: 'var(--text)' }}>
+        <b className={styles.strong}>
           {e.series_title} {e.episode_label} · {e.episode_title}
         </b>{' '}
         arrives from an import as <span className={styles.mono}>{e.filename}</span>.{' '}
@@ -39,9 +39,7 @@ export function PlacementPanel({ libraryId, version }: { libraryId: number; vers
               <span className={styles.outcomePath}>
                 {o.path ? `${e.root_path.replace(/\/$/, '')}/${o.path}` : '— not written here'}
               </span>
-              <span className={styles.muted} style={{ fontSize: 13 }}>
-                {o.note}
-              </span>
+              <span className={styles.outcomeNote}>{o.note}</span>
             </span>
           </div>
         ))}

@@ -54,12 +54,11 @@ impl From<RefreshError> for ApiError {
 )]
 pub async fn list_movies(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Viewer(user): Viewer,
     Query(query): Query<LibraryQuery>,
 ) -> Result<Json<Vec<MovieSummary>>, ApiError> {
-    let user = Some(viewer.0);
     Ok(Json(
-        movies::list_movies(&state.db, user, query.library).await?,
+        movies::list_movies(&state.db, Some(user), query.library).await?,
     ))
 }
 
@@ -89,12 +88,11 @@ pub struct SearchQuery {
 #[utoipa::path(get, path = "/search", tag = "catalog", params(SearchQuery), responses((status = 200, body = SearchResults)))]
 pub async fn search(
     State(state): State<AppState>,
-    viewer: Viewer,
+    Viewer(user): Viewer,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<SearchResults>, ApiError> {
-    let user = Some(viewer.0);
     Ok(Json(
-        movies::search(&state.db, &query.q, user, catalog::now()).await?,
+        movies::search(&state.db, &query.q, Some(user), catalog::now()).await?,
     ))
 }
 

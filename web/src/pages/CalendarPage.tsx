@@ -144,15 +144,11 @@ export function CalendarPage() {
     .filter((k) => sameMonth(new Date(k), month))
     .sort((a, b) => a - b)
 
+  const current = sameMonth(today, month)
   // The picked day while it's on the grid; else today, or the month's first busy day.
   const onGrid = (k: number | null) => k !== null && k >= first.getTime() && k <= last.getTime()
-  const selected = onGrid(picked)
-    ? picked
-    : sameMonth(today, month)
-      ? today.getTime()
-      : (inMonth[0] ?? null)
+  const selected = onGrid(picked) ? picked : current ? today.getTime() : (inMonth[0] ?? null)
 
-  const current = sameMonth(today, month)
   const legend = LEGEND[manage ? 'manage' : 'watch']
 
   return (

@@ -13,15 +13,13 @@ import { LOCALE } from '../../core/locale'
 import { navigate, useQueryParam } from '../../lib/router'
 import { ManageFrame } from '../manage/ui'
 import { NotFoundPage } from '../NotFoundPage'
+import { count, withYear } from './roots'
 import { useLibraries } from './useLibraries'
 import styles from './Libraries.module.css'
 import own from './OrganizePage.module.css'
 
 /** Moves sent per request, so a big library shows progress and no request runs long. */
 const BATCH = 100
-
-const count = (n: number, noun: string) =>
-  `${n.toLocaleString(LOCALE)} ${noun}${n === 1 ? '' : 's'}`
 
 /** Where a file is and where it goes, sharing the start of the path they have in common. */
 function MoveLine({ move }: { move: PlannedMove }) {
@@ -63,7 +61,7 @@ function Group({
 }) {
   const ids = group.moves.map((m) => m.file_id)
   const picked = ids.filter((id) => chosen.has(id)).length
-  const label = group.year ? `${group.title} (${group.year})` : group.title
+  const label = withYear(group.title, group.year)
   return (
     <li className={own.group}>
       <div className={own.groupHead}>
@@ -175,6 +173,7 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
     setProgress({ done: 0, total: todo.length })
     let moved = 0
     const failures: FailedMove[] = []
+    let stopped = false
     try {
       for (let i = 0; i < todo.length; i += BATCH) {
         const done = await api.applyOrganize(todo.slice(i, i + BATCH))
@@ -183,12 +182,14 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
         setProgress({ done: Math.min(i + BATCH, todo.length), total: todo.length })
       }
     } catch (e) {
+      stopped = true
       setError((e as Error).message)
     }
     setProgress(null)
     setFailed(new Map(failures.map((f) => [f.file_id, f.error])))
     setResult({ moved, failed: failures })
-    if (failures.length === 0) {
+    // A fresh preview replaces this one, so stay when there's an error to read.
+    if (failures.length === 0 && !stopped) {
       onDone()
     }
   }

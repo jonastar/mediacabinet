@@ -63,15 +63,16 @@ impl ArtworkStore {
     /// Where an image is kept. Provider paths look like "/abc123.jpg"; anything
     /// else has no place here.
     pub fn file(&self, provider: &str, kind: &str, path: &str) -> Option<PathBuf> {
-        let safe = path.starts_with('/')
-            && !path.contains("..")
-            && path[1..]
+        let name = path.strip_prefix('/')?;
+        let safe = !name.is_empty()
+            && !name.contains("..")
+            && name
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
         if provider != "tmdb" || !safe {
             return None;
         }
-        Some(self.dir.join(provider).join(size(kind)).join(&path[1..]))
+        Some(self.dir.join(provider).join(size(kind)).join(name))
     }
 
     /// The image, from disk or else downloaded and kept.

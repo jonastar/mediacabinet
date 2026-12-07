@@ -232,6 +232,18 @@ pub async fn update_me(
     headers: HeaderMap,
     Json(body): Json<MeUpdate>,
 ) -> Result<Response, ApiError> {
+    // Checked before anything changes, so a wrong password changes nothing.
+    // Someone who only signs in with another account sets a first password.
+    if body.password.is_some() {
+        let current = body.current_password.as_deref().unwrap_or_default();
+        if accounts::has_password(&state.db, me.id).await?
+            && !accounts::check_password(&state.db, me.id, current).await?
+        {
+            return Err(ApiError::BadRequest(
+                "Your current password isn't right.".into(),
+            ));
+        }
+    }
     if let Some(on) = body.incognito {
         accounts::set_incognito(&state.db, me.id, on).await?;
     }
@@ -242,15 +254,6 @@ pub async fn update_me(
         let user = accounts::update(&state.db, me.id, body.name.as_deref(), None, None).await?;
         return Ok(Json(user).into_response());
     };
-    // Someone who only signs in with another account sets a first password.
-    let current = body.current_password.as_deref().unwrap_or_default();
-    if accounts::has_password(&state.db, me.id).await?
-        && !accounts::check_password(&state.db, me.id, current).await?
-    {
-        return Err(ApiError::BadRequest(
-            "Your current password isn't right.".into(),
-        ));
-    }
     let user = accounts::update(
         &state.db,
         me.id,

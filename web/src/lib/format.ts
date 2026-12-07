@@ -1,11 +1,12 @@
 import type { LinkedFile } from '../api/client'
 
-import { bytes, resolution } from '../core/labels'
+import { bytes, codecName, resolution } from '../core/labels'
 import { LOCALE } from '../core/locale'
+import { airDay } from './calendar'
 
 export { episodeLabel } from '../core/episode'
 export { minutesLeft, progress } from '../core/progress'
-export { bytes, resolution }
+export { airDay, bytes, resolution }
 
 const dateFormat = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
@@ -44,21 +45,10 @@ export function airDate(
   if (airsAt <= now) {
     return dateFormat.format(airDay(airsAt, timeKnown))
   }
-  return timeKnown ? dayTimeFormat.format(date(airsAt)) : dayFormat.format(airDay(airsAt, false))
+  return airDayLabel(airsAt, timeKnown)
 }
 
-/**
- * Date-only air times are stored as the end of that day in UTC; step back into
- * the day itself, so time zones west of UTC don't show the next day.
- */
-export function airDay(seconds: number, timeKnown: boolean) {
-  if (timeKnown) {
-    return date(seconds)
-  }
-  const d = date(seconds - 12 * 3600)
-  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
-}
-
+/** `Fri 30 Oct, 17:30`, or `Fri 30 Oct` when only the date is known. */
 export const airDayLabel = (seconds: number, timeKnown: boolean) =>
   timeKnown ? dayTimeFormat.format(date(seconds)) : dayFormat.format(airDay(seconds, false))
 export const airShortDay = (seconds: number, timeKnown: boolean) =>
@@ -66,35 +56,33 @@ export const airShortDay = (seconds: number, timeKnown: boolean) =>
 export const airWeekday = (seconds: number, timeKnown: boolean) =>
   weekdayFormat.format(airDay(seconds, timeKnown))
 
-/** The pieces of a day tile: `Sun` and `1`, or `Today` for today. */
-export function airDayTile(seconds: number, timeKnown: boolean, now = new Date()) {
-  const d = airDay(seconds, timeKnown)
-  const today = d.toDateString() === now.toDateString()
-  return { label: today ? 'Today' : weekdayFormat.format(d), day: d.getDate(), today }
-}
-
 export const shortDay = (seconds: number) => dayFormat.format(date(seconds))
 export const dayTimeLabel = (seconds: number) => dayTimeFormat.format(date(seconds))
-export const weekday = (seconds: number) => weekdayFormat.format(date(seconds))
 export const time = (seconds: number) => timeFormat.format(date(seconds))
 
-const CODECS: Record<string, string> = { hevc: 'HEVC', h264: 'H.264', av1: 'AV1', vp9: 'VP9' }
 const HDR: Record<string, string> = { hdr10: 'HDR10', hlg: 'HLG', dolby_vision: 'Dolby Vision' }
+
+/** `HDR10`, `Dolby Vision`; null for SDR. */
+export const hdrName = (format: string | null | undefined) =>
+  format ? (HDR[format] ?? format) : null
 
 /** `1080p HEVC · 1.2 GB`, or `2 versions · 2160p HDR10, 1080p`. */
 export function filesSummary(files: LinkedFile[], now = Date.now() / 1000): string | null {
   const present = files.filter((f) => f.status === 'present')
   if (present.length > 1) {
     const versions = present.map((f) =>
-      [resolution(f.height), f.hdr_format ? HDR[f.hdr_format] : null].filter(Boolean).join(' '),
+      [resolution(f.height), hdrName(f.hdr_format)].filter(Boolean).join(' '),
     )
     return `${present.length} versions · ${versions.join(', ')}`
   }
   if (present.length === 1) {
     const f = present[0]
-    const codec = f.video_codec ? (CODECS[f.video_codec] ?? f.video_codec.toUpperCase()) : null
-    const hdr = f.hdr_format ? HDR[f.hdr_format] : null
-    return [[resolution(f.height), hdr, codec].filter(Boolean).join(' '), bytes(f.size)]
+    return [
+      [resolution(f.height), hdrName(f.hdr_format), codecName(f.video_codec)]
+        .filter(Boolean)
+        .join(' '),
+      bytes(f.size),
+    ]
       .filter(Boolean)
       .join(' · ')
   }
@@ -108,13 +96,11 @@ export function filesSummary(files: LinkedFile[], now = Date.now() / 1000): stri
   return null
 }
 
-export const hdrName = (format: string | null | undefined) =>
-  format ? (HDR[format] ?? format) : null
-
 /** `1080p · H.264`: what a file is, without its size. */
 export function fileLabel(f: LinkedFile): string {
-  const codec = f.video_codec ? (CODECS[f.video_codec] ?? f.video_codec.toUpperCase()) : null
-  return [resolution(f.height), codec].filter(Boolean).join(' · ') || 'Unknown format'
+  return (
+    [resolution(f.height), codecName(f.video_codec)].filter(Boolean).join(' · ') || 'Unknown format'
+  )
 }
 
 /** `nfo 1.00 · pinned`; user links have no confidence to show. */

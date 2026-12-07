@@ -42,21 +42,6 @@ impl From<ImportsError> for ApiError {
     }
 }
 
-fn prober() -> cabinet_core::scan::Prober {
-    cabinet_core::scan::Prober {
-        program: cabinet_core::tools::program("CABINET_FFPROBE", "ffprobe"),
-        ..Default::default()
-    }
-}
-
-/// Seconds a file must stay unchanged to count as finished downloading.
-fn settle_seconds() -> i64 {
-    std::env::var("CABINET_IMPORT_SETTLE_SECONDS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(imports::SETTLE_SECONDS)
-}
-
 #[derive(Deserialize, ToSchema)]
 pub struct ListImports {
     library_id: i64,
@@ -79,7 +64,7 @@ pub async fn list_imports(
     Json(body): Json<ListImports>,
 ) -> Result<Json<ImportListing>, ApiError> {
     Ok(Json(
-        imports::list(&state.db, body.library_id, &body.path, settle_seconds()).await?,
+        imports::list(&state.db, body.library_id, &body.path, state.import_settle).await?,
     ))
 }
 
@@ -134,7 +119,7 @@ pub async fn import_file(
     }
     let result = organize::import_file(
         &state.db,
-        &prober(),
+        &state.prober,
         &source,
         &body.items,
         ImportOptions {
@@ -228,7 +213,7 @@ pub async fn import(
     };
     let result = organize::import_file(
         &state.db,
-        &prober(),
+        &state.prober,
         &PathBuf::from(&body.path),
         &items,
         ImportOptions {

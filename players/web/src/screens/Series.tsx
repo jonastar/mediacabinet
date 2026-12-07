@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import {
   api,
+  artworkUrl,
   mediaToken,
-  mediaUrl,
   type Episode,
   type EpisodeList,
   type SeriesDetail,
@@ -170,8 +170,7 @@ export function Series({
   const playEpisode = (episode: Episode) =>
     open({ name: 'player', itemId: episode.item_id, title: `${screen.title}: ${episode.title}` })
 
-  const media = (id: number, kind: string) =>
-    token ? mediaUrl(`/api/artwork/${id}/${kind}`, token) : null
+  const media = (id: number, kind: string) => (token ? artworkUrl(id, kind, token) : null)
   const backdrop = detail?.artwork.indexOf('backdrop') !== -1 ? 'backdrop' : 'poster'
   const shown = seasons[season]?.episodes ?? []
   const facts = detail

@@ -111,10 +111,11 @@ pub async fn roots_for(
     let mut hit = BTreeSet::new();
     for (id, root) in roots {
         let root = root.trim_end_matches('/');
-        if paths
-            .iter()
-            .any(|p| p == root || p.starts_with(&format!("{root}/")))
-        {
+        let inside = |p: &String| {
+            p.strip_prefix(root)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        if paths.iter().any(inside) {
             hit.insert(id);
         }
     }

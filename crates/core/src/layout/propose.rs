@@ -106,8 +106,14 @@ pub fn propose(paths: &[String], kind: LibraryKind) -> Proposal {
     let mut grouping_notes = Vec::new();
     for level in 0..item_depth {
         let values: HashSet<&str> = dirs.iter().filter_map(|d| d.get(level).copied()).collect();
-        let segment = if values.len() == 1 {
-            values.iter().next().unwrap().to_string()
+        // A constant level is kept as it is, unless its name has braces, which a
+        // template would read as a token.
+        let constant = values
+            .iter()
+            .next()
+            .filter(|v| values.len() == 1 && !v.contains(['{', '}']));
+        let segment = if let Some(constant) = constant {
+            constant.to_string()
         } else if values.iter().all(|v| YEAR.is_match(v)) {
             grouping_notes.push("years");
             "{year}".into()
@@ -142,7 +148,6 @@ pub fn propose(paths: &[String], kind: LibraryKind) -> Proposal {
     }
     segments.push("{filename}".into());
 
-    let noun = kind.item_token();
     let levels = |n: usize| {
         if n == 1 {
             "1 level".to_string()
@@ -152,11 +157,11 @@ pub fn propose(paths: &[String], kind: LibraryKind) -> Proposal {
     };
     let mut reason = match season_segment {
         Some(_) => format!(
-            "Season folders sit {} down, so the {noun} folder is the one above them.",
+            "Season folders sit {} down, so the {item} folder is the one above them.",
             levels(item_depth + 2)
         ),
         None => format!(
-            "Videos sit {} down, in one folder per {noun}.",
+            "Videos sit {} down, in one folder per {item}.",
             levels(item_depth + 1)
         ),
     };
@@ -250,6 +255,16 @@ mod tests {
             LibraryKind::Tv,
         );
         assert_eq!(p.template, "anime/{series}/{filename}");
+
+        // Braces in a constant level's name would read as a token.
+        let p = propose(
+            &paths(&[
+                "anime {jp}/Starfall Brigade/01.mkv",
+                "anime {jp}/Kitsune Road/01.mkv",
+            ]),
+            LibraryKind::Tv,
+        );
+        assert_eq!(p.template, "{genre}/{series}/{filename}");
     }
 
     #[test]

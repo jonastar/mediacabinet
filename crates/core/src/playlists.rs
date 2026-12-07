@@ -302,21 +302,39 @@ pub async fn update(
     input: PlaylistInput,
 ) -> Result<Playlist, PlaylistError> {
     let playlist = editable(pool, actor, id).await?;
+    let name = input
+        .name
+        .as_deref()
+        .map(|name| check_name(Some(name)))
+        .transpose()?;
+    let smart = playlist.kind == "smart";
+    if smart
+        && let Some(base) = input.base_ordering_id
+        && ordering_series(pool, base).await? != playlist.series_id
+    {
+        return Err(PlaylistError::Invalid(
+            "Pick an ordering of the same series.".into(),
+        ));
+    }
+    if !smart
+        && let Some(items) = &input.items
+        && items_series(pool, items).await? != playlist.series_id
+    {
+        return Err(PlaylistError::Invalid(
+            "Keep to episodes of the same series.".into(),
+        ));
+    }
+
     let mut tx = crate::db::begin_write(pool).await?;
-    if input.name.is_some() {
+    if let Some(name) = name {
         sqlx::query("UPDATE playlist SET name = ? WHERE id = ?")
-            .bind(check_name(input.name.as_deref())?)
+            .bind(name)
             .bind(id)
             .execute(&mut *tx)
             .await?;
     }
-    if playlist.kind == "smart" {
+    if smart {
         if let Some(base) = input.base_ordering_id {
-            if ordering_series(pool, base).await? != playlist.series_id {
-                return Err(PlaylistError::Invalid(
-                    "Pick an ordering of the same series.".into(),
-                ));
-            }
             sqlx::query("UPDATE playlist SET base_ordering_id = ? WHERE id = ?")
                 .bind(base)
                 .bind(id)
@@ -331,11 +349,6 @@ pub async fn update(
                 .await?;
         }
     } else if let Some(items) = &input.items {
-        if items_series(pool, items).await? != playlist.series_id {
-            return Err(PlaylistError::Invalid(
-                "Keep to episodes of the same series.".into(),
-            ));
-        }
         write_entries(&mut tx, id, items).await?;
     }
     // Wanted may follow this playlist.
@@ -346,9 +359,13 @@ pub async fn update(
 
 pub async fn delete(pool: &SqlitePool, actor: Actor, id: i64) -> Result<(), PlaylistError> {
     editable(pool, actor, id).await?;
+    let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query("DELETE FROM playlist WHERE id = ?")
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+    // A series whose wanted followed it now wants all its episodes.
+    crate::wanted::sync_events(&mut tx).await?;
+    tx.commit().await?;
     Ok(())
 }

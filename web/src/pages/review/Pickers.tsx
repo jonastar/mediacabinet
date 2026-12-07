@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, type LibraryKind, type SearchResult } from '../../api/client'
 import { useApi } from '../../api/useApi'
-import { episodeLabel } from '../../lib/format'
+import { episodeLine } from '../../core/episode'
 import styles from './Review.module.css'
 
 /** Search the metadata provider and pick a series or movie. */
@@ -101,7 +101,7 @@ export function EpisodePicker({
       >
         {list.data.entries.map((e) => (
           <option key={e.item_id} value={e.item_id}>
-            {episodeLabel(e.number)} · {e.title}
+            {episodeLine(e)}
           </option>
         ))}
       </select>

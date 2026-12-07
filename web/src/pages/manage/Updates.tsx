@@ -239,9 +239,12 @@ export function Updates({ updates: u, onReload }: { updates: UpdatesView; onRelo
 
   const check = async () => {
     setChecking(true)
+    setError(null)
     try {
       await api.checkUpdates()
       onReload()
+    } catch (e) {
+      setError((e as Error).message)
     } finally {
       setChecking(false)
     }

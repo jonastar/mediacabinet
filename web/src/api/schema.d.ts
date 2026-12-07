@@ -4771,7 +4771,10 @@ export interface components {
             finished_at?: number | null;
             /** Format: int64 */
             id: number;
-            /** @description `scan`, `metadata_refresh` or `thumbnails`. */
+            /**
+             * @description `scan`, `metadata_refresh`, `thumbnails`, `artwork`, `inbox` or
+             *     `transcode_benchmark`.
+             */
             kind: string;
             /** Format: int64 */
             library_id?: number | null;

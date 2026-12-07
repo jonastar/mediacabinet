@@ -65,12 +65,12 @@ export function GeneralTab({ library, onChanged }: { library: Library; onChanged
             className={ui.input}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && changed && rename()}
+            onKeyDown={(e) => e.key === 'Enter' && changed && !busy && rename()}
           />
         </label>
         <div className={ui.field}>
           Type
-          <span style={{ fontSize: 14, color: 'var(--text)' }}>{kindLabel(library)}</span>
+          <span className={ui.value}>{kindLabel(library)}</span>
           <span className={ui.muted}>Set when the library was made.</span>
         </div>
         {error && (

@@ -13850,7 +13850,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`scan`, `metadata_refresh` or `thumbnails`."
+            "description": "`scan`, `metadata_refresh`, `thumbnails`, `artwork`, `inbox` or\n`transcode_benchmark`."
           },
           "library_id": {
             "type": [

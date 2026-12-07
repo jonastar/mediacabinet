@@ -48,7 +48,7 @@ function FlagDetail({ flag }: { flag: FlaggedItem }) {
     <section aria-label="Selected flag" className={ui.detail}>
       <div className={`${ui.row} ${ui.spread}`}>
         <div className={ui.grow}>
-          <b style={{ fontSize: 20 }}>{flag.title}</b>
+          <b className={styles.flagTitle}>{flag.title}</b>
           <span className={ui.mono}>{flag.path}</span>
         </div>
         <button type="button" className={`${ui.button} ${ui.small}`} disabled title={FLAGS_TODO}>
@@ -167,7 +167,7 @@ export function FlaggedPage() {
                       {f.reports.length} {f.reports.length === 1 ? 'person' : 'people'}
                     </span>
                   </span>
-                  <b style={{ fontSize: 14 }}>{f.title}</b>
+                  <b className={styles.rowTitle}>{f.title}</b>
                   <span className={ui.muted}>
                     {f.library} · latest {ago(f.reports[0].created_at)}
                   </span>

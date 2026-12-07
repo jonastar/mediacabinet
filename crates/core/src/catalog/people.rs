@@ -8,7 +8,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
-use super::{CatalogError, EpisodeNumber, NumberStyle};
+use super::{CatalogError, EpisodeNumber};
 use crate::metadata::{MetadataError, Provider};
 
 /// Biographies are fetched again after this long.
@@ -266,15 +266,7 @@ pub async fn person(pool: &SqlitePool, id: i64) -> Result<PersonDetail, CatalogE
                 None => episodes.push(PersonEpisode {
                     item_id: r.item_id,
                     title: r.title,
-                    number: r.number.map(|n| EpisodeNumber {
-                        style: if r.season.is_some() {
-                            NumberStyle::Season
-                        } else {
-                            NumberStyle::Absolute
-                        },
-                        season: r.season,
-                        number: Some(n),
-                    }),
+                    number: EpisodeNumber::from_parts(r.season, r.number),
                     role: r.role,
                 }),
             }

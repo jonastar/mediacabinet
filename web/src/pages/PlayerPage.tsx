@@ -25,7 +25,9 @@ import { StatsPanel } from './player/StatsPanel'
 import { audioLabel, qualityLabel, subtitlesLabel } from './player/trackLabels'
 import { useFallback } from './player/useFallback'
 import { preloadHls, useSource } from './player/useSource'
-import { useStats } from './player/useStats'
+import { bufferedEnd, useStats } from './player/useStats'
+import { useSubtitleDelay } from './player/useSubtitleDelay'
+import { useVolume } from './player/useVolume'
 import styles from './player/Player.module.css'
 
 /** How often progress is saved, and the server told the player is still open. */
@@ -42,37 +44,10 @@ function statsWereOpen(): boolean {
   }
 }
 
-const VOLUME_KEY = 'mc:player-volume'
 /** How much the up and down keys change the volume. */
 const VOLUME_STEP = 0.05
-/** How long the volume slider stays open after a change from a key or elsewhere. */
-const VOLUME_SHOWN_MS = 1500
-
-/** The volume and mute last set, so they carry over to the next video. */
-function savedVolume(): { volume: number; muted: boolean } {
-  try {
-    const saved = JSON.parse(localStorage.getItem(VOLUME_KEY) ?? 'null')
-    if (typeof saved?.volume === 'number' && saved.volume >= 0 && saved.volume <= 1) {
-      return { volume: saved.volume, muted: saved.muted === true }
-    }
-  } catch {
-    // Nothing usable saved.
-  }
-  return { volume: 1, muted: false }
-}
 
 type Menu = 'quality' | 'audio' | 'subtitles' | 'settings' | 'shortcuts'
-
-/** The end of the buffered range the playhead is in, in the video's time. */
-function bufferedEnd(video: HTMLVideoElement): number {
-  const t = video.currentTime
-  for (let i = 0; i < video.buffered.length; i++) {
-    if (video.buffered.start(i) <= t + 0.5 && video.buffered.end(i) >= t) {
-      return video.buffered.end(i)
-    }
-  }
-  return t
-}
 
 function title(plan: PlayPlan) {
   const c = plan.context
@@ -112,16 +87,9 @@ export function PlayerPage({ id }: { id: number }) {
   const [scrub, setScrub] = useState<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [waiting, setWaiting] = useState(true)
-  const [initialVolume] = useState(savedVolume)
-  const [volume, setVolume] = useState(initialVolume.volume)
-  const [muted, setMuted] = useState(initialVolume.muted)
-  /** Opens the volume slider for a moment after the volume changes. */
-  const [volumeShown, setVolumeShown] = useState(false)
   const [menu, setMenu] = useState<Menu | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [speed, setSpeed] = useState(1)
-  /** Moves text subtitles later (positive) or earlier, in milliseconds. */
-  const [subtitleDelay, setSubtitleDelay] = useState(0)
   const [reporting, setReporting] = useState(false)
   const [idle, setIdle] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
@@ -188,37 +156,6 @@ export function PlayerPage({ id }: { id: number }) {
   )
 
   useEffect(preloadHls, [])
-
-  // Start at the volume last used; changes are saved from the video's volumechange.
-  useLayoutEffect(() => {
-    const video = videoRef.current
-    if (video) {
-      video.volume = initialVolume.volume
-      video.muted = initialVolume.muted
-    }
-  }, [initialVolume])
-
-  /** Sets the volume, unmuting unless it's set to nothing. */
-  const changeVolume = (to: number) => {
-    const video = videoRef.current
-    if (video) {
-      video.volume = Math.min(Math.max(to, 0), 1)
-      video.muted = video.volume === 0
-    }
-  }
-
-  /** Unmuting from nothing starts at half volume, so it can be heard. */
-  const toggleMute = () => {
-    const video = videoRef.current
-    if (!video) {
-      return
-    }
-    if (video.muted && video.volume === 0) {
-      changeVolume(0.5)
-    } else {
-      video.muted = !video.muted
-    }
-  }
 
   useEffect(() => {
     load({ file_id: fileParam ? Number(fileParam) : undefined }, fromStart ? 0 : undefined)
@@ -325,31 +262,7 @@ export function PlayerPage({ id }: { id: number }) {
     }
   }, [subtitleUrl])
 
-  // Subtitle delay: each cue moves from where the file has it.
-  const cueTimes = useRef(new WeakMap<TextTrackCue, [number, number]>())
-  const delayRef = useRef(0)
-  const shiftCues = useCallback(() => {
-    const video = videoRef.current
-    if (!video) {
-      return
-    }
-    const d = delayRef.current / 1000
-    for (const track of Array.from(video.textTracks)) {
-      for (const cue of Array.from(track.cues ?? [])) {
-        let times = cueTimes.current.get(cue)
-        if (!times) {
-          times = [cue.startTime, cue.endTime]
-          cueTimes.current.set(cue, times)
-        }
-        cue.startTime = Math.max(0, times[0] + d)
-        cue.endTime = Math.max(0, times[1] + d)
-      }
-    }
-  }, [])
-  useEffect(() => {
-    delayRef.current = subtitleDelay
-    shiftCues()
-  }, [subtitleDelay, shiftCues])
+  const subtitleDelay = useSubtitleDelay(videoRef)
 
   // The speed outlasts a new stream.
   useEffect(() => {
@@ -418,14 +331,7 @@ export function PlayerPage({ id }: { id: number }) {
   }
   useEffect(() => () => window.clearTimeout(idleTimer.current), [])
 
-  const volumeTimer = useRef<number | undefined>(undefined)
-  const showVolume = () => {
-    wake()
-    setVolumeShown(true)
-    window.clearTimeout(volumeTimer.current)
-    volumeTimer.current = window.setTimeout(() => setVolumeShown(false), VOLUME_SHOWN_MS)
-  }
-  useEffect(() => () => window.clearTimeout(volumeTimer.current), [])
+  const volume = useVolume(videoRef, wake)
 
   useEffect(() => () => window.clearTimeout(restartTimer.current), [])
 
@@ -517,8 +423,8 @@ export function PlayerPage({ id }: { id: number }) {
       k: toggle,
       ArrowLeft: () => seek(now() - 10),
       ArrowRight: () => seek(now() + 30),
-      ArrowUp: () => changeVolume((muted ? 0 : volume) + VOLUME_STEP),
-      ArrowDown: () => changeVolume((muted ? 0 : volume) - VOLUME_STEP),
+      ArrowUp: () => volume.change(volume.level + VOLUME_STEP),
+      ArrowDown: () => volume.change(volume.level - VOLUME_STEP),
       f: toggleFullscreen,
       i: toggleStats,
       c: () => setMenu((m) => (m === 'subtitles' ? null : 'subtitles')),
@@ -528,7 +434,7 @@ export function PlayerPage({ id }: { id: number }) {
           setDrawerOpen((open) => !open)
         }
       },
-      m: toggleMute,
+      m: volume.toggleMute,
       '?': () => setMenu((m) => (m === 'shortcuts' ? null : 'shortcuts')),
       Escape: () => {
         if (menu) {
@@ -616,20 +522,7 @@ export function PlayerPage({ id }: { id: number }) {
           meter.playing()
         }}
         onCanPlay={() => setWaiting(false)}
-        onVolumeChange={(e) => {
-          const { volume: to, muted: nowMuted } = e.currentTarget
-          // The saved volume set on opening isn't a change to show.
-          if (to !== volume || nowMuted !== muted) {
-            showVolume()
-          }
-          setVolume(to)
-          setMuted(nowMuted)
-          try {
-            localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume: to, muted: nowMuted }))
-          } catch {
-            // Not remembered; it still changes.
-          }
-        }}
+        onVolumeChange={volume.onVolumeChange}
         onEnded={() => {
           setPlaying(false)
           report(duration)
@@ -652,7 +545,7 @@ export function PlayerPage({ id }: { id: number }) {
             srcLang={subtitle.language ?? undefined}
             label="Subtitles"
             default
-            onLoad={shiftCues}
+            onLoad={subtitleDelay.shift}
           />
         )}
       </video>
@@ -700,8 +593,8 @@ export function PlayerPage({ id }: { id: number }) {
               plan={plan}
               choice={choice}
               onChange={change}
-              delay={subtitleDelay}
-              onDelay={setSubtitleDelay}
+              delay={subtitleDelay.delay}
+              onDelay={subtitleDelay.setDelay}
               canDelay={subtitleUrl !== null}
             />
           )}
@@ -773,21 +666,18 @@ export function PlayerPage({ id }: { id: number }) {
                   <Icon.Next />
                 </button>
               )}
-              <div className={styles.volume} data-shown={volumeShown || undefined}>
+              <div className={styles.volume} data-shown={volume.shown || undefined}>
                 <button
                   type="button"
                   className={styles.icon}
-                  aria-label={muted ? 'Unmute' : 'Mute'}
-                  onClick={toggleMute}
+                  aria-label={volume.muted ? 'Unmute' : 'Mute'}
+                  onClick={volume.toggleMute}
                 >
-                  <Icon.Volume muted={muted || volume === 0} low={volume < 0.5} />
+                  <Icon.Volume muted={volume.level === 0} low={volume.volume < 0.5} />
                 </button>
                 <div className={styles.volumeSlider}>
                   <div className={styles.volumeTrack} aria-hidden="true">
-                    <div
-                      className={styles.played}
-                      style={{ width: `${(muted ? 0 : volume) * 100}%` }}
-                    />
+                    <div className={styles.played} style={{ width: `${volume.level * 100}%` }} />
                   </div>
                   <input
                     type="range"
@@ -795,10 +685,10 @@ export function PlayerPage({ id }: { id: number }) {
                     min={0}
                     max={100}
                     step={1}
-                    value={Math.round((muted ? 0 : volume) * 100)}
+                    value={Math.round(volume.level * 100)}
                     aria-label="Volume"
-                    aria-valuetext={muted ? 'Muted' : `${Math.round(volume * 100)}%`}
-                    onChange={(e) => changeVolume(Number(e.target.value) / 100)}
+                    aria-valuetext={volume.muted ? 'Muted' : `${Math.round(volume.volume * 100)}%`}
+                    onChange={(e) => volume.change(Number(e.target.value) / 100)}
                   />
                 </div>
               </div>

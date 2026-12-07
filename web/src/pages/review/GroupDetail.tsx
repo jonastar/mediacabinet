@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { api, type FileReview } from '../../api/client'
-import { barColor, pct } from './confidence'
+import { Confidence } from './Confidence'
+import { lastPart } from './entries'
 import { ProviderLink } from './ProviderLink'
 import styles from './Review.module.css'
 
 /** Above this, a top candidate is ticked to accept to begin with. */
 const STRONG = 0.7
-
-const lastPart = (path: string) => path.split('/').pop() ?? path
 
 /**
  * Every file of one series waiting for review, to decide together: accept the
@@ -99,7 +98,7 @@ export function GroupDetail({
   const left = files.length - withCandidate.length
   return (
     <section aria-labelledby="review-detail" className={styles.detail}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div className={styles.detailHead}>
         <h2 id="review-detail" className={styles.label}>
           Series
         </h2>
@@ -151,18 +150,7 @@ export function GroupDetail({
                 </span>
                 {top && <span className={styles.candidateReason}>{top.reason}</span>}
               </span>
-              {top && (
-                <span className={styles.confidence}>
-                  <span className={styles.confidenceLine}>
-                    <b>{pct(top.confidence)}</b>
-                  </span>
-                  <span className={styles.bar} aria-hidden="true">
-                    <span
-                      style={{ width: pct(top.confidence), background: barColor(top.confidence) }}
-                    />
-                  </span>
-                </span>
-              )}
+              {top && <Confidence confidence={top.confidence} />}
             </div>
           )
         })}

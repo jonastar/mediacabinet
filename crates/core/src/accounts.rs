@@ -15,9 +15,10 @@
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
+
+use crate::apikeys::{hash_secret, random_token};
 
 pub const SESSION_DAYS: i64 = 30;
 pub const DEVICE_SESSION_DAYS: i64 = 365;
@@ -64,10 +65,6 @@ pub struct User {
 }
 
 const USER_COLUMNS: &str = "id, name, is_admin, created_at, incognito, email, status, is_guest";
-
-fn hash_token(token: &str) -> String {
-    hex::encode(Sha256::digest(token.as_bytes()))
-}
 
 async fn hash_password(password: String) -> Result<String, AccountError> {
     if password.chars().count() < 8 {
@@ -117,12 +114,21 @@ fn check_email(email: &str) -> Result<Option<String>, AccountError> {
 
 fn check_name(name: &str) -> Result<String, AccountError> {
     let name = name.trim();
-    if name.is_empty() || name.len() > 64 {
+    if name.is_empty() || name.chars().count() > 64 {
         return Err(AccountError::Invalid(
             "Choose a name of 1 to 64 characters.".into(),
         ));
     }
     Ok(name.to_string())
+}
+
+/// A unique violation becomes `taken`, which says what clashed; other errors
+/// pass through.
+fn unique_or(taken: &str) -> impl FnOnce(sqlx::Error) -> AccountError {
+    move |e| match &e {
+        sqlx::Error::Database(d) if d.is_unique_violation() => AccountError::Invalid(taken.into()),
+        _ => e.into(),
+    }
 }
 
 /// True until some account has a password: the app needs setting up.
@@ -209,12 +215,7 @@ pub async fn create(
     .bind(is_admin)
     .fetch_one(pool)
     .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(d) if d.is_unique_violation() => {
-            AccountError::Invalid("That name is taken.".into())
-        }
-        _ => e.into(),
-    })?;
+    .map_err(unique_or("That name is taken."))?;
     user(pool, id).await
 }
 
@@ -240,12 +241,7 @@ pub async fn update(
             .bind(id)
             .execute(pool)
             .await
-            .map_err(|e| match &e {
-                sqlx::Error::Database(d) if d.is_unique_violation() => {
-                    AccountError::Invalid("That name is taken.".into())
-                }
-                _ => e.into(),
-            })?;
+            .map_err(unique_or("That name is taken."))?;
     }
     if let Some(password) = password {
         let hash = hash_password(password.to_string()).await?;
@@ -326,29 +322,23 @@ pub async fn login_device(
 }
 
 async fn check_login(pool: &SqlitePool, name: &str, password: &str) -> Result<i64, AccountError> {
-    let row: Option<(i64, Option<String>)> =
-        // Names that differ only in case may be left from before they couldn't;
-        // the exact one wins.
-        sqlx::query_as(
-            "SELECT id, password_hash FROM app_user WHERE name = ?1 COLLATE NOCASE
-             ORDER BY name = ?1 DESC, id LIMIT 1",
-        )
-        .bind(name.trim())
-            .fetch_optional(pool)
-            .await?;
-    let id = match row {
-        Some((id, Some(hash))) => {
-            if !verify_password(password.to_string(), hash).await {
-                return Err(AccountError::BadLogin);
-            }
-            id
-        }
-        _ => {
-            // Spend the same time as a real check, so timing doesn't reveal names.
-            let _ = hash_password("not a real password".into()).await;
-            return Err(AccountError::BadLogin);
-        }
+    // Names that differ only in case may be left from before they couldn't;
+    // the exact one wins.
+    let row: Option<(i64, Option<String>)> = sqlx::query_as(
+        "SELECT id, password_hash FROM app_user WHERE name = ?1 COLLATE NOCASE
+         ORDER BY name = ?1 DESC, id LIMIT 1",
+    )
+    .bind(name.trim())
+    .fetch_optional(pool)
+    .await?;
+    let Some((id, Some(hash))) = row else {
+        // Spend the same time as a real check, so timing doesn't reveal names.
+        let _ = hash_password("not a real password".into()).await;
+        return Err(AccountError::BadLogin);
     };
+    if !verify_password(password.to_string(), hash).await {
+        return Err(AccountError::BadLogin);
+    }
     Ok(id)
 }
 
@@ -390,13 +380,13 @@ async fn open(
     if user.status == UserStatus::Disabled {
         return Err(AccountError::Disabled);
     }
-    let token = crate::apikeys::random_secret().replacen("mc_", "", 1);
+    let token = random_token();
     sqlx::query(
         "INSERT INTO session (user_id, token_hash, device_name, expires_at)
          VALUES (?, ?, ?, unixepoch() + ?)",
     )
     .bind(id)
-    .bind(hash_token(&token))
+    .bind(hash_secret(&token))
     .bind(device_name)
     .bind(days * 86400)
     .execute(pool)
@@ -416,15 +406,21 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> Result<Option<User>
     )
     .bind(SESSION_DAYS)
     .bind(DEVICE_SESSION_DAYS)
-    .bind(hash_token(token))
+    .bind(hash_secret(token))
     .fetch_optional(pool)
     .await?;
     match id {
-        Some(id) => Ok(user(pool, id)
-            .await
-            .ok()
-            .filter(|u| u.status != UserStatus::Disabled)),
+        Some(id) => allowed_user(pool, id).await,
         None => Ok(None),
+    }
+}
+
+/// The user, unless they're gone or turned off.
+async fn allowed_user(pool: &SqlitePool, id: i64) -> Result<Option<User>, sqlx::Error> {
+    match user(pool, id).await {
+        Ok(user) => Ok(Some(user).filter(|u| u.status != UserStatus::Disabled)),
+        Err(AccountError::Db(e)) => Err(e),
+        Err(_) => Ok(None),
     }
 }
 
@@ -432,7 +428,7 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> Result<Option<User>
 pub async fn logout(pool: &SqlitePool, token: &str) -> Result<(), sqlx::Error> {
     let user: Option<i64> =
         sqlx::query_scalar("DELETE FROM session WHERE token_hash = ? RETURNING user_id")
-            .bind(hash_token(token))
+            .bind(hash_secret(token))
             .fetch_optional(pool)
             .await?;
     if let Some(user) = user {
@@ -468,7 +464,7 @@ pub async fn session_device(
     token: &str,
 ) -> Result<Option<(i64, Option<String>)>, sqlx::Error> {
     sqlx::query_as("SELECT id, device_name FROM session WHERE token_hash = ?")
-        .bind(hash_token(token))
+        .bind(hash_secret(token))
         .fetch_optional(pool)
         .await
 }
@@ -501,7 +497,7 @@ pub async fn create_media_token(
     let session: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM session WHERE token_hash = ? AND expires_at > unixepoch()",
     )
-    .bind(hash_token(session_token))
+    .bind(hash_secret(session_token))
     .fetch_optional(pool)
     .await?;
     let Some(session) = session else {
@@ -510,13 +506,13 @@ pub async fn create_media_token(
     sqlx::query("DELETE FROM media_token WHERE expires_at < unixepoch()")
         .execute(pool)
         .await?;
-    let token = crate::apikeys::random_secret().replacen("mc_", "", 1);
+    let token = random_token();
     let expires_at: i64 = sqlx::query_scalar(
         "INSERT INTO media_token (session_id, token_hash, expires_at)
          VALUES (?, ?, unixepoch() + ?) RETURNING expires_at",
     )
     .bind(session)
-    .bind(hash_token(&token))
+    .bind(hash_secret(&token))
     .bind(MEDIA_TOKEN_SECONDS)
     .fetch_one(pool)
     .await?;
@@ -529,14 +525,11 @@ pub async fn media_token_user(pool: &SqlitePool, token: &str) -> Result<Option<U
         "SELECT s.user_id FROM media_token m JOIN session s ON s.id = m.session_id
          WHERE m.token_hash = ? AND m.expires_at > unixepoch() AND s.expires_at > unixepoch()",
     )
-    .bind(hash_token(token))
+    .bind(hash_secret(token))
     .fetch_optional(pool)
     .await?;
     match id {
-        Some(id) => Ok(user(pool, id)
-            .await
-            .ok()
-            .filter(|u| u.status != UserStatus::Disabled)),
+        Some(id) => allowed_user(pool, id).await,
         None => Ok(None),
     }
 }
@@ -576,12 +569,7 @@ pub async fn set_email(pool: &SqlitePool, id: i64, email: &str) -> Result<User, 
         .bind(id)
         .execute(pool)
         .await
-        .map_err(|e| match &e {
-            sqlx::Error::Database(d) if d.is_unique_violation() => {
-                AccountError::Invalid("Another account has that email address.".into())
-            }
-            _ => e.into(),
-        })?;
+        .map_err(unique_or("Another account has that email address."))?;
     user(pool, id).await
 }
 

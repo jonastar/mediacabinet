@@ -214,3 +214,12 @@
 .reasonAmber {
   color: var(--state-attention-text);
 }
+
+/* Flagged: the title in the list, and above its reports. */
+.rowTitle {
+  font-size: 14px;
+}
+
+.flagTitle {
+  font-size: 20px;
+}

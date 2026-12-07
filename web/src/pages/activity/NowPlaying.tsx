@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { NowPlayingStream } from '../../api/client'
 import { Link } from '../../components/Link'
 import { itemLink } from './itemLink'
-import { episodeLabel } from '../../core/episode'
+import { episodeLine } from '../../core/episode'
 import { bitrate, channelLayout, clock, codecName, MODE_NAMES, resolution } from '../../core/labels'
 import styles from './NowPlaying.module.css'
 
@@ -70,7 +70,7 @@ function StreamRows({ detail: d }: { detail: Detail }) {
     [
       'Stream',
       `${mode} · ${where}${d.address ? ` ${d.address}` : ''} · ${bitrate(
-        d.bitrate_kbps === null || d.bitrate_kbps === undefined ? null : d.bitrate_kbps * 1000,
+        d.bitrate_kbps == null ? null : d.bitrate_kbps * 1000,
       )}`,
       d.reasons.join('\n') || undefined,
     ],
@@ -107,12 +107,7 @@ function StreamRows({ detail: d }: { detail: Detail }) {
 function StreamCard({ stream: s }: { stream: NowPlayingStream }) {
   const { item } = s
   const heading = item.series_title ?? item.title
-  const sub =
-    item.kind === 'episode'
-      ? `${episodeLabel(item.number)} · ${item.title}`
-      : item.year
-        ? String(item.year)
-        : null
+  const sub = item.kind === 'episode' ? episodeLine(item) : item.year ? String(item.year) : null
   const duration = s.duration_seconds ?? 0
   const done = duration > 0 ? Math.min(1, s.position_seconds / duration) : 0
   return (

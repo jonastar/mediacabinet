@@ -361,18 +361,7 @@ pub async fn set_inbox(
             if library.kind == "folders" {
                 return invalid("A folder library has no inbox.");
             }
-            let raw = Path::new(path);
-            if !raw.is_absolute() {
-                return invalid("Use a full path, starting with /.");
-            }
-            let canonical = match crate::scan::canonical(raw).await {
-                Ok(p) if is_dir(&p.to_string_lossy()).await => p,
-                _ => {
-                    return invalid(
-                        "That folder doesn't exist or can't be reached from the server.",
-                    );
-                }
-            };
+            let canonical = reachable_folder(path).await?;
             let taken: Vec<(String, String)> = sqlx::query_as(
                 "SELECT path, 'a library folder' FROM library_root
                  UNION ALL SELECT inbox_path, 'another library''s inbox' FROM library
@@ -455,6 +444,18 @@ fn unique_violation(err: sqlx::Error, message: &str) -> LibraryError {
     }
 }
 
+/// The canonical path of `path`, an absolute path to a folder the server can reach.
+async fn reachable_folder(path: &str) -> Result<PathBuf, LibraryError> {
+    let raw = Path::new(path);
+    if !raw.is_absolute() {
+        return invalid("Use a full path, starting with /.");
+    }
+    match crate::scan::canonical(raw).await {
+        Ok(p) if is_dir(&p.to_string_lossy()).await => Ok(p),
+        _ => invalid("That folder doesn't exist or can't be reached from the server."),
+    }
+}
+
 /// Checks a folder can become a root: absolute, reachable, and not inside or
 /// around another root (a file must belong to exactly one root). Returns the
 /// canonical path.
@@ -463,14 +464,7 @@ pub async fn check_folder(
     path: &str,
     except_root: Option<i64>,
 ) -> Result<PathBuf, LibraryError> {
-    let raw = Path::new(path.trim());
-    if !raw.is_absolute() {
-        return invalid("Use a full path, starting with /.");
-    }
-    let canonical = match crate::scan::canonical(raw).await {
-        Ok(p) if is_dir(&p.to_string_lossy()).await => p,
-        _ => return invalid("That folder doesn't exist or can't be reached from the server."),
-    };
+    let canonical = reachable_folder(path.trim()).await?;
     let roots: Vec<(i64, String)> = sqlx::query_as("SELECT id, path FROM library_root")
         .fetch_all(pool)
         .await?;
@@ -527,18 +521,18 @@ pub async fn add_root(
             .fetch_optional(pool)
             .await?
             .ok_or(LibraryError::NotFound)?;
-    let template = Template::parse(new.layout_template, kind_of(&kind))
-        .map_err(|e| LibraryError::Invalid(e.0))?;
+    let kind = kind_of(&kind);
+    let template =
+        Template::parse(new.layout_template, kind).map_err(|e| LibraryError::Invalid(e.0))?;
     let policy = WritePolicy::parse(new.write_policy).ok_or_else(|| {
         LibraryError::Invalid("Write policy is managed, adaptive or read_only.".into())
     })?;
     let policy = with_read_only(policy, new.read_only);
-    check_policy(kind_of(&kind), policy)?;
+    check_policy(kind, policy)?;
     if new.is_import_target && policy == WritePolicy::ReadOnly {
         return invalid(NEW_ITEMS_READ_ONLY);
     }
     let path = check_folder(pool, new.path, None).await?;
-    let kind = kind_of(&kind);
     let follows = kind != LibraryKind::Folders && policy != WritePolicy::ReadOnly;
     // The first folder that can be renamed sets the library's layout.
     let adopt = follows && library_template.is_none();
@@ -617,8 +611,9 @@ pub async fn update_root(
 ) -> Result<Root, LibraryError> {
     let current = root(pool, id).await?;
     let library = get(pool, current.library_id).await?;
+    let kind = kind_of(&library.kind);
     let template = match changes.layout_template {
-        Some(t) => Template::parse(t, kind_of(&library.kind))
+        Some(t) => Template::parse(t, kind)
             .map_err(|e| LibraryError::Invalid(e.0))?
             .source(),
         None => current.layout_template.clone(),
@@ -630,8 +625,7 @@ pub async fn update_root(
         None => WritePolicy::parse(&current.write_policy).unwrap_or(WritePolicy::Adaptive),
     };
     let policy = with_read_only(policy, changes.read_only);
-    check_policy(kind_of(&library.kind), policy)?;
-    let kind = kind_of(&library.kind);
+    check_policy(kind, policy)?;
     let read_only = policy == WritePolicy::ReadOnly;
     if read_only && (changes.inherit_top == Some(true) || changes.inherit_file == Some(true)) {
         return invalid("A read-only folder keeps its own layout, since its files can't change.");
@@ -661,7 +655,7 @@ pub async fn update_root(
         &from_library.1,
     );
     let import_target = changes.is_import_target.unwrap_or(current.is_import_target);
-    if import_target && policy == WritePolicy::ReadOnly {
+    if import_target && read_only {
         return invalid(NEW_ITEMS_READ_ONLY);
     }
 

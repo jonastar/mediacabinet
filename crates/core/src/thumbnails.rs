@@ -312,17 +312,17 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
         task.progress(|p| p.done = done + 1);
     }
 
+    let state = if problem.is_some() {
+        Ended::Failed
+    } else if cancelled {
+        Ended::Cancelled
+    } else {
+        Ended::Ok
+    };
     let error = problem
-        .clone()
         .or_else(|| (failed > 0).then(|| format!("{failed} of {total} files got no thumbnail.")));
     Ok(Finished {
-        state: if problem.is_some() {
-            Ended::Failed
-        } else if cancelled {
-            Ended::Cancelled
-        } else {
-            Ended::Ok
-        },
+        state,
         outcome: Some(json!({ "made": made, "failed": failed, "failures": failures })),
         error,
     })

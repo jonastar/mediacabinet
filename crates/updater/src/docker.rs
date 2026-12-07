@@ -87,33 +87,19 @@ impl Docker {
 
     /// A container by id or name; `None` when there's none.
     pub async fn container(&self, id: &str) -> Result<Option<Value>> {
-        let (status, text) = self
-            .call(
-                Method::GET,
-                &format!("/containers/{}/json", encode(id)),
-                None,
-            )
-            .await?;
-        if status == StatusCode::NOT_FOUND {
-            return Ok(None);
-        }
-        if !status.is_success() {
-            return Err(DockerError(message(status, &text)));
-        }
-        serde_json::from_str(&text)
-            .map(Some)
-            .map_err(|e| DockerError(e.to_string()))
+        self.inspect(&format!("/containers/{}/json", encode(id)))
+            .await
     }
 
     /// An image by id or reference; `None` when it isn't here.
     pub async fn image(&self, reference: &str) -> Result<Option<Value>> {
-        let (status, text) = self
-            .call(
-                Method::GET,
-                &format!("/images/{}/json", encode(reference)),
-                None,
-            )
-            .await?;
+        self.inspect(&format!("/images/{}/json", encode(reference)))
+            .await
+    }
+
+    /// What Docker says about something; `None` when it doesn't know it.
+    async fn inspect(&self, path: &str) -> Result<Option<Value>> {
+        let (status, text) = self.call(Method::GET, path, None).await?;
         if status == StatusCode::NOT_FOUND {
             return Ok(None);
         }

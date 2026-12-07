@@ -274,7 +274,7 @@ async fn known_item(
                 "SELECT l.item_id FROM file_link l JOIN media_file f ON f.id = l.file_id
                  JOIN item i ON i.id = l.item_id
                  WHERE f.root_id = ?1 AND i.kind = 'movie'
-                   AND (f.relative_path = ?2 OR f.relative_path LIKE ?2 || '/%')
+                   AND (f.relative_path = ?2 OR substr(f.relative_path, 1, length(?2) + 1) = ?2 || '/')
                  LIMIT 1",
             )
             .bind(root)
@@ -301,7 +301,7 @@ async fn folder_nfo_ids(
     if kind == LibraryKind::Movies {
         let sidecars: Vec<String> = sqlx::query_scalar(
             "SELECT relative_path FROM sidecar WHERE root_id = ?1 AND kind = 'nfo'
-               AND (relative_path LIKE ?2 || '/%' OR relative_path = ?3)",
+               AND (substr(relative_path, 1, length(?2) + 1) = ?2 || '/' OR relative_path = ?3)",
         )
         .bind(root_id)
         .bind(path)
@@ -338,6 +338,10 @@ async fn identify_folder(
     settings: MatchSettings,
     report: &mut MatchReport,
 ) -> Result<Option<(i64, f64, &'static str)>, MatchError> {
+    if !provider.is_configured() {
+        report.provider_error = Some(MetadataError::NotConfigured.to_string());
+        return Ok(None);
+    }
     // Already proposed: wait for the user rather than asking again.
     let proposed: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM match_candidate WHERE root_id = ? AND folder_path = ? AND state <> 'accepted')",
@@ -346,10 +350,7 @@ async fn identify_folder(
     .bind(path)
     .fetch_one(pool)
     .await?;
-    if proposed || !provider.is_configured() {
-        if !provider.is_configured() {
-            report.provider_error = Some(MetadataError::NotConfigured.to_string());
-        }
+    if proposed {
         return Ok(None);
     }
 
@@ -470,18 +471,14 @@ async fn identify(
     if title.is_empty() {
         return Ok(Vec::new());
     }
-    let year = folder.hints.year;
-    let mut results = match kind {
-        LibraryKind::Tv => provider.search_series(title, year).await?,
-        LibraryKind::Movies | LibraryKind::Folders => provider.search_movies(title, year).await?,
+    let search = async |year: Option<i64>| match kind {
+        LibraryKind::Tv => provider.search_series(title, year).await,
+        LibraryKind::Movies | LibraryKind::Folders => provider.search_movies(title, year).await,
     };
+    let year = folder.hints.year;
+    let mut results = search(year).await?;
     if results.is_empty() && year.is_some() {
-        results = match kind {
-            LibraryKind::Tv => provider.search_series(title, None).await?,
-            LibraryKind::Movies | LibraryKind::Folders => {
-                provider.search_movies(title, None).await?
-            }
-        };
+        results = search(None).await?;
     }
     let mut scored: Vec<Identified> = results.iter().map(|r| score(r, title, year)).collect();
     scored.sort_by(|a, b| b.confidence.total_cmp(&a.confidence));

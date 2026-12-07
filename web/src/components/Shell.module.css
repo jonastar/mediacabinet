@@ -78,7 +78,7 @@
 }
 
 .link:hover {
-  background: rgba(31, 35, 44, 0.6);
+  background: color-mix(in srgb, var(--surface-raised) 60%, transparent);
   color: var(--text);
 }
 

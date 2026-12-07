@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent } from 'react'
+import { LOCALE } from '../core/locale'
 import styles from './LineChart.module.css'
 
 export interface ChartSeries {
@@ -30,7 +31,7 @@ const WIDTH = 1000
 const HEIGHT = 140
 
 function clockTime(at: number) {
-  return new Date(at * 1000).toLocaleTimeString(undefined, {
+  return new Date(at * 1000).toLocaleTimeString(LOCALE, {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -52,7 +53,7 @@ export function LineChart({
   gapSeconds,
 }: Props) {
   const box = useRef<HTMLDivElement>(null)
-  const [hover, setHover] = useState<number | null>(null)
+  const [hovered, setHover] = useState<number | null>(null)
   const start = end - windowSeconds
   const first = times.findIndex((t) => t >= start)
   const from = first === -1 ? times.length : Math.max(0, first - 1)
@@ -95,6 +96,8 @@ export function LineChart({
   }
 
   const latest = times.length - 1
+  // Fewer samples can arrive while the pointer rests; an index past the end shows nothing.
+  const hover = hovered !== null && hovered <= latest ? hovered : null
   const shown = hover ?? latest
   const summary =
     latest >= 0 ? series.map((s) => `${s.name} ${format(s.values[latest])}`).join(', ') : 'No data'

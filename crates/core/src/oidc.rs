@@ -186,6 +186,7 @@ pub fn authorize_url(doc: &Discovery, req: &AuthRequest) -> Result<String, OidcE
 }
 
 /// What the token endpoint hands back. Refresh tokens are ignored.
+#[derive(Deserialize)]
 pub struct Tokens {
     /// OIDC only.
     pub id_token: Option<String>,
@@ -196,16 +197,19 @@ pub struct Tokens {
 }
 
 #[derive(Deserialize)]
-struct TokenResponse {
-    id_token: Option<String>,
-    access_token: Option<String>,
-    scope: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct ErrorResponse {
     error: String,
     error_description: Option<String>,
+}
+
+impl ErrorResponse {
+    /// The error, with its description if there is one.
+    fn said(&self) -> String {
+        match &self.error_description {
+            Some(d) => format!("{} ({d})", self.error),
+            None => self.error.clone(),
+        }
+    }
 }
 
 /// RFC 6749 §2.3.1: the client ID and secret are form-encoded before going
@@ -222,8 +226,6 @@ fn form_encode(value: &str) -> String {
         .collect()
 }
 
-/// Exchanges the code from the redirect for tokens, authenticating with the
-/// client secret.
 /// Posts to the token endpoint, authenticating with the client secret the
 /// way the provider prefers. Returns the status and body.
 async fn token_request(
@@ -256,6 +258,8 @@ async fn token_request(
     Ok((status, response.text().await?))
 }
 
+/// Exchanges the code from the redirect for tokens, authenticating with the
+/// client secret.
 pub async fn exchange(
     http: &reqwest::Client,
     doc: &Discovery,
@@ -275,21 +279,13 @@ pub async fn exchange(
     // GitHub answers errors with 200.
     let error = serde_json::from_str::<ErrorResponse>(&body);
     if !status.is_success() || error.is_ok() {
-        return Err(match error {
-            Ok(e) => OidcError::Refused(match e.error_description {
-                Some(d) => format!("{} ({d})", e.error),
-                None => e.error,
-            }),
-            Err(_) => OidcError::Refused(format!("HTTP {}", status.as_u16())),
-        });
+        return Err(OidcError::Refused(match error {
+            Ok(e) => e.said(),
+            Err(_) => format!("HTTP {}", status.as_u16()),
+        }));
     }
-    let tokens: TokenResponse = serde_json::from_str(&body)
-        .map_err(|e| OidcError::Invalid(format!("The token response can't be read: {e}")))?;
-    Ok(Tokens {
-        id_token: tokens.id_token,
-        access_token: tokens.access_token,
-        scope: tokens.scope,
-    })
+    serde_json::from_str(&body)
+        .map_err(|e| OidcError::Invalid(format!("The token response can't be read: {e}")))
 }
 
 /// What the token endpoint made of our client ID and secret.
@@ -322,10 +318,6 @@ pub async fn check_client(
         ("code_verifier", verifier.as_str()),
     ];
     let (status, body) = token_request(http, doc, client_id, client_secret, form).await?;
-    let said = |e: &ErrorResponse| match &e.error_description {
-        Some(d) => format!("{} ({d})", e.error),
-        None => e.error.clone(),
-    };
     Ok(match serde_json::from_str::<ErrorResponse>(&body) {
         Ok(e) if matches!(e.error.as_str(), "invalid_grant" | "bad_verification_code") => {
             ClientCheck::Accepted
@@ -336,9 +328,9 @@ pub async fn check_client(
                 "invalid_client" | "unauthorized_client" | "incorrect_client_credentials"
             ) =>
         {
-            ClientCheck::Rejected(said(&e))
+            ClientCheck::Rejected(e.said())
         }
-        Ok(e) => ClientCheck::Unclear(said(&e)),
+        Ok(e) => ClientCheck::Unclear(e.said()),
         Err(_) if status == reqwest::StatusCode::UNAUTHORIZED => {
             ClientCheck::Rejected("HTTP 401".into())
         }
@@ -409,12 +401,13 @@ impl Claims {
     }
 }
 
-fn decode_part(part: &str) -> Result<Map<String, Value>, OidcError> {
+/// The claims in a JWT's payload. `what` names the JWT for errors.
+fn decode_part(part: &str, what: &str) -> Result<Map<String, Value>, OidcError> {
     let bytes = URL_SAFE_NO_PAD
         .decode(part.trim_end_matches('='))
-        .map_err(|_| OidcError::Invalid("The ID token isn't valid base64.".into()))?;
+        .map_err(|_| OidcError::Invalid(format!("The {what} isn't valid base64.")))?;
     serde_json::from_slice(&bytes)
-        .map_err(|_| OidcError::Invalid("The ID token's claims aren't a JSON object.".into()))
+        .map_err(|_| OidcError::Invalid(format!("The {what}'s claims aren't a JSON object.")))
 }
 
 /// What an ID token must say to be accepted.
@@ -434,7 +427,7 @@ pub fn check_id_token(id_token: &str, expected: &Expected) -> Result<Claims, Oid
     else {
         return Err(OidcError::Invalid("The ID token isn't a JWT.".into()));
     };
-    let all = decode_part(payload)?;
+    let all = decode_part(payload, "ID token")?;
     let invalid = |why: &str| Err(OidcError::Invalid(format!("The ID token {why}.")));
 
     if all.get("iss").and_then(Value::as_str) != Some(expected.issuer) {
@@ -500,7 +493,7 @@ pub async fn userinfo(
     let claims = match serde_json::from_str::<Map<String, Value>>(&body) {
         Ok(claims) => claims,
         Err(_) => match body.trim().split('.').nth(1) {
-            Some(payload) => decode_part(payload)?,
+            Some(payload) => decode_part(payload, "userinfo response")?,
             None => {
                 return Err(OidcError::Invalid(
                     "The userinfo response can't be read.".into(),

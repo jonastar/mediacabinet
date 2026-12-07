@@ -23,7 +23,7 @@ use serde_json::json;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
-use super::accounts::{cookie, session_cookie};
+use super::accounts::{cookie, record_login, session_cookie};
 use super::activity::config_changed;
 use super::auth::{self, ActingUser, SESSION_COOKIE};
 use super::error::ErrorBody;
@@ -450,9 +450,7 @@ async fn open_session(
     via: &str,
 ) -> Result<HeaderValue, SignInError> {
     let (user, token) = accounts::open_session(&state.db, user.id).await?;
-    let mut entry = NewEntry::admins(activity::LOGIN, now(), Some(user.id), json!({ "via": via }));
-    entry.subject = Some(user.id);
-    activity::record_or_warn(&state.db, entry).await;
+    record_login(state, user.id, json!({ "via": via })).await;
     Ok(session_cookie(
         headers,
         &token,

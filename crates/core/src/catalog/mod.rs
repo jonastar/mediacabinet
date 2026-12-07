@@ -83,6 +83,23 @@ pub struct EpisodeNumber {
     pub number: Option<i64>,
 }
 
+impl EpisodeNumber {
+    /// A number in an ordering with seasons (`S01E03`) or without (`03`). None
+    /// without an episode number.
+    pub(crate) fn from_parts(season: Option<i64>, number: Option<i64>) -> Option<EpisodeNumber> {
+        let style = if season.is_some() {
+            NumberStyle::Season
+        } else {
+            NumberStyle::Absolute
+        };
+        Some(EpisodeNumber {
+            style,
+            season,
+            number: Some(number?),
+        })
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct StateCounts {
     pub available: i64,
@@ -234,6 +251,66 @@ pub struct ExternalStatus {
     pub expires_at: i64,
     /// Past its expiry: the tool stopped reporting.
     pub stale: bool,
+}
+
+/// An `item_status` row: source, status, detail, updated_at, expires_at.
+type StatusRow = (String, String, Option<String>, i64, i64);
+
+impl ExternalStatus {
+    fn from_row(
+        (source, status, detail, updated_at, expires_at): StatusRow,
+        now: i64,
+    ) -> ExternalStatus {
+        ExternalStatus {
+            source,
+            status,
+            detail: detail.and_then(|d| serde_json::from_str(&d).ok()),
+            updated_at,
+            expires_at,
+            stale: expires_at <= now,
+        }
+    }
+}
+
+/// An item's external statuses, newest first.
+pub(crate) async fn item_statuses(
+    executor: impl sqlx::SqliteExecutor<'_>,
+    item: i64,
+    now: i64,
+) -> Result<Vec<ExternalStatus>, sqlx::Error> {
+    let rows: Vec<StatusRow> = sqlx::query_as(
+        "SELECT source, status, detail, updated_at, expires_at FROM item_status
+         WHERE item_id = ? ORDER BY updated_at DESC",
+    )
+    .bind(item)
+    .fetch_all(executor)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| ExternalStatus::from_row(row, now))
+        .collect())
+}
+
+/// An item's provider IDs, the primary one first.
+pub(crate) async fn external_ids(
+    executor: impl sqlx::SqliteExecutor<'_>,
+    item: i64,
+) -> Result<Vec<ExternalId>, sqlx::Error> {
+    let rows: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT provider, value, is_primary FROM external_id WHERE item_id = ?
+         ORDER BY is_primary DESC, provider",
+    )
+    .bind(item)
+    .fetch_all(executor)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(provider, value, is_primary)| ExternalId {
+            provider,
+            value,
+            is_primary,
+        })
+        .collect())
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -394,6 +471,16 @@ struct EpisodeRow {
     has_still: bool,
 }
 
+impl EpisodeRow {
+    fn availability(&self) -> Availability {
+        Availability::parse(&self.availability)
+    }
+
+    fn played(&self) -> bool {
+        self.played.unwrap_or(false)
+    }
+}
+
 /// One series with all its episodes and the user's state, loaded once.
 struct Loaded {
     series: SeriesRow,
@@ -471,23 +558,10 @@ impl Loaded {
         })
     }
 
-    fn availability(&self, e: &EpisodeRow) -> Availability {
-        Availability::parse(&e.availability)
-    }
-
-    fn monitored(&self, e: &EpisodeRow) -> bool {
-        e.monitored
-    }
-
-    fn played(e: &EpisodeRow) -> bool {
-        e.played.unwrap_or(false)
-    }
-
     fn counts<'a>(&self, episodes: impl Iterator<Item = &'a EpisodeRow>) -> StateCounts {
         let mut c = StateCounts::default();
         for e in episodes {
-            let a = self.availability(e);
-            match a {
+            match e.availability() {
                 Availability::Available => c.available += 1,
                 Availability::Missing => c.missing += 1,
                 Availability::NotAcquired => c.not_acquired += 1,
@@ -514,6 +588,16 @@ impl Loaded {
         }
     }
 
+    /// For each of `resolved`'s entries, whether it's a gap.
+    fn gaps(&self, resolved: &Resolved) -> Vec<bool> {
+        let availability: Vec<Availability> = resolved
+            .entries
+            .iter()
+            .map(|(id, _)| self.episodes[id].availability())
+            .collect();
+        rules::gaps(&availability, &counts_for_gaps(&resolved.entries))
+    }
+
     /// The earliest upcoming episode, numbered as in `numbers`.
     fn next_airing(&self, numbers: &HashMap<i64, EpisodeNumber>) -> Option<EpisodeRef> {
         self.episodes
@@ -528,8 +612,8 @@ impl Loaded {
             .episodes
             .values()
             .filter(|e| {
-                self.availability(e) == Availability::Available
-                    && !Self::played(e)
+                e.availability() == Availability::Available
+                    && !e.played()
                     && e.newest_file.is_some_and(|t| t >= self.now - NEW_SECONDS)
             })
             .count() as i64;
@@ -783,7 +867,6 @@ async fn resolve(
                 };
                 items
                     .into_iter()
-                    .filter(|id| loaded.episodes.contains_key(id))
                     .map(|id| (id, numbers.get(&id).cloned().flatten()))
                     .collect()
             }
@@ -848,13 +931,23 @@ pub async fn list_series(
     let mut conn = pool.acquire().await?;
     let mut out = Vec::new();
     for id in series_ids(&mut conn, library).await? {
-        let loaded = Loaded::load(&mut conn, id, user, now).await?;
-        let views = views(&mut conn, id, user).await?;
-        let pref = user_view(&mut conn, id, user).await?;
-        let resolved = resolve(&mut conn, &loaded, &views, pref).await?;
-        out.push(loaded.summary(&resolved.numbers()));
+        out.push(series_summary(&mut conn, id, user, now).await?);
     }
     Ok(out)
+}
+
+/// One series' summary, numbered in the user's view.
+async fn series_summary(
+    conn: &mut SqliteConnection,
+    id: i64,
+    user: Option<i64>,
+    now: i64,
+) -> Result<SeriesSummary, CatalogError> {
+    let loaded = Loaded::load(conn, id, user, now).await?;
+    let views = views(conn, id, user).await?;
+    let pref = user_view(conn, id, user).await?;
+    let resolved = resolve(conn, &loaded, &views, pref).await?;
+    Ok(loaded.summary(&resolved.numbers()))
 }
 
 pub async fn series_detail(
@@ -869,13 +962,7 @@ pub async fn series_detail(
     let pref = user_view(&mut conn, series_id, user).await?;
     let resolved = resolve(&mut conn, &loaded, &views, pref).await?;
 
-    let external_ids: Vec<(String, String, bool)> = sqlx::query_as(
-        "SELECT provider, value, is_primary FROM external_id WHERE item_id = ?
-         ORDER BY is_primary DESC, provider",
-    )
-    .bind(series_id)
-    .fetch_all(&mut *conn)
-    .await?;
+    let external_ids = external_ids(&mut *conn, series_id).await?;
     let quality_profiles: Vec<(i64, String)> =
         sqlx::query_as("SELECT id, name FROM quality_profile ORDER BY id")
             .fetch_all(&mut *conn)
@@ -896,7 +983,7 @@ pub async fn series_detail(
     .await?;
     let ids: Vec<(String, String)> = external_ids
         .iter()
-        .map(|(provider, value, _)| (provider.clone(), value.clone()))
+        .map(|id| (id.provider.clone(), id.value.clone()))
         .collect();
     let mut locations = Vec::new();
     for (root_id, root_path, path, is_primary, write_policy, file_count) in location_rows {
@@ -919,14 +1006,7 @@ pub async fn series_detail(
         summary: loaded.summary(&resolved.numbers()),
         overview: loaded.series.overview.clone(),
         primary_provider: loaded.series.primary_provider.clone(),
-        external_ids: external_ids
-            .into_iter()
-            .map(|(provider, value, is_primary)| ExternalId {
-                provider,
-                value,
-                is_primary,
-            })
-            .collect(),
+        external_ids,
         monitored: loaded.series.monitored.unwrap_or(false),
         quality_profile_id: loaded.series.quality_profile_id,
         quality_profiles: quality_profiles
@@ -967,19 +1047,11 @@ pub async fn episodes(
     };
     let resolved = resolve(&mut conn, &loaded, &views, view).await?;
 
-    let file_rows: Vec<FileRow> = sqlx::query_as(
-        "SELECT l.item_id, f.id AS file_id, r.path AS root_path, f.relative_path, f.status,
-                f.size, f.last_seen, f.container, v.codec AS video_codec, v.width, v.height,
-                v.hdr_format, l.edition, l.part, l.source AS link_source, l.confidence, l.pinned
-         FROM file_link l
-         JOIN media_file f ON f.id = l.file_id
-         JOIN library_root r ON r.id = f.root_id
-         JOIN item e ON e.id = l.item_id
-         LEFT JOIN media_stream v ON v.file_id = f.id AND v.stream_index =
-             (SELECT min(stream_index) FROM media_stream WHERE file_id = f.id AND kind = 'video')
-         WHERE e.parent_id = ? AND f.status <> 'removed'
-         ORDER BY l.item_id, f.status = 'present' DESC, v.height DESC, f.id",
-    )
+    let file_rows: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{FILE_ROWS}
+         WHERE l.item_id IN (SELECT id FROM item WHERE parent_id = ?) AND f.status <> 'removed'
+         ORDER BY l.item_id, f.status = 'present' DESC, v.height DESC, f.id"
+    )))
     .bind(series_id)
     .fetch_all(&mut *conn)
     .await?;
@@ -998,14 +1070,13 @@ pub async fn episodes(
     .await?;
     let mut statuses: HashMap<i64, Vec<ExternalStatus>> = HashMap::new();
     for (item, source, status, detail, updated_at, expires_at) in status_rows {
-        statuses.entry(item).or_default().push(ExternalStatus {
-            source,
-            status,
-            detail: detail.and_then(|d| serde_json::from_str(&d).ok()),
-            updated_at,
-            expires_at,
-            stale: expires_at <= now,
-        });
+        statuses
+            .entry(item)
+            .or_default()
+            .push(ExternalStatus::from_row(
+                (source, status, detail, updated_at, expires_at),
+                now,
+            ));
     }
 
     let rows: Vec<&EpisodeRow> = resolved
@@ -1013,38 +1084,34 @@ pub async fn episodes(
         .iter()
         .map(|(id, _)| &loaded.episodes[id])
         .collect();
-    let availability: Vec<Availability> = rows.iter().map(|e| loaded.availability(e)).collect();
-    let gaps = rules::gaps(&availability, &counts_for_gaps(&resolved.entries));
+    let gaps = loaded.gaps(&resolved);
     let played: Vec<(Availability, bool)> = rows
         .iter()
-        .zip(&availability)
-        .map(|(e, a)| (*a, Loaded::played(e)))
+        .map(|e| (e.availability(), e.played()))
         .collect();
     let up_next = rules::up_next(&played);
 
+    // A view may list an episode twice; each entry gets its files and statuses.
     let entries = resolved
         .entries
         .iter()
-        .zip(rows.iter().zip(availability.iter().zip(&gaps)))
-        .map(|((_, number), (e, (a, gap)))| {
-            let monitored = loaded.monitored(e);
-            Episode {
-                episode: loaded.episode_ref(e, number.clone()),
-                availability: *a,
-                monitored,
-                wanted: e.wanted_reason.is_some(),
-                wanted_reason: e.wanted_reason.clone(),
-                overview: e.overview.clone(),
-                is_filler: e.is_filler,
-                is_gap: *gap,
-                watch: e.position_seconds.map(|position_seconds| WatchState {
-                    position_seconds,
-                    played: Loaded::played(e),
-                    last_played_at: e.last_played_at,
-                }),
-                files: files.remove(&e.id).unwrap_or_default(),
-                statuses: statuses.get(&e.id).cloned().unwrap_or_default(),
-            }
+        .zip(rows.iter().zip(&gaps))
+        .map(|((_, number), (e, gap))| Episode {
+            episode: loaded.episode_ref(e, number.clone()),
+            availability: e.availability(),
+            monitored: e.monitored,
+            wanted: e.wanted_reason.is_some(),
+            wanted_reason: e.wanted_reason.clone(),
+            overview: e.overview.clone(),
+            is_filler: e.is_filler,
+            is_gap: *gap,
+            watch: e.position_seconds.map(|position_seconds| WatchState {
+                position_seconds,
+                played: e.played(),
+                last_played_at: e.last_played_at,
+            }),
+            files: files.get(&e.id).cloned().unwrap_or_default(),
+            statuses: statuses.get(&e.id).cloned().unwrap_or_default(),
         })
         .collect();
 
@@ -1059,6 +1126,18 @@ pub async fn episodes(
         entries,
     })
 }
+
+/// Selects [`FileRow`]s: an item's linked files, with their first video stream.
+/// Callers add the `WHERE` and `ORDER BY`.
+pub(crate) const FILE_ROWS: &str = "SELECT l.item_id, f.id AS file_id, r.path AS root_path,
+        f.relative_path, f.status, f.size, f.last_seen, f.container, v.codec AS video_codec,
+        v.width, v.height, v.hdr_format, l.edition, l.part, l.source AS link_source,
+        l.confidence, l.pinned
+     FROM file_link l
+     JOIN media_file f ON f.id = l.file_id
+     JOIN library_root r ON r.id = f.root_id
+     LEFT JOIN media_stream v ON v.file_id = f.id AND v.stream_index =
+         (SELECT min(stream_index) FROM media_stream WHERE file_id = f.id AND kind = 'video')";
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct FileRow {
@@ -1112,16 +1191,10 @@ pub async fn gap_series(pool: &SqlitePool, now: i64) -> Result<Vec<GapSeries>, C
         let loaded = Loaded::load(&mut conn, id, None, now).await?;
         let views = views(&mut conn, id, None).await?;
         let default = resolve(&mut conn, &loaded, &views, None).await?;
-        let availability: Vec<Availability> = default
-            .entries
-            .iter()
-            .map(|(id, _)| loaded.availability(&loaded.episodes[id]))
-            .collect();
-        let gaps = rules::gaps(&availability, &counts_for_gaps(&default.entries));
         let episodes: Vec<EpisodeRef> = default
             .entries
             .iter()
-            .zip(gaps)
+            .zip(loaded.gaps(&default))
             .filter(|(_, gap)| *gap)
             .map(|((id, n), _)| loaded.episode_ref(&loaded.episodes[id], n.clone()))
             .collect();
@@ -1187,7 +1260,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
             .collect();
         let played: Vec<(Availability, bool)> = rows
             .iter()
-            .map(|e| (loaded.availability(e), Loaded::played(e)))
+            .map(|e| (e.availability(), e.played()))
             .collect();
         let last_played = loaded
             .episodes
@@ -1230,15 +1303,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
 
         // Gaps are counted in the default ordering, the same for every user.
         let default = resolve(&mut conn, &loaded, &views, None).await?;
-        let availability: Vec<Availability> = default
-            .entries
-            .iter()
-            .map(|(id, _)| loaded.availability(&loaded.episodes[id]))
-            .collect();
-        let gaps = rules::gaps(&availability, &counts_for_gaps(&default.entries))
-            .iter()
-            .filter(|g| **g)
-            .count() as i64;
+        let gaps = loaded.gaps(&default).iter().filter(|g| **g).count() as i64;
         attention.gaps += gaps;
         attention.gap_series += i64::from(gaps > 0);
 
@@ -1305,12 +1370,15 @@ pub async fn set_view(
 ) -> Result<(), CatalogError> {
     let mut conn = pool.acquire().await?;
     let views = views(&mut conn, series_id, Some(user)).await?;
-    if views.is_empty()
-        && Loaded::load(&mut conn, series_id, Some(user), now())
-            .await
-            .is_err()
-    {
-        return Err(CatalogError::NotFound);
+    if views.is_empty() {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM series WHERE item_id = ?)")
+                .bind(series_id)
+                .fetch_one(&mut *conn)
+                .await?;
+        if !exists {
+            return Err(CatalogError::NotFound);
+        }
     }
     if !views.iter().any(|v| v.id == view.key()) {
         return Err(CatalogError::InvalidView(view.key()));

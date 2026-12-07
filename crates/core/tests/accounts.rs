@@ -289,3 +289,18 @@ async fn names_are_taken_whatever_their_case() {
         .unwrap();
     assert_eq!(other.name, "Admin");
 }
+
+#[tokio::test]
+async fn names_are_counted_in_characters() {
+    let (_dir, pool) = db().await;
+    // 64 characters, but more than 64 bytes.
+    let long = "é".repeat(64);
+    let user = accounts::create(&pool, &long, "long enough", false)
+        .await
+        .unwrap();
+    assert_eq!(user.name, long);
+    assert!(matches!(
+        accounts::create(&pool, &"é".repeat(65), "long enough", false).await,
+        Err(AccountError::Invalid(_))
+    ));
+}

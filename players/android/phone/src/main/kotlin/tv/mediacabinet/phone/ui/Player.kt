@@ -160,16 +160,11 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
         }
 
         AnimatedVisibility(controls && error == null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-            val plan = state.plan
-            val heading = plan?.context?.let { c ->
-                when (c.seriesTitle) {
-                    null -> c.title
-                    else -> episodeLine(c.number, c.title)
-                }
-            }
+            val playing = state.plan?.context
             Controls(
-                title = plan?.context?.seriesTitle ?: plan?.context?.title ?: title,
-                detail = heading.takeIf { plan?.context?.seriesTitle != null },
+                // An episode shows its series above its own number and title.
+                title = playing?.seriesTitle ?: playing?.title ?: title,
+                detail = playing?.takeIf { it.seriesTitle != null }?.let { episodeLine(it.number, it.title) },
                 playing = state.playing,
                 position = scrubbing ?: position,
                 duration = session.duration(),

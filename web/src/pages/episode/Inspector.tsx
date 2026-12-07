@@ -6,18 +6,11 @@ import { useLiveEvents } from '../../lib/live'
 import { ActivityList } from '../../components/ActivityFeed'
 import { Segmented } from '../../components/Segmented'
 import { Streams } from '../../components/Streams'
+import { orderingCode } from '../detail/metadata'
 import styles from './Inspector.module.css'
 
-const pad = (n: number) => String(n).padStart(2, '0')
-
 /** `aired S01E08`, `absolute 8`. */
-function position(n: OrderingNumber) {
-  if (n.number == null) {
-    return `${n.ordering} —`
-  }
-  const label = n.season != null ? `S${pad(n.season)}E${pad(n.number)}` : String(n.number)
-  return `${n.ordering} ${label}`
-}
+const position = (n: OrderingNumber) => `${n.ordering} ${orderingCode(n) ?? '—'}`
 
 function linkMeta(f: LinkedFile) {
   const source = f.link_source === 'user' ? 'user' : `${f.link_source} ${f.confidence.toFixed(2)}`

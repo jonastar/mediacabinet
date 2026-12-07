@@ -32,7 +32,8 @@ function fileChip(f: FileReview): string {
   return 'Low confidence'
 }
 
-const lastPart = (path: string) => path.split('/').pop() ?? path
+/** A path's last part: the file or folder name. */
+export const lastPart = (path: string) => path.split('/').pop() ?? path
 
 function fileEntry(f: FileReview, group?: string): Entry {
   const label = lastPart(f.relative_path)

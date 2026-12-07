@@ -178,6 +178,7 @@ impl Settings {
     /// Tidies and checks the settings, as saving them would.
     pub fn checked(mut self) -> Result<Settings, SignInError> {
         let invalid = |m: &str| Err(SignInError::Invalid(m.into()));
+        let tidy = |v: Option<String>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         self.name = self.name.trim().to_string();
         self.issuer = self.issuer.trim().to_string();
         self.client_id = self.client_id.trim().to_string();
@@ -198,20 +199,15 @@ impl Settings {
         if self.groups_claim.is_empty() {
             self.groups_claim = DEFAULT_GROUPS_CLAIM.into();
         }
-        self.admin_group = self
-            .admin_group
-            .map(|g| g.trim().to_string())
-            .filter(|g| !g.is_empty());
-        let mut allowed: Vec<String> = self
-            .allowed_groups
-            .0
-            .iter()
-            .map(|g| g.trim().to_string())
-            .filter(|g| !g.is_empty())
-            .collect();
-        allowed.dedup();
+        self.admin_group = tidy(self.admin_group);
+        let mut allowed: Vec<String> = vec![];
+        for group in &self.allowed_groups.0 {
+            let group = group.trim();
+            if !group.is_empty() && !allowed.iter().any(|g| g == group) {
+                allowed.push(group.to_string());
+            }
+        }
         self.allowed_groups = Json(allowed);
-        let tidy = |v: Option<String>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         self.preset = tidy(self.preset);
         let preset = match &self.preset {
             Some(key) => Some(
@@ -301,10 +297,7 @@ impl Settings {
             self.email_field = None;
             self.verified_field = None;
         }
-        self.redirect_url = self
-            .redirect_url
-            .map(|u| u.trim().to_string())
-            .filter(|u| !u.is_empty());
+        self.redirect_url = tidy(self.redirect_url);
         if let Some(url) = &self.redirect_url
             && reqwest::Url::parse(url).is_err()
         {
@@ -865,12 +858,12 @@ mod tests {
         let mut s = Settings::new(" Authentik ", "https://auth.example.com/", "id", "secret");
         s.scopes = "profile email".into();
         s.admin_group = Some("  ".into());
-        s.allowed_groups = Json(vec!["a".into(), " ".into(), "a".into()]);
+        s.allowed_groups = Json(vec!["a".into(), " ".into(), "b".into(), " a".into()]);
         let s = s.checked().unwrap();
         assert_eq!(s.name, "Authentik");
         assert_eq!(s.scopes, "openid profile email");
         assert_eq!(s.admin_group, None);
-        assert_eq!(s.allowed_groups.0, ["a"]);
+        assert_eq!(s.allowed_groups.0, ["a", "b"]);
         assert!(
             Settings::new("x", "http://auth.lan", "id", "secret")
                 .checked()

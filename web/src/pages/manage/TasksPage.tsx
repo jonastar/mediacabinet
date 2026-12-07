@@ -1,20 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, ApiError, type Schedule, type TaskPage, type TaskSummary } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { Link } from '../../components/Link'
 import { Progress } from '../../components/Progress'
 import { Failed, Loading } from '../../components/Status'
+import { LOCALE } from '../../core/locale'
 import { ago, dayTimeLabel, shortDay } from '../../lib/format'
 import { groupBy } from '../../lib/groupBy'
+import { usePoll } from '../../lib/poll'
 import { useQueryParam } from '../../lib/router'
 import { NotFoundPage } from '../NotFoundPage'
 import { groupScope, groupTasks, TASK_KINDS, taskScope, worst } from './taskGroups'
 import { ManageFrame, SubTabs } from './ui'
 import ui from './ui.module.css'
 import styles from './Tasks.module.css'
-import { LOCALE } from '../../core/locale'
-
-const KINDS = TASK_KINDS
 
 const STATES: Record<string, string> = {
   queued: 'Queued',
@@ -36,17 +35,6 @@ const PAGE = 50
 const BUSY_POLL = 1000
 // Short enough that a task lasting seconds still shows as running.
 const IDLE_POLL = 3000
-
-function usePoll(reload: () => void, busy: boolean) {
-  useEffect(() => {
-    const timer = window.setInterval(reload, busy ? BUSY_POLL : IDLE_POLL)
-    return () => window.clearInterval(timer)
-  }, [reload, busy])
-}
-
-function scopeLabel(t: TaskSummary) {
-  return taskScope(t)
-}
 
 function took(seconds: number) {
   if (seconds < 60) {
@@ -76,7 +64,7 @@ function stateTone(t: TaskSummary) {
 
 function StateBadge({ task }: { task: TaskSummary }) {
   return (
-    <span className={`${styles.badge} ${styles[stateTone(task)]}`}>
+    <span className={`${styles.badge} ${styles[stateTone(task)] ?? ''}`}>
       {stateTone(task) === 'problem' ? 'With problems' : (STATES[task.state] ?? task.state)}
     </span>
   )
@@ -104,8 +92,8 @@ function TaskRow({ task: t }: { task: TaskSummary }) {
         <span className={styles.rowMain}>
           <span className={styles.rowTitle}>
             <StateBadge task={t} />
-            <strong>{KINDS[t.kind] ?? t.kind}</strong>
-            <span className={styles.scope}>{scopeLabel(t)}</span>
+            <strong>{TASK_KINDS[t.kind] ?? t.kind}</strong>
+            <span className={styles.scope}>{taskScope(t)}</span>
           </span>
           {detail && <span className={styles.detail}>{detail}</span>}
         </span>
@@ -142,7 +130,7 @@ export function TaskGroupRow({ group }: { group: TaskSummary[] }) {
           <span className={styles.rowMain}>
             <span className={styles.rowTitle}>
               <StateBadge task={t} />
-              <strong>{KINDS[t.kind] ?? t.kind}</strong>
+              <strong>{TASK_KINDS[t.kind] ?? t.kind}</strong>
               <span className={styles.scope}>{groupScope(group)}</span>
               <span className={styles.chevron} aria-hidden="true">
                 ›
@@ -204,7 +192,7 @@ function History({
             onChange={(e) => setKind(e.target.value)}
           >
             <option value="">All kinds</option>
-            {Object.entries(KINDS).map(([value, label]) => (
+            {Object.entries(TASK_KINDS).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
@@ -302,18 +290,14 @@ function nextRun(s: Schedule, now = Date.now() / 1000) {
 function Schedules({ onRun }: { onRun: () => void }) {
   const schedules = useApi('schedules', api.schedules)
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
-  const { reload } = schedules
-  useEffect(() => {
-    const timer = window.setInterval(reload, 30_000)
-    return () => window.clearInterval(timer)
-  }, [reload])
+  usePoll(schedules.reload, 30_000)
   if (schedules.error) {
     return <Failed error={schedules.error} onRetry={schedules.reload} />
   }
   if (!schedules.data) {
     return <Loading />
   }
-  const name = (kind: string) => SCHEDULE_NAMES[kind] ?? KINDS[kind] ?? kind
+  const name = (kind: string) => SCHEDULE_NAMES[kind] ?? TASK_KINDS[kind] ?? kind
   const run = async (kind: string) => {
     setNotice(null)
     try {
@@ -385,7 +369,7 @@ export function TasksPage() {
   const tasks = useApi(`tasks:${kind}:${state}:${limit}`, () =>
     api.tasks({ kind: kind || undefined, state: state || undefined, limit }),
   )
-  usePoll(tasks.reload, (tasks.data?.open.length ?? 0) > 0)
+  usePoll(tasks.reload, (tasks.data?.open.length ?? 0) > 0 ? BUSY_POLL : IDLE_POLL)
 
   if (tasks.error) {
     return <Failed error={tasks.error} onRetry={tasks.reload} />
@@ -452,7 +436,7 @@ export function TaskInspector({ id }: { id: number }) {
   const [cancelError, setCancelError] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const open = task.data?.state === 'queued' || task.data?.state === 'running'
-  usePoll(task.reload, open)
+  usePoll(task.reload, open ? BUSY_POLL : IDLE_POLL)
 
   if (task.error instanceof ApiError && task.error.status === 404) {
     return <NotFoundPage />
@@ -480,7 +464,7 @@ export function TaskInspector({ id }: { id: number }) {
 
   const failures = failuresOf(t.outcome)
   const facts: [string, string][] = [
-    ['Scope', scopeLabel(t)],
+    ['Scope', taskScope(t)],
     ['Asked for by', TRIGGERS[t.trigger] ?? t.trigger],
     ['Requested', dayTimeLabel(t.requested_at)],
   ]
@@ -501,7 +485,7 @@ export function TaskInspector({ id }: { id: number }) {
 
   return (
     <ManageFrame
-      title={`${KINDS[t.kind] ?? t.kind} #${t.id}`}
+      title={`${TASK_KINDS[t.kind] ?? t.kind} #${t.id}`}
       back={{ to: '/manage/tasks', label: 'Tasks & schedules' }}
       subtitle={<StateBadge task={t} />}
       actions={

@@ -9,7 +9,7 @@ use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::catalog::{Availability, EpisodeNumber, ExternalStatus, NumberStyle};
+use crate::catalog::{Availability, EpisodeNumber, ExternalStatus};
 use crate::events;
 
 #[derive(Debug, thiserror::Error)]
@@ -210,7 +210,7 @@ pub async fn list(
     let mut items = Vec::with_capacity(rows.len());
     for r in rows {
         items.push(WantedItem {
-            statuses: statuses(pool, r.item_id, now).await?,
+            statuses: crate::catalog::item_statuses(pool, r.item_id, now).await?,
             external_ids: sqlx::query_as(
                 "SELECT provider, value FROM external_id WHERE item_id = ? ORDER BY is_primary DESC, provider",
             )
@@ -222,7 +222,7 @@ pub async fn list(
             title: r.title,
             series_id: r.series_id,
             series_title: r.series_title,
-            number: number(r.season, r.number),
+            number: EpisodeNumber::from_parts(r.season, r.number),
             airs_at: r.airs_at,
             airs_time_known: r.airs_tz.is_some(),
             availability: Availability::parse(&r.availability),
@@ -233,45 +233,6 @@ pub async fn list(
         });
     }
     Ok(WantedPage { items, total })
-}
-
-fn number(season: Option<i64>, number: Option<i64>) -> Option<EpisodeNumber> {
-    number.map(|n| EpisodeNumber {
-        style: if season.is_some() {
-            NumberStyle::Season
-        } else {
-            NumberStyle::Absolute
-        },
-        season,
-        number: Some(n),
-    })
-}
-
-async fn statuses(
-    pool: &SqlitePool,
-    item: i64,
-    now: i64,
-) -> Result<Vec<ExternalStatus>, sqlx::Error> {
-    let rows: Vec<(String, String, Option<String>, i64, i64)> = sqlx::query_as(
-        "SELECT source, status, detail, updated_at, expires_at FROM item_status
-         WHERE item_id = ? ORDER BY updated_at DESC",
-    )
-    .bind(item)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(source, status, detail, updated_at, expires_at)| ExternalStatus {
-                source,
-                status,
-                detail: detail.and_then(|d| serde_json::from_str(&d).ok()),
-                updated_at,
-                expires_at,
-                stale: expires_at <= now,
-            },
-        )
-        .collect())
 }
 
 // ── Calendar ───────────────────────────────────────────────────────────────
@@ -346,7 +307,7 @@ pub async fn calendar(
             title: r.title,
             series_id: r.series_id,
             series_title: r.series_title,
-            number: number(r.season, r.number),
+            number: EpisodeNumber::from_parts(r.season, r.number),
             airs_at: r.airs_at,
             airs_time_known: r.airs_tz.is_some(),
             availability: Availability::parse(&r.availability),

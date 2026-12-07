@@ -351,6 +351,7 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
         .await?;
         if let (Some(file), Some(_)) = (linked, inode) {
             record(pool, library, f, Ok(file)).await?;
+            task.progress(|p| p.done = n + 1);
             continue;
         }
         match hold(task, f).await? {

@@ -290,22 +290,36 @@ export function SidePanel({
   )
 }
 
-export function CopyField({ value }: { value: string }) {
+/** Copies `text`, saying so for a moment. Not there without a clipboard. */
+export function CopyButton({
+  text,
+  className = `${styles.button} ${styles.small}`,
+}: {
+  text: string
+  className?: string
+}) {
   const [copied, setCopied] = useState(false)
+  // Browsers only offer the clipboard over HTTPS or on localhost.
+  if (!window.isSecureContext) {
+    return null
+  }
   const copy = async () => {
-    await navigator.clipboard.writeText(value)
+    await navigator.clipboard.writeText(text)
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1500)
   }
   return (
+    <button type="button" className={className} onClick={copy}>
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  )
+}
+
+export function CopyField({ value }: { value: string }) {
+  return (
     <div className={styles.copy}>
       <code>{value}</code>
-      {/* Browsers only offer the clipboard over HTTPS or on localhost. */}
-      {window.isSecureContext && (
-        <button type="button" className={`${styles.button} ${styles.small}`} onClick={copy}>
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-      )}
+      <CopyButton text={value} />
     </div>
   )
 }

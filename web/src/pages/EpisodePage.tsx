@@ -6,7 +6,9 @@ import { PlayIcon } from '../components/Icons'
 import { Link } from '../components/Link'
 import { EpisodeCast } from '../components/People'
 import { Progress } from '../components/Progress'
+import { ReportButton } from '../components/ReportProblem'
 import { Failed, Loading } from '../components/Status'
+import { seasonName } from '../core/episode'
 import {
   airDate,
   bytes,
@@ -28,18 +30,15 @@ import {
   HealthTiles,
   MetaLine,
 } from './detail/DetailHeader'
-import { ReportButton } from '../components/ReportProblem'
 import detail from './detail/Detail.module.css'
-import { facts } from './detail/metadata'
+import { facts, orderingCode } from './detail/metadata'
 import { Neighbour, NoNeighbour } from './detail/Neighbour'
 import { Inspector } from './episode/Inspector'
-import { episodeView, seasonName } from './series/episodeView'
+import { episodeView } from './series/episodeView'
 import styles from './EpisodePage.module.css'
 
 /** How many episodes "More from Season N" shows, starting around this one. */
 const MORE_COUNT = 6
-
-const pad = (n: number) => String(n).padStart(2, '0')
 
 const ORDER_LABELS: Record<string, string> = {
   aired: 'Aired order',
@@ -50,12 +49,7 @@ const ORDER_LABELS: Record<string, string> = {
 function orderFact(n: OrderingNumber) {
   return {
     label: ORDER_LABELS[n.kind] ?? `${n.ordering} order`,
-    value:
-      n.number == null
-        ? null
-        : n.season != null
-          ? `S${pad(n.season)}E${pad(n.number)}`
-          : String(n.number),
+    value: orderingCode(n),
   }
 }
 

@@ -14,6 +14,38 @@ interface Props {
   onSubmit: (path: string) => void
 }
 
+/** The folders in one server folder: going up with `..`, or into one of them. */
+export function ServerFolders({
+  listing,
+  onOpen,
+  onPick,
+}: {
+  listing: FolderListing
+  /** Shows another folder's listing, here the parent's. */
+  onOpen: (path: string) => void
+  onPick: (path: string) => void
+}) {
+  return (
+    <div className={styles.browser} role="listbox" aria-label={`Folders in ${listing.path}`}>
+      {listing.parent && (
+        <button type="button" onClick={() => onOpen(listing.parent ?? '/')}>
+          ..
+        </button>
+      )}
+      {listing.folders.map((name) => (
+        <button
+          key={name}
+          type="button"
+          onClick={() => onPick(`${listing.path.replace(/\/$/, '')}/${name}`)}
+        >
+          {name}/
+        </button>
+      ))}
+      {listing.folders.length === 0 && <p className={styles.browserEmpty}>No subfolders.</p>}
+    </div>
+  )
+}
+
 /** A server folder: typed in, or picked by browsing the server's folders. */
 export function FolderBrowser({
   id,
@@ -82,33 +114,14 @@ export function FolderBrowser({
         </p>
       )}
       {listing && (
-        <div className={styles.browser} role="listbox" aria-label={`Folders in ${listing.path}`}>
-          {listing.parent && (
-            <button type="button" onClick={() => browse(listing.parent ?? '/')}>
-              ..
-            </button>
-          )}
-          {listing.folders.map((name) => {
-            const full = `${listing.path.replace(/\/$/, '')}/${name}`
-            return (
-              <button
-                key={name}
-                type="button"
-                onClick={() => {
-                  onChange(full)
-                  browse(full)
-                }}
-              >
-                {name}/
-              </button>
-            )
-          })}
-          {listing.folders.length === 0 && (
-            <p className={styles.muted} style={{ padding: 12 }}>
-              No subfolders.
-            </p>
-          )}
-        </div>
+        <ServerFolders
+          listing={listing}
+          onOpen={browse}
+          onPick={(path) => {
+            onChange(path)
+            browse(path)
+          }}
+        />
       )}
     </>
   )

@@ -2548,7 +2548,10 @@ data class TaskDetail(
     val error: String? = null,
     @SerialName("finished_at") val finishedAt: Long? = null,
     val id: Long,
-    /** `scan`, `metadata_refresh` or `thumbnails`. */
+    /**
+     * `scan`, `metadata_refresh`, `thumbnails`, `artwork`, `inbox` or
+     * `transcode_benchmark`.
+     */
     val kind: String,
     @SerialName("library_id") val libraryId: Long? = null,
     /** The library it works on, or its root's. */
@@ -2604,7 +2607,10 @@ data class TaskSummary(
     val error: String? = null,
     @SerialName("finished_at") val finishedAt: Long? = null,
     val id: Long,
-    /** `scan`, `metadata_refresh` or `thumbnails`. */
+    /**
+     * `scan`, `metadata_refresh`, `thumbnails`, `artwork`, `inbox` or
+     * `transcode_benchmark`.
+     */
     val kind: String,
     @SerialName("library_id") val libraryId: Long? = null,
     /** The library it works on, or its root's. */

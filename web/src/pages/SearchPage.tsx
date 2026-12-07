@@ -14,6 +14,12 @@ export function SearchPage() {
   const [mode] = useMode()
   const q = useQueryParam('q') ?? ''
   const [draft, setDraft] = useState(q)
+  // A search from the top bar changes `q` without remounting this page.
+  const [searched, setSearched] = useState(q)
+  if (q !== searched) {
+    setSearched(q)
+    setDraft(q)
+  }
   const results = useApi(q ? `search:${q}` : null, () => api.search(q))
   const r = results.data
   const empty = r && r.series.length + r.movies.length + r.episodes.length === 0

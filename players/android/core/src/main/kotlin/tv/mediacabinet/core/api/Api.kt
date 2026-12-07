@@ -1,6 +1,8 @@
 package tv.mediacabinet.core.api
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -122,17 +124,21 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
         val request = Request.Builder().url(url(path)).method(method, requestBody)
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
-        http.newCall(request).await().use { response ->
-            val text = response.body.string()
-            if (!response.isSuccessful) {
-                val message = runCatching { ApiJson.decodeFromString<ErrorBody>(text).error }.getOrNull()
-                throw ApiException(response.code, message ?: "$method $path: ${response.code}")
+        // Callers are on the main thread, and reading the body is blocking network I/O.
+        return withContext(Dispatchers.IO) {
+            http.newCall(request).await().use { response ->
+                val text = response.body.string()
+                if (!response.isSuccessful) {
+                    val message = runCatching { ApiJson.decodeFromString<ErrorBody>(text).error }.getOrNull()
+                    throw ApiException(response.code, message ?: "$method $path: ${response.code}")
+                }
+                if (resultSerializer.descriptor == Unit.serializer().descriptor) {
+                    @Suppress("UNCHECKED_CAST")
+                    Unit as T
+                } else {
+                    ApiJson.decodeFromString(resultSerializer, text)
+                }
             }
-            if (resultSerializer.descriptor == Unit.serializer().descriptor) {
-                @Suppress("UNCHECKED_CAST")
-                return Unit as T
-            }
-            return ApiJson.decodeFromString(resultSerializer, text)
         }
     }
 

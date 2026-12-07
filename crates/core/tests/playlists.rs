@@ -183,3 +183,37 @@ async fn shared_playlists_need_an_admin() {
         .unwrap();
     assert_eq!(became, 4, "events follow straight away");
 }
+
+#[tokio::test]
+async fn an_episode_listed_twice_shows_its_files_both_times() {
+    let (_dir, pool, kitsune) = demo().await;
+    let eps = episodes(&pool, kitsune).await;
+    // Kitsune Road's first episode has a file.
+    let rewatch = playlists::create(
+        &pool,
+        KID,
+        PlaylistInput {
+            name: Some("Again".into()),
+            kind: Some("manual".into()),
+            items: Some(vec![eps[0], eps[1], eps[0]]),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let list = catalog::episodes(
+        &pool,
+        kitsune,
+        Some(ViewRef::Playlist(rewatch.id)),
+        Some(KID.user),
+        catalog::now(),
+    )
+    .await
+    .unwrap();
+    let files: Vec<(i64, usize)> = list
+        .entries
+        .iter()
+        .map(|e| (e.episode.item_id, e.files.len()))
+        .collect();
+    assert_eq!(files, [(eps[0], 1), (eps[1], 1), (eps[0], 1)]);
+}

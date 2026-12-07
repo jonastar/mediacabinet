@@ -178,7 +178,10 @@ pub async fn set_played(
             }
             targets
         }
-        ("series", Scope::Episodes(episodes)) => {
+        ("series", Scope::Episodes(mut episodes)) => {
+            // Listed twice is still one episode.
+            episodes.sort_unstable();
+            episodes.dedup();
             let targets: Vec<i64> = sqlx::query_scalar(
                 "SELECT id FROM item WHERE parent_id = ? AND kind = 'episode'
                  AND id IN (SELECT value FROM json_each(?))",

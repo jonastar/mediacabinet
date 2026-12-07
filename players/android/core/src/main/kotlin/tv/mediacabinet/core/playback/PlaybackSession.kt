@@ -20,6 +20,7 @@ import tv.mediacabinet.core.api.Mode
 import tv.mediacabinet.core.api.PlayPlan
 import tv.mediacabinet.core.api.PlayerState
 import tv.mediacabinet.core.api.await
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -265,7 +267,7 @@ class PlaybackSession(
         request = scope.launch {
             val plan = try {
                 api.play(itemId, state.value.choice, asking, at)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 seekTarget = null
@@ -411,9 +413,17 @@ class PlaybackSession(
             return
         }
         subtitleJob = scope.launch {
-            val cues = runCatching {
-                http.newCall(Request.Builder().url(api.url(url)).build()).await().use { parseVtt(it.body.string()) }
-            }.getOrDefault(emptyList())
+            val cues = try {
+                // Reading the body blocks, so not on the main thread.
+                withContext(Dispatchers.IO) {
+                    http.newCall(Request.Builder().url(api.url(url)).build()).await().use { parseVtt(it.body.string()) }
+                }
+            } catch (e: CancellationException) {
+                // Replaced by another choice, which sets the cues itself.
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
             mutableState.update { it.copy(cues = cues) }
         }
     }

@@ -8,6 +8,7 @@ import { Failed, Loading } from '../components/Status'
 import { airDate, ago, episodeLabel, resolution, seriesTone } from '../lib/format'
 import type { Badge as BadgeValue } from '../lib/wording'
 import { useLiveEvents } from '../lib/live'
+import { itemPath } from '../lib/router'
 import { ManageFrame } from './manage/ui'
 import styles from './Agenda.module.css'
 
@@ -49,7 +50,7 @@ function groups(items: WantedItem[]) {
       out.push({
         key,
         title: i.series_title ?? i.title,
-        link: i.series_id ? `/tv/${i.series_id}` : `/movies/${i.item_id}`,
+        link: i.series_id ? itemPath('series', i.series_id) : itemPath('movie', i.item_id),
         items: [i],
       })
     }

@@ -1,9 +1,10 @@
 import type { NowPlayingStream } from '../../api/client'
+import { episodePath, itemPath } from '../../lib/router'
 
 /** Where a playing item's page is. */
 export function itemLink(item: NowPlayingStream['item']) {
   if (item.kind === 'episode' && item.series_id) {
-    return `/tv/${item.series_id}/${item.id}`
+    return episodePath(item.series_id, item.id)
   }
-  return `/movies/${item.id}`
+  return itemPath('movie', item.id)
 }

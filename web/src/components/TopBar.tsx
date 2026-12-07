@@ -1,7 +1,5 @@
+import { useServerInfo } from '../api/shared'
 import { useEffect, useState } from 'react'
-import { api } from '../api/client'
-import { useApi } from '../api/useApi'
-import { useLiveEvents } from '../lib/live'
 import { navigate } from '../lib/router'
 import { useUser } from '../lib/session'
 import { ActivityStatus } from './ActivityStatus'
@@ -17,8 +15,7 @@ import styles from './TopBar.module.css'
  */
 export function TopBar({ path }: { path: string }) {
   const user = useUser()
-  const server = useApi('server-info', api.serverInfo)
-  useLiveEvents(['server.changed'], server.reload)
+  const server = useServerInfo()
   const name = server.data?.name
   useEffect(() => {
     if (name) {

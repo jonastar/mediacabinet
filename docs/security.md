@@ -11,7 +11,7 @@ From a review before running the public demo with guest access (`docs/guests.md`
 - [ ] **One made-up segment request turns off pausing.** `file()` raises `requested` from any well-formed name before checking the segment exists, so `seg99999999.m4s` lets ffmpeg run to the end of the file, filling the data disk the database is on. Clamp to what's written plus one, use `saturating_add` (a huge number panics in debug builds while holding the sessions lock), and cap what a session may write.
 - [ ] **No rate limits on unauthenticated endpoints.** Until there are some in the app, put them in the reverse proxy, per address:
   - `/api/auth/guest`, `/api/auth/device/guest`: 1,000 requests evict every real guest, and new guests get around any per-user limit.
-  - `/api/auth/login`, `/api/auth/device`: each runs Argon2 (about 19 MB) with no cap on how many at once, so a flood can run the server out of memory; no throttle on guessing the admin's password; every failure writes an activity entry.
+  - `/api/auth/login`, `/api/auth/device`: each runs Argon2 (about 19 MB) with no cap on how many at once, so a flood can run the server out of memory, and every failure on a new name writes an activity entry. Guessing one account's password is limited in the app (`crates/core/src/guesses.rs`: 10 wrong in 15 minutes per name, then refused before Argon2), but not guessing across many names.
   - `/api/auth/pair`: its limits are global, so 30 requests a minute block pairing for everyone.
 
 ## Later

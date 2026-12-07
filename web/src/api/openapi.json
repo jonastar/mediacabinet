@@ -860,6 +860,15 @@
                 }
               }
             }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -976,6 +985,15 @@
                 }
               }
             }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -1056,6 +1074,15 @@
             }
           },
           "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -2919,7 +2946,7 @@
           {
             "name": "id",
             "in": "path",
-            "description": "A reference: an item ID or <provider>:<id>",
+            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
             "required": true,
             "schema": {
               "type": "string"
@@ -2935,9 +2962,9 @@
           },
           {
             "name": "ordering",
-            "in": "path",
+            "in": "query",
             "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
-            "required": true,
+            "required": false,
             "schema": {
               "type": [
                 "string",
@@ -2947,9 +2974,9 @@
           },
           {
             "name": "episode",
-            "in": "path",
+            "in": "query",
             "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
-            "required": true,
+            "required": false,
             "schema": {
               "type": [
                 "string",
@@ -2960,6 +2987,15 @@
         ],
         "responses": {
           "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "content": {
               "application/json": {
@@ -3610,6 +3646,15 @@
             }
           },
           "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
             "content": {
               "application/json": {
                 "schema": {

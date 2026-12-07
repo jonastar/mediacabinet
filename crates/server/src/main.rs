@@ -32,6 +32,8 @@ pub struct AppState {
     pub server: cabinet_core::server_settings::Env,
     /// Devices pairing through a browser.
     pub pairings: cabinet_core::pairing::Pairings,
+    /// Wrong passwords by account name.
+    pub guesses: cabinet_core::guesses::Guesses,
     pub artwork: artwork::ArtworkCache,
     pub transcoder: transcode::Transcoder,
     /// What's playing right now.
@@ -474,6 +476,7 @@ async fn main() -> anyhow::Result<()> {
         sign_in,
         server,
         pairings: cabinet_core::pairing::Pairings::default(),
+        guesses: cabinet_core::guesses::Guesses::default(),
         artwork: artwork::ArtworkCache(artwork),
         transcoder,
         playing,

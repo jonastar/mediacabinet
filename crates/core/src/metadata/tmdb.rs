@@ -148,6 +148,10 @@ impl Tmdb {
             "imdb" => "imdb_id",
             _ => return Ok(None),
         };
+        // IDs can come from a .nfo file, so only plain ones go into the path.
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Ok(None);
+        }
         let found: RawFind = self
             .get(
                 &format!("/find/{id}"),

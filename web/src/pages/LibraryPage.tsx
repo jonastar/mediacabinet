@@ -1,5 +1,4 @@
-import { api } from '../api/client'
-import { useApi } from '../api/useApi'
+import { useLibraryList } from '../api/shared'
 import { Failed, Loading } from '../components/Status'
 import { FolderLibraryPage } from './FolderLibraryPage'
 import { MoviePage } from './MoviePage'
@@ -10,7 +9,7 @@ import { ShowsPage } from './ShowsPage'
 
 /** One library's movies, shows or folders, as linked from the sidebar. */
 export function LibraryPage({ id }: { id: number }) {
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   if (libraries.error) {
     return <Failed error={libraries.error} onRetry={libraries.reload} />
   }
@@ -32,7 +31,7 @@ export function LibraryPage({ id }: { id: number }) {
 
 /** A series or movie under its library: `/library/:library/:id`. */
 export function LibraryItemPage({ libraryId, id }: { libraryId: number; id: number }) {
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   if (libraries.error) {
     return <Failed error={libraries.error} onRetry={libraries.reload} />
   }

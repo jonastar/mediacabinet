@@ -106,6 +106,27 @@ export function useLiveConnection(): Connection {
   )
 }
 
+/**
+ * Calls `onEvent` (debounced) whenever an event of one of `types` arrives, until
+ * the returned function is called. For use outside components; they use `useLiveEvents`.
+ */
+export function onLiveEvents(types: string[], onEvent: () => void, delayMs = 400): () => void {
+  connect()
+  const wanted = new Set(types)
+  let timer: number | undefined
+  const listener: Listener = (type) => {
+    if (wanted.has(type) || wanted.has('*')) {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(onEvent, delayMs)
+    }
+  }
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+    window.clearTimeout(timer)
+  }
+}
+
 /** Calls `onEvent` (debounced) whenever an event of one of `types` arrives. */
 export function useLiveEvents(types: string[], onEvent: () => void, delayMs = 400) {
   const callback = useRef(onEvent)
@@ -113,20 +134,5 @@ export function useLiveEvents(types: string[], onEvent: () => void, delayMs = 40
     callback.current = onEvent
   })
   const key = types.join(',')
-  useEffect(() => {
-    connect()
-    const wanted = new Set(key.split(','))
-    let timer: number | undefined
-    const listener: Listener = (type) => {
-      if (wanted.has(type) || wanted.has('*')) {
-        window.clearTimeout(timer)
-        timer = window.setTimeout(() => callback.current(), delayMs)
-      }
-    }
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-      window.clearTimeout(timer)
-    }
-  }, [key, delayMs])
+  useEffect(() => onLiveEvents(key.split(','), () => callback.current(), delayMs), [key, delayMs])
 }

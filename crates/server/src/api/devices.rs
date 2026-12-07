@@ -112,14 +112,16 @@ pub struct DeviceSession {
     path = "/auth/device",
     tag = "devices",
     request_body = DeviceCredentials,
-    responses((status = 200, body = DeviceSession), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody))
+    responses((status = 200, body = DeviceSession), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 429, body = ErrorBody))
 )]
 pub async fn device_login(
     State(state): State<AppState>,
     Json(body): Json<DeviceCredentials>,
 ) -> Result<Json<DeviceSession>, ApiError> {
+    state.guesses.check(&body.name)?;
     match accounts::login_device(&state.db, &body.name, &body.password, &body.device_name).await {
         Ok((user, token)) => {
+            state.guesses.succeeded(&body.name);
             let details = json!({ "via": "password", "device": body.device_name.trim() });
             record_login(&state, user.id, details).await;
             Ok(Json(DeviceSession { token, user }))

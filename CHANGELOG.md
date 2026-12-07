@@ -10,6 +10,12 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Security: after 10 wrong passwords in 15 minutes, an account's password sign-in (web, devices, confirming another account, changing the password) is refused for a while with 429, even with the right password.
+- Changing an account (from Account, Manage → Users or a settings file) is all or nothing: a refused change, such as a taken name, no longer keeps the other fields it came with.
+- `DELETE /api/items/{id}/status/{source}` takes a reference such as `tmdb:123` and `?ordering=&episode=`, as `PUT` does.
+- The web UI loads the list of libraries and the server's details once and shares them, instead of on every page; live events keep them current.
+- Import shows file sizes in the same units as the rest of the app.
+- Identifying from a `.nfo` file ignores IDs that aren't plain letters and digits.
 - Ignoring a folder, and other folder lookups, match that folder exactly: `Night_Harbor` no longer also catches `NightXHarbor`, nor `Movies` catch `movies`.
 - Layout examples work for templates that use `{letter}`, and proposing a layout for a folder whose name has `{` or `}` no longer fails.
 - An episode listed twice in a playlist shows its files both times.

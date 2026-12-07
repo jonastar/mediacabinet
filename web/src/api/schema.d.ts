@@ -5811,6 +5811,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     device_guest: {
@@ -5908,6 +5916,14 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     logout: {
@@ -5984,6 +6000,14 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7303,16 +7327,17 @@ export interface operations {
     };
     clear_status: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
+                ordering?: string | null;
+                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
+                episode?: string | null;
+            };
             header?: never;
             path: {
-                /** @description A reference: an item ID or <provider>:<id> */
+                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
                 id: string;
                 source: string;
-                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
-                ordering: string | null;
-                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
-                episode: string | null;
             };
             cookie?: never;
         };
@@ -7323,6 +7348,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             404: {
                 headers: {
@@ -7808,6 +7841,14 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

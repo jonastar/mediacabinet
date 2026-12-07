@@ -1,6 +1,6 @@
+import { useLibraryList } from '../../api/shared'
 import { useState } from 'react'
-import { api, type Library } from '../../api/client'
-import { useApi } from '../../api/useApi'
+import { type Library } from '../../api/client'
 import { Link } from '../../components/Link'
 import { ago, seriesTone } from '../../lib/format'
 import {
@@ -200,7 +200,7 @@ function Rules() {
 export function RequestsPage() {
   const param = useQueryParam('tab')
   const tab = TABS.find((t) => t.id === param)?.id ?? 'pending'
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const inState = (state: Tab) => SAMPLE_REQUESTS.filter((r) => r.state === state)
   const shown = inState(tab)

@@ -160,15 +160,17 @@ pub async fn setup(
     path = "/auth/login",
     tag = "accounts",
     request_body = Credentials,
-    responses((status = 200, body = User), (status = 401, body = ErrorBody))
+    responses((status = 200, body = User), (status = 401, body = ErrorBody), (status = 429, body = ErrorBody))
 )]
 pub async fn login(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(body): Json<Credentials>,
 ) -> Result<Response, ApiError> {
+    state.guesses.check(&body.name)?;
     match accounts::login(&state.db, &body.name, &body.password).await {
         Ok((user, token)) => {
+            state.guesses.succeeded(&body.name);
             record_login(&state, user.id, json!({ "via": "password" })).await;
             Ok(signed_in(&headers, user, &token))
         }
@@ -186,7 +188,9 @@ pub(super) async fn record_login(state: &AppState, user: i64, details: serde_jso
     activity::record_or_warn(&state.db, entry).await;
 }
 
+/// Records a wrong password in Activity, and counts it towards the limit on guessing.
 pub(super) async fn record_failed_login(state: &AppState, name: &str) {
+    state.guesses.missed(name);
     let name: String = name.trim().chars().take(64).collect();
     let entry = NewEntry::admins(activity::LOGIN_FAILED, now(), None, json!({ "name": name }));
     activity::record_or_warn(&state.db, entry).await;
@@ -224,7 +228,7 @@ pub struct MeUpdate {
     path = "/me",
     tag = "accounts",
     request_body = MeUpdate,
-    responses((status = 200, body = User), (status = 400, body = ErrorBody))
+    responses((status = 200, body = User), (status = 400, body = ErrorBody), (status = 429, body = ErrorBody))
 )]
 pub async fn update_me(
     State(state): State<AppState>,
@@ -236,32 +240,28 @@ pub async fn update_me(
     // Someone who only signs in with another account sets a first password.
     if body.password.is_some() {
         let current = body.current_password.as_deref().unwrap_or_default();
-        if accounts::has_password(&state.db, me.id).await?
-            && !accounts::check_password(&state.db, me.id, current).await?
-        {
-            return Err(ApiError::BadRequest(
-                "Your current password isn't right.".into(),
-            ));
+        if accounts::has_password(&state.db, me.id).await? {
+            // A stolen session mustn't be a way to guess the password either.
+            state.guesses.check(&me.name)?;
+            if !accounts::check_password(&state.db, me.id, current).await? {
+                state.guesses.missed(&me.name);
+                return Err(ApiError::BadRequest(
+                    "Your current password isn't right.".into(),
+                ));
+            }
         }
     }
-    if let Some(on) = body.incognito {
-        accounts::set_incognito(&state.db, me.id, on).await?;
-    }
-    if let Some(email) = &body.email {
-        accounts::set_email(&state.db, me.id, email).await?;
-    }
+    let changes = accounts::Changes {
+        name: body.name.as_deref(),
+        password: body.password.as_deref(),
+        email: body.email.as_deref(),
+        incognito: body.incognito,
+        ..accounts::Changes::default()
+    };
+    let user = accounts::change(&state.db, me.id, changes).await?;
     let Some(password) = body.password else {
-        let user = accounts::update(&state.db, me.id, body.name.as_deref(), None, None).await?;
         return Ok(Json(user).into_response());
     };
-    let user = accounts::update(
-        &state.db,
-        me.id,
-        body.name.as_deref(),
-        Some(&password),
-        None,
-    )
-    .await?;
     // Every session ended; this one carries on with a new one.
     let (user, token) = accounts::login(&state.db, &user.name, &password).await?;
     Ok(signed_in(&headers, user, &token))

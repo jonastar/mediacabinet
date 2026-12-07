@@ -1,3 +1,4 @@
+import { useLibraryList } from '../api/shared'
 import { useRef, useState } from 'react'
 import { api, artworkUrl, type LinkedFile, type Version } from '../api/client'
 import { useApi } from '../api/useApi'
@@ -64,7 +65,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   const movie = useApi(`movie:${id}`, () => api.movieDetail(id))
   const about = useApi(`about:${id}`, () => api.about(id))
   const versions = useApi(`versions:${id}`, () => api.versions(id))
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   useCanonicalPath(movie.data ? itemPath('movie', id, movie.data.library_id) : null)
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)

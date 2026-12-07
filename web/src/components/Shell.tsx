@@ -1,7 +1,7 @@
+import { useLibraryList, useServerInfo } from '../api/shared'
 import { type ReactNode } from 'react'
-import { api, type Library, type LibraryKind } from '../api/client'
-import { useApi } from '../api/useApi'
-import { type Connection, useLiveConnection, useLiveEvents } from '../lib/live'
+import { type Library, type LibraryKind } from '../api/client'
+import { type Connection, useLiveConnection } from '../lib/live'
 import { usePath } from '../lib/router'
 import { Link } from './Link'
 import { MotdBanner } from './MotdBanner'
@@ -89,10 +89,8 @@ function ServerName({ name }: { name: string }) {
 }
 
 function MainSidebar({ path }: { path: string }) {
-  const libraries = useApi('libraries', api.libraries)
-  useLiveEvents(['library.added', 'library.removed'], libraries.reload)
-  const server = useApi('server-info', api.serverInfo)
-  useLiveEvents(['server.changed'], server.reload)
+  const libraries = useLibraryList()
+  const server = useServerInfo()
   const name = server.data?.name
   const showCalendar = server.data?.show_calendar
 

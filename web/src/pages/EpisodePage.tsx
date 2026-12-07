@@ -1,3 +1,4 @@
+import { useLibraryList } from '../api/shared'
 import { api, artworkUrl, type Episode, type OrderingNumber } from '../api/client'
 import { useApi } from '../api/useApi'
 import { CoverImage } from '../components/Artwork'
@@ -72,7 +73,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const about = useApi(`about:${id}`, () => api.about(id))
   const seriesAbout = useApi(`about:${seriesId}`, () => api.about(seriesId))
   const item = useApi(`item:${id}`, () => api.item(id))
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   useCanonicalPath(series.data ? episodePath(seriesId, id, series.data.library_id) : null)
   useLiveEvents(
     [

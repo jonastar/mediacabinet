@@ -1,3 +1,4 @@
+import { useLibraryList } from '../api/shared'
 import { useEffect, useState } from 'react'
 import { api, artworkUrl, type Episode, type Playlist, type View } from '../api/client'
 import { useApi } from '../api/useApi'
@@ -131,7 +132,7 @@ export function SeriesPage({ id }: { id: number }) {
   const [mode] = useMode()
   const series = useApi(`series:${id}`, () => api.seriesDetail(id))
   const about = useApi(`about:${id}`, () => api.about(id))
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   useCanonicalPath(series.data ? itemPath('series', id, series.data.library_id) : null)
   // The view the user picked on this page; until then, their saved one.
   const [pickedView, setPickedView] = useState<string | null>(null)

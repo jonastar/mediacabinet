@@ -106,6 +106,12 @@ impl From<cabinet_core::pairing::PairError> for ApiError {
     }
 }
 
+impl From<cabinet_core::guesses::TooManyGuesses> for ApiError {
+    fn from(err: cabinet_core::guesses::TooManyGuesses) -> Self {
+        ApiError::TooManyRequests(err.to_string())
+    }
+}
+
 impl From<cabinet_core::sign_in::SignInError> for ApiError {
     fn from(err: cabinet_core::sign_in::SignInError) -> Self {
         use cabinet_core::sign_in::SignInError;

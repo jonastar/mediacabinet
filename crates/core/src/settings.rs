@@ -312,38 +312,32 @@ async fn import_user(
             }
         }
     };
+    let mut changes = accounts::Changes::default();
+    // Setting it signs the user out everywhere, so only when it's a new one.
     if let Some(password) = &entry.password
         && !accounts::check_password(pool, user.id, password).await?
     {
-        // Setting it signs the user out everywhere, so only when it's a new one.
-        accounts::update(pool, user.id, None, Some(password), None)
-            .await
-            .map_err(fail)?;
+        changes.password = Some(password);
     }
     if user.is_admin != entry.admin {
-        accounts::update(pool, user.id, None, None, Some(entry.admin))
-            .await
-            .map_err(fail)?;
+        changes.is_admin = Some(entry.admin);
     }
     if user.status != status {
-        accounts::set_status(pool, user.id, status)
-            .await
-            .map_err(fail)?;
+        changes.status = Some(status);
     }
     if let Some(email) = &entry.email
         && user.email.as_ref() != Some(email)
     {
-        accounts::set_email(pool, user.id, email)
-            .await
-            .map_err(fail)?;
+        changes.email = Some(email);
     }
     if let Some(incognito) = entry.incognito
         && user.incognito != incognito
     {
-        accounts::set_incognito(pool, user.id, incognito)
-            .await
-            .map_err(fail)?;
+        changes.incognito = Some(incognito);
     }
+    accounts::change(pool, user.id, changes)
+        .await
+        .map_err(fail)?;
     if !accounts::has_password(pool, user.id).await? {
         report.warnings.push(format!(
             "{what} has no password: an admin has to set one, or they sign in with another account"

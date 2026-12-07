@@ -23,7 +23,7 @@ use serde_json::json;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
-use super::accounts::{cookie, record_login, session_cookie};
+use super::accounts::{cookie, record_failed_login, record_login, session_cookie};
 use super::activity::config_changed;
 use super::auth::{self, ActingUser, SESSION_COOKIE};
 use super::error::ErrorBody;
@@ -522,7 +522,7 @@ pub struct ConfirmBody {
     path = "/auth/oidc/confirm",
     tag = "sign-in",
     request_body = ConfirmBody,
-    responses((status = 200, body = User), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody))
+    responses((status = 200, body = User), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody), (status = 429, body = ErrorBody))
 )]
 pub async fn confirm(
     State(state): State<AppState>,
@@ -531,16 +531,12 @@ pub async fn confirm(
 ) -> Result<Response, ApiError> {
     let (token, link) = waiting(&state, &headers)?;
     let user = accounts::user(&state.db, link.user).await?;
+    state.guesses.check(&user.name)?;
     if !accounts::check_password(&state.db, user.id, &body.password).await? {
-        let entry = NewEntry::admins(
-            activity::LOGIN_FAILED,
-            now(),
-            None,
-            json!({ "name": user.name }),
-        );
-        activity::record_or_warn(&state.db, entry).await;
+        record_failed_login(&state, &user.name).await;
         return Err(ApiError::Unauthorized("That password isn't right.".into()));
     }
+    state.guesses.succeeded(&user.name);
     state.sign_in.take_link(&token);
     let provider = providers::by_id(&state.db, link.identity.provider_id)
         .await?

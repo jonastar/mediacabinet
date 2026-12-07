@@ -93,13 +93,15 @@ pub async fn set_status(
     delete,
     path = "/items/{id}/status/{source}",
     tag = "wanted",
-    params(("id" = String, Path, description = "A reference: an item ID or <provider>:<id>"), ("source" = String, Path), super::integration::PositionQuery),
-    responses((status = 204), (status = 404, body = ErrorBody))
+    params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("source" = String, Path), super::integration::PositionQuery),
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
 )]
 pub async fn clear_status(
     State(state): State<AppState>,
-    Path((id, source)): Path<(i64, String)>,
+    Path((r, source)): Path<(String, String)>,
+    Query(position): Query<super::integration::PositionQuery>,
 ) -> Result<StatusCode, ApiError> {
+    let id = super::integration::resolve(&state, &r, &position).await?;
     wanted::clear_status(&state.db, id, &source).await?;
     Ok(StatusCode::NO_CONTENT)
 }

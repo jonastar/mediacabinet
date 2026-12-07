@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { api, SIGNED_OUT_EVENT, type ProviderButton, type User } from '../api/client'
+import { clearShared } from '../api/shared'
 
 /** What the login page offers. */
 export interface SignInOptions {
@@ -30,6 +31,9 @@ let signedOutHere = false
 const listeners = new Set<() => void>()
 
 function set(next: Session) {
+  if (next.state === 'signedOut') {
+    clearShared()
+  }
   current = next
   listeners.forEach((l) => l())
 }

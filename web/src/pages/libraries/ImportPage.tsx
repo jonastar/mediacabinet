@@ -10,6 +10,7 @@ import {
 import { useApi } from '../../api/useApi'
 import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
+import { bytes } from '../../core/labels'
 import { LOCALE } from '../../core/locale'
 import { episodeLine } from '../../core/episode'
 import { useQueryParam } from '../../lib/router'
@@ -20,13 +21,6 @@ import { count, withYear } from './roots'
 import { useLibraries } from './useLibraries'
 import styles from './Libraries.module.css'
 import own from './OrganizePage.module.css'
-
-function size(bytes: number) {
-  const gb = bytes / 1024 ** 3
-  return gb >= 1
-    ? `${gb.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} GB`
-    : `${Math.max(1, Math.round(bytes / 1024 ** 2)).toLocaleString(LOCALE)} MB`
-}
 
 /** What a file is to be imported as: episodes of one series, or a movie. */
 interface Match {
@@ -195,7 +189,7 @@ function FileRow({
         <span className={own.paths}>
           <span className={own.to}>{f.relative_path}</span>
           <span className={own.from}>
-            {size(f.size)}
+            {bytes(f.size)}
             {!f.same_disk && ' · on another disk than the library'}
           </span>
         </span>

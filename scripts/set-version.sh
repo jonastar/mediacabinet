@@ -55,7 +55,8 @@ if [[ -z $version ]]; then
     show
     exit 0
 fi
-if ! [[ $version =~ ^[0-9]{4}\.[0-9]+\.[0-9]+(-dev)?$ ]]; then
+# No leading zeros: they aren't valid versions, and bash arithmetic below reads 08 as octal.
+if ! [[ $version =~ ^[0-9]{4}\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-dev)?$ ]]; then
     echo "set-version: expected YYYY.N.P or YYYY.N.P-dev, got '$version'" >&2
     exit 1
 fi

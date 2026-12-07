@@ -304,3 +304,41 @@ async fn names_are_counted_in_characters() {
         Err(AccountError::Invalid(_))
     ));
 }
+
+#[tokio::test]
+async fn a_refused_change_changes_nothing() {
+    let (_dir, pool) = db().await;
+    accounts::setup(&pool, "Admin", "long enough")
+        .await
+        .unwrap();
+    let sam = accounts::create(&pool, "sam", "long enough", false)
+        .await
+        .unwrap();
+    let (_, session) = accounts::login(&pool, "sam", "long enough").await.unwrap();
+    // The name is taken, so the email, password and incognito stay as they were.
+    let changes = accounts::Changes {
+        name: Some("admin"),
+        email: Some("sam@example.com"),
+        password: Some("a new password"),
+        incognito: Some(true),
+        ..accounts::Changes::default()
+    };
+    assert!(matches!(
+        accounts::change(&pool, sam.id, changes).await,
+        Err(AccountError::Invalid(_))
+    ));
+    let after = accounts::user(&pool, sam.id).await.unwrap();
+    assert_eq!(after.email, None);
+    assert!(!after.incognito);
+    assert!(
+        accounts::check_password(&pool, sam.id, "long enough")
+            .await
+            .unwrap()
+    );
+    assert!(
+        accounts::session_user(&pool, &session)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}

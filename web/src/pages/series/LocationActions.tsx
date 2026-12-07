@@ -1,6 +1,6 @@
+import { useLibraryList } from '../../api/shared'
 import { useState } from 'react'
 import { api, type MovePlan, type SeriesDetail } from '../../api/client'
-import { useApi } from '../../api/useApi'
 import styles from './ManagePanels.module.css'
 
 type Action = { kind: 'organize' } | { kind: 'move'; rootId: number }
@@ -13,7 +13,7 @@ export function LocationActions({
   series: SeriesDetail
   onDone: () => Promise<unknown>
 }) {
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   const [action, setAction] = useState<Action | null>(null)
   const [plan, setPlan] = useState<MovePlan | null>(null)
   const [busy, setBusy] = useState(false)

@@ -1,5 +1,4 @@
-import { api } from '../api/client'
-import { useApi } from '../api/useApi'
+import { useLibraryList } from '../api/shared'
 import { BackIcon } from './Icons'
 import { folderPath } from '../lib/router'
 import { Link } from './Link'
@@ -19,7 +18,7 @@ export function LibraryBack({
   folder?: string
   className?: string
 }) {
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   const library = libraryId ? libraries.data?.find((l) => l.id === libraryId) : undefined
   return (
     <Link to={library ? folderPath(library.id, folder ?? '') : fallback.to} className={className}>

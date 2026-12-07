@@ -219,7 +219,128 @@ pub async fn create(
     user(pool, id).await
 }
 
-/// Changes a user's name, password or admin flag. The last admin can't lose it.
+/// Changes to an account, made together by [`change`]: all of them or none.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Changes<'a> {
+    pub name: Option<&'a str>,
+    /// A new password, which signs the user out everywhere.
+    pub password: Option<&'a str>,
+    pub is_admin: Option<bool>,
+    /// Turning someone off signs them out everywhere.
+    pub status: Option<UserStatus>,
+    /// Empty to remove it.
+    pub email: Option<&'a str>,
+    pub incognito: Option<bool>,
+}
+
+/// Changes an account in one transaction, so a change that's refused leaves
+/// everything as it was. The last admin can't lose it, and admins can't be
+/// turned off.
+pub async fn change(
+    pool: &SqlitePool,
+    id: i64,
+    changes: Changes<'_>,
+) -> Result<User, AccountError> {
+    // Checked, and the password hashed (which is slow), before taking the write lock.
+    let name = changes.name.map(check_name).transpose()?;
+    let email = changes.email.map(check_email).transpose()?;
+    let hash = match changes.password {
+        Some(password) => Some(hash_password(password.to_string()).await?),
+        None => None,
+    };
+
+    let mut tx = crate::db::begin_write(pool).await?;
+    let current: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {USER_COLUMNS} FROM app_user WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AccountError::NotFound)?;
+    let admin = changes.is_admin.unwrap_or(current.is_admin);
+    if current.is_admin && !admin {
+        let admins: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM app_user WHERE is_admin AND status = 'active'",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if admins <= 1 {
+            return Err(AccountError::Invalid(
+                "There must be at least one admin.".into(),
+            ));
+        }
+    }
+    if changes.status == Some(UserStatus::Disabled) && admin {
+        return Err(AccountError::Invalid(
+            "Admins can't be turned off. Make them a viewer first.".into(),
+        ));
+    }
+
+    if let Some(name) = name {
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM app_user WHERE name = ? COLLATE NOCASE AND id IS NOT ?)",
+        )
+        .bind(&name)
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if taken {
+            return Err(AccountError::Invalid("That name is taken.".into()));
+        }
+        sqlx::query("UPDATE app_user SET name = ? WHERE id = ?")
+            .bind(name)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(unique_or("That name is taken."))?;
+    }
+    if let Some(email) = email {
+        sqlx::query("UPDATE app_user SET email = ? WHERE id = ?")
+            .bind(email)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(unique_or("Another account has that email address."))?;
+    }
+    if let Some(hash) = hash {
+        sqlx::query("UPDATE app_user SET password_hash = ? WHERE id = ?")
+            .bind(hash)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(admin) = changes.is_admin {
+        sqlx::query("UPDATE app_user SET is_admin = ? WHERE id = ?")
+            .bind(admin)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(status) = changes.status {
+        sqlx::query("UPDATE app_user SET status = ? WHERE id = ?")
+            .bind(status)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(on) = changes.incognito {
+        sqlx::query("UPDATE app_user SET incognito = ? WHERE id = ?")
+            .bind(on)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if changes.password.is_some() || changes.status == Some(UserStatus::Disabled) {
+        sqlx::query("DELETE FROM session WHERE user_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    user(pool, id).await
+}
+
+/// Changes a user's name, password or admin flag. See [`change`].
 pub async fn update(
     pool: &SqlitePool,
     id: i64,
@@ -227,54 +348,23 @@ pub async fn update(
     password: Option<&str>,
     is_admin: Option<bool>,
 ) -> Result<User, AccountError> {
-    let current = user(pool, id).await?;
-    if is_admin == Some(false) && current.is_admin && admins(pool).await? <= 1 {
-        return Err(AccountError::Invalid(
-            "There must be at least one admin.".into(),
-        ));
-    }
-    if let Some(name) = name {
-        let name = check_name(name)?;
-        check_name_free(pool, &name, Some(id)).await?;
-        sqlx::query("UPDATE app_user SET name = ? WHERE id = ?")
-            .bind(name)
-            .bind(id)
-            .execute(pool)
-            .await
-            .map_err(unique_or("That name is taken."))?;
-    }
-    if let Some(password) = password {
-        let hash = hash_password(password.to_string()).await?;
-        sqlx::query("UPDATE app_user SET password_hash = ? WHERE id = ?")
-            .bind(hash)
-            .bind(id)
-            .execute(pool)
-            .await?;
-        // A new password signs out everywhere else.
-        sqlx::query("DELETE FROM session WHERE user_id = ?")
-            .bind(id)
-            .execute(pool)
-            .await?;
-    }
-    if let Some(admin) = is_admin {
-        sqlx::query("UPDATE app_user SET is_admin = ? WHERE id = ?")
-            .bind(admin)
-            .bind(id)
-            .execute(pool)
-            .await?;
-    }
-    user(pool, id).await
+    let changes = Changes {
+        name,
+        password,
+        is_admin,
+        ..Changes::default()
+    };
+    change(pool, id, changes).await
 }
 
 /// Turns incognito on or off. Sessions keep the setting they started with, so
 /// this neither exposes nor hides what was watched before.
 pub async fn set_incognito(pool: &SqlitePool, id: i64, on: bool) -> Result<User, AccountError> {
-    sqlx::query("UPDATE app_user SET incognito = ? WHERE id = ?")
-        .bind(on)
-        .bind(id)
-        .execute(pool)
-        .await?;
-    user(pool, id).await
+    let changes = Changes {
+        incognito: Some(on),
+        ..Changes::default()
+    };
+    change(pool, id, changes).await
 }
 
 async fn admins(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
@@ -563,14 +653,11 @@ pub async fn has_password(pool: &SqlitePool, id: i64) -> Result<bool, sqlx::Erro
 
 /// Sets or clears a user's email address. Unique among users.
 pub async fn set_email(pool: &SqlitePool, id: i64, email: &str) -> Result<User, AccountError> {
-    let email = check_email(email)?;
-    sqlx::query("UPDATE app_user SET email = ? WHERE id = ?")
-        .bind(email)
-        .bind(id)
-        .execute(pool)
-        .await
-        .map_err(unique_or("Another account has that email address."))?;
-    user(pool, id).await
+    let changes = Changes {
+        email: Some(email),
+        ..Changes::default()
+    };
+    change(pool, id, changes).await
 }
 
 /// The user with this email address, ignoring case.
@@ -590,24 +677,11 @@ pub async fn set_status(
     id: i64,
     status: UserStatus,
 ) -> Result<User, AccountError> {
-    let current = user(pool, id).await?;
-    if status == UserStatus::Disabled && current.is_admin {
-        return Err(AccountError::Invalid(
-            "Admins can't be turned off. Make them a viewer first.".into(),
-        ));
-    }
-    sqlx::query("UPDATE app_user SET status = ? WHERE id = ?")
-        .bind(status)
-        .bind(id)
-        .execute(pool)
-        .await?;
-    if status == UserStatus::Disabled {
-        sqlx::query("DELETE FROM session WHERE user_id = ?")
-            .bind(id)
-            .execute(pool)
-            .await?;
-    }
-    user(pool, id).await
+    let changes = Changes {
+        status: Some(status),
+        ..Changes::default()
+    };
+    change(pool, id, changes).await
 }
 
 /// Makes a user an admin or not without the checks of [`update`], apart from

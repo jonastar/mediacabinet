@@ -1,3 +1,4 @@
+import { useLibraryList } from '../api/shared'
 import { useState } from 'react'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
@@ -45,7 +46,7 @@ export function ReviewPage() {
   useLiveEvents(['match.needs_review', 'scan.finished'], queue.reload, 1000)
   const [selected, setSelected] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<string | null>(null)
-  const libraries = useApi('libraries', api.libraries)
+  const libraries = useLibraryList()
   const [library, setLibrary] = useState(0)
 
   if (queue.error) {

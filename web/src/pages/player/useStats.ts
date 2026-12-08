@@ -45,22 +45,21 @@ export function fileBitrate(v: PlayPlan['version']): number | null {
   return v.duration_seconds && v.duration_seconds > 0 ? (v.size * 8) / v.duration_seconds : null
 }
 
-/**
- * Samples playback while the stats panel is `open`: the video and `meter` each
- * second, and the server's view of an HLS session every two.
- */
-export function useStats(
+/** The server's view of an HLS session, and the video's time when it came. */
+export interface ServerView {
+  stats: StreamStats
+  /** The video's own time when the stats arrived, to read `converted_seconds` against. */
+  time: number
+}
+
+/** Polls the server's view of the plan's HLS session every two seconds while `open`. */
+export function useServerStats(
   video: RefObject<HTMLVideoElement | null>,
   plan: PlayPlan | null,
-  meter: Meter,
   open: boolean,
-): Snapshot | null {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
-  /** The server's view, and the session it's of. */
-  const [server, setServer] = useState<{ session: string; stats: StreamStats | null } | null>(null)
-  /** Recent buffer ends, to estimate the download rate of direct play. */
-  const history = useRef<{ at: number; end: number }[]>([])
-
+): ServerView | null {
+  /** The view, and the session it's of. */
+  const [server, setServer] = useState<{ session: string; view: ServerView | null } | null>(null)
   const session = plan?.session_id ?? null
   useEffect(() => {
     if (!open || !session) {
@@ -69,14 +68,14 @@ export function useStats(
     let cancelled = false
     const poll = () =>
       api.streamStats(session).then(
-        (s) => {
+        (stats) => {
           if (!cancelled) {
-            setServer({ session, stats: s })
+            setServer({ session, view: { stats, time: video.current?.currentTime ?? 0 } })
           }
         },
         () => {
           if (!cancelled) {
-            setServer({ session, stats: null })
+            setServer({ session, view: null })
           }
         },
       )
@@ -86,7 +85,24 @@ export function useStats(
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [open, session])
+  }, [open, session, video])
+  return open && server?.session === session ? server.view : null
+}
+
+/**
+ * Samples playback while the stats panel is `open`: the video and `meter` each
+ * second, alongside the `server`'s view from `useServerStats`.
+ */
+export function useStats(
+  video: RefObject<HTMLVideoElement | null>,
+  plan: PlayPlan | null,
+  meter: Meter,
+  open: boolean,
+  server: ServerView | null,
+): Snapshot | null {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  /** Recent buffer ends, to estimate the download rate of direct play. */
+  const history = useRef<{ at: number; end: number }[]>([])
 
   useEffect(() => {
     history.current = []
@@ -146,6 +162,5 @@ export function useStats(
     return () => window.clearInterval(timer)
   }, [open, plan, video, meter])
 
-  const stats = open && server?.session === session ? server.stats : null
-  return snapshot && { ...snapshot, server: stats }
+  return snapshot && { ...snapshot, server: open ? (server?.stats ?? null) : null }
 }

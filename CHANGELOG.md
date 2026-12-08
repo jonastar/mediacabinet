@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- The player's quality menu shows how a converted or repackaged stream is keeping up: its speed, how far ahead it is, and a warning when it falls behind.
 - Less helper text: hints, subtitles and badges that repeated what's already on screen are gone across the web UI.
 - Video sizes count the width as well as the height, so a 3840×1600 film shows as 4K rather than 1440p; Original in the player's quality menu shows its bitrate.
 - Security: after 10 wrong passwords in 15 minutes, an account's password sign-in (web, devices, confirming another account, changing the password) is refused for a while with 429, even with the right password.

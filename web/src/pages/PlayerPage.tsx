@@ -25,7 +25,7 @@ import { StatsPanel } from './player/StatsPanel'
 import { audioLabel, qualityLabel, subtitlesLabel } from './player/trackLabels'
 import { useFallback } from './player/useFallback'
 import { preloadHls, useSource } from './player/useSource'
-import { bufferedEnd, useStats } from './player/useStats'
+import { bufferedEnd, useServerStats, useStats } from './player/useStats'
 import { useSubtitleDelay } from './player/useSubtitleDelay'
 import { useVolume } from './player/useVolume'
 import styles from './player/Player.module.css'
@@ -229,7 +229,8 @@ export function PlayerPage({ id }: { id: number }) {
     [decodeFailed, restart, giveUp],
   )
   useSource(videoRef, plan, onFatal, meter)
-  const snapshot = useStats(videoRef, plan, meter, statsOpen)
+  const server = useServerStats(videoRef, plan, statsOpen || menu === 'quality')
+  const snapshot = useStats(videoRef, plan, meter, statsOpen, server)
 
   const toggleStats = () => {
     setMenu(null)
@@ -581,6 +582,7 @@ export function PlayerPage({ id }: { id: number }) {
               plan={plan}
               versions={versions.data ?? [plan.version]}
               choice={choice}
+              server={server}
               onChange={(c) => {
                 setMenu(null)
                 change(c)

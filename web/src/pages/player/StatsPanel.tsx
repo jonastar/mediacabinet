@@ -192,7 +192,7 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
     const state = server.finished
       ? 'Finished'
       : server.throttled
-        ? 'Paused, far enough ahead'
+        ? 'Resting, far enough ahead'
         : 'Running'
     const blocks: [string, string][] = []
     if (server.command) {

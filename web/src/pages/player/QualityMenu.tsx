@@ -2,6 +2,7 @@ import { Fragment } from 'react'
 import type { PlayChoice, PlayPlan, Version } from '../../api/client'
 import { channelLayout, codecName, MODE_NAMES, resolution, versionLabel } from '../../core/labels'
 import { Option } from './Option'
+import type { ServerView } from './useStats'
 import styles from './Player.module.css'
 
 const join = (parts: (string | null | false | undefined)[], by = ' · ') =>
@@ -53,6 +54,40 @@ function streams(plan: PlayPlan): Stream[] {
   return [video, audio]
 }
 
+/** `42 s`, or `3 min` once it's over a minute and a half. */
+function duration(seconds: number): string {
+  const s = Math.max(Math.round(seconds), 0)
+  if (s < 90) {
+    return `${s} s`
+  }
+  return `${Math.round(s / 60)} min`
+}
+
+/** How ffmpeg is keeping up: one line for the session, warning when it falls behind. */
+function progress(plan: PlayPlan, view: ServerView): { text: string; behind: boolean } {
+  const { stats } = view
+  if (stats.finished) {
+    return { text: 'Finished', behind: false }
+  }
+  const ahead = `${duration(stats.converted_seconds - view.time)} ahead`
+  if (stats.throttled) {
+    return { text: join(['Resting', ahead]), behind: false }
+  }
+  const speed = stats.speed ?? null
+  if (speed === null) {
+    return { text: 'Starting', behind: false }
+  }
+  const behind = speed < 1
+  return {
+    text: join([
+      `${MODE_NAMES[plan.mode]} at ${speed < 10 ? speed.toFixed(1) : Math.round(speed)}×`,
+      ahead,
+      behind && 'falling behind',
+    ]),
+    behind,
+  }
+}
+
 function title(plan: PlayPlan): string {
   if (plan.mode !== 'transcode') {
     return MODE_NAMES[plan.mode]
@@ -66,15 +101,19 @@ export function QualityMenu({
   plan,
   versions,
   choice,
+  server,
   onChange,
 }: {
   plan: PlayPlan
   versions: Version[]
   choice: PlayChoice
+  /** The server's view of the session, while it's polled. */
+  server: ServerView | null
   onChange: (next: PlayChoice) => void
 }) {
   const v = plan.version
   const sent = streams(plan)
+  const running = sent.length > 0 && server ? progress(plan, server) : null
   const mbps = v.duration_seconds ? (v.size * 8) / v.duration_seconds / 1e6 : null
   const original = join([
     resolution(v.height, v.width),
@@ -139,6 +178,11 @@ export function QualityMenu({
                   </span>
                 </Fragment>
               ))}
+              {running && (
+                <span className={styles.streamProgress} data-behind={running.behind}>
+                  {running.text}
+                </span>
+              )}
             </span>
           )}
         </span>

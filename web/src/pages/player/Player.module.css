@@ -490,6 +490,17 @@
   color: var(--accent);
 }
 
+/* How ffmpeg keeps up, under the streams' descriptions. */
+.streamProgress {
+  grid-column: 2 / -1;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.streamProgress[data-behind='true'] {
+  color: var(--state-attention);
+}
+
 .streamTag[data-copied='true'] {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-muted);

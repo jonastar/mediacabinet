@@ -592,27 +592,10 @@
   color: var(--text-muted);
 }
 
-/* Disabled controls grey their text rather than fade, so a NotBuilt tag stays readable. */
+/* Disabled controls grey their text and fade only the control itself. */
 .remember:disabled .checkbox,
 button.setting:disabled .switch {
   opacity: 0.5;
-}
-
-/* On a control that does nothing yet. */
-.notBuilt {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  border: 1px dashed var(--border-control);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--text-muted);
-}
-
-.settingName {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .checkbox {
@@ -650,13 +633,6 @@ button.setting:hover:not(:disabled) {
 }
 
 button.setting:disabled {
-  color: var(--text-muted);
-}
-
-.setting small {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -1002,20 +978,6 @@ a.episode:hover {
   bottom: 0;
   height: 3px;
   background: var(--accent);
-}
-
-.epThumb em {
-  position: absolute;
-  left: 6px;
-  top: 6px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 10px;
-  font-weight: 700;
-  font-style: normal;
-  letter-spacing: 0.04em;
 }
 
 .epMeta {

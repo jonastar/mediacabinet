@@ -7,12 +7,12 @@ export const ACCESS = [
   {
     readOnly: false,
     label: 'Writable',
-    note: 'Turn on library organisation for this folder (recommended).',
+    note: 'Organise may rename and move files here. Recommended.',
   },
   {
     readOnly: true,
     label: 'Read-only',
-    note: 'Turn off library organisation for this folder. Media Cabinet never writes here.',
+    note: 'Media Cabinet never writes here.',
   },
 ]
 
@@ -147,8 +147,5 @@ export function libraryStatus(library: Library): { text: string; tone: StatusTon
 
 /** Where a folder's layout comes from, as its row says it. */
 export function namingSource(root: Root) {
-  if (root.read_only) {
-    return 'never renamed'
-  }
   return root.inherits_top && root.inherits_file ? 'library naming' : 'own naming'
 }

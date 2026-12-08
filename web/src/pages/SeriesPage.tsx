@@ -38,7 +38,8 @@ import { ManagePanels } from './series/ManagePanels'
 import { PlaylistEditor } from './series/PlaylistEditor'
 import styles from './SeriesPage.module.css'
 
-/** What the current ordering means; nothing when it's the only one. */
+/** What the current ordering means, for the orderings that need it; nothing when it's the only
+    one. */
 function viewNote(view: View | undefined, views: View[]): string | null {
   if (view?.kind === 'playlist') {
     return `${view.name} playlist. Up next follows it.`
@@ -47,13 +48,13 @@ function viewNote(view: View | undefined, views: View[]): string | null {
     return null
   }
   const base: Record<string, string> = {
-    aired: 'Aired order. Seasons as broadcast.',
-    dvd: 'DVD order. Seasons as released on disc.',
     absolute: 'Absolute order. One continuous numbering.',
     story: 'Story order. Episodes in the order events happen.',
-    custom: `${view.name}: a custom ordering.`,
   }
-  const note = base[view.kind] ?? view.name
+  const note = base[view.kind]
+  if (!note) {
+    return null
+  }
   return view.is_default ? note.replace('.', ' (default).') : note
 }
 
@@ -292,16 +293,11 @@ export function SeriesPage({ id }: { id: number }) {
     .sort((a, b) => (a.airs_at ?? 0) - (b.airs_at ?? 0))[0]
   const location = s.locations.find((l) => l.is_primary) ?? s.locations[0]
 
+  // Network, status and the next episode are in the meta line and the Next episode card.
   const viewerFacts = facts(
-    { label: 'Network', value: network },
     {
       label: 'First aired',
       value: firstAired && airDate(firstAired.airs_at, firstAired.airs_time_known),
-    },
-    { label: 'Status', value: status },
-    {
-      label: 'Next episode',
-      value: next?.airs_at != null && airDayLabel(next.airs_at, next.airs_time_known),
     },
     { label: 'Seasons', value: seasonCount > 0 && seasonCount },
     {

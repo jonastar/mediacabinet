@@ -263,7 +263,6 @@ function Users({ users }: { users: ApiState<ManagedUser[]> }) {
     <SectionCard
       id="users"
       title="Users"
-      description="Everyone gets their own watch history, resume points and playlists. Admins can also manage libraries, matching and settings."
       aside={
         <button
           type="button"
@@ -463,8 +462,7 @@ function Providers({ data }: { data: ApiState<SignInSettings> }) {
       title="Sign-in providers"
       description={
         <>
-          Let people sign in with an account they already have. Providers can also come from{' '}
-          <code>CABINET_OIDC_*</code> environment variables.
+          Providers can also come from <code>CABINET_OIDC_*</code> environment variables.
         </>
       }
     >

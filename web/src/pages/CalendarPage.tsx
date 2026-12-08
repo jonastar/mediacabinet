@@ -157,9 +157,6 @@ export function CalendarPage() {
         <div className={agenda.header}>
           <div className={agenda.heading}>
             <h1>Calendar</h1>
-            <p className={agenda.lead}>
-              Times are yours; dates without a time come from the provider.
-            </p>
           </div>
           <Segmented
             label="View"

@@ -387,6 +387,10 @@ function WatchedToggle({
   )
 }
 
+/** The episode's badge, minus "Watched" while the watched toggle shows it. */
+const shownBadge = (v: EpisodeView, selecting: boolean) =>
+  selecting || v.badge.tone !== 'watched' ? v.badge : null
+
 /** Light over a picture or a tinted placeholder; dim on an empty one. */
 const numberTone = (v: EpisodeView) =>
   v.hasArt || v.episode.artwork.includes('still') ? styles.numberLight : styles.numberDim
@@ -414,6 +418,7 @@ interface EpisodeProps {
 function EpisodeRow(props: EpisodeProps) {
   const { v, selecting, checked, onToggle, onSetPlayed } = props
   const e = v.episode
+  const badge = shownBadge(v, selecting)
   const wash = selecting ? checked : v.isUpNext
   const className = `${styles.row} ${wash ? styles.wash : ''}`
   const contents = (
@@ -438,7 +443,7 @@ function EpisodeRow(props: EpisodeProps) {
         <span className={styles.meta}>{v.meta}</span>
         {e.overview && <span className={styles.overview}>{e.overview}</span>}
       </span>
-      <Badge badge={v.badge} />
+      {badge && <Badge badge={badge} />}
       {!selecting && <WatchedToggle episode={e} onSetPlayed={onSetPlayed} />}
     </>
   )
@@ -457,6 +462,7 @@ function EpisodeRow(props: EpisodeProps) {
 function EpisodeCard(props: EpisodeProps) {
   const { v, selecting, checked, onToggle, onSetPlayed } = props
   const e = v.episode
+  const badge = shownBadge(v, selecting)
   const lit = selecting ? checked : v.isUpNext
   const contents = (
     <>
@@ -475,9 +481,11 @@ function EpisodeCard(props: EpisodeProps) {
               onChange={() => onToggle(!checked)}
             />
           )}
-          <span className={styles.cardBadge}>
-            <Badge badge={v.badge} small />
-          </span>
+          {badge && (
+            <span className={styles.cardBadge}>
+              <Badge badge={badge} small />
+            </span>
+          )}
         </span>
         <span className={`${styles.cardNumber} ${numberTone(v)}`}>{v.label}</span>
       </Still>

@@ -62,8 +62,9 @@ export function FolderLayout({ id, kind, readOnly, value, onChange }: Props) {
               Each {item} has its own folder at the top, named like{' '}
               <code className={styles.item}>{fallback}</code>.
             </>
-          )}{' '}
-          Inside it, seasons and episodes are recognised however they’re named.
+          )}
+          {kind !== 'movies' &&
+            ' Inside it, seasons and episodes are recognised however they’re named.'}
         </p>
       )}
       <label className={styles.check}>
@@ -88,7 +89,7 @@ export function FolderLayout({ id, kind, readOnly, value, onChange }: Props) {
       {!readOnly && (
         <>
           <label className={styles.field} htmlFor={`${id}-below`}>
-            Inside each {item} folder: how Organise and renaming imports name files
+            File names inside each {item} folder
           </label>
           <TemplateEditor
             id={`${id}-below`}

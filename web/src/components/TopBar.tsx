@@ -39,7 +39,7 @@ export function TopBar({ path }: { path: string }) {
           type="button"
           className={styles.button}
           aria-label="Cast"
-          title="Casting isn't ready yet"
+          title="Not built yet"
           disabled
         >
           <CastIcon />

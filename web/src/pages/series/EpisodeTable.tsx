@@ -106,14 +106,6 @@ export function EpisodeTable({
             >
               Add to playlist
             </button>
-            <button
-              type="button"
-              className={styles.bulkAction}
-              disabled
-              title="Metadata refreshes a whole series: use Refresh metadata at the top"
-            >
-              Refresh metadata
-            </button>
           </div>
         )}
       </div>

@@ -52,7 +52,7 @@ export function RootRow({
         </span>
         <span className={styles.muted}>
           {root.read_only ? 'Read-only' : 'Writable'}
-          {library.kind !== 'folders' && ` · ${namingSource(root)}`}
+          {library.kind !== 'folders' && !root.read_only && ` · ${namingSource(root)}`}
         </span>
         <span className={styles.chevron} aria-hidden="true">
           ›

@@ -76,7 +76,7 @@ function ArrSetup({
     <SectionCard
       id="arr"
       title="Sonarr & Radarr"
-      description="No plugins needed. The lists tell them what’s wanted; the webhook tells Media Cabinet to rescan when they import, upgrade, rename or delete."
+      description="The lists tell them what’s wanted; the webhook tells Media Cabinet to rescan when they import, upgrade, rename or delete."
       aside={
         used ? (
           <Pill tone="green">Last heard from {ago(used)}</Pill>
@@ -106,7 +106,7 @@ function ArrSetup({
       </label>
       <p className={ui.muted}>
         {secret !== 'YOUR_KEY'
-          ? 'The key is filled into every URL, so you can copy and paste. Copy them now: it won’t be shown again.'
+          ? 'Copy these now: the key won’t be shown again.'
           : choice
             ? 'Keys are only shown when they’re made, so put this one in place of YOUR_KEY, or create a new one to have it filled in.'
             : 'Create a key to have it filled into every URL.'}
@@ -204,11 +204,7 @@ function ApiKeys({ keys }: { keys: ApiState<ApiKey[]> }) {
         />
       )}
       {!keys.data && <Loading />}
-      {keys.data && keys.data.length === 0 && (
-        <div className={ui.empty}>
-          No keys yet. Each key gets a name, like “Sonarr”, so you know what to revoke.
-        </div>
-      )}
+      {keys.data && keys.data.length === 0 && <div className={ui.empty}>No keys yet.</div>}
       {keys.data && keys.data.length > 0 && (
         <ul className={styles.list}>
           {keys.data.map((k) => (
@@ -485,7 +481,7 @@ export function IntegrationsPage() {
   const keys = useApi('api-keys', api.apiKeys)
   const [arrKey, setArrKey] = useState<NewApiKey | null>(null)
   return (
-    <ManageFrame title="Integrations" subtitle="Connections to other tools.">
+    <ManageFrame title="Integrations">
       <ArrSetup
         keys={keys}
         created={arrKey}

@@ -37,7 +37,7 @@ function Choice({
 }) {
   const why = fromEnv ? `Set by ${fromEnv}` : disabledWhy
   return (
-    <label className={ui.field} title={why}>
+    <label className={ui.field}>
       {label}
       <select
         className={ui.select}
@@ -96,7 +96,7 @@ function Setup({ data, onSaved }: { data: Transcoding; onSaved: () => void }) {
     <SectionCard
       id="setup"
       title="Hardware"
-      description="Automatic tries each when the server starts and uses the fastest that works, falling back to the CPU. Picking one tests it before saving. A stream that fails to start is tried again with less on the GPU."
+      description="Automatic tries each when the server starts and uses the fastest that works, falling back to the CPU. A stream that fails to start is tried again with less on the GPU."
       aside={saved && !dirty ? <Pill tone="green">Saved</Pill> : null}
     >
       <form
@@ -269,7 +269,7 @@ export function TranscodingPage() {
   }
   const data = info.data
   return (
-    <ManageFrame title="Transcoding" subtitle="Converting files the player can't play as they are.">
+    <ManageFrame title="Transcoding">
       {data ? (
         <>
           <Setup data={data} onSaved={info.reload} />

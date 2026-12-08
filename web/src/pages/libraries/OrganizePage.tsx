@@ -225,7 +225,7 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
           </strong>
           {result.failed.length > 0 && (
             <span>
-              Each is marked below. Preview again to see what’s left.{' '}
+              Each is marked below.{' '}
               <button type="button" className={styles.link} onClick={onDone}>
                 Preview again
               </button>
@@ -312,9 +312,7 @@ export function OrganizePage({ libraryId }: { libraryId: number }) {
     <ManageFrame
       title="Organise"
       back={{ to: `/manage/libraries/${library.id}`, label: library.name }}
-      subtitle={
-        'Rename and move files to match their folder’s layout. Untick anything you want to leave where it is. Read-only folders are never changed.'
-      }
+      subtitle="Rename and move files to match their folder’s layout. Read-only folders are never changed."
     >
       {writable.length === 0 ? (
         <p className={styles.muted}>

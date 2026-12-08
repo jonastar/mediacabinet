@@ -108,11 +108,6 @@ export function ActivityPage() {
       )}
       <div className={styles.section}>
         <h2>History</h2>
-        <p className={styles.muted}>
-          {filter === 'admin'
-            ? 'Sign-ins, settings and tasks.'
-            : 'New in the library, and what people watched.'}
-        </p>
       </div>
       <Segmented label="Show" variant="pills" value={filter} onChange={choose} options={options} />
       {page.error && <Failed error={page.error} onRetry={page.reload} />}

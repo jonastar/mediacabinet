@@ -111,7 +111,6 @@ export function EpisodeDrawer({
                 style={still ? { backgroundImage: `url('${still}')` } : undefined}
               >
                 {progress > 0 && <i style={{ width: `${progress}%` }} />}
-                {isCurrent && <em>NOW</em>}
               </div>
               <div className={styles.epMeta}>
                 <div className={styles.epCode}>

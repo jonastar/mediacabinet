@@ -166,9 +166,9 @@ export function ProviderTest({
     <div className={styles.field}>
       <span className={styles.label}>Test</span>
       <span className={styles.hint}>
-        Check asks the provider about these settings. Trying signs in with it in a new window and
-        shows what comes back; nobody is signed in and nothing is saved. If the provider complains
-        about the redirect URI, add the redirect URL above to it.
+        Trying signs in with it in a new window and shows what comes back; nobody is signed in and
+        nothing is saved. If the provider complains about the redirect URI, add the redirect URL
+        above to it.
       </span>
       <span className={settings.row}>
         <button

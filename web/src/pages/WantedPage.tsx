@@ -78,9 +78,8 @@ export function WantedPage() {
     <ManageFrame
       title="Wanted"
       subtitle={
-        data
-          ? `${data.total} monitored ${data.total === 1 ? 'item' : 'items'} not in the library, or below their quality cutoff${inProgress ? ` · ${inProgress} in progress` : ''}.`
-          : 'Monitored items not in the library, or below their quality cutoff.'
+        data &&
+        `${data.total} ${data.total === 1 ? 'item' : 'items'}${inProgress ? ` · ${inProgress} in progress` : ''}`
       }
       actions={
         <Segmented

@@ -314,7 +314,6 @@ function Schedules({ onRun }: { onRun: () => void }) {
   }
   return (
     <section aria-label="Schedules" className={styles.section}>
-      <p className={ui.muted}>What runs on its own, and when it runs or checks next.</p>
       {notice && (
         <p className={notice.error ? ui.error : ui.muted} role={notice.error ? 'alert' : 'status'}>
           {notice.text}

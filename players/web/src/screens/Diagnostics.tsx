@@ -49,7 +49,6 @@ export function Diagnostics() {
           </div>
         ))}
       </dl>
-      <p className="muted">Press Back to return.</p>
     </main>
   )
 }

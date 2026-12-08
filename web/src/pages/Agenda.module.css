@@ -31,12 +31,6 @@
   letter-spacing: -0.02em;
 }
 
-.lead {
-  margin: 0;
-  font-size: 15px;
-  color: var(--text-muted);
-}
-
 .group {
   display: flex;
   flex-direction: column;

@@ -61,7 +61,7 @@ const MODES: { mode: TransferMode; label: string; note: string }[] = [
   {
     mode: 'copy',
     label: 'Copy',
-    note: 'The original stays where it is, untouched. Needs space for a second copy.',
+    note: 'Needs space for a second copy.',
   },
   {
     mode: 'hardlink',
@@ -71,15 +71,14 @@ const MODES: { mode: TransferMode; label: string; note: string }[] = [
   {
     mode: 'move',
     label: 'Move',
-    note: 'The original is moved into the library. A download client loses it.',
+    note: 'A download client loses it.',
   },
 ]
 
-const NAMINGS: { naming: Naming; label: string; note: string }[] = [
+const NAMINGS: { naming: Naming; label: string; note?: string }[] = [
   {
     naming: 'layout',
     label: 'Rename to the layout',
-    note: 'Named and placed like the folder’s layout says.',
   },
   {
     naming: 'keep',
@@ -355,7 +354,7 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
                   />
                   <span className={styles.policyText}>
                     <b>{n.label}</b>
-                    <span>{n.note}</span>
+                    {n.note && <span>{n.note}</span>}
                   </span>
                 </label>
               ))}
@@ -386,11 +385,9 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
                   : `Preview ${count(chosen.length, 'file')}`}
               </button>
             )}
-            <span className={styles.muted}>
-              {previewed
-                ? 'Each file goes where it shows. Sidecars come along. Nothing is overwritten.'
-                : 'See where each file goes before anything is written.'}
-            </span>
+            {previewed && (
+              <span className={styles.muted}>Sidecars come along. Nothing is overwritten.</span>
+            )}
           </div>
 
           <ul className={own.groups}>
@@ -434,14 +431,12 @@ export function ImportPage({ libraryId }: { libraryId: number }) {
   if (!library || library.kind === 'folders') {
     return <NotFoundPage />
   }
-  const things = library.kind === 'movies' ? 'movies' : 'episodes'
   const target = library.roots.find((r) => r.is_import_target)
 
   return (
     <ManageFrame
       title="Import"
       back={{ to: `/manage/libraries/${library.id}`, label: library.name }}
-      subtitle={`Bring ${things} from a folder on the server into ${library.name}. Each video is matched to what’s in the library; check it, then see where it goes before anything is written.`}
     >
       {!target && (
         <div className={`${styles.panel} ${styles.warning}`} role="alert">

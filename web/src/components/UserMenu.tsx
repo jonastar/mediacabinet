@@ -13,7 +13,6 @@ export function UserMenu({ path }: { path: string }) {
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const name = user.is_guest ? 'Guest' : user.name
-  const role = user.is_admin ? 'Admin' : user.is_guest ? 'Trying it out' : 'Account'
 
   useEffect(() => {
     if (!open) {
@@ -99,7 +98,7 @@ export function UserMenu({ path }: { path: string }) {
             </span>
             <span className={styles.names}>
               <span className={styles.name}>{name}</span>
-              <span className={styles.role}>{role}</span>
+              {user.is_admin && <span className={styles.role}>Admin</span>}
             </span>
           </div>
           <div className={styles.divider} />

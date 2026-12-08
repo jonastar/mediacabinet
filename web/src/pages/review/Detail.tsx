@@ -213,7 +213,7 @@ export function Detail({
         : f.parent_id
           ? `No episode of ${f.parent_title} has the numbers in this name. Choose the episode by hand, or ignore the file.`
           : f.item_folder
-            ? `Its folder “${f.item_folder}” isn’t identified: the search found nothing confident. Search for the ${f.kind === 'movies' ? 'movie' : 'series'} below.`
+            ? `Its folder “${f.item_folder}” isn’t identified: the search found nothing confident.`
             : 'It isn’t inside a series folder of this root’s template, so it can’t be matched. Move it into one, or ignore it.'
     context = { root: f.root_path, path: f.path_pieces }
     const folder = f.item_folder
@@ -312,7 +312,6 @@ export function Detail({
               : []),
           ]}
         />
-        <span className={styles.after}>The next one opens after you decide</span>
       </div>
     </section>
   )

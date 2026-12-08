@@ -1,5 +1,4 @@
 import { ChevronRight, Flag } from './icons'
-import { NotBuilt } from './NotBuilt'
 import styles from './Player.module.css'
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2]
@@ -39,10 +38,7 @@ export function SettingsMenu({
         disabled
         title="Not built yet"
       >
-        <span className={styles.settingName}>
-          Skip intros &amp; recaps
-          <NotBuilt />
-        </span>
+        <span>Skip intros &amp; recaps</span>
         <span className={styles.switch} aria-hidden="true" />
       </button>
       <button
@@ -52,17 +48,11 @@ export function SettingsMenu({
         aria-checked={info}
         onClick={onInfo}
       >
-        <span>
-          Playback info
-          <small>Codecs, bitrate, buffer, dropped frames (i)</small>
-        </span>
+        <span>Playback info</span>
         <span className={styles.switch} aria-hidden="true" />
       </button>
       <button type="button" className={styles.setting} role="menuitem" onClick={onShortcuts}>
-        <span>
-          Keyboard shortcuts
-          <small>Press ? to open them while watching</small>
-        </span>
+        <span>Keyboard shortcuts</span>
         <ChevronRight />
       </button>
       <button

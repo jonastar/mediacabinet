@@ -221,7 +221,7 @@ export function RequestsPage() {
   return (
     <ManageFrame
       title="Requests"
-      subtitle="What people asked for. Approving adds it to Wanted in the library you pick, where Sonarr and Radarr pick it up."
+      subtitle="Approving adds it to Wanted in the library you pick, where Sonarr and Radarr pick it up."
     >
       <PlaceholderNotice>
         These requests are examples, to show the page. Nobody can make requests yet.

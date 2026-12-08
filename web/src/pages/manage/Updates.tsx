@@ -272,12 +272,7 @@ export function Updates({ updates: u, onReload }: { updates: UpdatesView; onRelo
   const last = u.updater?.status?.last
 
   return (
-    <SectionCard
-      id="updates"
-      title="Updates"
-      description="New versions of Media Cabinet, and getting them."
-      aside={pill}
-    >
+    <SectionCard id="updates" title="Updates" aside={pill}>
       <div className={ui.section}>
         <div className={styles.version}>
           <p className={ui.muted}>

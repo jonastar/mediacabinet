@@ -1,4 +1,3 @@
-import { NotBuilt } from './NotBuilt'
 import styles from './Player.module.css'
 
 /** Keeps the picks for the rest of a show. Not built yet. */
@@ -14,7 +13,6 @@ export function RememberForShow() {
     >
       <span className={styles.checkbox} aria-hidden="true" />
       Remember for this show
-      <NotBuilt />
     </button>
   )
 }

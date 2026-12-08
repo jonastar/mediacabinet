@@ -110,7 +110,7 @@ function ReadOnlyNaming({
     <SectionCard
       id={`root-naming-${root.id}`}
       title="Naming"
-      description={`Never renamed. This only says where each ${library.kind === 'movies' ? 'movie' : 'series'} folder is.`}
+      description={`Only says where each ${library.kind === 'movies' ? 'movie' : 'series'} folder is.`}
       aside={<SourcePill root={root} library={library} />}
       footer={
         changed && (

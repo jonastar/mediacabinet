@@ -146,20 +146,14 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
     ...(season == null ? [] : [{ to: seasonLink, label: seasonName(season) }]),
   ]
 
-  const viewerFacts = facts(
-    { label: 'Aired', value: aired },
-    { label: 'Runtime', value: minutes },
-    ...(item.data?.numbers.map(orderFact) ?? []),
-    {
-      label: 'File',
-      value:
-        presentFiles.length > 1
-          ? `${presentFiles.length} versions`
-          : presentFiles[0] && fileLabel(presentFiles[0]),
-    },
-  )
+  const viewerFacts = facts(...(item.data?.numbers.map(orderFact) ?? []), {
+    label: 'File',
+    value:
+      presentFiles.length > 1
+        ? `${presentFiles.length} versions`
+        : presentFiles[0] && fileLabel(presentFiles[0]),
+  })
   const editorFacts = facts(
-    { label: 'Status', value: v.badge.label },
     { label: 'Monitored', value: e.monitored ? 'Yes' : 'No' },
     { label: 'Matched by', value: matchSummary(e.files) },
     { label: 'File', value: presentFiles[0] && fileLabel(presentFiles[0]) },

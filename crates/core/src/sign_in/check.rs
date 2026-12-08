@@ -249,11 +249,7 @@ impl SignIn {
             Err(e) => Err(e),
         };
         report.notes.push(match client {
-            Ok(ClientCheck::Accepted) => note(
-                Level::Good,
-                "The client ID and secret are right: the provider only objected to the made-up \
-                 code it was sent to check them.",
-            ),
+            Ok(ClientCheck::Accepted) => note(Level::Good, "The client ID and secret are right."),
             Ok(ClientCheck::Rejected(why)) => note(
                 Level::Problem,
                 format!("The provider rejected the client ID or secret: {why}."),

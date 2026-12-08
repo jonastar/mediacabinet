@@ -152,8 +152,7 @@
   background: var(--border-control);
 }
 
-.barAction:disabled,
-.bulkAction:disabled {
+.barAction:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

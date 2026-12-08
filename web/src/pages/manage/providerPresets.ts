@@ -390,7 +390,7 @@ kanidm system oauth2 show-basic-secret media-cabinet`,
     group: 'Other',
     kind: 'oauth2',
     preset: null,
-    description: 'Only for providers without OpenID Connect. It needs a few more details.',
+    description: 'Only for providers without OpenID Connect.',
     scopes: '',
     groups: true,
     steps: [

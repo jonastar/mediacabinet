@@ -100,13 +100,6 @@
   color: var(--state-attention-text);
 }
 
-.after {
-  align-self: center;
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
 .fact {
   display: flex;
   flex-direction: column;

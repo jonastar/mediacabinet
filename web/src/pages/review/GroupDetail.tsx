@@ -105,9 +105,7 @@ export function GroupDetail({
         <p className={styles.groupTitle}>{title}</p>
       </div>
       <div className={styles.why}>
-        {files.length} files of {title} need a decision. Tick the ones whose top candidate is right
-        and accept them together; each link is pinned and survives every rescan. Open a file for its
-        details or another match.
+        Accepted links are pinned and survive every rescan.
         {left > 0 &&
           ` ${left} ${left === 1 ? 'has' : 'have'} no candidate and must be matched one by one.`}
       </div>

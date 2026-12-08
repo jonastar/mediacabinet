@@ -129,11 +129,7 @@ const inheritsAll = (r: Root) => r.inherits_top && r.inherits_file
 /** Where a folder's layout comes from. */
 export function SourcePill({ root, library }: { root: Root; library: Library }) {
   if (root.read_only) {
-    return (
-      <Pill title="Read-only folders keep their names; sidecars go to the cache folder">
-        Never renamed
-      </Pill>
-    )
+    return <Pill title="Sidecars go to the cache folder">Never renamed</Pill>
   }
   if (inheritsAll(root)) {
     return <Pill>From {library.name}</Pill>
@@ -332,10 +328,7 @@ export function NamingTab({
       <section aria-labelledby="naming-folders" className={ui.section}>
         <div className={ui.cardTitle} style={{ flex: 'none' }}>
           <h2 id="naming-folders">Folders</h2>
-          <p className={ui.muted}>
-            Choose per folder whether it follows the library layout. Nothing is renamed until you
-            run Organise.
-          </p>
+          <p className={ui.muted}>Nothing is renamed until you run Organise.</p>
         </div>
         {library.roots.length === 0 && (
           <div className={ui.empty}>No folders in this library yet.</div>

@@ -71,7 +71,7 @@ function MetadataTab({ library }: { library: Library }) {
         description={
           library.kind === 'tv'
             ? 'Episodes with no picture from the metadata provider show a frame from the video.'
-            : 'Videos with no artwork show a frame from the video. Scans make these for new files, waiting while anyone is watching a converted stream. Generate thumbnails also tries again the files that failed.'
+            : 'Videos with no artwork show a frame from the video. Generate thumbnails retries the ones that failed.'
         }
       />
     </>

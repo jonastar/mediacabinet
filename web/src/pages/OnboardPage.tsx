@@ -37,7 +37,7 @@ const KINDS: {
     kind: 'tv',
     label: 'TV shows',
     title: 'New TV library',
-    note: 'Series with seasons and episodes, matched to TMDB.',
+    note: 'Matched to TMDB.',
     name: 'TV Shows',
     icon: <TvIcon />,
   },
@@ -327,10 +327,7 @@ function ServerStep() {
     <>
       <div>
         <h1 className={styles.title}>Name your server</h1>
-        <p className={styles.lead}>
-          Both are optional. Leave them as they are if you’re not sure; you can set them any time in
-          Manage → General.
-        </p>
+        <p className={styles.lead}>You can change these later in Manage → General.</p>
       </div>
       {settings.error && <Failed error={settings.error} onRetry={settings.reload} />}
       {!settings.data && !settings.error && <Loading />}
@@ -486,13 +483,12 @@ function DoneStep({ busy, onComplete }: { busy: boolean; onComplete: (to: string
     <>
       <div>
         <h1 className={styles.title}>You’re all set</h1>
-        <p className={styles.lead}>
-          {scanning
-            ? 'Your libraries are scanning in the background. Titles appear on the home page as they’re found, so it may look sparse for the first few minutes.'
-            : list.length
-              ? 'Your libraries are scanned and ready to browse.'
-              : 'There are no libraries yet. Add them any time in Manage.'}
-        </p>
+        {scanning && (
+          <p className={styles.lead}>Titles appear on the home page as they’re found.</p>
+        )}
+        {!scanning && list.length === 0 && (
+          <p className={styles.lead}>There are no libraries yet. Add them any time in Manage.</p>
+        )}
       </div>
 
       {list.length > 0 && (
@@ -506,10 +502,7 @@ function DoneStep({ busy, onComplete }: { busy: boolean; onComplete: (to: string
       <section className={styles.card} aria-labelledby="manage-info">
         <div>
           <h2 id="manage-info">Everything else is in Manage</h2>
-          <p className={ui.muted}>
-            Libraries and folders, users, transcoding, tasks and the server’s own settings. Only
-            admins see it, in the bar at the top of every page.
-          </p>
+          <p className={ui.muted}>Only admins see it, in the bar at the top of every page.</p>
         </div>
         <span className={styles.manageChip} aria-hidden="true">
           <SettingsIcon />

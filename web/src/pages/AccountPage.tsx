@@ -50,7 +50,6 @@ function GuestAccount() {
         </section>
         <section className={styles.panel} aria-labelledby="leave">
           <h2 id="leave">Sign out</h2>
-          <p className={styles.muted}>Ends this guest visit. Signing in again starts afresh.</p>
           <div className={styles.row}>
             <button type="button" className={styles.button} onClick={signOutGuest}>
               Sign out
@@ -135,9 +134,7 @@ function OwnAccount() {
       <div className={styles.inner}>
         <div className={styles.heading}>
           <h1>Account</h1>
-          <p className={styles.muted}>
-            {user.is_admin ? 'Admin' : 'Viewer'}. Your watch history and playlists are your own.
-          </p>
+          <p className={styles.muted}>{user.is_admin ? 'Admin' : 'Viewer'}</p>
         </div>
         {message && (
           <p className={message.ok ? styles.muted : styles.warning} role="status">
@@ -200,11 +197,9 @@ function OwnAccount() {
           {!signIn.data && !signIn.error && <Loading />}
           {signIn.data && (
             <>
-              <p className={styles.muted}>
-                {signIn.data.providers.length
-                  ? 'Link an account you have elsewhere to sign in with it.'
-                  : 'An admin can set up signing in with other accounts.'}
-              </p>
+              {signIn.data.providers.length === 0 && (
+                <p className={styles.muted}>An admin can set up signing in with other accounts.</p>
+              )}
               {signIn.data.providers.length > 0 && (
                 <ul className={styles.list}>
                   {signIn.data.providers.map((p) => {
@@ -305,9 +300,7 @@ function OwnAccount() {
           {devices.data && (
             <>
               <p className={styles.muted}>
-                {devices.data.length
-                  ? 'TVs and apps signed in to your account.'
-                  : 'No TVs or apps are signed in.'}{' '}
+                {devices.data.length === 0 && 'No TVs or apps are signed in. '}
                 If one is showing a code, <Link to="/pair">enter it here</Link>.
               </p>
               {devices.data.length > 0 && (
@@ -337,10 +330,7 @@ function OwnAccount() {
         {/* TODO: list them, with where each has got to. */}
         <section className={styles.panel} aria-labelledby="requests">
           <h2 id="requests">My requests</h2>
-          <p className={styles.muted}>
-            Titles you’ve asked for and where they’ve got to will be listed here. Requests aren’t
-            built yet.
-          </p>
+          <p className={styles.muted}>Not built yet.</p>
         </section>
         <section className={styles.panel} aria-labelledby="privacy">
           <h2 id="privacy">Privacy</h2>

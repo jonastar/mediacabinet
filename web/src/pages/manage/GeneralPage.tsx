@@ -71,12 +71,7 @@ function Identity({
   }
   const elsewhere = s.public_url && s.public_url !== s.request_url
   return (
-    <SectionCard
-      id="server"
-      title="Server"
-      description="How this server introduces itself, and where the links it makes point."
-      aside={<Saved show={saved && !dirty} />}
-    >
+    <SectionCard id="server" title="Server" aside={<Saved show={saved && !dirty} />}>
       <form
         className={ui.section}
         onSubmit={(e) => {
@@ -84,10 +79,7 @@ function Identity({
           submit()
         }}
       >
-        <label
-          className={ui.field}
-          title={s.name_from_env ? 'Set by CABINET_SERVER_NAME' : undefined}
-        >
+        <label className={ui.field}>
           Name
           <input
             className={ui.input}
@@ -102,10 +94,7 @@ function Identity({
             {s.name_from_env && ' Set by CABINET_SERVER_NAME.'}
           </span>
         </label>
-        <label
-          className={ui.field}
-          title={s.public_url_from_env ? 'Set by CABINET_PUBLIC_URL' : undefined}
-        >
+        <label className={ui.field}>
           Public address
           <input
             className={ui.input}
@@ -273,10 +262,7 @@ function Pages({ settings: s, onSaved }: { settings: ServerSettings; onSaved: ()
           />
           <span>
             Show the calendar
-            <span className={ui.muted}>
-              The Calendar page, and the week of airings on Home. Turn it off if nobody here follows
-              shows as they air.
-            </span>
+            <span className={ui.muted}>The Calendar page, and the week of airings on Home.</span>
           </span>
         </label>
         {error && (
@@ -319,7 +305,7 @@ export function GeneralPage() {
     settings.reload()
   }
   return (
-    <ManageFrame title="General" subtitle="Settings for the whole server.">
+    <ManageFrame title="General">
       {settings.error && <Failed error={settings.error} onRetry={settings.reload} />}
       {!s && !settings.error && <Loading />}
       {s && (

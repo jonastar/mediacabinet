@@ -26,8 +26,7 @@ export function Ignored({ folders, onDone }: { folders: IgnoredFolder[]; onDone:
         Ignored folders · {folders.length}
       </h2>
       <p className={styles.muted}>
-        Their files, and any that appear in them later, are left out of matching. Stop ignoring one
-        to match it again.
+        Their files, and any that appear in them later, are left out of matching.
       </p>
       <ul className={styles.ignoredList}>
         {folders.map((f) => (

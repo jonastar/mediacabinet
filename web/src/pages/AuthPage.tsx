@@ -206,9 +206,7 @@ export function AuthPage({ setup, options }: { setup: boolean; options?: SignInO
           <button type="button" className={styles.guest} onClick={() => setAsGuest(true)}>
             Continue as guest
           </button>
-          <p className={styles.note}>
-            Look around without an account. What you watch is forgotten when you sign out.
-          </p>
+          <p className={styles.note}>What you watch is forgotten when you sign out.</p>
         </>
       )}
     </Card>

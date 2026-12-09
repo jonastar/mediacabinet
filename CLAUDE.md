@@ -19,7 +19,7 @@ Self-hosted media library manager and streaming server. Rust backend (`crates/`)
 ## API
 
 - Auth is deny-by-default in one place, `crates/server/src/api/auth.rs`. A new write endpoint is admin-only unless `is_own_change` lists it, and admin-only reads go in `ADMIN_READS`. Per-user handlers take the `Viewer` extractor, never "the default user".
-- Changes are additive, because apps stay in use for months: removing or changing what an app uses waits for a raised minimum version (`docs/releasing.md`).
+- Breaking changes are allowed until the stable release: nothing is published yet, and the test release will still get some (fewer). Change the server and every app that uses it in the same commit (web, `players/*`, `pnpm api:types`). From the test release on, raise the minimum versions when an app breaks; from the stable release on, changes are additive (`docs/releasing.md`).
 
 ## Web UI conventions
 

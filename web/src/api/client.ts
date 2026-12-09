@@ -488,20 +488,29 @@ export const api = {
   installUpdate: () => request<void>('POST', '/api/updates/install'),
 
   versions: (itemId: number) => request<Version[]>('GET', `/api/items/${itemId}/versions`),
+  /** Starts a playback session, ending the one this browser had. */
   play: (itemId: number, choice: PlayChoice, caps: ClientCaps, startSeconds?: number) =>
     request<PlayPlan>('POST', `/api/items/${itemId}/play`, {
       ...choice,
       caps,
       start_seconds: startSeconds,
     }),
-  /** Keeps going when the page is closing, so the last position is saved. */
-  streamStats: (sessionId: string) => request<StreamStats>('GET', `/api/play/${sessionId}`),
+  /** Changes how a session plays: version, quality, audio, or where it starts. */
+  replan: (sessionId: string, choice: PlayChoice, caps: ClientCaps, startSeconds?: number) =>
+    request<PlayPlan>('PUT', `/api/sessions/${sessionId}/plan`, {
+      ...choice,
+      caps,
+      start_seconds: startSeconds,
+    }),
+  streamStats: (sessionId: string) => request<StreamStats>('GET', `/api/sessions/${sessionId}`),
+  /** Keeps going when the page is closing, so the session ends. */
   stopPlay: (sessionId: string) =>
-    request<void>('DELETE', `/api/play/${sessionId}`, undefined, { keepalive: true }),
-  progress: (itemId: number, position: number, duration?: number | null, state?: PlayerState) =>
+    request<void>('DELETE', `/api/sessions/${sessionId}`, undefined, { keepalive: true }),
+  /** Keeps going when the page is closing, so the last position is saved. */
+  progress: (sessionId: string, position: number, duration?: number | null, state?: PlayerState) =>
     request<ItemWatch>(
       'PUT',
-      `/api/items/${itemId}/progress`,
+      `/api/sessions/${sessionId}/progress`,
       { position_seconds: position, duration_seconds: duration ?? undefined, state },
       { keepalive: true },
     ),

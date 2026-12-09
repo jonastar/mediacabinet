@@ -58,9 +58,8 @@ fn is_media_read(method: &Method, path: &str) -> bool {
         parts.as_slice(),
         ["artwork", _, _]
             | ["people", _, "photo"]
-            | ["files", _, "stream"]
             | ["files", _, "subtitles", _]
-            | ["play", _, _]
+            | ["sessions", _, _, _]
             | ["sidecars", _, "subtitles"]
     )
 }
@@ -87,7 +86,7 @@ fn is_own_change(path: &str) -> bool {
     if path == "/api/me"
         || path.starts_with("/api/me/")
         || path.starts_with("/api/playlists")
-        || path.starts_with("/api/play/")
+        || path.starts_with("/api/sessions/")
     {
         return true;
     }
@@ -98,7 +97,7 @@ fn is_own_change(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     matches!(
         parts.as_slice(),
-        ["", "api", "series", _, "view"] | ["", "api", "items", _, "progress" | "played" | "play"]
+        ["", "api", "series", _, "view"] | ["", "api", "items", _, "played" | "play"]
     )
 }
 
@@ -369,18 +368,19 @@ mod tests {
         ));
         assert!(!needs_admin(&Method::GET, "/api/libraries"));
         assert!(needs_admin(&Method::PUT, "/api/transcoding"));
-        assert!(!needs_admin(&Method::GET, "/api/files/3/stream"));
         assert!(needs_admin(&Method::DELETE, "/api/files/3/links/4"));
         assert!(needs_admin(&Method::POST, "/api/libraries"));
         assert!(needs_admin(&Method::PATCH, "/api/items/4"));
         assert!(!needs_admin(&Method::PUT, "/api/series/1/view"));
-        assert!(!needs_admin(&Method::PUT, "/api/items/4/progress"));
+        assert!(needs_admin(&Method::PUT, "/api/items/4/progress"));
+        assert!(!needs_admin(&Method::PUT, "/api/sessions/abc/progress"));
+        assert!(!needs_admin(&Method::PUT, "/api/sessions/abc/plan"));
         assert!(!needs_admin(&Method::POST, "/api/items/4/play"));
         assert!(needs_admin(&Method::PUT, "/api/items/4/status/progress"));
         assert!(needs_admin(&Method::DELETE, "/api/items/4/status/played"));
         assert!(needs_admin(&Method::PUT, "/api/items/4/status/play"));
         assert!(needs_admin(&Method::PUT, "/api/series/1/x/view"));
-        assert!(!needs_admin(&Method::DELETE, "/api/play/abc"));
+        assert!(!needs_admin(&Method::DELETE, "/api/sessions/abc"));
         assert!(!needs_admin(&Method::POST, "/api/playlists"));
         assert!(!needs_admin(&Method::PATCH, "/api/me"));
         assert!(!needs_admin(&Method::DELETE, "/api/me/logins/3"));
@@ -425,7 +425,10 @@ mod tests {
         assert!(!refused_to_guests(&Method::GET, "/api/me/logins"));
         assert!(!refused_to_guests(&Method::POST, "/api/me/media-token"));
         assert!(!refused_to_guests(&Method::POST, "/api/me/pair"));
-        assert!(!refused_to_guests(&Method::PUT, "/api/items/4/progress"));
+        assert!(!refused_to_guests(
+            &Method::PUT,
+            "/api/sessions/abc/progress"
+        ));
         assert!(!refused_to_guests(&Method::POST, "/api/playlists"));
     }
 
@@ -434,9 +437,9 @@ mod tests {
         for path in [
             "/api/artwork/3/poster",
             "/api/people/3/photo",
-            "/api/files/3/stream",
+            "/api/sessions/abc/1/stream",
             "/api/files/3/subtitles/2",
-            "/api/play/abc/index.m3u8",
+            "/api/sessions/abc/1/index.m3u8",
             "/api/sidecars/3/subtitles",
         ] {
             assert!(is_media_read(&Method::GET, path), "{path}");
@@ -451,10 +454,11 @@ mod tests {
             "/api/home",
             "/api/users",
             "/api/api-keys",
-            // A stream's stats tell admins the ffmpeg command, and DELETE stops it.
-            "/api/play/abc",
+            // A session's stats tell admins the ffmpeg command, and DELETE stops it.
+            "/api/sessions/abc",
+            "/api/sessions/abc/progress",
             "/api/files/3/probe",
-            "/api/files/3/stream/extra",
+            "/api/sessions/abc/1/stream/extra",
             "/api/artwork/3",
             "/artwork/3/poster",
         ] {

@@ -10,7 +10,7 @@ use serde::Serialize;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 use utoipa::ToSchema;
 
-use crate::playing::NowPlaying;
+use crate::sessions::Sessions;
 use crate::transcode::Transcoder;
 
 pub const INTERVAL: Duration = Duration::from_secs(5);
@@ -74,7 +74,7 @@ impl Monitor {
 
     /// Samples every [`INTERVAL`] on a thread of its own (reading the
     /// system's counters blocks), and ends quiet streams.
-    pub fn spawn(&self, playing: NowPlaying, transcoder: Transcoder) {
+    pub fn spawn(&self, sessions: Sessions, transcoder: Transcoder) {
         let inner = self.inner.clone();
         let spawned = std::thread::Builder::new()
             .name("monitor".into())
@@ -85,13 +85,13 @@ impl Monitor {
                 }
                 let own = sysinfo::get_current_pid().ok();
                 let mut last = Instant::now();
-                let mut last_traffic = playing.traffic();
+                let mut last_traffic = sessions.traffic();
                 loop {
                     std::thread::sleep(INTERVAL);
-                    playing.tick();
+                    sessions.tick();
                     let elapsed = last.elapsed().as_secs_f64();
                     last = Instant::now();
-                    let traffic = playing.traffic();
+                    let traffic = sessions.traffic();
                     let rate = |now: u64, before: u64| (now - before) as f64 * 8.0 / elapsed;
                     let mut sample = Sample {
                         at: cabinet_core::catalog::now(),

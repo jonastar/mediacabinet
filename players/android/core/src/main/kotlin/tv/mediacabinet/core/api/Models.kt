@@ -1411,8 +1411,8 @@ data class NowPlayingStream(
     /** How it's streamed; admins only. */
     val detail: StreamDetail? = null,
     @SerialName("duration_seconds") val durationSeconds: Double? = null,
-    /** Stays the same while the stream lasts, through restarts and seeks. */
-    val id: Long,
+    /** The playback session: the same through seeks and quality changes. */
+    val id: String,
     /** The user is incognito; only admins see these streams of others. */
     val incognito: Boolean = false,
     val item: PlayingItem,
@@ -1681,19 +1681,22 @@ data class PlayPlan(
      * make it smaller.
      */
     val qualities: List<QualityOption> = emptyList(),
-    /**
-     * The quality in effect: `original` or a preset's id. Optional in the
-     * schema only, as servers before presets don't send it.
-     */
-    val quality: String? = null,
+    /** The quality in effect: `original` or a preset's id. */
+    val quality: String,
     /** Why it isn't played directly. */
     val reasons: List<String> = emptyList(),
-    /** The HLS session, to stop when done. */
-    @SerialName("session_id") val sessionId: String? = null,
+    /**
+     * The playback session: report progress to it, change its plan, and end
+     * it when done.
+     */
+    @SerialName("session_id") val sessionId: String,
     @SerialName("start_seconds") val startSeconds: Double,
     val subtitle: String? = null,
     val subtitles: List<SubtitleSource> = emptyList(),
-    /** The file itself (direct) or an HLS playlist. */
+    /**
+     * The file itself (direct) or an HLS playlist, for this plan of the
+     * session. A 404 from it means the session is gone: start a new one.
+     */
     val url: String,
     val version: Version,
     val watch: ItemWatch,
@@ -1817,8 +1820,8 @@ data class Progress(
     @SerialName("position_seconds") val positionSeconds: Double,
     /**
      * Whether it's playing, for what's playing now on Activity. Players
-     * report while paused too, and `stopped` when they close. Without it, a
-     * position that doesn't move counts as paused.
+     * report while paused too, and `stopped` when they close, which ends the
+     * session. Without it, a position that doesn't move counts as paused.
      */
     val state: PlayerState? = null,
 )
@@ -2446,13 +2449,12 @@ data class StreamDetail(
     @SerialName("bitrate_kbps") val bitrateKbps: Double? = null,
     /** From this network (or an address that couldn't be told). */
     val local: Boolean = false,
-    /** None when only known from progress reports (such as after a restart). */
-    val mode: Mode? = null,
+    val mode: Mode,
     /** What an HLS stream carries. */
     val output: StreamOutput? = null,
     /** Why it isn't played directly. */
     val reasons: List<String> = emptyList(),
-    val source: Source? = null,
+    val source: Source,
     /** How ffmpeg is doing, when remuxing or transcoding. */
     val transcode: StreamStats? = null,
 )
@@ -2487,7 +2489,7 @@ data class StreamOutput(
     val width: Long? = null,
 )
 
-/** How an HLS session is doing on the server, for the player's stats. */
+/** How a session's ffmpeg job is doing, for the player's stats. */
 @Serializable
 data class StreamStats(
     /** The output's average bitrate so far, from the segments written, in kbit/s. */

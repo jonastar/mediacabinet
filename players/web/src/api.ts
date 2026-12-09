@@ -197,10 +197,15 @@ export const sessionApi: SessionApi = {
       path: { id: itemId },
       body: { ...choice, caps, start_seconds: startSeconds },
     }),
-  stop: (sessionId) => call('delete', '/api/play/{id}', { path: { id: sessionId } }),
-  progress: (itemId, position, duration, state) =>
-    call('put', '/api/items/{id}/progress', {
-      path: { id: itemId },
+  replan: (sessionId, choice, caps, startSeconds) =>
+    call('put', '/api/sessions/{id}/plan', {
+      path: { id: sessionId },
+      body: { ...choice, caps, start_seconds: startSeconds },
+    }),
+  stop: (sessionId) => call('delete', '/api/sessions/{id}', { path: { id: sessionId } }),
+  progress: (sessionId, position, duration, state) =>
+    call('put', '/api/sessions/{id}/progress', {
+      path: { id: sessionId },
       body: { position_seconds: position, duration_seconds: duration, state },
     }),
 }

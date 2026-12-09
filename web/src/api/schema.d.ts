@@ -676,23 +676,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/files/{id}/stream": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A file as it is, with range requests, for playing directly. */
-        get: operations["stream"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/files/{id}/subtitles/{index}": {
         parameters: {
             query?: never;
@@ -1018,8 +1001,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Decides how to play an episode or movie on this client, and starts an HLS
-         *     session when it can't play the file directly.
+         * Starts a playback session for an episode or movie on this client: decides
+         *     how to play it, and starts ffmpeg when it can't be played directly. Ends
+         *     the session the device had.
          */
         post: operations["play"];
         delete?: never;
@@ -1038,27 +1022,6 @@ export interface paths {
         get?: never;
         /** Marks an episode, movie, series or one season as played or unplayed. */
         put: operations["set_played"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/items/{id}/progress": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Reports playback progress for an episode or movie. Past 90% it counts as
-         *     played and the resume position clears. Players report every 10–15 seconds
-         *     while an item is open, paused or not.
-         */
-        put: operations["report_progress"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1616,44 +1579,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/play/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * How an HLS session is doing: ffmpeg's speed and how far ahead it is. Admins
-         *     also get the ffmpeg command and the end of its log.
-         */
-        get: operations["stats"];
-        put?: never;
-        post?: never;
-        /** Stops an HLS session. */
-        delete: operations["stop"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/play/{id}/{file}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A file of an HLS session: the playlist, the init segment or a segment. */
-        get: operations["session_file"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/playlists": {
         parameters: {
             query?: never;
@@ -2091,6 +2016,94 @@ export interface paths {
          *     Emits `server.changed`.
          */
         put: operations["update_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How a session's ffmpeg job is doing: its speed and how far ahead it is.
+         *     Admins also get the ffmpeg command and the end of its log. 404 when the
+         *     session is played directly, or gone.
+         */
+        get: operations["stats"];
+        put?: never;
+        post?: never;
+        /** Ends a session, and its ffmpeg job. */
+        delete: operations["stop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changes how a session plays: another version, quality or audio track, or
+         *     a start elsewhere in the file. The session stays; its stream's URL changes.
+         *     When it fails, the plan in place keeps playing. 409 when a later request
+         *     overtook this one.
+         */
+        put: operations["replan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reports a session's progress, which also saves the item's watch position.
+         *     Past 90% it counts as played and the resume position clears. Players
+         *     report every 10–15 seconds while the session is open, paused or not; a
+         *     session without reports or requests for two minutes ends. 404 when the
+         *     session is gone: start a new one.
+         */
+        put: operations["progress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sessions/{id}/{generation}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A file of a session's stream, for the plan in place (`generation`): the
+         *     file itself as `stream`, with range requests, or the HLS playlist, init
+         *     segment and segments. 404 for an older plan or a session that's gone.
+         */
+        get: operations["session_file"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3642,11 +3655,8 @@ export interface components {
             detail?: components["schemas"]["StreamDetail"] | null;
             /** Format: double */
             duration_seconds?: number | null;
-            /**
-             * Format: int64
-             * @description Stays the same while the stream lasts, through restarts and seeks.
-             */
-            id: number;
+            /** @description The playback session: the same through seeks and quality changes. */
+            id: string;
             /** @description The user is incognito; only admins see these streams of others. */
             incognito: boolean;
             item: components["schemas"]["PlayingItem"];
@@ -3877,20 +3887,23 @@ export interface components {
              *     make it smaller.
              */
             qualities: components["schemas"]["QualityOption"][];
-            /**
-             * @description The quality in effect: `original` or a preset's id. Optional in the
-             *     schema only, as servers before presets don't send it.
-             */
-            quality?: string;
+            /** @description The quality in effect: `original` or a preset's id. */
+            quality: string;
             /** @description Why it isn't played directly. */
             reasons: string[];
-            /** @description The HLS session, to stop when done. */
-            session_id?: string | null;
+            /**
+             * @description The playback session: report progress to it, change its plan, and end
+             *     it when done.
+             */
+            session_id: string;
             /** Format: double */
             start_seconds: number;
             subtitle?: string | null;
             subtitles: components["schemas"]["SubtitleSource"][];
-            /** @description The file itself (direct) or an HLS playlist. */
+            /**
+             * @description The file itself (direct) or an HLS playlist, for this plan of the
+             *     session. A 404 from it means the session is gone: start a new one.
+             */
             url: string;
             version: components["schemas"]["Version"];
             watch: components["schemas"]["ItemWatch"];
@@ -4623,11 +4636,11 @@ export interface components {
             bitrate_kbps?: number | null;
             /** @description From this network (or an address that couldn't be told). */
             local: boolean;
-            mode?: components["schemas"]["Mode"] | null;
+            mode: components["schemas"]["Mode"];
             output?: components["schemas"]["StreamOutput"] | null;
             /** @description Why it isn't played directly. */
             reasons: string[];
-            source?: components["schemas"]["Source"] | null;
+            source: components["schemas"]["Source"];
             transcode?: components["schemas"]["StreamStats"] | null;
         };
         /** @description What an HLS stream is made of, for the player to show beside the source. */
@@ -4675,7 +4688,7 @@ export interface components {
              */
             width?: number | null;
         };
-        /** @description How an HLS session is doing on the server, for the player's stats. */
+        /** @description How a session's ffmpeg job is doing, for the player's stats. */
         StreamStats: {
             /**
              * Format: double
@@ -6471,41 +6484,6 @@ export interface operations {
             };
         };
     };
-    stream: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": unknown;
-                };
-            };
-            206: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     file_subtitles: {
         parameters: {
             query?: {
@@ -7180,47 +7158,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayedChanged"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    report_progress: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Progress"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ItemWatch"];
                 };
             };
             400: {
@@ -8378,90 +8315,6 @@ export interface operations {
             };
         };
     };
-    stats: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StreamStats"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    stop: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    session_file: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-                file: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     list: {
         parameters: {
             query?: {
@@ -9451,6 +9304,196 @@ export interface operations {
                 content?: never;
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamStats"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    replan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayPlan"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Progress"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemWatch"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    session_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                generation: number;
+                /** @description `stream`, `index.m3u8`, `init.mp4` or a segment */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

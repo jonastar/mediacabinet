@@ -52,17 +52,18 @@ export interface ServerView {
   time: number
 }
 
-/** Polls the server's view of the plan's HLS session every two seconds while `open`. */
+/** Polls the server's view of the plan's ffmpeg job every two seconds while `open`. */
 export function useServerStats(
   video: RefObject<HTMLVideoElement | null>,
   plan: PlayPlan | null,
   open: boolean,
 ): ServerView | null {
-  /** The view, and the session it's of. */
-  const [server, setServer] = useState<{ session: string; view: ServerView | null } | null>(null)
-  const session = plan?.session_id ?? null
+  /** The view, and the plan it's of (its URL changes with each new plan). */
+  const [server, setServer] = useState<{ stream: string; view: ServerView | null } | null>(null)
+  const session = plan && plan.mode !== 'direct' ? plan.session_id : null
+  const stream = plan?.url ?? null
   useEffect(() => {
-    if (!open || !session) {
+    if (!open || !session || !stream) {
       return
     }
     let cancelled = false
@@ -70,12 +71,12 @@ export function useServerStats(
       api.streamStats(session).then(
         (stats) => {
           if (!cancelled) {
-            setServer({ session, view: { stats, time: video.current?.currentTime ?? 0 } })
+            setServer({ stream, view: { stats, time: video.current?.currentTime ?? 0 } })
           }
         },
         () => {
           if (!cancelled) {
-            setServer({ session, view: null })
+            setServer({ stream, view: null })
           }
         },
       )
@@ -85,8 +86,8 @@ export function useServerStats(
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [open, session, video])
-  return open && server?.session === session ? server.view : null
+  }, [open, session, stream, video])
+  return open && server?.stream === stream ? server.view : null
 }
 
 /**

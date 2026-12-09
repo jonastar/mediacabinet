@@ -146,7 +146,17 @@ know the newest, so neither states it.
   `min_app_version` is from before apps had their own versions and stays
   `0.0.0`.)
 
-So the API only grows:
+How strict this is depends on the stage:
+
+- **Before the test release** (now): nothing is published, so breaking changes
+  are fine. Change the server and every app that uses it in the same commit.
+- **Test release:** breaking changes still happen, but less often. Each one
+  raises the affected apps' entries in `MIN_APP_VERSIONS` (and
+  `MIN_SERVER_VERSION` in the apps), so testers are told to update instead of
+  hitting errors, and gets its own changelog line.
+- **Stable release onward:** the API only grows, as below.
+
+Once the API only grows:
 
 - Adding endpoints, optional request fields and response fields is always fine.
   Apps ignore what they don't know.

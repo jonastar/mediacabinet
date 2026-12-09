@@ -123,7 +123,7 @@ class LiveServerTest {
             token = held
             assertEquals("a stream without the token", 401, anonymous)
         } finally {
-            plan.sessionId?.let { api.stopStream(it) }
+            api.stopStream(plan.sessionId)
         }
     }
 

@@ -10,6 +10,7 @@ import { useApi } from '../api/useApi'
 import { ReportDialog } from '../components/ReportProblem'
 import { playbackCaps } from '../core/caps'
 import { clock } from '../core/labels'
+import { requestPlan } from '../core/session'
 import { needsNewStream } from '../core/tracks'
 import { episodeLabel } from '../lib/format'
 import { navigate, useQueryParam } from '../lib/router'
@@ -112,18 +113,19 @@ export function PlayerPage({ id }: { id: number }) {
     (next: PlayChoice, at?: number) => {
       const request = ++requestRef.current
       meter.begin()
-      return api.play(id, next, capsRef.current, at).then(
+      return requestPlan(api, id, planRef.current, next, capsRef.current, at).then(
         (p) => {
           if (request !== requestRef.current) {
-            // Overtaken by a later request.
-            if (p.session_id) {
+            // Overtaken by a later request. A new plan of the same session is
+            // the server's to replace; a new session is ours to end.
+            if (p.session_id !== planRef.current?.session_id) {
               api.stopPlay(p.session_id).catch(() => undefined)
             }
             return
           }
           meter.mark('planned')
           const old = planRef.current
-          if (old?.session_id && old.session_id !== p.session_id) {
+          if (old && old.session_id !== p.session_id) {
             api.stopPlay(old.session_id).catch(() => undefined)
           }
           const settled = {
@@ -161,18 +163,16 @@ export function PlayerPage({ id }: { id: number }) {
     load({ file_id: fileParam ? Number(fileParam) : undefined }, fromStart ? 0 : undefined)
   }, [load, fileParam, fromStart])
 
-  const report = useCallback(
-    (position = positionRef.current, state?: PlayerState) => {
-      const p = planRef.current
-      if (p) {
-        const now = state ?? (videoRef.current?.paused === false ? 'playing' : 'paused')
-        api.progress(id, position, p.version.duration_seconds, now).catch(() => undefined)
-      }
-    },
-    [id],
-  )
+  const report = useCallback((position = positionRef.current, state?: PlayerState) => {
+    const p = planRef.current
+    if (p) {
+      const now = state ?? (videoRef.current?.paused === false ? 'playing' : 'paused')
+      api.progress(p.session_id, position, p.version.duration_seconds, now).catch(() => undefined)
+    }
+  }, [])
 
-  // Save the position and stop the stream when leaving, however that happens.
+  // Save the position and end the session when leaving, however that happens,
+  // and when moving on to another item (`id`).
   useEffect(() => {
     const leave = () => {
       report(undefined, 'stopped')
@@ -186,7 +186,7 @@ export function PlayerPage({ id }: { id: number }) {
       window.removeEventListener('pagehide', leave)
       leave()
     }
-  }, [report])
+  }, [report, id])
 
   // Paused too, so what's playing now on Activity keeps showing it.
   useEffect(() => {

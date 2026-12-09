@@ -180,6 +180,27 @@ Design: `docs/transcoding.md`.
 - [ ] HEVC output to save bandwidth, picked from the client's codecs; presets with a bitrate factor per codec, speeds measured per codec
 - [ ] AV1 output where the encoder makes it in hardware, for tight bandwidth
 
+### Playback sessions
+
+Design: `docs/playback-sessions.md`.
+
+- [x] One session registry for direct play, remux and transcode (`NowPlaying` and the session half of `Transcoder` merged), with session routes for streams, HLS files, progress, stats and stop; every player changed in the same commit
+- [x] Activity's Now playing and byte counts by session
+- [x] `PUT /sessions/{id}/plan` with generations for quality, audio and version changes and seeks past what's converted
+- [x] Sessions end after 2 minutes without requests or reports; ffmpeg lives as long as its session
+
+### Full-length playlists
+
+Design: `docs/streaming.md`. Needs playback sessions first.
+
+- [ ] Transcoded video: the server writes the whole playlist, keyframes forced at segment boundaries, segment requests wait, a seek far ahead restarts ffmpeg
+- [ ] A main playlist with one variant and its attributes (`CODECS`, `RESOLUTION`, `FRAME-RATE`, `BANDWIDTH`, `VIDEO-RANGE`), and `EXT-X-START` at the resume position in place of `offset_seconds`
+- [ ] Chapters: stored at scan time, shown in every player's controls, and listed for Apple through `EXT-X-SESSION-DATA`
+- [ ] Keyframe lists from MKV Cues and MP4 indexes at scan time, with a check for Cues that list every frame
+- [ ] Copied video: full-length playlists from the keyframe list, after checking that ffmpeg's cuts match on real files
+- [ ] Open GOP: flag files at scan time, transcode for clients that can't start a segment on a CRA, no `independent_segments` for those copies
+- [ ] ffprobe keyframes for files without an index, in the trickplay task
+
 ## Phase 8 — Tasks and activity
 
 Designs: `docs/tasks.md`, `docs/activity.md`.

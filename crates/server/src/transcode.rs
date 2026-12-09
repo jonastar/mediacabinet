@@ -1,11 +1,11 @@
-//! HLS sessions: one ffmpeg per playback that isn't direct, writing segments
-//! into its own folder under the data directory.
+//! ffmpeg jobs: one per playback session that isn't played directly, writing
+//! segments into its own folder under the data directory. The session decides
+//! when a job ends (`crate::sessions`); stopping it removes its folder.
 //!
 //! ffmpeg runs ahead of the player but not too far: it's paused (SIGSTOP) once
 //! it's about three minutes ahead of the last segment asked for, and continued when
 //! the player gets within a minute and a half. Windows has no SIGSTOP, so there it
-//! runs on to the end of the file. A session nobody has asked
-//! anything of for a minute is stopped and its folder removed.
+//! runs on to the end of the file.
 //!
 //! ffmpeg reports its progress on stdout (`-progress`), for the player's stats.
 
@@ -21,23 +21,15 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
 use utoipa::ToSchema;
 
-const IDLE: Duration = Duration::from_secs(60);
 const PAUSE_AHEAD: usize = 45;
 const RESUME_AHEAD: usize = 22;
 
-struct Session {
-    user: i64,
-    item: i64,
+struct Job {
     child: Child,
     dir: PathBuf,
-    last_access: Instant,
     /// The highest segment the player has asked for.
     requested: usize,
     paused: bool,
-    /// Has its first segment. Sessions still starting aren't stopped by a newer
-    /// start: two can race (the later request can arrive first), and the
-    /// player stops the one it doesn't use.
-    ready: bool,
     started: Instant,
     /// How long ffmpeg took to write its first segment.
     ready_after: Option<Duration>,
@@ -77,7 +69,7 @@ impl Progress {
     }
 }
 
-/// How an HLS session is doing on the server, for the player's stats.
+/// How a session's ffmpeg job is doing, for the player's stats.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct StreamStats {
     /// ffmpeg's speed as a multiple of real time; above 1 keeps ahead.
@@ -146,7 +138,7 @@ pub struct Transcoder {
     setup: Arc<RwLock<Arc<Setup>>>,
     /// Codecs the GPU failed to decode, so streams of them start without.
     no_gpu_decode: Arc<Mutex<HashSet<String>>>,
-    sessions: Arc<Mutex<HashMap<String, Session>>>,
+    jobs: Arc<Mutex<HashMap<String, Job>>>,
 }
 
 /// Pauses ffmpeg, and says whether it did.
@@ -518,7 +510,7 @@ impl Transcoder {
             ffmpeg,
             setup: Arc::new(RwLock::new(Arc::new(setup))),
             no_gpu_decode: Arc::default(),
-            sessions: Arc::default(),
+            jobs: Arc::default(),
         }
     }
 
@@ -544,30 +536,15 @@ impl Transcoder {
         self.setup.read().unwrap().clone()
     }
 
-    /// Starts ffmpeg and waits for the first segment. Stops the user's earlier
-    /// sessions of the same item that have started. When ffmpeg fails before
+    /// Starts ffmpeg and waits for the first segment. When ffmpeg fails before
     /// its first segment, tries again with less on the GPU, down to all on the
-    /// CPU. Returns the session ID and what it converts with.
+    /// CPU. Returns the job's ID and what it converts with.
     pub async fn start(
         &self,
-        user: i64,
-        item: i64,
         version: &Version,
         decision: &Decision,
         start: f64,
     ) -> Result<(String, Accel), String> {
-        let old: Vec<String> = {
-            let sessions = self.sessions.lock().unwrap();
-            sessions
-                .iter()
-                .filter(|(_, s)| s.user == user && s.item == item && s.ready)
-                .map(|(id, _)| id.clone())
-                .collect()
-        };
-        for id in old {
-            self.stop(user, &id).await;
-        }
-
         // Copied video doesn't use the GPU, so there's nothing to fall back from.
         let encoding = matches!(decision.video, VideoPlan::Encode { .. });
         let codec = version.video_codec.clone().unwrap_or_default();
@@ -582,10 +559,7 @@ impl Transcoder {
         }
         let mut error = String::new();
         for (i, accel) in attempts.iter().enumerate() {
-            match self
-                .attempt(user, item, version, decision, start, accel)
-                .await
-            {
+            match self.attempt(version, decision, start, accel).await {
                 Ok(id) => return Ok((id, accel.clone())),
                 Err(Failure::Exited(e)) if i + 1 < attempts.len() => {
                     tracing::warn!(
@@ -607,8 +581,6 @@ impl Transcoder {
     /// One go at starting a stream with `accel`.
     async fn attempt(
         &self,
-        user: i64,
-        item: i64,
         version: &Version,
         decision: &Decision,
         start: f64,
@@ -622,7 +594,7 @@ impl Transcoder {
         let log = std::fs::File::create(dir.join("ffmpeg.log"))
             .map_err(|e| Failure::Other(e.to_string()))?;
         let args = playback::hls_args(version, decision, start, &dir, accel);
-        tracing::debug!(session = id, ?args, "starting ffmpeg");
+        tracing::debug!(job = id, ?args, "starting ffmpeg");
         let mut child = Command::new(&self.ffmpeg)
             .args(["-progress", "pipe:1", "-stats_period", "1"])
             .args(&args)
@@ -644,17 +616,13 @@ impl Transcoder {
         }
         let mut command = vec![self.ffmpeg.to_string_lossy().into_owned()];
         command.extend(args);
-        self.sessions.lock().unwrap().insert(
+        self.jobs.lock().unwrap().insert(
             id.clone(),
-            Session {
-                user,
-                item,
+            Job {
                 child,
                 dir: dir.clone(),
-                last_access: Instant::now(),
                 requested: 0,
                 paused: false,
-                ready: false,
                 started: Instant::now(),
                 ready_after: None,
                 command,
@@ -670,15 +638,14 @@ impl Transcoder {
                 .unwrap_or_default();
             let ready = playlist.contains("#EXTINF");
             let exited = {
-                let mut sessions = self.sessions.lock().unwrap();
-                let Some(s) = sessions.get_mut(&id) else {
+                let mut jobs = self.jobs.lock().unwrap();
+                let Some(s) = jobs.get_mut(&id) else {
                     return Err(Failure::Other("The stream was stopped.".into()));
                 };
                 let exited = s.child.try_wait().ok().flatten();
                 // A segment from an ffmpeg that has already failed is likely
                 // empty, as when the GPU can't decode the video after all.
                 if ready && exited.is_none_or(|status| status.success()) {
-                    s.ready = true;
                     s.ready_after = Some(s.started.elapsed());
                     return Ok(id);
                 }
@@ -688,7 +655,7 @@ impl Transcoder {
                 let log = tokio::fs::read_to_string(dir.join("ffmpeg.log"))
                     .await
                     .unwrap_or_default();
-                self.stop(user, &id).await;
+                self.stop(&id).await;
                 tracing::warn!(%status, log = log.trim(), "ffmpeg failed to start a stream");
                 return Err(Failure::Exited(format!(
                     "ffmpeg couldn't convert this file: {}",
@@ -696,57 +663,56 @@ impl Transcoder {
                 )));
             }
             if Instant::now() > deadline {
-                self.stop(user, &id).await;
+                self.stop(&id).await;
                 return Err(Failure::Other("ffmpeg took too long to start.".into()));
             }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
 
-    /// A file of the user's session (`index.m3u8`, `init.mp4`, `seg00001.m4s`).
-    /// Asking for a segment keeps the session going and may wake ffmpeg.
-    pub fn file(&self, user: i64, id: &str, name: &str) -> Option<PathBuf> {
+    /// A file of a job (`index.m3u8`, `init.mp4`, `seg00001.m4s`). Asking for
+    /// a segment may wake ffmpeg.
+    pub fn file(&self, id: &str, name: &str) -> Option<PathBuf> {
         let allowed = name == "index.m3u8" || name == "init.mp4" || segment_number(name).is_some();
         if !allowed {
             return None;
         }
-        let mut sessions = self.sessions.lock().unwrap();
-        let session = sessions.get_mut(id).filter(|s| s.user == user)?;
-        session.last_access = Instant::now();
+        let mut jobs = self.jobs.lock().unwrap();
+        let job = jobs.get_mut(id)?;
         if let Some(n) = segment_number(name) {
-            session.requested = session.requested.max(n);
-            if session.paused && segments_written(&session.dir) < session.requested + RESUME_AHEAD {
-                resume(&session.child);
-                session.paused = false;
+            job.requested = job.requested.max(n);
+            if job.paused && segments_written(&job.dir) < job.requested + RESUME_AHEAD {
+                resume(&job.child);
+                job.paused = false;
             }
         }
-        Some(session.dir.join(name))
+        Some(job.dir.join(name))
     }
 
-    /// How the user's session is doing; the command and log only for admins.
-    pub async fn stats(&self, user: i64, id: &str, admin: bool) -> Option<StreamStats> {
+    /// How a job is doing; the command and log only for admins.
+    pub async fn stats(&self, id: &str, admin: bool) -> Option<StreamStats> {
         let (mut stats, log) = {
-            let sessions = self.sessions.lock().unwrap();
-            let session = sessions.get(id).filter(|s| s.user == user)?;
-            let progress = session.progress.lock().unwrap().clone();
-            let command = admin.then(|| pretty_command(&session.command));
-            let (written, size) = segments_size(&session.dir);
-            let seconds = playlist_seconds(&session.dir);
+            let jobs = self.jobs.lock().unwrap();
+            let job = jobs.get(id)?;
+            let progress = job.progress.lock().unwrap().clone();
+            let command = admin.then(|| pretty_command(&job.command));
+            let (written, size) = segments_size(&job.dir);
+            let seconds = playlist_seconds(&job.dir);
             let stats = StreamStats {
                 speed: progress.speed,
                 fps: progress.fps,
                 bitrate_kbps: (seconds > 0.0).then(|| size as f64 * 8.0 / 1000.0 / seconds),
                 converted_seconds: progress.out_seconds,
                 segments_written: written,
-                segments_requested: session.requested,
-                throttled: session.paused,
+                segments_requested: job.requested,
+                throttled: job.paused,
                 finished: progress.finished,
-                running_seconds: session.started.elapsed().as_secs_f64(),
-                first_segment_seconds: session.ready_after.map(|d| d.as_secs_f64()),
+                running_seconds: job.started.elapsed().as_secs_f64(),
+                first_segment_seconds: job.ready_after.map(|d| d.as_secs_f64()),
                 command,
                 log: None,
             };
-            (stats, session.dir.join("ffmpeg.log"))
+            (stats, job.dir.join("ffmpeg.log"))
         };
         if admin {
             let text = tokio::fs::read_to_string(log).await.unwrap_or_default();
@@ -757,51 +723,31 @@ impl Transcoder {
         Some(stats)
     }
 
-    pub async fn stop(&self, user: i64, id: &str) -> bool {
-        let session = {
-            let mut sessions = self.sessions.lock().unwrap();
-            match sessions.get(id) {
-                Some(s) if s.user == user => sessions.remove(id),
-                _ => None,
-            }
-        };
-        match session {
-            Some(session) => {
-                finish(session).await;
-                true
-            }
-            None => false,
+    /// Stops a job and removes its folder.
+    pub async fn stop(&self, id: &str) {
+        let job = self.jobs.lock().unwrap().remove(id);
+        if let Some(job) = job {
+            finish(job).await;
         }
     }
 
-    /// Pauses runaway ffmpegs and ends idle sessions, every two seconds.
+    /// Pauses runaway ffmpegs, and continues them as the player catches up,
+    /// every two seconds.
     pub fn spawn_reaper(&self) {
         let this = self.clone();
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(Duration::from_secs(2));
             loop {
                 tick.tick().await;
-                let idle: Vec<Session> = {
-                    let mut sessions = this.sessions.lock().unwrap();
-                    let ids: Vec<String> = sessions
-                        .iter()
-                        .filter(|(_, s)| s.last_access.elapsed() > IDLE)
-                        .map(|(id, _)| id.clone())
-                        .collect();
-                    for session in sessions.values_mut() {
-                        let written = segments_written(&session.dir);
-                        if !session.paused && written > session.requested + PAUSE_AHEAD {
-                            session.paused = pause(&session.child);
-                        } else if session.paused && written < session.requested + RESUME_AHEAD {
-                            resume(&session.child);
-                            session.paused = false;
-                        }
+                let mut jobs = this.jobs.lock().unwrap();
+                for job in jobs.values_mut() {
+                    let written = segments_written(&job.dir);
+                    if !job.paused && written > job.requested + PAUSE_AHEAD {
+                        job.paused = pause(&job.child);
+                    } else if job.paused && written < job.requested + RESUME_AHEAD {
+                        resume(&job.child);
+                        job.paused = false;
                     }
-                    ids.iter().filter_map(|id| sessions.remove(id)).collect()
-                };
-                for session in idle {
-                    tracing::debug!(dir = %session.dir.display(), "ending an idle stream");
-                    finish(session).await;
                 }
             }
         });
@@ -809,13 +755,13 @@ impl Transcoder {
 
     /// Whether any stream is being remuxed or transcoded.
     pub fn active(&self) -> bool {
-        !self.sessions.lock().unwrap().is_empty()
+        !self.jobs.lock().unwrap().is_empty()
     }
 
     /// The ffmpegs running, for the server's CPU use.
     pub fn pids(&self) -> Vec<u32> {
-        let sessions = self.sessions.lock().unwrap();
-        sessions.values().filter_map(|s| s.child.id()).collect()
+        let jobs = self.jobs.lock().unwrap();
+        jobs.values().filter_map(|j| j.child.id()).collect()
     }
 
     pub fn ffmpeg(&self) -> &Path {
@@ -823,11 +769,11 @@ impl Transcoder {
     }
 }
 
-async fn finish(mut session: Session) {
+async fn finish(mut job: Job) {
     // A stopped process still dies of SIGKILL.
-    let _ = session.child.start_kill();
-    let _ = session.child.wait().await;
-    let _ = tokio::fs::remove_dir_all(&session.dir).await;
+    let _ = job.child.start_kill();
+    let _ = job.child.wait().await;
+    let _ = tokio::fs::remove_dir_all(&job.dir).await;
 }
 
 #[cfg(test)]

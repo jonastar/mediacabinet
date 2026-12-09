@@ -15,7 +15,7 @@ use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::playing::NowPlaying;
+use crate::sessions::Sessions;
 use crate::transcode::Transcoder;
 
 /// Where releases are published.
@@ -262,7 +262,7 @@ impl Updates {
     }
 
     /// Checks now and then, and installs updates in the window when that's on.
-    pub fn spawn(&self, db: sqlx::SqlitePool, playing: NowPlaying, transcoder: Transcoder) {
+    pub fn spawn(&self, db: sqlx::SqlitePool, sessions: Sessions, transcoder: Transcoder) {
         if self.check_enabled {
             let updates = self.clone();
             let db = db.clone();
@@ -279,7 +279,7 @@ impl Updates {
             tokio::spawn(async move {
                 loop {
                     tokio::time::sleep(AUTO_EVERY).await;
-                    updates.maybe_install(&db, &playing, &transcoder).await;
+                    updates.maybe_install(&db, &sessions, &transcoder).await;
                 }
             });
         }
@@ -291,7 +291,7 @@ impl Updates {
     async fn maybe_install(
         &self,
         db: &sqlx::SqlitePool,
-        playing: &NowPlaying,
+        sessions: &Sessions,
         transcoder: &Transcoder,
     ) {
         let Some(updater) = self.updater() else {
@@ -330,7 +330,7 @@ impl Updates {
         if failed_before {
             return;
         }
-        if !playing.snapshot().is_empty() || transcoder.active() {
+        if !sessions.snapshot().is_empty() || transcoder.active() {
             tracing::info!(version, "automatic update waits until nobody is watching");
             return;
         }

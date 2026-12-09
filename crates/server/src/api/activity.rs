@@ -14,7 +14,7 @@ use super::auth::{Actor, Viewer};
 use super::error::ErrorBody;
 use crate::AppState;
 use crate::monitor::MonitorPage;
-use crate::playing::{PlayingItem, Source, is_local};
+use crate::sessions::{PlayingItem, Source, is_local};
 use crate::transcode::StreamStats;
 
 impl From<ActivityError> for ApiError {
@@ -95,8 +95,8 @@ pub async fn clear_my_watch(
 /// Something being played right now.
 #[derive(Serialize, ToSchema)]
 pub struct NowPlayingStream {
-    /// Stays the same while the stream lasts, through restarts and seeks.
-    id: u64,
+    /// The playback session: the same through seeks and quality changes.
+    id: String,
     user: UserRef,
     /// The user is incognito; only admins see these streams of others.
     incognito: bool,
@@ -119,11 +119,10 @@ pub struct StreamDetail {
     local: bool,
     /// What the server sent over the last half minute, in kbit/s.
     bitrate_kbps: Option<f64>,
-    /// None when only known from progress reports (such as after a restart).
-    mode: Option<Mode>,
+    mode: Mode,
     /// Why it isn't played directly.
     reasons: Vec<String>,
-    source: Option<Source>,
+    source: Source,
     /// What an HLS stream carries.
     output: Option<StreamOutput>,
     /// How ffmpeg is doing, when remuxing or transcoding.
@@ -148,7 +147,7 @@ pub async fn now_playing(
     State(state): State<AppState>,
     Actor(actor): Actor,
 ) -> Result<Json<NowPlaying>, ApiError> {
-    let snapshot = state.playing.snapshot();
+    let snapshot = state.sessions.snapshot();
     if snapshot.is_empty() {
         return Ok(Json(NowPlaying { streams: vec![] }));
     }
@@ -168,19 +167,19 @@ pub async fn now_playing(
             continue;
         }
         let detail = if actor.admin {
-            let plan = s.plan.as_ref();
-            let transcode = match plan.and_then(|p| p.hls.as_deref()) {
-                Some(hls) => state.transcoder.stats(s.user, hls, false).await,
+            let plan = &s.plan;
+            let transcode = match &s.job {
+                Some(job) => state.transcoder.stats(job, false).await,
                 None => None,
             };
             Some(StreamDetail {
                 address: s.address.map(|a| a.to_string()),
                 local: s.address.is_none_or(is_local),
                 bitrate_kbps: s.bitrate_kbps,
-                mode: plan.map(|p| p.mode),
-                reasons: plan.map(|p| p.reasons.clone()).unwrap_or_default(),
-                source: plan.map(|p| p.source.clone()),
-                output: plan.and_then(|p| p.output.clone()),
+                mode: plan.mode,
+                reasons: plan.reasons.clone(),
+                source: plan.source.clone(),
+                output: plan.output.clone(),
                 transcode,
             })
         } else {

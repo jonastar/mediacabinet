@@ -175,7 +175,6 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(organize::apply_organize))
         .routes(routes!(organize::move_series))
         .routes(routes!(organize::fix_folder_ids))
-        .routes(routes!(watch::report_progress))
         .routes(routes!(watch::set_played))
         .routes(routes!(playlists::list, playlists::create))
         .routes(routes!(
@@ -185,8 +184,9 @@ fn routes() -> OpenApiRouter<AppState> {
         ))
         .routes(routes!(playback::versions))
         .routes(routes!(playback::play))
-        .routes(routes!(playback::stream))
+        .routes(routes!(playback::replan))
         .routes(routes!(playback::session_file))
+        .routes(routes!(playback::progress))
         .routes(routes!(playback::stats, playback::stop))
         .routes(routes!(playback::file_subtitles))
         .routes(routes!(playback::sidecar_subtitles))

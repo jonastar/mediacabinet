@@ -10,19 +10,59 @@ type PlayerState = components['schemas']['PlayerState']
 
 /** The server calls a session needs. */
 export interface SessionApi {
+  /** Starts a playback session, ending the one this device had. */
   play: (
     itemId: number,
     choice: PlayChoice,
     caps: ClientCaps,
     startSeconds?: number,
   ) => Promise<PlayPlan>
+  /** Changes how a session plays; its stream's URL changes. */
+  replan: (
+    sessionId: string,
+    choice: PlayChoice,
+    caps: ClientCaps,
+    startSeconds?: number,
+  ) => Promise<PlayPlan>
   stop: (sessionId: string) => Promise<unknown>
   progress: (
-    itemId: number,
+    sessionId: string,
     position: number,
     duration?: number | null,
     state?: PlayerState,
   ) => Promise<unknown>
+}
+
+/** Whether a failed request says its session is gone (404). */
+function sessionGone(err: unknown): boolean {
+  return (err as { status?: number } | null)?.status === 404
+}
+
+/**
+ * A plan for `itemId`: a new plan for the session in `current` when it plays
+ * the same item, else a new session. A session the server no longer has (it
+ * restarted, or the session went quiet) is replaced by a new one.
+ */
+export function requestPlan<Choice>(
+  api: {
+    play: (itemId: number, choice: Choice, caps: ClientCaps, at?: number) => Promise<PlayPlan>
+    replan: (sessionId: string, choice: Choice, caps: ClientCaps, at?: number) => Promise<PlayPlan>
+  },
+  itemId: number,
+  current: PlayPlan | null,
+  choice: Choice,
+  caps: ClientCaps,
+  startSeconds?: number,
+): Promise<PlayPlan> {
+  if (!current || current.context.item_id !== itemId) {
+    return api.play(itemId, choice, caps, startSeconds)
+  }
+  return api.replan(current.session_id, choice, caps, startSeconds).catch((err: unknown) => {
+    if (sessionGone(err)) {
+      return api.play(itemId, choice, caps, startSeconds)
+    }
+    throw err
+  })
 }
 
 export interface SessionOptions extends Pick<
@@ -183,8 +223,10 @@ export class PlaybackSession {
   /** Saves the position, and tells the server whether it's playing, paused or done. */
   report(state: PlayerState = this.paused() ? 'paused' : 'playing') {
     if (this.plan) {
-      const { api, itemId } = this.options
-      api.progress(itemId, this.position(), this.duration() || null, state).catch(() => undefined)
+      const { api } = this.options
+      api
+        .progress(this.plan.session_id, this.position(), this.duration() || null, state)
+        .catch(() => undefined)
     }
   }
 
@@ -199,7 +241,7 @@ export class PlaybackSession {
   }
 
   private stopServerSide(plan: PlayPlan | null) {
-    if (plan?.session_id) {
+    if (plan) {
       this.options.api.stop(plan.session_id).catch(() => undefined)
     }
   }
@@ -209,11 +251,14 @@ export class PlaybackSession {
     const request = ++this.request
     this.loading = true
     onChange()
-    api.play(itemId, this.choice, this.caps, at).then(
+    requestPlan(api, itemId, this.plan, this.choice, this.caps, at).then(
       (plan) => {
         if (request !== this.request) {
-          // Overtaken by a later request.
-          this.stopServerSide(plan)
+          // Overtaken by a later request. A new plan of the same session is
+          // the server's to replace; a new session is ours to end.
+          if (plan.session_id !== this.plan?.session_id) {
+            this.stopServerSide(plan)
+          }
           return
         }
         this.attach(plan)
@@ -233,7 +278,9 @@ export class PlaybackSession {
     const { video, loadHls, hlsConfig, fileUrl, playlistUrl, onChange } = this.options
     this.unwatch()
     this.detach()
-    this.stopServerSide(this.plan)
+    if (this.plan && this.plan.session_id !== plan.session_id) {
+      this.stopServerSide(this.plan)
+    }
     this.plan = plan
     this.choice = { ...this.choice, file_id: plan.version.file_id, audio_stream: plan.audio_stream }
     this.lastPosition = plan.start_seconds

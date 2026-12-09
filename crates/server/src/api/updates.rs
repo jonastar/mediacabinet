@@ -86,7 +86,7 @@ async fn view(state: &AppState) -> Result<UpdatesView, ApiError> {
         auto_update: saved.auto_update,
         auto_update_hour: saved.auto_update_hour,
         server_time: chrono::Local::now().format("%H:%M").to_string(),
-        watching: state.playing.snapshot().len(),
+        watching: state.sessions.snapshot().len(),
     })
 }
 

@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
+- Every play is a playback session, direct or converted: Activity shows one entry per viewing on each device, with its own bitrate, and a long pause no longer ends a converted stream.
+- API: playback moved to sessions. `POST /api/items/{id}/play` always returns a `session_id`; `PUT /api/sessions/{id}/plan` changes quality, audio, version or start; the stream, progress (`PUT …/progress`), stats and stop are under `/api/sessions/{id}`. `/api/files/{id}/stream`, `/api/play/…` and `PUT /api/items/{id}/progress` are gone.
 - The player's quality menu shows how a converted or repackaged stream is keeping up: its speed, how far ahead it is, and a warning when it falls behind.
 - Less helper text: hints, subtitles and badges that repeated what's already on screen are gone across the web UI.
 - Video sizes count the width as well as the height, so a 3840×1600 film shows as 4K rather than 1440p; Original in the player's quality menu shows its bitrate.

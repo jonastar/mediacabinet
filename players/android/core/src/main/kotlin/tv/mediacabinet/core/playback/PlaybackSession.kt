@@ -14,6 +14,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import tv.mediacabinet.core.api.Api
+import tv.mediacabinet.core.api.ApiException
 import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.ClientCaps
 import tv.mediacabinet.core.api.Mode
@@ -234,8 +235,9 @@ class PlaybackSession(
         val duration = duration().takeIf { it > 0 }
         // Buffering still counts as playing.
         val playerState = now ?: if (player.playWhenReady) PlayerState.Playing else PlayerState.Paused
+        val session = state.value.plan?.sessionId ?: return
         leaving.launch {
-            runCatching { api.progress(itemId, position, duration, playerState) }
+            runCatching { api.progress(session, position, duration, playerState) }
         }
     }
 
@@ -266,7 +268,7 @@ class PlaybackSession(
         mutableState.update { it.copy(loading = true) }
         request = scope.launch {
             val plan = try {
-                api.play(itemId, state.value.choice, asking, at)
+                requestPlan(at)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -278,8 +280,32 @@ class PlaybackSession(
         }
     }
 
+    /**
+     * A new plan for the session playing this item, or a new session. A
+     * session the server no longer has (it restarted, or the session went
+     * quiet) is replaced by a new one.
+     */
+    private suspend fun requestPlan(at: Double?): PlayPlan {
+        val current = state.value.plan
+        val choice = state.value.choice
+        if (current == null || current.context.itemId != itemId) {
+            return api.play(itemId, choice, asking, at)
+        }
+        return try {
+            api.replan(current.sessionId, choice, asking, at)
+        } catch (e: ApiException) {
+            if (e.status != 404) {
+                throw e
+            }
+            api.play(itemId, choice, asking, at)
+        }
+    }
+
     private fun attach(plan: PlayPlan) {
-        stopServerSide(state.value.plan)
+        val old = state.value.plan
+        if (old != null && old.sessionId != plan.sessionId) {
+            stopServerSide(old)
+        }
         watchJob?.cancel()
         val hls = plan.url.substringBefore('?').endsWith(".m3u8")
         val item = MediaItem.Builder().setUri(api.url(plan.url).toString())

@@ -10,7 +10,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 mod api;
 mod artwork;
 mod monitor;
-mod playing;
+mod sessions;
 mod transcode;
 mod updates;
 mod web;
@@ -36,8 +36,8 @@ pub struct AppState {
     pub guesses: cabinet_core::guesses::Guesses,
     pub artwork: artwork::ArtworkCache,
     pub transcoder: transcode::Transcoder,
-    /// What's playing right now.
-    pub playing: playing::NowPlaying,
+    /// Playback sessions: what's playing right now.
+    pub sessions: sessions::Sessions,
     /// Bandwidth, CPU and memory over the last hour.
     pub monitor: monitor::Monitor,
     /// Where extracted frames are kept.
@@ -444,10 +444,10 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
-    let playing = playing::NowPlaying::default();
+    let sessions = sessions::Sessions::new(transcoder.clone());
     let monitor = monitor::Monitor::default();
-    monitor.spawn(playing.clone(), transcoder.clone());
-    updates.spawn(db.clone(), playing.clone(), transcoder.clone());
+    monitor.spawn(sessions.clone(), transcoder.clone());
+    updates.spawn(db.clone(), sessions.clone(), transcoder.clone());
 
     let (stop, shutdown) = tokio::sync::watch::channel(false);
     tokio::spawn(async move {
@@ -479,7 +479,7 @@ async fn main() -> anyhow::Result<()> {
         guesses: cabinet_core::guesses::Guesses::default(),
         artwork: artwork::ArtworkCache(artwork),
         transcoder,
-        playing,
+        sessions,
         monitor,
         thumbnailer,
         cache: data_dir.join("cache"),

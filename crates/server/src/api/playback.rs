@@ -1,5 +1,5 @@
-//! Playing things: the versions of an item, deciding how to play one, direct
-//! streams, HLS sessions and subtitles as WebVTT.
+//! Playing things: the versions of an item, playback sessions (deciding how to
+//! play one, its stream and progress) and subtitles as WebVTT.
 
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::atomic::Ordering;
@@ -10,7 +10,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use cabinet_core::catalog::{self, PlayContext};
-use cabinet_core::playback::{self, Choice, ClientCaps, Mode, Version};
+use cabinet_core::playback::{self, Choice, ClientCaps, Decision, Mode, Version};
 use cabinet_core::watch::{self, ItemWatch};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -23,7 +23,7 @@ use super::ApiError;
 use super::auth::{Actor, Viewer};
 use super::error::ErrorBody;
 use crate::AppState;
-use crate::playing::{Address, Client, Plan, Source, Started};
+use crate::sessions::{Address, Client, Plan, PlayerState, Source, Target};
 use crate::transcode::StreamStats;
 
 /// The item's playable files, best first.
@@ -67,10 +67,12 @@ pub struct PlayPlan {
     mode: Mode,
     /// Why it isn't played directly.
     reasons: Vec<String>,
-    /// The file itself (direct) or an HLS playlist.
+    /// The file itself (direct) or an HLS playlist, for this plan of the
+    /// session. A 404 from it means the session is gone: start a new one.
     url: String,
-    /// The HLS session, to stop when done.
-    session_id: Option<String>,
+    /// The playback session: report progress to it, change its plan, and end
+    /// it when done.
+    session_id: String,
     /// The stream's time 0 is this far into the file. Zero when direct: seek
     /// to `start_seconds` instead.
     offset_seconds: f64,
@@ -79,9 +81,7 @@ pub struct PlayPlan {
     audio_stream: Option<i64>,
     subtitle: Option<String>,
     subtitles: Vec<SubtitleSource>,
-    /// The quality in effect: `original` or a preset's id. Optional in the
-    /// schema only, as servers before presets don't send it.
-    #[schema(required = false)]
+    /// The quality in effect: `original` or a preset's id.
     quality: String,
     /// The quality menu for this file: the original, then the presets that
     /// make it smaller.
@@ -94,31 +94,25 @@ pub struct PlayPlan {
     context: PlayContext,
 }
 
-/// Decides how to play an episode or movie on this client, and starts an HLS
-/// session when it can't play the file directly.
-#[utoipa::path(
-    post,
-    path = "/items/{id}/play",
-    tag = "playback",
-    params(("id" = i64, Path)),
-    request_body = PlayRequest,
-    responses(
-        (status = 200, body = PlayPlan),
-        (status = 400, body = ErrorBody),
-        (status = 404, body = ErrorBody),
-        (status = 409, body = ErrorBody),
-        (status = 503, body = ErrorBody)
-    )
-)]
-pub async fn play(
-    State(state): State<AppState>,
-    Viewer(user): Viewer,
-    client: Client,
-    Path(id): Path<i64>,
-    Json(body): Json<PlayRequest>,
-) -> Result<Json<PlayPlan>, ApiError> {
+/// How to play an item on this client, before anything is started.
+struct Choosing {
+    version: Version,
+    decision: Decision,
+    qualities: Vec<playback::QualityOption>,
+    start: f64,
+    subtitle: Option<String>,
+    watch: ItemWatch,
+    context: PlayContext,
+}
+
+async fn choose(
+    state: &AppState,
+    user: i64,
+    item: i64,
+    body: &PlayRequest,
+) -> Result<Choosing, ApiError> {
     body.choice.preset().map_err(ApiError::BadRequest)?;
-    let versions = playback::versions(&state.db, id).await?;
+    let versions = playback::versions(&state.db, item).await?;
     let version = match body.choice.file_id {
         Some(file) => versions
             .into_iter()
@@ -129,8 +123,8 @@ pub async fn play(
             .next()
             .ok_or_else(|| ApiError::Conflict("There's no file to play.".into()))?,
     };
-    let context = catalog::play_context(&state.db, id, Some(user), catalog::now()).await?;
-    let watch = watch::get(&state.db, user, id).await?;
+    let context = catalog::play_context(&state.db, item, Some(user), catalog::now()).await?;
+    let watch = watch::get(&state.db, user, item).await?;
     let start = body
         .start_seconds
         .unwrap_or(watch.position_seconds)
@@ -140,28 +134,62 @@ pub async fn play(
     let decision = playback::decide_within(&version, &body.choice, &body.caps, &speeds);
     let qualities = playback::menu(&version, &body.choice, &body.caps, &speeds);
     if decision.mode == Mode::Transcode {
-        measure_if_new(&state, &version, &speeds).await?;
+        measure_if_new(state, &version, &speeds).await?;
     }
+    Ok(Choosing {
+        version,
+        decision,
+        qualities,
+        start,
+        subtitle: body.choice.subtitle.clone(),
+        watch,
+        context,
+    })
+}
 
-    let mut accel = setup.accel().clone();
-    let (url, session_id, offset) = match decision.mode {
-        Mode::Direct => (format!("/api/files/{}/stream", version.file_id), None, 0.0),
+/// Starts what the session's new plan needs (ffmpeg, unless it's played
+/// directly) and puts the plan in place.
+async fn start_plan(
+    state: &AppState,
+    session: &str,
+    ticket: u64,
+    c: Choosing,
+) -> Result<PlayPlan, ApiError> {
+    let mut accel = state.transcoder.setup().accel().clone();
+    let (job, offset) = match c.decision.mode {
+        Mode::Direct => (None, 0.0),
         Mode::Remux | Mode::Transcode => {
-            let (session, used) = state
+            let (job, used) = state
                 .transcoder
-                .start(user, id, &version, &decision, start)
+                .start(&c.version, &c.decision, c.start)
                 .await
                 .map_err(ApiError::Unavailable)?;
             accel = used;
-            (
-                format!("/api/play/{session}/index.m3u8"),
-                Some(session),
-                start,
-            )
+            (Some(job), c.start)
         }
     };
+    let hls = job.is_some();
+    let output = hls.then(|| playback::stream_output(&c.version, &c.decision, &accel));
+    let plan = Plan {
+        file: c.version.file_id,
+        path: c.version.path.clone(),
+        mode: c.decision.mode,
+        reasons: c.decision.reasons.clone(),
+        source: Source::of(&c.version, &c.decision),
+        output: output.clone(),
+    };
+    let generation = state
+        .sessions
+        .install(session, ticket, plan, job, c.start)
+        .map_err(|_| ApiError::Conflict("A later request changed this session.".into()))?;
+    let url = if hls {
+        format!("/api/sessions/{session}/{generation}/index.m3u8")
+    } else {
+        format!("/api/sessions/{session}/{generation}/stream")
+    };
 
-    let burned = match &decision.video {
+    let version = &c.version;
+    let burned = match &c.decision.video {
         playback::VideoPlan::Encode { burn_subtitle, .. } => {
             burn_subtitle.map(|i| format!("stream:{i}"))
         }
@@ -198,40 +226,100 @@ pub async fn play(
         playback::HwAccel::Nvenc => "nvenc",
         playback::HwAccel::Qsv => "qsv",
     };
-    let output = (decision.mode != Mode::Direct)
-        .then(|| playback::stream_output(&version, &decision, &accel));
-    let started = Started {
-        context: context.clone(),
-        plan: Some(Plan {
-            file: version.file_id,
-            mode: decision.mode,
-            reasons: decision.reasons.clone(),
-            source: Source::of(&version, &decision),
-            output: output.clone(),
-            hls: session_id.clone(),
-        }),
-        position: start,
-        duration: version.duration_seconds,
-    };
-    state.playing.start(user, &client, started, catalog::now());
-    Ok(Json(PlayPlan {
-        quality: decision.quality.map_or("original", |p| p.id).into(),
-        qualities,
-        mode: decision.mode,
+    Ok(PlayPlan {
+        quality: c.decision.quality.map_or("original", |p| p.id).into(),
+        qualities: c.qualities,
+        mode: c.decision.mode,
         output,
-        reasons: decision.reasons,
+        reasons: c.decision.reasons,
         url,
-        session_id,
+        session_id: session.to_string(),
         offset_seconds: offset,
-        start_seconds: start,
-        audio_stream: decision.audio.map(|(i, _)| i),
-        subtitle: body.choice.subtitle,
+        start_seconds: c.start,
+        audio_stream: c.decision.audio.map(|(i, _)| i),
+        subtitle: c.subtitle,
         subtitles,
-        version,
+        version: c.version,
         encoder: encoder.into(),
-        watch,
-        context,
-    }))
+        watch: c.watch,
+        context: c.context,
+    })
+}
+
+/// Starts a playback session for an episode or movie on this client: decides
+/// how to play it, and starts ffmpeg when it can't be played directly. Ends
+/// the session the device had.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/play",
+    tag = "playback",
+    params(("id" = i64, Path)),
+    request_body = PlayRequest,
+    responses(
+        (status = 200, body = PlayPlan),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn play(
+    State(state): State<AppState>,
+    Viewer(user): Viewer,
+    client: Client,
+    Path(id): Path<i64>,
+    Json(body): Json<PlayRequest>,
+) -> Result<Json<PlayPlan>, ApiError> {
+    let choosing = choose(&state, user, id, &body).await?;
+    let (session, ticket) = state.sessions.open(
+        user,
+        &client,
+        choosing.context.clone(),
+        choosing.version.duration_seconds,
+        choosing.start,
+        catalog::now(),
+    );
+    match start_plan(&state, &session, ticket, choosing).await {
+        Ok(plan) => Ok(Json(plan)),
+        Err(e) => {
+            state.sessions.close(user, &session);
+            Err(e)
+        }
+    }
+}
+
+/// Changes how a session plays: another version, quality or audio track, or
+/// a start elsewhere in the file. The session stays; its stream's URL changes.
+/// When it fails, the plan in place keeps playing. 409 when a later request
+/// overtook this one.
+#[utoipa::path(
+    put,
+    path = "/sessions/{id}/plan",
+    tag = "playback",
+    params(("id" = String, Path)),
+    request_body = PlayRequest,
+    responses(
+        (status = 200, body = PlayPlan),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn replan(
+    State(state): State<AppState>,
+    Viewer(user): Viewer,
+    Path(session): Path<String>,
+    Json(body): Json<PlayRequest>,
+) -> Result<Json<PlayPlan>, ApiError> {
+    let (item, ticket) = state
+        .sessions
+        .ask(user, &session)
+        .ok_or(ApiError::NotFound)?;
+    let choosing = choose(&state, user, item, &body).await?;
+    start_plan(&state, &session, ticket, choosing)
+        .await
+        .map(Json)
 }
 
 /// Asks for transcoding to be measured on a kind of file it hasn't been, once
@@ -258,90 +346,138 @@ async fn measure_if_new(
     Ok(())
 }
 
-/// A file as it is, with range requests, for playing directly.
+/// A file of a session's stream, for the plan in place (`generation`): the
+/// file itself as `stream`, with range requests, or the HLS playlist, init
+/// segment and segments. 404 for an older plan or a session that's gone.
 #[utoipa::path(
     get,
-    path = "/files/{id}/stream",
+    path = "/sessions/{id}/{generation}/{file}",
     tag = "playback",
-    params(("id" = i64, Path)),
-    responses((status = 200, content_type = "application/octet-stream"), (status = 206), (status = 404, body = ErrorBody))
-)]
-pub async fn stream(
-    State(state): State<AppState>,
-    Viewer(user): Viewer,
-    Address(address): Address,
-    Path(id): Path<i64>,
-    request: Request,
-) -> Result<Response, ApiError> {
-    let version = playback::version_of_file(&state.db, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    let response = ServeFile::new(&version.path)
-        .oneshot(request)
-        .await
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    // Counted as it's sent, for the stream's bitrate and the bandwidth graph.
-    let counter = state.playing.counter_for_file(user, id);
-    let playing = state.playing.clone();
-    Ok(response.map(|body| {
-        let sent = Body::new(body).into_data_stream().inspect(move |chunk| {
-            if let Ok(bytes) = chunk {
-                let n = bytes.len() as u64;
-                playing.sent(address, n);
-                if let Some(counter) = &counter {
-                    counter.fetch_add(n, Ordering::Relaxed);
-                }
-            }
-        });
-        Body::from_stream(sent)
-    }))
-}
-
-/// A file of an HLS session: the playlist, the init segment or a segment.
-#[utoipa::path(
-    get,
-    path = "/play/{id}/{file}",
-    tag = "playback",
-    params(("id" = String, Path), ("file" = String, Path)),
-    responses((status = 200), (status = 404, body = ErrorBody))
+    params(
+        ("id" = String, Path),
+        ("generation" = u32, Path),
+        ("file" = String, Path, description = "`stream`, `index.m3u8`, `init.mp4` or a segment")
+    ),
+    responses((status = 200), (status = 206), (status = 404, body = ErrorBody))
 )]
 pub async fn session_file(
     State(state): State<AppState>,
     Viewer(user): Viewer,
     Address(address): Address,
-    Path((id, file)): Path<(String, String)>,
+    Path((id, generation, file)): Path<(String, u32, String)>,
+    request: Request,
 ) -> Result<Response, ApiError> {
-    let path = state
-        .transcoder
-        .file(user, &id, &file)
+    let (target, counter) = state
+        .sessions
+        .target(user, &id, generation)
         .ok_or(ApiError::NotFound)?;
-    let bytes = tokio::fs::read(&path)
-        .await
-        .map_err(|_| ApiError::NotFound)?;
-    state.playing.sent(address, bytes.len() as u64);
-    if let Some(counter) = state.playing.counter_for_hls(user, &id) {
-        counter.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+    match target {
+        Target::File(path) if file == "stream" => {
+            let response = ServeFile::new(&path)
+                .oneshot(request)
+                .await
+                .map_err(|e| ApiError::Internal(e.to_string()))?;
+            // Counted as it's sent, for the bitrate and the bandwidth graph.
+            let sessions = state.sessions.clone();
+            Ok(response.map(|body| {
+                let sent = Body::new(body).into_data_stream().inspect(move |chunk| {
+                    if let Ok(bytes) = chunk {
+                        let n = bytes.len() as u64;
+                        sessions.sent(address, n);
+                        counter.fetch_add(n, Ordering::Relaxed);
+                    }
+                });
+                Body::from_stream(sent)
+            }))
+        }
+        Target::Job(job) => {
+            let path = state
+                .transcoder
+                .file(&job, &file)
+                .ok_or(ApiError::NotFound)?;
+            let bytes = tokio::fs::read(&path)
+                .await
+                .map_err(|_| ApiError::NotFound)?;
+            state.sessions.sent(address, bytes.len() as u64);
+            counter.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+            let (content_type, cache) = if file.ends_with(".m3u8") {
+                ("application/vnd.apple.mpegurl", "no-cache")
+            } else {
+                ("video/mp4", "private, max-age=3600")
+            };
+            Ok((
+                [
+                    (header::CONTENT_TYPE, content_type),
+                    (header::CACHE_CONTROL, cache),
+                ],
+                bytes,
+            )
+                .into_response())
+        }
+        Target::File(_) => Err(ApiError::NotFound),
     }
-    let (content_type, cache) = if file.ends_with(".m3u8") {
-        ("application/vnd.apple.mpegurl", "no-cache")
-    } else {
-        ("video/mp4", "private, max-age=3600")
-    };
-    Ok((
-        [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, cache),
-        ],
-        bytes,
-    )
-        .into_response())
 }
 
-/// How an HLS session is doing: ffmpeg's speed and how far ahead it is. Admins
-/// also get the ffmpeg command and the end of its log.
+#[derive(Deserialize, ToSchema)]
+pub struct Progress {
+    position_seconds: f64,
+    /// What the player knows; otherwise the file's probed duration is used.
+    duration_seconds: Option<f64>,
+    /// Whether it's playing, for what's playing now on Activity. Players
+    /// report while paused too, and `stopped` when they close, which ends the
+    /// session. Without it, a position that doesn't move counts as paused.
+    state: Option<PlayerState>,
+}
+
+/// Reports a session's progress, which also saves the item's watch position.
+/// Past 90% it counts as played and the resume position clears. Players
+/// report every 10–15 seconds while the session is open, paused or not; a
+/// session without reports or requests for two minutes ends. 404 when the
+/// session is gone: start a new one.
+#[utoipa::path(
+    put,
+    path = "/sessions/{id}/progress",
+    tag = "playback",
+    params(("id" = String, Path)),
+    request_body = Progress,
+    responses((status = 200, body = ItemWatch), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn progress(
+    State(state): State<AppState>,
+    Viewer(user): Viewer,
+    Address(address): Address,
+    Path(id): Path<String>,
+    Json(body): Json<Progress>,
+) -> Result<Json<ItemWatch>, ApiError> {
+    let item = state
+        .sessions
+        .report(
+            user,
+            &id,
+            body.position_seconds,
+            body.duration_seconds,
+            body.state,
+            address,
+        )
+        .ok_or(ApiError::NotFound)?;
+    let watch = watch::report_progress(
+        &state.db,
+        user,
+        item,
+        body.position_seconds,
+        body.duration_seconds,
+        catalog::now(),
+    )
+    .await?;
+    Ok(Json(watch))
+}
+
+/// How a session's ffmpeg job is doing: its speed and how far ahead it is.
+/// Admins also get the ffmpeg command and the end of its log. 404 when the
+/// session is played directly, or gone.
 #[utoipa::path(
     get,
-    path = "/play/{id}",
+    path = "/sessions/{id}",
     tag = "playback",
     params(("id" = String, Path)),
     responses((status = 200, body = StreamStats), (status = 404, body = ErrorBody))
@@ -351,18 +487,23 @@ pub async fn stats(
     Actor(actor): Actor,
     Path(id): Path<String>,
 ) -> Result<Json<StreamStats>, ApiError> {
+    let job = state
+        .sessions
+        .job(actor.user, &id)
+        .flatten()
+        .ok_or(ApiError::NotFound)?;
     state
         .transcoder
-        .stats(actor.user, &id, actor.admin)
+        .stats(&job, actor.admin)
         .await
         .map(Json)
         .ok_or(ApiError::NotFound)
 }
 
-/// Stops an HLS session.
+/// Ends a session, and its ffmpeg job.
 #[utoipa::path(
     delete,
-    path = "/play/{id}",
+    path = "/sessions/{id}",
     tag = "playback",
     params(("id" = String, Path)),
     responses((status = 204), (status = 404, body = ErrorBody))
@@ -372,8 +513,7 @@ pub async fn stop(
     Viewer(user): Viewer,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ApiError> {
-    if state.transcoder.stop(user, &id).await {
-        state.playing.hls_stopped(&id);
+    if state.sessions.close(user, &id) {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::NotFound)

@@ -222,9 +222,9 @@ Capabilities a client reports:
 
 ### Timeline and sessions
 
-- **Custom player controls on every platform.** HLS uses a growing `event` playlist that can start partway into a file, so a system player would show the wrong position and duration. The apps use `offset_seconds` and `duration_seconds`, and start a new session when seeking past what's converted, as the web player does.
-- **A full-length playlist is a later option.** It would allow system controls on tvOS, but it's real server work, so it waits until custom controls prove inadequate.
-- **Long pauses.** A session is ended after 60 seconds without requests. Apps restart at the same position when they resume. Check that the failure they see is clean.
+- **Custom player controls on every platform.** HLS uses a growing `event` playlist that can start partway into a file, so a system player would show the wrong position and duration. The apps use `offset_seconds` and `duration_seconds`, and ask for a new plan for their playback session when seeking past what's converted, as the web player does (`docs/playback-sessions.md`).
+- **A full-length playlist is planned** (`docs/streaming.md`). It removes playlist reloading and makes system controls on tvOS possible. Custom controls stay until it lands.
+- **Long pauses.** A playback session lasts while the app reports progress, paused or not, and its ffmpeg stays with it. A session ends after 2 minutes without requests or reports; a 404 from any of its routes means it's gone, and apps start a new one at the same position.
 
 ### Subtitles
 
@@ -236,7 +236,7 @@ Capabilities a client reports:
 
 Old app versions will keep calling the API, sometimes for months.
 
-- **API changes are additive.** Removing or changing a field used by an app waits for a declared minimum version (`docs/releasing.md`).
+- **API changes become additive at the stable release.** Until then breaking changes are allowed, with the server and apps changed together, and during the test release they raise the minimum versions. After it, removing or changing a field used by an app waits for a declared minimum version (`docs/releasing.md`).
 - **`GET /api/server-info` (public).** Returns the server's name (`CABINET_SERVER_NAME`, else as set in Manage → General), its public address when one is set (`public_url`), version and the oldest version of each app it supports (`min_app_versions`). Apps use it on the connect screen, against the oldest server they support, to tell people what to update.
 - **The server's banner.** `GET /api/motd` gives the message an admin set in Manage → General, for anyone signed in; it changes on `server.changed`. Apps may show it until dismissed, again once `changed_at` changes.
 - **Generated API clients.** Swift and Kotlin types come from `/api/openapi.json`, as the web's do.

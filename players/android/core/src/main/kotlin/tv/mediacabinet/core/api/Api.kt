@@ -67,26 +67,31 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
     /** In the viewer's chosen ordering or playlist for the series. */
     suspend fun episodes(seriesId: Long): EpisodeList = get("/api/series/$seriesId/episodes")
 
+    /** Starts a playback session, ending the one this device had. */
     suspend fun play(itemId: Long, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan =
-        post(
-            "/api/items/$itemId/play",
-            PlayRequest(
-                audioStream = choice.audioStream,
-                fileId = choice.fileId,
-                maxHeight = choice.maxHeight,
-                quality = choice.quality,
-                subtitle = choice.subtitle,
-                caps = caps,
-                startSeconds = startSeconds,
-            ),
-        )
+        post("/api/items/$itemId/play", playRequest(choice, caps, startSeconds))
 
+    /** Changes how a session plays: version, quality, audio, or where it starts. */
+    suspend fun replan(sessionId: String, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan =
+        send("PUT", "/api/sessions/$sessionId/plan", playRequest(choice, caps, startSeconds))
+
+    private fun playRequest(choice: Choice, caps: ClientCaps, startSeconds: Double?) = PlayRequest(
+        audioStream = choice.audioStream,
+        fileId = choice.fileId,
+        maxHeight = choice.maxHeight,
+        quality = choice.quality,
+        subtitle = choice.subtitle,
+        caps = caps,
+        startSeconds = startSeconds,
+    )
+
+    /** Ends a playback session. */
     suspend fun stopStream(sessionId: String) {
-        send<Unit, Unit>("DELETE", "/api/play/$sessionId", null)
+        send<Unit, Unit>("DELETE", "/api/sessions/$sessionId", null)
     }
 
-    suspend fun progress(itemId: Long, position: Double, duration: Double?, state: PlayerState? = null) {
-        send<Progress, Unit>("PUT", "/api/items/$itemId/progress", Progress(positionSeconds = position, durationSeconds = duration, state = state))
+    suspend fun progress(sessionId: String, position: Double, duration: Double?, state: PlayerState? = null) {
+        send<Progress, Unit>("PUT", "/api/sessions/$sessionId/progress", Progress(positionSeconds = position, durationSeconds = duration, state = state))
     }
 
     /** A server path such as a plan's `url` or an artwork path, as a full URL. */

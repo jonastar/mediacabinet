@@ -57,8 +57,8 @@ data class PlaybackState(
  * failures, seeks past what's converted, and reports progress. It has no UI, so
  * the phone and TV apps draw their own controls from `state` and `position()`.
  *
- * The stream's times start at the plan's `offset_seconds` into the file, since an
- * HLS session can start partway in. Must be used from the main thread.
+ * The stream's times start at the plan's `offset_seconds` into the file, since a
+ * growing HLS playlist can start partway in. Must be used from the main thread.
  */
 @OptIn(UnstableApi::class)
 class PlaybackSession(
@@ -179,7 +179,9 @@ class PlaybackSession(
         val end = duration().takeIf { it > 0 } ?: target
         val to = target.coerceIn(0.0, end)
         val inStream = to - plan.offsetSeconds
-        if (plan.mode == Mode.Direct) {
+        if (plan.mode == Mode.Direct || plan.fullLength) {
+            // The whole file is there to seek in.
+            cancelPendingSeek()
             player.seekTo((to * 1000).toLong())
         } else if (inStream >= 0 && inStream <= convertedUntil()) {
             cancelPendingSeek()
@@ -310,19 +312,18 @@ class PlaybackSession(
         val hls = plan.url.substringBefore('?').endsWith(".m3u8")
         val item = MediaItem.Builder().setUri(api.url(plan.url).toString())
         if (hls) {
+            item.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        if (hls && !plan.fullLength) {
             // The playlist grows as ffmpeg works, so Media3 sees a live stream.
             // Play it from the start at normal speed, not near its live edge.
-            item.setMimeType(MimeTypes.APPLICATION_M3U8)
             item.setLiveConfiguration(
                 MediaItem.LiveConfiguration.Builder().setMinPlaybackSpeed(1f).setMaxPlaybackSpeed(1f).build(),
             )
         }
-        // Direct play starts at the resume point; an HLS stream starts there already.
-        val startMs = if (plan.mode == Mode.Direct) {
-            (plan.startSeconds * 1000).toLong()
-        } else {
-            0L
-        }
+        // The file and a full-length playlist start at the resume point; a
+        // growing playlist starts there already.
+        val startMs = ((plan.startSeconds - plan.offsetSeconds).coerceAtLeast(0.0) * 1000).toLong()
         lastPosition = plan.startSeconds
         seekTarget = null
         started = false

@@ -2099,8 +2099,10 @@ export interface paths {
         };
         /**
          * A file of a session's stream, for the plan in place (`generation`): the
-         *     file itself as `stream`, with range requests, or the HLS playlist, init
-         *     segment and segments. 404 for an older plan or a session that's gone.
+         *     file itself as `stream`, with range requests, or the HLS playlists, init
+         *     segment and segments. A segment of a full-length playlist that isn't made
+         *     yet is waited for, up to 20 seconds; 503 when it takes longer. 404 for an
+         *     older plan or a session that's gone.
          */
         get: operations["session_file"];
         put?: never;
@@ -3874,11 +3876,18 @@ export interface components {
             context: components["schemas"]["PlayContext"];
             /** @description The video encoder in use when transcoding: `software`, `vaapi`, `nvenc` or `qsv`. */
             encoder: string;
+            /**
+             * @description The HLS playlist lists the whole file, timed as the file, and starts
+             *     at `start_seconds` (`EXT-X-START`): seek anywhere in it. Otherwise it
+             *     grows as ffmpeg works, from `offset_seconds`; to go past what's
+             *     converted, change the plan to start there.
+             */
+            full_length: boolean;
             mode: components["schemas"]["Mode"];
             /**
              * Format: double
-             * @description The stream's time 0 is this far into the file. Zero when direct: seek
-             *     to `start_seconds` instead.
+             * @description The stream's time 0 is this far into the file. Zero when direct or
+             *     full-length: seek to `start_seconds` instead.
              */
             offset_seconds: number;
             output?: components["schemas"]["StreamOutput"] | null;
@@ -9474,7 +9483,7 @@ export interface operations {
             path: {
                 id: string;
                 generation: number;
-                /** @description `stream`, `index.m3u8`, `init.mp4` or a segment */
+                /** @description `stream`; `main.m3u8`, `video.m3u8`, `index.m3u8`, `init.mp4` or a segment */
                 file: string;
             };
             cookie?: never;
@@ -9494,6 +9503,14 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

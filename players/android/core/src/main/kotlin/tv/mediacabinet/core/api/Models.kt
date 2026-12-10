@@ -1668,10 +1668,17 @@ data class PlayPlan(
     val context: PlayContext,
     /** The video encoder in use when transcoding: `software`, `vaapi`, `nvenc` or `qsv`. */
     val encoder: String,
+    /**
+     * The HLS playlist lists the whole file, timed as the file, and starts
+     * at `start_seconds` (`EXT-X-START`): seek anywhere in it. Otherwise it
+     * grows as ffmpeg works, from `offset_seconds`; to go past what's
+     * converted, change the plan to start there.
+     */
+    @SerialName("full_length") val fullLength: Boolean = false,
     val mode: Mode,
     /**
-     * The stream's time 0 is this far into the file. Zero when direct: seek
-     * to `start_seconds` instead.
+     * The stream's time 0 is this far into the file. Zero when direct or
+     * full-length: seek to `start_seconds` instead.
      */
     @SerialName("offset_seconds") val offsetSeconds: Double,
     /** What the HLS stream carries; none when playing directly. */

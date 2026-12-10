@@ -13,6 +13,7 @@ pub mod demo;
 pub mod events;
 pub mod guesses;
 pub mod guests;
+pub mod hls;
 pub mod imports;
 pub mod inbox;
 pub mod items;

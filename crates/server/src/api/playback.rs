@@ -24,7 +24,7 @@ use super::auth::{Actor, Viewer};
 use super::error::ErrorBody;
 use crate::AppState;
 use crate::sessions::{Address, Client, Plan, PlayerState, Source, Target};
-use crate::transcode::StreamStats;
+use crate::transcode::{Served, StreamStats, Unserved};
 
 /// The item's playable files, best first.
 #[utoipa::path(
@@ -70,11 +70,16 @@ pub struct PlayPlan {
     /// The file itself (direct) or an HLS playlist, for this plan of the
     /// session. A 404 from it means the session is gone: start a new one.
     url: String,
+    /// The HLS playlist lists the whole file, timed as the file, and starts
+    /// at `start_seconds` (`EXT-X-START`): seek anywhere in it. Otherwise it
+    /// grows as ffmpeg works, from `offset_seconds`; to go past what's
+    /// converted, change the plan to start there.
+    full_length: bool,
     /// The playback session: report progress to it, change its plan, and end
     /// it when done.
     session_id: String,
-    /// The stream's time 0 is this far into the file. Zero when direct: seek
-    /// to `start_seconds` instead.
+    /// The stream's time 0 is this far into the file. Zero when direct or
+    /// full-length: seek to `start_seconds` instead.
     offset_seconds: f64,
     start_seconds: f64,
     version: Version,
@@ -156,16 +161,21 @@ async fn start_plan(
     c: Choosing,
 ) -> Result<PlayPlan, ApiError> {
     let mut accel = state.transcoder.setup().accel().clone();
-    let (job, offset) = match c.decision.mode {
-        Mode::Direct => (None, 0.0),
+    let (job, offset, full_length) = match c.decision.mode {
+        Mode::Direct => (None, 0.0, false),
         Mode::Remux | Mode::Transcode => {
-            let (job, used) = state
+            let started = state
                 .transcoder
                 .start(&c.version, &c.decision, c.start)
                 .await
                 .map_err(ApiError::Unavailable)?;
-            accel = used;
-            (Some(job), c.start)
+            accel = started.accel;
+            let offset = if started.full_length {
+                0.0
+            } else {
+                c.start
+            };
+            (Some(started.job), offset, started.full_length)
         }
     };
     let hls = job.is_some();
@@ -182,7 +192,9 @@ async fn start_plan(
         .sessions
         .install(session, ticket, plan, job, c.start)
         .map_err(|_| ApiError::Conflict("A later request changed this session.".into()))?;
-    let url = if hls {
+    let url = if full_length {
+        format!("/api/sessions/{session}/{generation}/main.m3u8")
+    } else if hls {
         format!("/api/sessions/{session}/{generation}/index.m3u8")
     } else {
         format!("/api/sessions/{session}/{generation}/stream")
@@ -233,6 +245,7 @@ async fn start_plan(
         output,
         reasons: c.decision.reasons,
         url,
+        full_length,
         session_id: session.to_string(),
         offset_seconds: offset,
         start_seconds: c.start,
@@ -347,8 +360,10 @@ async fn measure_if_new(
 }
 
 /// A file of a session's stream, for the plan in place (`generation`): the
-/// file itself as `stream`, with range requests, or the HLS playlist, init
-/// segment and segments. 404 for an older plan or a session that's gone.
+/// file itself as `stream`, with range requests, or the HLS playlists, init
+/// segment and segments. A segment of a full-length playlist that isn't made
+/// yet is waited for, up to 20 seconds; 503 when it takes longer. 404 for an
+/// older plan or a session that's gone.
 #[utoipa::path(
     get,
     path = "/sessions/{id}/{generation}/{file}",
@@ -356,9 +371,14 @@ async fn measure_if_new(
     params(
         ("id" = String, Path),
         ("generation" = u32, Path),
-        ("file" = String, Path, description = "`stream`, `index.m3u8`, `init.mp4` or a segment")
+        ("file" = String, Path, description = "`stream`; `main.m3u8`, `video.m3u8`, `index.m3u8`, `init.mp4` or a segment")
     ),
-    responses((status = 200), (status = 206), (status = 404, body = ErrorBody))
+    responses(
+        (status = 200),
+        (status = 206),
+        (status = 404, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
 )]
 pub async fn session_file(
     State(state): State<AppState>,
@@ -391,13 +411,14 @@ pub async fn session_file(
             }))
         }
         Target::Job(job) => {
-            let path = state
-                .transcoder
-                .file(&job, &file)
-                .ok_or(ApiError::NotFound)?;
-            let bytes = tokio::fs::read(&path)
-                .await
-                .map_err(|_| ApiError::NotFound)?;
+            let bytes = match state.transcoder.file(&job, &file).await {
+                Ok(Served::Text(text)) => text.into_bytes(),
+                Ok(Served::File(path)) => tokio::fs::read(&path)
+                    .await
+                    .map_err(|_| ApiError::NotFound)?,
+                Err(Unserved::NotFound) => return Err(ApiError::NotFound),
+                Err(Unserved::Unavailable(why)) => return Err(ApiError::Unavailable(why)),
+            };
             state.sessions.sent(address, bytes.len() as u64);
             counter.fetch_add(bytes.len() as u64, Ordering::Relaxed);
             let (content_type, cache) = if file.ends_with(".m3u8") {

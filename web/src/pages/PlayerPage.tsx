@@ -63,8 +63,8 @@ function title(plan: PlayPlan) {
 
 /**
  * Full-screen player for an episode or movie. The server decides how the file
- * is sent; an HLS stream may start partway into the file (`offset_seconds`), so
- * positions here are always in the file's time.
+ * is sent; a growing HLS playlist may start partway into the file
+ * (`offset_seconds`), so positions here are always in the file's time.
  */
 export function PlayerPage({ id }: { id: number }) {
   const fileParam = useQueryParam('file')
@@ -347,7 +347,7 @@ export function PlayerPage({ id }: { id: number }) {
     }
     const t = Math.min(Math.max(target, 0), Math.max(duration - 1, 0))
     const local = t - plan.offset_seconds
-    if (plan.mode === 'direct' || (local >= 0 && local <= ready)) {
+    if (plan.mode === 'direct' || plan.full_length || (local >= 0 && local <= ready)) {
       window.clearTimeout(restartTimer.current)
       restartTarget.current = null
       setRestartingAt(null)
@@ -467,7 +467,8 @@ export function PlayerPage({ id }: { id: number }) {
   const pct = (seconds: number) => `${duration > 0 ? (seconds / duration) * 100 : 0}%`
   const heading = plan ? title(plan) : null
   const hideControls = idle && playing && !menu && !drawerOpen && countdown === null
-  const loadedTo = plan?.mode === 'direct' ? buffered : offset + Math.max(ready, time)
+  const loadedTo =
+    plan?.mode === 'direct' || plan?.full_length ? buffered : offset + Math.max(ready, time)
   const toggleMenu = (which: Menu) => setMenu((m) => (m === which ? null : which))
   const playNext = () => {
     if (next) {

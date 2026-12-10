@@ -91,7 +91,8 @@ const RETRIES_FORGIVEN_AFTER_MS = 5 * 60 * 1000
  * failures, seeks past what's converted, and reports progress. It has no UI, so
  * each app draws its own controls from `plan`, `position()` and `error`.
  *
- * Times here are the file's, while the video's start at `offset_seconds`.
+ * Times here are the file's, while the video's start at `offset_seconds` (zero
+ * unless the playlist grows as ffmpeg works).
  */
 export class PlaybackSession {
   plan: PlayPlan | null = null
@@ -173,8 +174,10 @@ export class PlaybackSession {
     const end = this.duration() || target
     const to = Math.min(Math.max(target, 0), end)
     const inStream = to - plan.offset_seconds
-    if (plan.mode === 'direct') {
+    if (plan.mode === 'direct' || plan.full_length) {
+      // The whole file is there to seek in.
       video.currentTime = to
+      this.cancelPendingSeek()
     } else if (inStream >= 0 && inStream <= this.convertedUntil()) {
       video.currentTime = inStream
       this.cancelPendingSeek()

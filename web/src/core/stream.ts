@@ -40,10 +40,11 @@ export function attachStream(el: HTMLVideoElement, plan: PlayPlan, options: Stre
   const { loadHls, onFatal, hlsConfig, onPlayer, fileUrl, playlistUrl } = options
   let cancelled = false
   let destroy = () => {}
-  // Direct play starts at the resume point; an HLS stream starts there already.
-  const startAt = plan.mode === 'direct' ? plan.start_seconds : 0
+  // The file and a full-length playlist start at the resume point; a growing
+  // playlist starts there already.
+  const startAt = Math.max(plan.start_seconds - plan.offset_seconds, 0)
   const begin = () => {
-    if (startAt > 0) {
+    if (startAt > 0 && el.currentTime < startAt - 1) {
       el.currentTime = startAt
     }
     startPlaying(el)
@@ -56,9 +57,9 @@ export function attachStream(el: HTMLVideoElement, plan: PlayPlan, options: Stre
         if (cancelled) {
           return
         }
-        // An EVENT playlist grows as ffmpeg works; play it from the start.
+        // Not near the end of a playlist that grows as ffmpeg works.
         const player = new HlsPlayer({
-          startPosition: 0,
+          startPosition: startAt,
           liveDurationInfinity: false,
           ...hlsConfig,
         })

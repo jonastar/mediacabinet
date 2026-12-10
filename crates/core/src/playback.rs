@@ -1101,10 +1101,21 @@ impl HwAccel {
             .map(String::from)
             .to_vec(),
             HwAccel::Vaapi { .. } => ["-b:v", &rate].map(String::from).to_vec(),
-            HwAccel::Nvenc => ["-preset", "p4", "-cq", "23", "-b:v", "0"]
-                .map(String::from)
-                .to_vec(),
-            HwAccel::Qsv => ["-preset", "veryfast", "-b:v", &rate]
+            // Forced keyframes are plain I-frames on NVENC and QSV unless asked
+            // for as IDR frames, and segments are only cut at IDR frames.
+            HwAccel::Nvenc => [
+                "-preset",
+                "p4",
+                "-cq",
+                "23",
+                "-b:v",
+                "0",
+                "-forced-idr",
+                "1",
+            ]
+            .map(String::from)
+            .to_vec(),
+            HwAccel::Qsv => ["-preset", "veryfast", "-forced_idr", "1", "-b:v", &rate]
                 .map(String::from)
                 .to_vec(),
         });
@@ -1216,6 +1227,55 @@ pub fn stream_output(version: &Version, decision: &Decision, accel: &Accel) -> S
     output
 }
 
+/// The full-length layout of a stream (`hls::Layout`): encoded video of a
+/// known duration. Copied video can only be cut at the file's own keyframes,
+/// so it gets a playlist that grows as ffmpeg works.
+pub fn full_length(version: &Version, decision: &Decision) -> Option<crate::hls::Layout> {
+    if !matches!(decision.video, VideoPlan::Encode { .. }) {
+        return None;
+    }
+    crate::hls::Layout::new(version.duration_seconds?)
+}
+
+/// The main playlist's variant for an encoded stream, from the init segment
+/// ffmpeg wrote (`init`), which has the H.264 profile, level and size.
+pub fn hls_variant(version: &Version, decision: &Decision, init: &[u8]) -> crate::hls::Variant {
+    let (video, resolution) = match crate::hls::avc_info(init) {
+        Some((codec, size)) => (Some(codec), size),
+        None => (None, None),
+    };
+    let video_kbps = match &decision.video {
+        VideoPlan::Encode { preset, .. } => preset.video_kbps,
+        VideoPlan::Copy => version.bitrate_kbps().unwrap_or(0),
+    };
+    let (audio, audio_kbps) = match decision.audio {
+        Some((_, true)) => (Some("mp4a.40.2"), AUDIO_KBPS),
+        Some((index, false)) => {
+            let codec = version
+                .audio
+                .iter()
+                .find(|a| a.index == index)
+                .and_then(|a| a.codec.as_deref());
+            // Copied audio's bitrate isn't known: Dolby Digital's highest.
+            (codec.and_then(crate::hls::audio_codec), 640)
+        }
+        None => (None, 0),
+    };
+    // A variant whose codecs are partly known lists none, rather than misleading.
+    let codecs = match (video, audio, decision.audio.is_some()) {
+        (Some(v), Some(a), true) => vec![v, a.to_string()],
+        (Some(v), _, false) => vec![v],
+        _ => Vec::new(),
+    };
+    crate::hls::Variant {
+        bandwidth: u64::from(video_kbps + audio_kbps) * 1000,
+        codecs,
+        resolution,
+        // Encoding to 8-bit H.264 always tone-maps to SDR.
+        video_range: "SDR",
+    }
+}
+
 /// Whether `video` is decoded on the GPU: tone mapping with libplacebo, a codec
 /// the GPU decodes, and nothing to draw on the CPU first.
 fn gpu_decodes(accel: &Accel, version: &Version, video: &VideoPlan) -> bool {
@@ -1236,12 +1296,25 @@ fn gpu_decodes(accel: &Accel, version: &Version, video: &VideoPlan) -> bool {
 /// Software tone mapping from PQ or HLG to SDR BT.709.
 pub(crate) const TONEMAP: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
 
+/// Where an ffmpeg run of an HLS stream starts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Start {
+    /// This many seconds into the file, with the stream's time 0 there, in a
+    /// playlist that grows as ffmpeg works (`index.m3u8`). For copied video.
+    From(f64),
+    /// At segment `k` of the full-length layout (`hls::Layout`), timed as the
+    /// file, for encoded video. ffmpeg's playlist (`ffmpeg.m3u8`) only says
+    /// which segments are done, and the init segment is `init-{k}.mp4`, so a
+    /// run started later doesn't rewrite the one players have.
+    Segment(usize),
+}
+
 /// The ffmpeg arguments (without the program) that write an HLS stream into
-/// `out_dir`, starting `start` seconds in.
+/// `out_dir`.
 pub fn hls_args(
     version: &Version,
     decision: &Decision,
-    start: f64,
+    start: Start,
     out_dir: &Path,
     accel: &Accel,
 ) -> Vec<String> {
@@ -1257,8 +1330,12 @@ pub fn hls_args(
     if gpu_decode {
         args.extend(["-hwaccel", "vulkan", "-hwaccel_output_format", "vulkan"].map(String::from));
     }
-    if start > 0.0 {
-        args.extend(["-ss".into(), format!("{start:.3}")]);
+    let (seconds, first) = match start {
+        Start::From(seconds) => (seconds, None),
+        Start::Segment(k) => (crate::hls::boundary(k), Some(k)),
+    };
+    if seconds > 0.0 {
+        args.extend(["-ss".into(), format!("{seconds:.3}")]);
     }
     args.extend(["-i".into(), version.path.to_string_lossy().into_owned()]);
 
@@ -1316,19 +1393,27 @@ pub fn hls_args(
             args.extend(["-filter_complex".into(), graph, "-map".into(), "[v]".into()]);
             args.extend(hw.encoder_args(preset.video_kbps));
             // A keyframe at every segment boundary, so segments start cleanly:
-            // every second at first, then every segment.
+            // every second at first, then every segment. `t` counts from this
+            // run's start, and `n_forced` from its first segment.
             let (init, seg) = (INITIAL_SEGMENT_SECONDS, SEGMENT_SECONDS);
+            let short = seg / init;
+            let (k, at) = match first {
+                Some(k) => (k, format!("{seconds:.3}")),
+                // A growing playlist is timed from where it starts.
+                None => (0, "0".to_string()),
+            };
+            let n = format!("(n_forced+{k})");
             args.extend([
                 "-force_key_frames".into(),
                 format!(
-                    "expr:if(lt(t,{seg}),gte(t,n_forced*{init}),gte(t,{seg}+(n_forced-{})*{seg}))",
-                    seg / init
+                    "expr:gte(t+{at},if(lt({n},{short}),{n}*{init},{seg}+({n}-{short})*{seg}))"
                 ),
+            ]);
+            if k < short as usize {
                 // Only when encoding: copied video would be cut at every source
                 // keyframe for the whole stream.
-                "-hls_init_time".into(),
-                init.to_string(),
-            ]);
+                args.extend(["-hls_init_time".into(), init.to_string()]);
+            }
         }
         _ => {}
     }
@@ -1343,7 +1428,25 @@ pub fn hls_args(
         }
     }
 
+    if let Some(k) = first {
+        // On the file's timeline, so each run's segments fit the playlist.
+        // Without `frag_discont`, each fragment's decode time (`tfdt`) counts
+        // from the run's start and the offset goes into the init segment's
+        // edit list, so every run's segments would claim the same times.
+        args.extend([
+            "-output_ts_offset".into(),
+            format!("{seconds:.3}"),
+            "-hls_segment_options".into(),
+            "movflags=+frag_discont".into(),
+            "-start_number".into(),
+            k.to_string(),
+        ]);
+    }
     let dir = out_dir.to_string_lossy();
+    let (init_name, playlist) = match first {
+        Some(k) => (format!("init-{k}.mp4"), "ffmpeg.m3u8"),
+        None => ("init.mp4".to_string(), "index.m3u8"),
+    };
     args.extend(
         [
             "-sn",
@@ -1365,10 +1468,10 @@ pub fn hls_args(
             "-hls_flags",
             "independent_segments+temp_file",
             "-hls_fmp4_init_filename",
-            "init.mp4",
+            &init_name,
             "-hls_segment_filename",
             &format!("{dir}/seg%05d.m4s"),
-            &format!("{dir}/index.m3u8"),
+            &format!("{dir}/{playlist}"),
         ]
         .map(String::from),
     );
@@ -1729,8 +1832,21 @@ mod tests {
     fn hls_commands() {
         let v = version("mkv", "hevc", &["eac3"]);
         let d = decide(&v, &Choice::default(), &chrome());
-        let args = hls_args(&v, &d, 90.0, Path::new("/tmp/s"), &HwAccel::Software.into()).join(" ");
-        assert!(args.contains("-ss 90.000 -i /media/f.mkv"), "{args}");
+        let args = hls_args(
+            &v,
+            &d,
+            Start::Segment(25),
+            Path::new("/tmp/s"),
+            &HwAccel::Software.into(),
+        )
+        .join(" ");
+        assert!(args.contains("-ss 88.000 -i /media/f.mkv"), "{args}");
+        assert!(
+            args.contains(
+                "-output_ts_offset 88.000 -hls_segment_options movflags=+frag_discont -start_number 25"
+            ),
+            "{args}"
+        );
         assert!(
             args.contains("[0:0]null,scale='min(iw,1920)':'min(ih,1080)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p[v]"),
             "{args}"
@@ -1740,13 +1856,16 @@ mod tests {
         assert!(args.contains("-threads:v 8"), "{args}");
         assert!(
             args.contains(
-                "-force_key_frames expr:if(lt(t,4),gte(t,n_forced*1),gte(t,4+(n_forced-4)*4)) -hls_init_time 1"
+                "-force_key_frames expr:gte(t+88.000,if(lt((n_forced+25),4),(n_forced+25)*1,4+((n_forced+25)-4)*4))"
             ),
             "{args}"
         );
+        assert!(!args.contains("-hls_init_time"), "{args}");
         assert!(args.contains("-map 0:1 -c:a aac -ac 2"), "{args}");
         assert!(
-            args.ends_with("/tmp/s/seg%05d.m4s /tmp/s/index.m3u8"),
+            args.ends_with(
+                "init-25.mp4 -hls_segment_filename /tmp/s/seg%05d.m4s /tmp/s/ffmpeg.m3u8"
+            ),
             "{args}"
         );
 
@@ -1756,7 +1875,7 @@ mod tests {
         let args = hls_args(
             &hdr,
             &d,
-            0.0,
+            Start::Segment(0),
             Path::new("/tmp/s"),
             &HwAccel::Software.into(),
         )
@@ -1767,7 +1886,14 @@ mod tests {
         );
 
         let vaapi = HwAccel::parse("vaapi").unwrap();
-        let args = hls_args(&v, &d, 0.0, Path::new("/tmp/s"), &vaapi.into()).join(" ");
+        let args = hls_args(
+            &v,
+            &d,
+            Start::Segment(0),
+            Path::new("/tmp/s"),
+            &vaapi.into(),
+        )
+        .join(" ");
         assert!(args.starts_with(
             "-nostdin -hide_banner -loglevel error -vaapi_device /dev/dri/renderD128 -i"
         ));
@@ -1779,7 +1905,14 @@ mod tests {
         let mut caps = chrome();
         caps.video_codecs.push("hevc".into());
         let d = decide(&v, &Choice::default(), &caps);
-        let args = hls_args(&v, &d, 0.0, Path::new("/tmp/s"), &HwAccel::Software.into()).join(" ");
+        let args = hls_args(
+            &v,
+            &d,
+            Start::From(0.0),
+            Path::new("/tmp/s"),
+            &HwAccel::Software.into(),
+        )
+        .join(" ");
         assert!(args.contains("-map 0:0 -c:v copy -tag:v hvc1"), "{args}");
         assert!(!args.contains("-hls_init_time"), "{args}");
         assert_eq!(HwAccel::parse("bogus"), None);
@@ -1871,7 +2004,7 @@ mod tests {
         let args = hls_args(
             &phone,
             &d,
-            0.0,
+            Start::Segment(0),
             Path::new("/tmp/s"),
             &HwAccel::Software.into(),
         )
@@ -2025,7 +2158,7 @@ mod tests {
             ..Default::default()
         };
         let d = decide(&hdr, &lower, &chrome());
-        let args = hls_args(&hdr, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(&hdr, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
         assert!(
             args.contains("-hwaccel vulkan -hwaccel_output_format vulkan -i /media/f.mkv"),
             "{args}"
@@ -2066,7 +2199,7 @@ mod tests {
             ..Default::default()
         };
         let d = decide(&pgs, &burn, &chrome());
-        let args = hls_args(&pgs, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(&pgs, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
         assert!(!args.contains("-hwaccel"), "{args}");
         assert!(
             args.contains("overlay,libplacebo=") && !args.contains("hwdownload"),
@@ -2077,7 +2210,7 @@ mod tests {
         let mut av1 = hdr.clone();
         av1.video_codec = Some("av1".into());
         let d = decide(&av1, &lower, &chrome());
-        let args = hls_args(&av1, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(&av1, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
         assert!(
             !args.contains("-hwaccel") && args.contains(",libplacebo="),
             "{args}"
@@ -2092,7 +2225,7 @@ mod tests {
         // SDR video doesn't need it.
         let sdr = version("mkv", "hevc", &["aac"]);
         let d = decide(&sdr, &Choice::default(), &chrome());
-        let args = hls_args(&sdr, &d, 0.0, Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(&sdr, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
         assert!(
             !args.contains("libplacebo") && !args.contains("-hwaccel"),
             "{args}"
@@ -2109,7 +2242,7 @@ mod tests {
             tonemapper: Tonemapper::Tonemapx,
             ..HwAccel::Software.into()
         };
-        let args = hls_args(&hdr, &d, 0.0, Path::new("/tmp/s"), &accel).join(" ");
+        let args = hls_args(&hdr, &d, Start::Segment(0), Path::new("/tmp/s"), &accel).join(" ");
         assert!(
             args.contains("force_divisible_by=2,tonemapx=tonemap=bt2390:"),
             "{args}"

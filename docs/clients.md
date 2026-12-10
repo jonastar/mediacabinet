@@ -222,8 +222,8 @@ Capabilities a client reports:
 
 ### Timeline and sessions
 
-- **Custom player controls on every platform.** HLS uses a growing `event` playlist that can start partway into a file, so a system player would show the wrong position and duration. The apps use `offset_seconds` and `duration_seconds`, and ask for a new plan for their playback session when seeking past what's converted, as the web player does (`docs/playback-sessions.md`).
-- **A full-length playlist is planned** (`docs/streaming.md`). It removes playlist reloading and makes system controls on tvOS possible. Custom controls stay until it lands.
+- **Custom player controls on every platform.** Converted video has a full-length playlist (`full_length`, `docs/streaming.md`): the whole file, timed as the file, starting at `start_seconds`, so the apps seek in it like a file. Repackaged video still uses a growing `event` playlist that can start partway into a file, so a system player would show the wrong position and duration. For those, the apps use `offset_seconds` and `duration_seconds`, and ask for a new plan for their playback session when seeking past what's converted, as the web player does (`docs/playback-sessions.md`).
+- **System controls on tvOS** become possible once repackaged video has a full-length playlist too (`docs/streaming.md`, step 2). Custom controls stay until then.
 - **Long pauses.** A playback session lasts while the app reports progress, paused or not, and its ffmpeg stays with it. A session ends after 2 minutes without requests or reports; a 404 from any of its routes means it's gone, and apps start a new one at the same position.
 
 ### Subtitles

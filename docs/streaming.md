@@ -2,7 +2,7 @@
 
 Dec 9, 2026 · Jonas
 
-The server writes the whole HLS playlist itself as soon as a stream starts, with every segment, `#EXT-X-ENDLIST` and the full duration. ffmpeg still makes the segments. Players then stop reloading a growing playlist, see the real timeline, and can seek anywhere. System player controls also become possible (`docs/clients.md`, Timeline and sessions). Status: design. Today ffmpeg writes an `event` playlist (`hls_args` in `crates/core/src/playback.rs`).
+The server writes the whole HLS playlist itself as soon as a stream starts, with every segment, `#EXT-X-ENDLIST` and the full duration. ffmpeg still makes the segments. Players then stop reloading a growing playlist, see the real timeline, and can seek anywhere. System player controls also become possible (`docs/clients.md`, Timeline and sessions). Status: built for encoded video (`crates/core/src/hls.rs`, the jobs in `crates/server/src/transcode.rs`). Copied video still gets ffmpeg's growing `event` playlist until step 2.
 
 ## Why
 
@@ -13,13 +13,18 @@ The server writes the whole HLS playlist itself as soon as a stream starts, with
 ## How it works
 
 - **ffmpeg only makes segments.** ffmpeg has no option for this: `hls_list_size 0` keeps all finished segments, but never lists ones that don't exist yet. ffmpeg's own `index.m3u8` only tells us which segments are done, and players never see it. With `temp_file`, a segment's file only appears once it's complete.
-- **Segment requests wait** until that segment exists. A request far ahead of ffmpeg (a seek) restarts ffmpeg at that segment, with `-ss`, `-start_number k` and timestamps kept on the playlist's timeline (`-copyts` or `-output_ts_offset`), since fMP4 players read each segment's timestamps.
-- **Segment k ends at the first keyframe at or after k × N**, counting from the start of the file, not from the previous cut. Jellyfin uses the same rule (`DynamicHlsPlaylistGenerator.ComputeSegments`). Untested: whether ffmpeg's `hls_time` cutting gives exactly these cuts when copying, including after a restart with `-start_number`. Check it on real files before relying on it. If it doesn't, the segment muxer with explicit `-segment_times` is the fallback.
+- **Segment requests wait** until that segment exists, up to 20 seconds, then 503. A request ffmpeg wouldn't reach within 6 seconds at its current speed (a seek), or one before where it started, restarts ffmpeg at that segment, with `-ss`, `-start_number k` and `-output_ts_offset`. Segments from earlier runs stay. Only the latest request moves ffmpeg, so an abandoned one can't pull it back.
+- **Timestamps on the file's timeline need `movflags=+frag_discont`** on the segments (`-hls_segment_options`). Without it, `-output_ts_offset` and `-copyts` both leave each fragment's decode time (`tfdt`) counting from the run's start and put the offset in the init segment's edit list, so every run's segments claim the same times. With it, `tfdt` is the file's time and the init segments of all runs are the same, byte for byte. A run from 0 still sits about 0.1 s later than the others (ffmpeg shifts it to keep B-frame timestamps positive). Runs after it overlap it slightly and never leave a gap, which players absorb.
+- **Each run writes its own init segment** (`init-{k}.mp4`); players get the first run's.
+- **ffmpeg stops after a minute without segment requests**, as when paused, and the next request starts it again there.
+- **Segment k ends at the first keyframe at or after k × N**, counting from the start of the file, not from the previous cut. Jellyfin uses the same rule (`DynamicHlsPlaylistGenerator.ComputeSegments`). ffmpeg's `hls_time` cutting follows it when encoding, including after a restart with `-start_number`. Untested when copying: check it on real files before relying on it. If it doesn't hold, the segment muxer with explicit `-segment_times` is the fallback.
 - **`#EXT-X-TARGETDURATION`** is the longest segment rounded up. Apple's players reject a segment longer than that.
 
 ### Transcoded video
 
-Segments are a fixed length and the last one gets what's left over. `-force_key_frames "expr:gte(t,n_forced*N)"` puts a keyframe at every boundary, give or take one frame. The short first segments (`INITIAL_SEGMENT_SECONDS`) stay: the playlist lists them the same way. Nothing else is needed, so this goes first.
+Segments are a fixed length and the last one gets what's left over (or, under half a second, joins the one before). `-force_key_frames` puts a keyframe at every boundary, give or take one frame. The expression counts from where the run starts, so a restarted run forces the same boundaries. The short first segments (`INITIAL_SEGMENT_SECONDS`) stay, listed the same way, so a stream started near the beginning still starts quickly. NVENC and Quick Sync force plain I-frames unless asked for IDR frames (`-forced-idr 1`, `-forced_idr 1`), and ffmpeg only cuts at IDR frames, so without that their streams were cut every 250 frames.
+
+The main playlist's `CODECS` and `RESOLUTION` come from the init segment ffmpeg wrote, so the H.264 profile and level are what the encoder chose. `FRAME-RATE` waits for the scan to store the frame rate (step 2). Players start at `start_seconds` themselves, and `EXT-X-START` is there for players that don't.
 
 ### Copied video
 
@@ -95,8 +100,8 @@ Cutting a Breaking Bad episode at a CRA and decoding it with ffmpeg: 351 frames 
 
 Playback sessions (`docs/playback-sessions.md`) come first: restarting ffmpeg on a seek happens inside a session that outlives one ffmpeg run.
 
-1. Full-length playlists for transcoded video: forced keyframes, segment requests that wait, and restarting ffmpeg on a seek far ahead. The main playlist with its attributes and `EXT-X-START`, and the players starting from it instead of `offset_seconds`.
-2. Keyframe lists from MKV Cues and MP4 indexes at scan time, with the Cues check, and full-length playlists for copied video. First check that ffmpeg's copy cuts match the playlist on real files.
+1. Done: full-length playlists for transcoded video: forced keyframes, segment requests that wait, and restarting ffmpeg on a seek far ahead. The main playlist with its attributes and `EXT-X-START`, and the players seeking in it instead of using `offset_seconds`.
+2. Keyframe lists from MKV Cues and MP4 indexes at scan time, with the Cues check, and full-length playlists for copied video. First check that ffmpeg's copy cuts match the playlist on real files. Store the frame rate in the same pass, for `FRAME-RATE`.
 3. The open-GOP flag at scan time, and transcoding for clients that can't start on a CRA. Then seek in an x265 file in Firefox to check.
 4. Chapters: stored at scan time, in the API and the players' controls, and listed for Apple through session data.
 5. ffprobe keyframes for files without an index, in the trickplay task.

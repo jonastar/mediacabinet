@@ -317,7 +317,13 @@ async fn measure_with(
     tokio::fs::create_dir_all(&bench.dir)
         .await
         .map_err(|e| format!("can't create {}: {e}", bench.dir.display()))?;
-    let mut args = playback::hls_args(version, &decision, start, &bench.dir, accel);
+    let mut args = playback::hls_args(
+        version,
+        &decision,
+        playback::Start::From(start),
+        &bench.dir,
+        accel,
+    );
     // Only so much of the input, and progress on stdout.
     let input = args.iter().position(|a| a == "-i").unwrap_or(0);
     args.splice(input..input, ["-t".to_string(), SAMPLE_SECONDS.to_string()]);

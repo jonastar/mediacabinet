@@ -191,10 +191,11 @@ Design: `docs/playback-sessions.md`.
 
 ### Full-length playlists
 
-Design: `docs/streaming.md`. Needs playback sessions first.
+Design: `docs/streaming.md`.
 
-- [ ] Transcoded video: the server writes the whole playlist, keyframes forced at segment boundaries, segment requests wait, a seek far ahead restarts ffmpeg
-- [ ] A main playlist with one variant and its attributes (`CODECS`, `RESOLUTION`, `FRAME-RATE`, `BANDWIDTH`, `VIDEO-RANGE`), and `EXT-X-START` at the resume position in place of `offset_seconds`
+- [x] Transcoded video: the server writes the whole playlist, keyframes forced at segment boundaries, segment requests wait, a seek far ahead restarts ffmpeg, and ffmpeg stops after a minute without requests
+- [x] A main playlist with one variant and its attributes (`CODECS`, `RESOLUTION`, `BANDWIDTH`, `VIDEO-RANGE`), and `EXT-X-START` at the resume position in place of `offset_seconds`
+- [ ] `FRAME-RATE` in the main playlist: stored at scan time with the keyframe lists
 - [ ] Chapters: stored at scan time, shown in every player's controls, and listed for Apple through `EXT-X-SESSION-DATA`
 - [ ] Keyframe lists from MKV Cues and MP4 indexes at scan time, with a check for Cues that list every frame
 - [ ] Copied video: full-length playlists from the keyframe list, after checking that ffmpeg's cuts match on real files

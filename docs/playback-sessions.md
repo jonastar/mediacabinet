@@ -2,7 +2,7 @@
 
 Dec 9, 2026 · Jonas
 
-Every play gets a session, whatever the mode (direct, remux or transcode). A session is one viewing of one item on one device. It lasts through seeks, quality and audio changes and ffmpeg restarts, and it's what the player's URLs, progress reports, stats and Activity all refer to. ffmpeg becomes a job a session may have. Status: built (`crates/server/src/sessions.rs`, the session routes in `crates/server/src/api/playback.rs`, `requestPlan` in `web/src/core/session.ts` and `PlaybackSession.kt`). Stopping idle jobs waits for full-length playlists. This comes before full-length playlists (`docs/streaming.md`), which assume a session outlives one ffmpeg run.
+Every play gets a session, whatever the mode (direct, remux or transcode). A session is one viewing of one item on one device. It lasts through seeks, quality and audio changes and ffmpeg restarts, and it's what the player's URLs, progress reports, stats and Activity all refer to. ffmpeg becomes a job a session may have. Status: built (`crates/server/src/sessions.rs`, the session routes in `crates/server/src/api/playback.rs`, `requestPlan` in `web/src/core/session.ts` and `PlaybackSession.kt`). Idle jobs stop with full-length playlists (`docs/streaming.md`). This comes before full-length playlists (`docs/streaming.md`), which assume a session outlives one ffmpeg run.
 
 ## Before
 
@@ -54,7 +54,7 @@ Breaking changes are fine for now (`docs/releasing.md`), so the old routes go. T
 
 - **A session ends** on `DELETE`, a `stopped` progress report, a new session on the same device, or 2 minutes without a request or report. Players report every 10–15 seconds while open, even when paused, so a paused player keeps its session.
 - **The ffmpeg job stays throttled as today** (paused 45 segments ahead, resumed below 22) for as long as its session is alive. A long pause no longer breaks playback.
-- **Later, with full-length playlists:** a job with no segment requests for 60 s is stopped to free the CPU and GPU, and the next segment request starts it again at that segment. Until then, a paused job only holds memory.
+- **With a full-length playlist,** a job with no segment requests for 60 s is stopped to free the CPU and GPU, and the next segment request starts it again at that segment. A paused job with a growing playlist (copied video) only holds memory.
 
 ## Activity
 

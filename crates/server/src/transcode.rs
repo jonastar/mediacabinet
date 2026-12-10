@@ -8,6 +8,14 @@
 //! runs on to the end of the file.
 //!
 //! ffmpeg reports its progress on stdout (`-progress`), for the player's stats.
+//!
+//! Encoded video gets a full-length playlist (`docs/streaming.md`): the server
+//! lists every segment, and a request for one ffmpeg hasn't made waits for it.
+//! One far ahead of ffmpeg, or before where it started, starts ffmpeg again
+//! there; segments made by earlier runs stay. Copied video gets ffmpeg's own
+//! playlist, which grows as it works. A full-length playlist's ffmpeg stops
+//! after a minute without segment requests, as when paused, and starts again
+//! at the next one.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -15,7 +23,10 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
-use cabinet_core::playback::{self, Accel, Decision, HwAccel, Tonemapper, Version, VideoPlan};
+use cabinet_core::hls::{self, Layout, Variant};
+use cabinet_core::playback::{
+    self, Accel, Decision, HwAccel, Start, Tonemapper, Version, VideoPlan,
+};
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
@@ -23,11 +34,20 @@ use utoipa::ToSchema;
 
 const PAUSE_AHEAD: usize = 45;
 const RESUME_AHEAD: usize = 22;
+/// How long a request for a segment waits for ffmpeg; players ask again.
+const SEGMENT_WAIT: Duration = Duration::from_secs(20);
+/// A segment ffmpeg wouldn't reach within this many seconds starts it again there.
+const RESTART_AFTER: f64 = 6.0;
+/// A full-length playlist's ffmpeg is stopped after this long without a
+/// segment request, freeing the CPU or GPU; the next request starts it again.
+const IDLE: Duration = Duration::from_secs(60);
 
 struct Job {
     child: Child,
     dir: PathBuf,
-    /// The highest segment the player has asked for.
+    /// Set for a full-length playlist.
+    full: Option<Full>,
+    /// The segment the player asked for last.
     requested: usize,
     paused: bool,
     started: Instant,
@@ -36,6 +56,78 @@ struct Job {
     /// The program and its arguments.
     command: Vec<String>,
     progress: Arc<Mutex<Progress>>,
+}
+
+/// A full-length playlist's job: how to start ffmpeg again elsewhere, and how
+/// far the run going now has got.
+struct Full {
+    layout: Layout,
+    version: Version,
+    decision: Decision,
+    accel: Accel,
+    /// Where the player starts, for `EXT-X-START`.
+    start: f64,
+    /// The first run's first segment: its init segment is the one served.
+    first: usize,
+    variant: Variant,
+    /// The segment the run going now started at.
+    run_start: usize,
+    /// The last segment request.
+    asked_at: Instant,
+    /// ffmpeg was stopped for being idle.
+    idle: bool,
+    /// The first segment from `run_start` on that isn't there yet.
+    next: usize,
+}
+
+impl Full {
+    /// Moves `next` past the segments that are there.
+    fn advance(&mut self, dir: &Path) {
+        while self.next < self.layout.len() && dir.join(hls::segment_name(self.next)).exists() {
+            self.next += 1;
+        }
+    }
+
+    /// How far into the file the run going now has made segments.
+    fn converted_until(&self) -> f64 {
+        if self.next > self.run_start {
+            self.layout.end(self.next - 1)
+        } else {
+            self.layout.start(self.run_start)
+        }
+    }
+}
+
+/// An ffmpeg run just started.
+struct Run {
+    child: Child,
+    /// The program and its arguments.
+    command: Vec<String>,
+    progress: Arc<Mutex<Progress>>,
+}
+
+/// A file of a job, for the player.
+pub enum Served {
+    /// A playlist the server writes.
+    Text(String),
+    File(PathBuf),
+}
+
+/// Why a job's file can't be served.
+pub enum Unserved {
+    NotFound,
+    /// ffmpeg failed, or is taking too long; worth asking again.
+    Unavailable(String),
+}
+
+/// A stream started for a session.
+pub struct Started {
+    pub job: String,
+    /// What it converts with.
+    pub accel: Accel,
+    /// The playlist lists the whole file (`main.m3u8`), timed as the file;
+    /// otherwise it grows from the start asked for (`index.m3u8`).
+    pub full_length: bool,
 }
 
 /// What ffmpeg last reported, from its `-progress` blocks.
@@ -169,22 +261,21 @@ fn signal(child: &Child, sig: i32) -> bool {
     unsafe { libc::kill(pid as i32, sig) == 0 }
 }
 
-fn segment_number(name: &str) -> Option<usize> {
-    name.strip_prefix("seg")?.strip_suffix(".m4s")?.parse().ok()
-}
+use hls::segment_number;
 
-/// The segments written so far and their total size.
-fn segments_size(dir: &Path) -> (usize, u64) {
+/// The segments written so far, and the size of each.
+fn segments(dir: &Path) -> Vec<(usize, u64)> {
     std::fs::read_dir(dir)
         .map(|entries| {
             entries
                 .filter_map(|e| e.ok())
-                .filter(|e| e.file_name().to_str().and_then(segment_number).is_some())
-                .fold((0, 0), |(n, bytes), e| {
-                    (n + 1, bytes + e.metadata().map(|m| m.len()).unwrap_or(0))
+                .filter_map(|e| {
+                    let n = e.file_name().to_str().and_then(segment_number)?;
+                    Some((n, e.metadata().map(|m| m.len()).unwrap_or(0)))
                 })
+                .collect()
         })
-        .unwrap_or((0, 0))
+        .unwrap_or_default()
 }
 
 /// How long the segments in the playlist add up to; they aren't all the same length.
@@ -198,7 +289,7 @@ fn playlist_seconds(dir: &Path) -> f64 {
 }
 
 fn segments_written(dir: &Path) -> usize {
-    segments_size(dir).0
+    segments(dir).len()
 }
 
 /// Why a stream didn't start.
@@ -538,13 +629,13 @@ impl Transcoder {
 
     /// Starts ffmpeg and waits for the first segment. When ffmpeg fails before
     /// its first segment, tries again with less on the GPU, down to all on the
-    /// CPU. Returns the job's ID and what it converts with.
+    /// CPU.
     pub async fn start(
         &self,
         version: &Version,
         decision: &Decision,
         start: f64,
-    ) -> Result<(String, Accel), String> {
+    ) -> Result<Started, String> {
         // Copied video doesn't use the GPU, so there's nothing to fall back from.
         let encoding = matches!(decision.video, VideoPlan::Encode { .. });
         let codec = version.video_codec.clone().unwrap_or_default();
@@ -560,7 +651,13 @@ impl Transcoder {
         let mut error = String::new();
         for (i, accel) in attempts.iter().enumerate() {
             match self.attempt(version, decision, start, accel).await {
-                Ok(id) => return Ok((id, accel.clone())),
+                Ok((job, full_length)) => {
+                    return Ok(Started {
+                        job,
+                        accel: accel.clone(),
+                        full_length,
+                    });
+                }
                 Err(Failure::Exited(e)) if i + 1 < attempts.len() => {
                     tracing::warn!(
                         accel = accel.describe(),
@@ -578,23 +675,14 @@ impl Transcoder {
         Err(error)
     }
 
-    /// One go at starting a stream with `accel`.
-    async fn attempt(
-        &self,
-        version: &Version,
-        decision: &Decision,
-        start: f64,
-        accel: &Accel,
-    ) -> Result<String, Failure> {
-        let id = cabinet_core::apikeys::random_secret().replacen("mc_", "", 1)[..20].to_string();
-        let dir = self.dir.join(&id);
-        tokio::fs::create_dir_all(&dir)
-            .await
-            .map_err(|e| Failure::Other(e.to_string()))?;
-        let log = std::fs::File::create(dir.join("ffmpeg.log"))
-            .map_err(|e| Failure::Other(e.to_string()))?;
-        let args = playback::hls_args(version, decision, start, &dir, accel);
-        tracing::debug!(job = id, ?args, "starting ffmpeg");
+    /// Starts an ffmpeg run writing into `dir`, its log added to the job's.
+    fn spawn(&self, args: Vec<String>, dir: &Path) -> Result<Run, String> {
+        let log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("ffmpeg.log"))
+            .map_err(|e| e.to_string())?;
+        tracing::debug!(dir = %dir.display(), ?args, "starting ffmpeg");
         let mut child = Command::new(&self.ffmpeg)
             .args(["-progress", "pipe:1", "-stats_period", "1"])
             .args(&args)
@@ -603,7 +691,7 @@ impl Transcoder {
             .stderr(log)
             .kill_on_drop(true)
             .spawn()
-            .map_err(|e| Failure::Other(format!("can't run ffmpeg: {e}")))?;
+            .map_err(|e| format!("can't run ffmpeg: {e}"))?;
         let progress = Arc::new(Mutex::new(Progress::default()));
         if let Some(stdout) = child.stdout.take() {
             let progress = progress.clone();
@@ -616,12 +704,46 @@ impl Transcoder {
         }
         let mut command = vec![self.ffmpeg.to_string_lossy().into_owned()];
         command.extend(args);
+        Ok(Run {
+            child,
+            command,
+            progress,
+        })
+    }
+
+    /// One go at starting a stream with `accel`: the job's ID, and whether
+    /// its playlist is full-length.
+    async fn attempt(
+        &self,
+        version: &Version,
+        decision: &Decision,
+        start: f64,
+        accel: &Accel,
+    ) -> Result<(String, bool), Failure> {
+        let id = cabinet_core::apikeys::random_secret().replacen("mc_", "", 1)[..20].to_string();
+        let dir = self.dir.join(&id);
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| Failure::Other(e.to_string()))?;
+        let layout = playback::full_length(version, decision);
+        let first = layout.as_ref().map(|l| l.segment_at(start));
+        let run = match first {
+            Some(k) => Start::Segment(k),
+            None => Start::From(start),
+        };
+        let args = playback::hls_args(version, decision, run, &dir, accel);
+        let Run {
+            child,
+            command,
+            progress,
+        } = self.spawn(args, &dir).map_err(Failure::Other)?;
         self.jobs.lock().unwrap().insert(
             id.clone(),
             Job {
                 child,
                 dir: dir.clone(),
-                requested: 0,
+                full: None,
+                requested: first.unwrap_or(0),
                 paused: false,
                 started: Instant::now(),
                 ready_after: None,
@@ -630,13 +752,19 @@ impl Transcoder {
             },
         );
 
-        // Ready once the playlist lists a segment, or ffmpeg finished a short file.
+        // Ready once the first segment is there (a full-length playlist's
+        // own, or the first ffmpeg lists), or ffmpeg finished a short file.
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
-            let playlist = tokio::fs::read_to_string(dir.join("index.m3u8"))
-                .await
-                .unwrap_or_default();
-            let ready = playlist.contains("#EXTINF");
+            let ready = match first {
+                Some(k) => tokio::fs::try_exists(dir.join(hls::segment_name(k)))
+                    .await
+                    .unwrap_or(false),
+                None => tokio::fs::read_to_string(dir.join("index.m3u8"))
+                    .await
+                    .unwrap_or_default()
+                    .contains("#EXTINF"),
+            };
             let exited = {
                 let mut jobs = self.jobs.lock().unwrap();
                 let Some(s) = jobs.get_mut(&id) else {
@@ -647,7 +775,26 @@ impl Transcoder {
                 // empty, as when the GPU can't decode the video after all.
                 if ready && exited.is_none_or(|status| status.success()) {
                     s.ready_after = Some(s.started.elapsed());
-                    return Ok(id);
+                    if let (Some(layout), Some(k)) = (layout, first) {
+                        let init =
+                            std::fs::read(dir.join(format!("init-{k}.mp4"))).unwrap_or_default();
+                        let mut full = Full {
+                            variant: playback::hls_variant(version, decision, &init),
+                            layout,
+                            version: version.clone(),
+                            decision: decision.clone(),
+                            accel: accel.clone(),
+                            start,
+                            first: k,
+                            run_start: k,
+                            next: k,
+                            asked_at: Instant::now(),
+                            idle: false,
+                        };
+                        full.advance(&dir);
+                        s.full = Some(full);
+                    }
+                    return Ok((id, first.is_some()));
                 }
                 exited
             };
@@ -670,40 +817,163 @@ impl Transcoder {
         }
     }
 
-    /// A file of a job (`index.m3u8`, `init.mp4`, `seg00001.m4s`). Asking for
-    /// a segment may wake ffmpeg.
-    pub fn file(&self, id: &str, name: &str) -> Option<PathBuf> {
-        let allowed = name == "index.m3u8" || name == "init.mp4" || segment_number(name).is_some();
-        if !allowed {
-            return None;
+    /// A file of a job. A full-length playlist's are `main.m3u8`, `video.m3u8`,
+    /// `init.mp4` and its segments; asking for a segment waits for ffmpeg to
+    /// make it, and may start ffmpeg again there. A growing playlist's are
+    /// ffmpeg's `index.m3u8`, `init.mp4` and the segments made so far.
+    /// Asking for a segment may wake ffmpeg.
+    pub async fn file(&self, id: &str, name: &str) -> Result<Served, Unserved> {
+        let segment = segment_number(name);
+        {
+            let mut jobs = self.jobs.lock().unwrap();
+            let job = jobs.get_mut(id).ok_or(Unserved::NotFound)?;
+            match (&job.full, name, segment) {
+                (Some(full), "main.m3u8", _) => {
+                    return Ok(Served::Text(hls::main_playlist(
+                        &full.variant,
+                        full.start,
+                        "video.m3u8",
+                    )));
+                }
+                (Some(full), "video.m3u8", _) => {
+                    return Ok(Served::Text(full.layout.media_playlist(full.start)));
+                }
+                (Some(full), "init.mp4", _) => {
+                    return Ok(Served::File(
+                        job.dir.join(format!("init-{}.mp4", full.first)),
+                    ));
+                }
+                (Some(full), _, Some(k)) if k < full.layout.len() => {}
+                (None, "index.m3u8" | "init.mp4", _) => {
+                    return Ok(Served::File(job.dir.join(name)));
+                }
+                (None, _, Some(n)) => {
+                    job.requested = n;
+                    if job.paused && segments_written(&job.dir) < n + RESUME_AHEAD {
+                        resume(&job.child);
+                        job.paused = false;
+                    }
+                    return Ok(Served::File(job.dir.join(name)));
+                }
+                _ => return Err(Unserved::NotFound),
+            }
+            job.requested = segment.unwrap_or(0);
+            if let Some(full) = job.full.as_mut() {
+                full.asked_at = Instant::now();
+            }
         }
-        let mut jobs = self.jobs.lock().unwrap();
-        let job = jobs.get_mut(id)?;
-        if let Some(n) = segment_number(name) {
-            job.requested = job.requested.max(n);
-            if job.paused && segments_written(&job.dir) < job.requested + RESUME_AHEAD {
+        let k = segment.unwrap_or(0);
+        let deadline = Instant::now() + SEGMENT_WAIT;
+        loop {
+            {
+                let mut jobs = self.jobs.lock().unwrap();
+                let job = jobs.get_mut(id).ok_or(Unserved::NotFound)?;
+                let path = job.dir.join(name);
+                if path.exists() {
+                    return Ok(Served::File(path));
+                }
+                // Only the latest request moves ffmpeg: an earlier one still
+                // waiting is from a player that has moved on.
+                if job.requested == k {
+                    self.steer(job, k)?;
+                }
+            }
+            if Instant::now() > deadline {
+                return Err(Unserved::Unavailable(
+                    "ffmpeg hasn't made this part of the stream yet.".into(),
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// Gets ffmpeg on its way to segment `k` of a full-length playlist: wakes
+    /// it, or starts it again at `k` when it's far off.
+    fn steer(&self, job: &mut Job, k: usize) -> Result<(), Unserved> {
+        let Some(full) = job.full.as_mut() else {
+            return Ok(());
+        };
+        full.advance(&job.dir);
+        let exited = job.child.try_wait().ok().flatten();
+        let speed = job.progress.lock().unwrap().speed.unwrap_or(1.0).max(0.1);
+        let behind = k < full.run_start;
+        let far = (full.layout.start(k) - full.converted_until()) / speed > RESTART_AFTER;
+        let ended = exited.is_some() && k >= full.next;
+        if !(behind || far || ended || full.idle) {
+            if job.paused {
                 resume(&job.child);
                 job.paused = false;
             }
+            return Ok(());
         }
-        Some(job.dir.join(name))
+        match exited {
+            _ if full.idle => {}
+            // A run that started right here ended without it: the file ends
+            // before the playlist does, or ffmpeg can't convert this part.
+            Some(status) if full.run_start == k && status.success() => {
+                return Err(Unserved::NotFound);
+            }
+            Some(_) if full.run_start == k => {
+                let log = std::fs::read_to_string(job.dir.join("ffmpeg.log")).unwrap_or_default();
+                let last = log.trim().lines().last().unwrap_or("").to_string();
+                return Err(Unserved::Unavailable(format!(
+                    "ffmpeg couldn't convert this part: {last}"
+                )));
+            }
+            _ => {}
+        }
+        let args = playback::hls_args(
+            &full.version,
+            &full.decision,
+            Start::Segment(k),
+            &job.dir,
+            &full.accel,
+        );
+        let run = self.spawn(args, &job.dir).map_err(Unserved::Unavailable)?;
+        tracing::debug!(segment = k, "starting ffmpeg again for a seek");
+        let mut old = std::mem::replace(&mut job.child, run.child);
+        tokio::spawn(async move {
+            // A paused process still dies of SIGKILL.
+            let _ = old.start_kill();
+            let _ = old.wait().await;
+        });
+        job.paused = false;
+        job.command = run.command;
+        job.progress = run.progress;
+        job.started = Instant::now();
+        full.run_start = k;
+        full.next = k;
+        full.idle = false;
+        Ok(())
     }
 
     /// How a job is doing; the command and log only for admins.
     pub async fn stats(&self, id: &str, admin: bool) -> Option<StreamStats> {
         let (mut stats, log) = {
-            let jobs = self.jobs.lock().unwrap();
-            let job = jobs.get(id)?;
+            let mut jobs = self.jobs.lock().unwrap();
+            let job = jobs.get_mut(id)?;
             let progress = job.progress.lock().unwrap().clone();
             let command = admin.then(|| pretty_command(&job.command));
-            let (written, size) = segments_size(&job.dir);
-            let seconds = playlist_seconds(&job.dir);
+            let written = segments(&job.dir);
+            let size: u64 = written.iter().map(|(_, bytes)| bytes).sum();
+            let (seconds, converted) = match job.full.as_mut() {
+                Some(full) => {
+                    full.advance(&job.dir);
+                    let seconds = written
+                        .iter()
+                        .filter(|(k, _)| *k < full.layout.len())
+                        .map(|(k, _)| full.layout.end(*k) - full.layout.start(*k))
+                        .sum();
+                    (seconds, full.converted_until())
+                }
+                None => (playlist_seconds(&job.dir), progress.out_seconds),
+            };
             let stats = StreamStats {
                 speed: progress.speed,
                 fps: progress.fps,
                 bitrate_kbps: (seconds > 0.0).then(|| size as f64 * 8.0 / 1000.0 / seconds),
-                converted_seconds: progress.out_seconds,
-                segments_written: written,
+                converted_seconds: converted,
+                segments_written: written.len(),
                 segments_requested: job.requested,
                 throttled: job.paused,
                 finished: progress.finished,
@@ -741,7 +1011,23 @@ impl Transcoder {
                 tick.tick().await;
                 let mut jobs = this.jobs.lock().unwrap();
                 for job in jobs.values_mut() {
-                    let written = segments_written(&job.dir);
+                    // How far ffmpeg has got: a full-length playlist's run
+                    // going now, or the segments of a growing one.
+                    let written = match job.full.as_mut() {
+                        Some(full) if full.idle => continue,
+                        Some(full) if full.asked_at.elapsed() > IDLE => {
+                            // Started again by the next segment request.
+                            let _ = job.child.start_kill();
+                            full.idle = true;
+                            job.paused = false;
+                            continue;
+                        }
+                        Some(full) => {
+                            full.advance(&job.dir);
+                            full.next
+                        }
+                        None => segments_written(&job.dir),
+                    };
                     if !job.paused && written > job.requested + PAUSE_AHEAD {
                         job.paused = pause(&job.child);
                     } else if job.paused && written < job.requested + RESUME_AHEAD {
@@ -870,12 +1156,5 @@ mod tests {
             super::shell_quote("[0:0]null,scale=-2:'min(ih,1080)'"),
             "'[0:0]null,scale=-2:'\\''min(ih,1080)'\\'''"
         );
-    }
-
-    #[test]
-    fn segment_names() {
-        assert_eq!(super::segment_number("seg00012.m4s"), Some(12));
-        assert_eq!(super::segment_number("seg../x.m4s"), None);
-        assert_eq!(super::segment_number("index.m3u8"), None);
     }
 }

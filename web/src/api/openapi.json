@@ -5734,7 +5734,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "A file of a session's stream, for the plan in place (`generation`): the\nfile itself as `stream`, with range requests, or the HLS playlist, init\nsegment and segments. 404 for an older plan or a session that's gone.",
+        "summary": "A file of a session's stream, for the plan in place (`generation`): the\nfile itself as `stream`, with range requests, or the HLS playlists, init\nsegment and segments. A segment of a full-length playlist that isn't made\nyet is waited for, up to 20 seconds; 503 when it takes longer. 404 for an\nolder plan or a session that's gone.",
         "operationId": "session_file",
         "parameters": [
           {
@@ -5758,7 +5758,7 @@
           {
             "name": "file",
             "in": "path",
-            "description": "`stream`, `index.m3u8`, `init.mp4` or a segment",
+            "description": "`stream`; `main.m3u8`, `video.m3u8`, `index.m3u8`, `init.mp4` or a segment",
             "required": true,
             "schema": {
               "type": "string"
@@ -5769,6 +5769,15 @@
           "200": {},
           "206": {},
           "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -11205,6 +11214,7 @@
           "mode",
           "reasons",
           "url",
+          "full_length",
           "session_id",
           "offset_seconds",
           "start_seconds",
@@ -11231,13 +11241,17 @@
             "type": "string",
             "description": "The video encoder in use when transcoding: `software`, `vaapi`, `nvenc` or `qsv`."
           },
+          "full_length": {
+            "type": "boolean",
+            "description": "The HLS playlist lists the whole file, timed as the file, and starts\nat `start_seconds` (`EXT-X-START`): seek anywhere in it. Otherwise it\ngrows as ffmpeg works, from `offset_seconds`; to go past what's\nconverted, change the plan to start there."
+          },
           "mode": {
             "$ref": "#/components/schemas/Mode"
           },
           "offset_seconds": {
             "type": "number",
             "format": "double",
-            "description": "The stream's time 0 is this far into the file. Zero when direct: seek\nto `start_seconds` instead."
+            "description": "The stream's time 0 is this far into the file. Zero when direct or\nfull-length: seek to `start_seconds` instead."
           },
           "output": {
             "oneOf": [

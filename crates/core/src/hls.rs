@@ -129,6 +129,32 @@ impl Layout {
     }
 }
 
+/// The name of the chapter list beside the main playlist.
+pub const CHAPTERS: &str = "chapters.json";
+
+/// Chapters in Apple's JSON format for HLS ("Providing JavaScript Object
+/// Notation (JSON) chapters"): numbered from 1, each with its start and
+/// length, and its title when it has a name. The language isn't known, so
+/// it's `und`.
+pub fn apple_chapters(chapters: &[crate::playback::Chapter]) -> String {
+    let list: Vec<serde_json::Value> = chapters
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let mut entry = serde_json::json!({
+                "chapter": i + 1,
+                "start-time": c.start_seconds,
+                "duration": c.end_seconds - c.start_seconds,
+            });
+            if let Some(title) = &c.title {
+                entry["titles"] = serde_json::json!([{ "language": "und", "title": title }]);
+            }
+            entry
+        })
+        .collect();
+    serde_json::Value::Array(list).to_string()
+}
+
 /// ffmpeg's name for segment `k`.
 pub fn segment_name(k: usize) -> String {
     format!("seg{k:05}.m4s")
@@ -157,11 +183,24 @@ pub struct Variant {
 }
 
 /// The main playlist: one variant, `media` (the media playlist's name).
-/// `independent` as for [`Layout::media_playlist`].
-pub fn main_playlist(variant: &Variant, start: f64, media: &str, independent: bool) -> String {
+/// `independent` as for [`Layout::media_playlist`]. With `chapters`, it
+/// points at [`CHAPTERS`] beside it, for Apple's players.
+pub fn main_playlist(
+    variant: &Variant,
+    start: f64,
+    media: &str,
+    independent: bool,
+    chapters: bool,
+) -> String {
     let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:7\n");
     if independent {
         out.push_str("#EXT-X-INDEPENDENT-SEGMENTS\n");
+    }
+    if chapters {
+        let _ = writeln!(
+            out,
+            "#EXT-X-SESSION-DATA:DATA-ID=\"com.apple.hls.chapters\",URI=\"{CHAPTERS}\""
+        );
     }
     if start > 0.0 {
         let _ = writeln!(out, "#EXT-X-START:TIME-OFFSET={start:.3},PRECISE=YES");
@@ -267,11 +306,47 @@ mod tests {
             video_range: "SDR",
         };
         assert_eq!(
-            main_playlist(&variant, 61.5, "video.m3u8", true),
+            main_playlist(&variant, 61.5, "video.m3u8", true, false),
             "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n\
              #EXT-X-START:TIME-OFFSET=61.500,PRECISE=YES\n\
              #EXT-X-STREAM-INF:BANDWIDTH=8192000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x800,FRAME-RATE=23.976,VIDEO-RANGE=SDR\n\
              video.m3u8\n"
+        );
+    }
+
+    #[test]
+    fn points_apple_players_at_the_chapters() {
+        let variant = Variant {
+            bandwidth: 1,
+            codecs: vec![],
+            resolution: None,
+            frame_rate: None,
+            video_range: "SDR",
+        };
+        let text = main_playlist(&variant, 0.0, "video.m3u8", true, true);
+        assert!(text.contains(
+            "#EXT-X-SESSION-DATA:DATA-ID=\"com.apple.hls.chapters\",URI=\"chapters.json\"\n"
+        ));
+        let chapters = [
+            crate::playback::Chapter {
+                start_seconds: 0.0,
+                end_seconds: 500.1,
+                title: Some("Birth".into()),
+            },
+            crate::playback::Chapter {
+                start_seconds: 500.1,
+                end_seconds: 1200.5,
+                title: None,
+            },
+        ];
+        let json: serde_json::Value = serde_json::from_str(&apple_chapters(&chapters)).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!([
+                {"chapter": 1, "start-time": 0.0, "duration": 500.1,
+                 "titles": [{"language": "und", "title": "Birth"}]},
+                {"chapter": 2, "start-time": 500.1, "duration": 1200.5 - 500.1},
+            ])
         );
     }
 

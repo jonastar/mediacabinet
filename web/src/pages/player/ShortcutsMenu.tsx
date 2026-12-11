@@ -2,11 +2,20 @@ import { ChevronLeft } from './icons'
 import styles from './Player.module.css'
 
 /** The player's keys, opened from Settings or with `?`. */
-export function ShortcutsMenu({ episodes, onBack }: { episodes: boolean; onBack: () => void }) {
+export function ShortcutsMenu({
+  episodes,
+  chapters,
+  onBack,
+}: {
+  episodes: boolean
+  chapters: boolean
+  onBack: () => void
+}) {
   const keys: [string[], string][] = [
     [['Space', 'K'], 'Play or pause'],
     [['←'], 'Back 10 seconds'],
     [['→'], 'Forward 30 seconds'],
+    ...(chapters ? [[['Shift', '←', '→'], 'Previous or next chapter'] as [string[], string]] : []),
     [['↑', '↓'], 'Volume up or down'],
     [['M'], 'Mute'],
     [['F'], 'Full screen'],

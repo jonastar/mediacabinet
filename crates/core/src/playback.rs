@@ -291,6 +291,15 @@ pub struct SubtitleTrack {
     pub external: bool,
 }
 
+/// A chapter of a file, on the player's timeline.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct Chapter {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    /// None when the file only numbers it ("Chapter 3", or a time).
+    pub title: Option<String>,
+}
+
 /// A file of the item, with what's in it.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Version {
@@ -307,6 +316,8 @@ pub struct Version {
     pub hdr_format: Option<String>,
     pub audio: Vec<AudioTrack>,
     pub subtitles: Vec<SubtitleTrack>,
+    /// In order; empty unless the file has two or more.
+    pub chapters: Vec<Chapter>,
     #[serde(skip)]
     pub path: PathBuf,
     /// The video's frames per second.
@@ -522,6 +533,13 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
             .bind(file.id)
             .fetch_optional(pool)
             .await?;
+    let chapters: Vec<(f64, f64, Option<String>)> = sqlx::query_as(
+        "SELECT start_seconds, end_seconds, title FROM media_chapter
+         WHERE file_id = ? ORDER BY ordinal",
+    )
+    .bind(file.id)
+    .fetch_all(pool)
+    .await?;
     let sidecars: Vec<(i64, String, Option<String>, bool, bool)> = sqlx::query_as(
         "SELECT id, relative_path, language, is_forced, is_hearing_impaired FROM sidecar
          WHERE file_id = ? AND kind = 'subtitle' AND location = 'root' ORDER BY relative_path",
@@ -594,12 +612,77 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
         hdr_format: video.and_then(|v| v.hdr_format.clone()),
         audio,
         subtitles,
+        chapters: player_chapters(
+            &chapters,
+            file.start_seconds.unwrap_or(0.0),
+            file.duration_seconds,
+        ),
         path: Path::new(&file.root_path).join(&file.relative_path),
         frame_rate: video.and_then(|v| v.frame_rate),
         start_seconds: file.start_seconds.unwrap_or(0.0),
         open_gop: keyframes.as_ref().is_some_and(|(_, open)| *open),
         keyframes: keyframes.map(|(k, _)| crate::index::keyframes::decode(&k).into()),
     })
+}
+
+/// A file's chapters on the player's timeline, which starts at the file's
+/// start time, within its duration. Fewer than two say nothing. A first
+/// chapter that starts within a second of the start starts at 0, so one is
+/// always playing.
+fn player_chapters(
+    stored: &[(f64, f64, Option<String>)],
+    start: f64,
+    duration: Option<f64>,
+) -> Vec<Chapter> {
+    let end = duration.unwrap_or(f64::INFINITY);
+    let chapters: Vec<Chapter> = stored
+        .iter()
+        .filter_map(|(from, to, title)| {
+            let chapter = Chapter {
+                start_seconds: (from - start).max(0.0),
+                end_seconds: (to - start).min(end),
+                title: title.clone().filter(|t| !numbered_only(t)),
+            };
+            (chapter.end_seconds > chapter.start_seconds).then_some(chapter)
+        })
+        .collect();
+    if chapters.len() < 2 {
+        return Vec::new();
+    }
+    let mut chapters = chapters;
+    if chapters[0].start_seconds < 1.0 {
+        chapters[0].start_seconds = 0.0;
+    }
+    chapters
+}
+
+/// A title that only numbers the chapter: "Chapter 03", "Kapitel 3", "3",
+/// or a time like "00:12:30.000", as muxers write when there's no name.
+fn numbered_only(title: &str) -> bool {
+    let t = title.trim().to_lowercase();
+    if t.contains(':') {
+        return t
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, ':' | '.' | ','));
+    }
+    const WORDS: [&str; 10] = [
+        "chapter",
+        "chapitre",
+        "kapitel",
+        "kapittel",
+        "capitolo",
+        "capítulo",
+        "capitulo",
+        "hoofdstuk",
+        "rozdział",
+        "глава",
+    ];
+    let rest = WORDS
+        .iter()
+        .find_map(|w| t.strip_prefix(w))
+        .unwrap_or(&t)
+        .trim_start_matches([' ', '.', '#']);
+    !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
 }
 
 /// A sidecar subtitle's file, if it's known and next to its video.
@@ -1744,6 +1827,7 @@ mod tests {
             start_seconds: 0.0,
             keyframes: None,
             open_gop: false,
+            chapters: Vec::new(),
         }
     }
 
@@ -1856,6 +1940,61 @@ mod tests {
         };
         let d = decide(&version("mp4", "h264", &["aac", "aac"]), &choice, &chrome());
         assert_eq!((d.mode, d.audio), (Mode::Remux, Some((2, false))));
+    }
+
+    #[test]
+    fn chapters_on_the_players_timeline() {
+        let stored = [
+            (0.5, 300.023, Some("Chapter 01".to_string())),
+            (300.023, 900.023, Some("The Heist".to_string())),
+            (900.023, 2000.0, None),
+        ];
+        assert_eq!(
+            player_chapters(&stored, 0.023, Some(1500.0)),
+            [
+                Chapter {
+                    start_seconds: 0.0,
+                    end_seconds: 300.0,
+                    title: None
+                },
+                Chapter {
+                    start_seconds: 300.0,
+                    end_seconds: 900.0,
+                    title: Some("The Heist".into())
+                },
+                Chapter {
+                    start_seconds: 900.0,
+                    end_seconds: 1500.0,
+                    title: None
+                },
+            ]
+        );
+        // One chapter, or one left within the file, says nothing.
+        assert_eq!(player_chapters(&stored[..1], 0.0, None), []);
+        assert_eq!(player_chapters(&stored, 0.0, Some(250.0)), []);
+    }
+
+    #[test]
+    fn titles_that_only_number_the_chapter() {
+        for title in [
+            "Chapter 01",
+            "chapter 1",
+            "Kapitel 3",
+            "Chapter #4",
+            "07",
+            "00:12:30.000",
+            "1:05",
+        ] {
+            assert!(numbered_only(title), "{title}");
+        }
+        for title in [
+            "Chapter One",
+            "Opening Credits",
+            "Part 2",
+            "Chapter 3: The End",
+        ] {
+            assert!(!numbered_only(title), "{title}");
+        }
     }
 
     #[test]

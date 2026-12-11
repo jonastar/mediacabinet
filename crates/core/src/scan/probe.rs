@@ -32,6 +32,16 @@ pub struct Probe {
     /// Where the file's timestamps start; ffmpeg's `-ss` counts from here.
     pub start_seconds: Option<f64>,
     pub streams: Vec<Stream>,
+    /// In order, each longer than nothing; on the file's timeline.
+    pub chapters: Vec<Chapter>,
+}
+
+/// A chapter as the file has it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Chapter {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -81,6 +91,7 @@ impl Prober {
                 "json",
                 "-show_format",
                 "-show_streams",
+                "-show_chapters",
             ])
             .arg(path)
             .kill_on_drop(true);
@@ -108,7 +119,30 @@ pub fn parse(json: &[u8]) -> Result<Probe, serde_json::Error> {
         duration_seconds: format.duration.and_then(|d| d.parse().ok()),
         start_seconds: format.start_time.and_then(|d| d.parse().ok()),
         streams: raw.streams.into_iter().filter_map(stream).collect(),
+        chapters: chapters(raw.chapters),
     })
+}
+
+fn chapters(raw: Vec<RawChapter>) -> Vec<Chapter> {
+    let mut out: Vec<Chapter> = raw
+        .into_iter()
+        .filter_map(|c| {
+            let start: f64 = c.start_time?.parse().ok()?;
+            let end: f64 = c.end_time?.parse().ok()?;
+            let title = c
+                .tags
+                .get("title")
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty());
+            (start.is_finite() && end > start).then_some(Chapter {
+                start_seconds: start,
+                end_seconds: end,
+                title,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.start_seconds.total_cmp(&b.start_seconds));
+    out
 }
 
 fn stream(raw: RawStream) -> Option<Stream> {
@@ -192,6 +226,16 @@ struct RawProbe {
     #[serde(default)]
     streams: Vec<RawStream>,
     format: Option<RawFormat>,
+    #[serde(default)]
+    chapters: Vec<RawChapter>,
+}
+
+#[derive(Deserialize)]
+struct RawChapter {
+    start_time: Option<String>,
+    end_time: Option<String>,
+    #[serde(default)]
+    tags: HashMap<String, String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -261,6 +305,32 @@ mod tests {
         assert_eq!(probe.streams[1].channels, Some(6));
         assert_eq!(probe.streams[1].frame_rate, None);
         assert!(probe.streams[2].is_forced && !probe.streams[2].is_default);
+    }
+
+    #[test]
+    fn reads_chapters_in_order() {
+        let json = br#"{"streams": [], "chapters": [
+            {"id": 1, "start_time": "600.000000", "end_time": "1200.500000", "tags": {"title": " Middle "}},
+            {"id": 0, "start_time": "0.000000", "end_time": "600.000000", "tags": {"title": ""}},
+            {"id": 2, "start_time": "1200.500000", "end_time": "1200.500000"},
+            {"id": 3, "start_time": "1300.000000"}
+        ]}"#;
+        let chapters = parse(json).unwrap().chapters;
+        assert_eq!(
+            chapters,
+            [
+                Chapter {
+                    start_seconds: 0.0,
+                    end_seconds: 600.0,
+                    title: None
+                },
+                Chapter {
+                    start_seconds: 600.0,
+                    end_seconds: 1200.5,
+                    title: Some("Middle".into())
+                },
+            ]
+        );
     }
 
     #[test]

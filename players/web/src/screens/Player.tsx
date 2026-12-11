@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { rememberFailures } from '@core/caps'
+import { chapterAt, chapterName, nextChapter, previousChapter } from '@core/chapters'
 import { episodeLine } from '@core/episode'
 import { clock } from '@core/labels'
 import { PlaybackSession } from '@core/session'
@@ -182,6 +183,13 @@ export function Player({
   const position = playback ? playback.position() : 0
   const duration = playback ? playback.duration() : 0
   const percent = duration > 0 ? Math.min(100, (position / duration) * 100) : 0
+  const chapters = plan?.version.chapters ?? []
+  const chapter = chapterAt(chapters, position)
+  const toChapter = (target: number | null) => {
+    if (playback && target !== null) {
+      playback.seekTo(target)
+    }
+  }
 
   const nearEnd = duration > 0 && position > 0 && duration - position <= UP_NEXT_SECONDS
   const upNext = next && !dismissed && (ended || nearEnd) ? next : null
@@ -380,12 +388,23 @@ export function Player({
         <div className="timeline-target" onClick={seekToClick}>
           <div className="timeline">
             <div className="timeline-played" style={{ width: `${percent}%` }} />
+            {duration > 0 &&
+              chapters
+                .slice(1)
+                .map((c) => (
+                  <span
+                    key={c.start_seconds}
+                    className="timeline-chapter"
+                    style={{ left: `${(c.start_seconds / duration) * 100}%` }}
+                  />
+                ))}
           </div>
         </div>
         <div className="controls-row">
           <span>
             {playback?.paused() ? 'Paused · ' : ''}
             {clock(position)} / {clock(duration)}
+            {chapter >= 0 && <span className="muted"> · {chapterName(chapters, chapter)}</span>}
           </span>
           {plan && <span className="muted">{MODE_LABEL[plan.mode]}</span>}
         </div>
@@ -399,6 +418,19 @@ export function Player({
             </button>
             <button onClick={() => playback.seekBy(-SEEK_STEP)}>Back 10</button>
             <button onClick={() => playback.seekBy(SEEK_STEP)}>Forward 10</button>
+            {chapters.length > 0 && (
+              <>
+                <button onClick={() => toChapter(previousChapter(chapters, position))}>
+                  Previous chapter
+                </button>
+                <button
+                  disabled={nextChapter(chapters, position) === null}
+                  onClick={() => toChapter(nextChapter(chapters, position))}
+                >
+                  Next chapter
+                </button>
+              </>
+            )}
             <span className="spacer" />
             {plan && (
               <button data-first={focusTracks ? '' : undefined} onClick={() => setOverlay('panel')}>

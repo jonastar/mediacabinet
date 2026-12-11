@@ -9,6 +9,7 @@ import {
 import { useApi } from '../api/useApi'
 import { ReportDialog } from '../components/ReportProblem'
 import { playbackCaps } from '../core/caps'
+import { chapterAt, chapterName, nextChapter, previousChapter } from '../core/chapters'
 import { clock } from '../core/labels'
 import { requestPlan } from '../core/session'
 import { needsNewStream } from '../core/tracks'
@@ -18,6 +19,7 @@ import { EpisodeDrawer } from './player/EpisodeDrawer'
 import * as Icon from './player/icons'
 import { Meter } from './player/meter'
 import { AudioMenu } from './player/AudioMenu'
+import { ChaptersMenu } from './player/ChaptersMenu'
 import { QualityMenu } from './player/QualityMenu'
 import { SettingsMenu } from './player/SettingsMenu'
 import { SubtitlesMenu } from './player/SubtitlesMenu'
@@ -48,7 +50,7 @@ function statsWereOpen(): boolean {
 /** How much the up and down keys change the volume. */
 const VOLUME_STEP = 0.05
 
-type Menu = 'quality' | 'audio' | 'subtitles' | 'settings' | 'shortcuts'
+type Menu = 'quality' | 'audio' | 'subtitles' | 'chapters' | 'settings' | 'shortcuts'
 
 function title(plan: PlayPlan) {
   const c = plan.context
@@ -247,6 +249,8 @@ export function PlayerPage({ id }: { id: number }) {
   const offset = plan?.offset_seconds ?? 0
   const duration = plan?.version.duration_seconds ?? offset + videoDuration
   const position = scrub ?? restartingAt ?? offset + time
+  const chapters = plan?.version.chapters ?? []
+  const chapter = chapterAt(chapters, position)
   const next = plan?.context.next ?? null
   const seriesId = plan?.context.kind === 'episode' ? (plan.context.series_id ?? null) : null
   const hasEpisodes = seriesId !== null
@@ -445,6 +449,21 @@ export function PlayerPage({ id }: { id: number }) {
         }
       },
     }
+    // Shift with an arrow steps between chapters.
+    const step =
+      e.shiftKey && e.key === 'ArrowLeft'
+        ? previousChapter(chapters, now())
+        : e.shiftKey && e.key === 'ArrowRight'
+          ? nextChapter(chapters, now())
+          : undefined
+    if (step !== undefined) {
+      e.preventDefault()
+      wake()
+      if (step !== null) {
+        seek(step)
+      }
+      return
+    }
     const action = keys[e.key]
     if (action) {
       e.preventDefault()
@@ -591,6 +610,16 @@ export function PlayerPage({ id }: { id: number }) {
             />
           )}
           {plan && menu === 'audio' && <AudioMenu plan={plan} choice={choice} onChange={change} />}
+          {menu === 'chapters' && (
+            <ChaptersMenu
+              chapters={chapters}
+              position={position}
+              onSeek={(seconds) => {
+                setMenu(null)
+                seek(seconds)
+              }}
+            />
+          )}
           {plan && menu === 'subtitles' && (
             <SubtitlesMenu
               plan={plan}
@@ -617,7 +646,11 @@ export function PlayerPage({ id }: { id: number }) {
           )}
 
           {menu === 'shortcuts' && (
-            <ShortcutsMenu episodes={hasEpisodes} onBack={() => setMenu('settings')} />
+            <ShortcutsMenu
+              episodes={hasEpisodes}
+              chapters={chapters.length > 0}
+              onBack={() => setMenu('settings')}
+            />
           )}
 
           <div className={styles.timeline}>
@@ -632,6 +665,13 @@ export function PlayerPage({ id }: { id: number }) {
                 />
               )}
               <div className={styles.played} style={{ width: pct(position) }} />
+              {chapters.slice(1).map((c) => (
+                <span
+                  key={c.start_seconds}
+                  className={styles.chapterMark}
+                  style={{ left: pct(c.start_seconds) }}
+                />
+              ))}
             </div>
             <input
               type="range"
@@ -641,7 +681,10 @@ export function PlayerPage({ id }: { id: number }) {
               step={1}
               value={Math.floor(position)}
               aria-label="Position"
-              aria-valuetext={`${clock(position)} of ${clock(duration)}`}
+              aria-valuetext={
+                `${clock(position)} of ${clock(duration)}` +
+                (chapter >= 0 ? `, ${chapterName(chapters, chapter)}` : '')
+              }
               onChange={(e) => setScrub(Number(e.target.value))}
               onPointerUp={commitScrub}
               onKeyUp={commitScrub}
@@ -698,6 +741,20 @@ export function PlayerPage({ id }: { id: number }) {
               <span className={styles.time}>
                 <b>{clock(position)}</b> <span>/ {clock(duration)}</span>
               </span>
+              {chapter >= 0 && (
+                <button
+                  type="button"
+                  className={`${styles.textButton} ${styles.chapterButton}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menu === 'chapters'}
+                  data-menu="chapters"
+                  aria-label={`Chapter: ${chapterName(chapters, chapter)}`}
+                  onClick={() => toggleMenu('chapters')}
+                >
+                  <span className={styles.chapterName}>{chapterName(chapters, chapter)}</span>
+                  <Icon.ChevronUp />
+                </button>
+              )}
               {speed !== 1 && <span className={styles.speedBadge}>{speed}×</span>}
             </div>
             <div className={styles.group}>

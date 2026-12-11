@@ -2645,6 +2645,15 @@ export interface components {
             /** @description The candidate's page at its provider, to check it against. */
             url?: string | null;
         };
+        /** @description A chapter of a file, on the player's timeline. */
+        Chapter: {
+            /** Format: double */
+            end_seconds: number;
+            /** Format: double */
+            start_seconds: number;
+            /** @description None when the file only numbers it ("Chapter 3", or a time). */
+            title?: string | null;
+        };
         /** @description What the provider says about the settings, without anyone signing in. */
         CheckReport: {
             /** @description The issuer as the provider names itself, if it was found. */
@@ -5079,6 +5088,8 @@ export interface components {
         /** @description A file of the item, with what's in it. */
         Version: {
             audio: components["schemas"]["AudioTrack"][];
+            /** @description In order; empty unless the file has two or more. */
+            chapters: components["schemas"]["Chapter"][];
             /** @description `mp4`, `webm`, `mkv`, or ffprobe's own name for anything else. */
             container?: string | null;
             /** Format: double */

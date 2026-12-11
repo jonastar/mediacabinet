@@ -206,6 +206,15 @@ data class Candidate(
     val url: String? = null,
 )
 
+/** A chapter of a file, on the player's timeline. */
+@Serializable
+data class Chapter(
+    @SerialName("end_seconds") val endSeconds: Double,
+    @SerialName("start_seconds") val startSeconds: Double,
+    /** None when the file only numbers it ("Chapter 3", or a time). */
+    val title: String? = null,
+)
+
 /** What the provider says about the settings, without anyone signing in. */
 @Serializable
 data class CheckReport(
@@ -2967,6 +2976,8 @@ data class UserUpdate(
 @Serializable
 data class Version(
     val audio: List<AudioTrack> = emptyList(),
+    /** In order; empty unless the file has two or more. */
+    val chapters: List<Chapter> = emptyList(),
     /** `mp4`, `webm`, `mkv`, or ffprobe's own name for anything else. */
     val container: String? = null,
     @SerialName("duration_seconds") val durationSeconds: Double? = null,

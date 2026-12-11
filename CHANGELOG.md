@@ -12,9 +12,11 @@ Details belong in the commit, docs or API reference.
 
 - Converted and repackaged video have a full-length timeline: seek anywhere in it without restarting playback, and the player shows the real duration from the start. Repackaged TS and M2TS files don't yet.
 - API: a converted or repackaged stream's plan has `full_length` and a `main.m3u8` URL listing the whole file, timed as the file, with `offset_seconds` 0; seek in it rather than asking for a new plan. Repackaged files without a keyframe index (TS, M2TS) keep the growing `index.m3u8`.
+- Chapters in the player: marks on the timeline, the chapter playing next to the time, a list to jump to one, and Shift+←/→ for the previous or next. Apple's players get them through the stream too.
+- API: each version lists its `chapters` (start, end and title; no title when the file only numbers them).
 - Seeking in repackaged open-GOP video (most x265 encodes, a few H.264 ones) no longer stalls in Firefox before 164, or in Chrome before 149 for H.264: those browsers get it converted.
 - API: a player lists the video codecs whose open-GOP keyframes it can start on in `open_gop` of its capabilities; repackaged open-GOP video of other codecs is converted.
-- Upgrading probes every file again for its frame rate, and indexes it, to read where its video can be cut and whether it's open GOP; the first scan after it takes longer.
+- Upgrading probes every file again for its frame rate and chapters, and indexes it, to read where its video can be cut and whether it's open GOP; the first scan after it takes longer.
 - Scans finish sooner: where each video can be cut is read afterwards by a new Video index task, under Manage → Tasks. API: `index` is a task kind, and `POST /tasks/run` takes it.
 - With NVENC or Quick Sync, converted streams start sooner: the first segments are one second long, as with other encoders.
 - Every play is a playback session, direct or converted: Activity shows one entry per viewing on each device, with its own bitrate, and a long pause no longer ends a converted stream.

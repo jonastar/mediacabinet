@@ -7350,6 +7350,31 @@
           }
         }
       },
+      "Chapter": {
+        "type": "object",
+        "description": "A chapter of a file, on the player's timeline.",
+        "required": [
+          "start_seconds",
+          "end_seconds"
+        ],
+        "properties": {
+          "end_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "start_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None when the file only numbers it (\"Chapter 3\", or a time)."
+          }
+        }
+      },
       "CheckReport": {
         "type": "object",
         "description": "What the provider says about the settings, without anyone signing in.",
@@ -14804,7 +14829,8 @@
           "file_name",
           "size",
           "audio",
-          "subtitles"
+          "subtitles",
+          "chapters"
         ],
         "properties": {
           "audio": {
@@ -14812,6 +14838,13 @@
             "items": {
               "$ref": "#/components/schemas/AudioTrack"
             }
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chapter"
+            },
+            "description": "In order; empty unless the file has two or more."
           },
           "container": {
             "type": [

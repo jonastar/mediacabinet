@@ -252,6 +252,28 @@
 }
 
 /* What can be played without waiting: buffered, or converted by the server. */
+/* A gap in the track where a chapter starts. */
+.chapterMark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+/* The chapter playing, next to the time; opens the chapter list. */
+.chapterButton {
+  max-width: 280px;
+  margin-left: 4px;
+  color: var(--text-secondary);
+}
+
+.chapterName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .loaded {
   position: absolute;
   top: 0;
@@ -405,7 +427,8 @@
 }
 
 .menuAudio,
-.menuSubtitles {
+.menuSubtitles,
+.menuChapters {
   right: var(--menu-right, 0);
   width: 320px;
 }

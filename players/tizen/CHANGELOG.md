@@ -9,4 +9,5 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 ## 2026.1.0 (unreleased)
 
 - The first release.
+- Chapters in the player: marks on the timeline, the chapter playing next to the time, and previous and next chapter buttons.
 - Each release is on GitHub as an unsigned `.wgt`, to sign for your own TV.

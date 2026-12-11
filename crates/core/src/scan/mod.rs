@@ -26,12 +26,12 @@ use crate::events;
 use plan::{Existing, MatchKind, Plan};
 
 pub use hash::partial_hash;
-pub use probe::{Probe, ProbeError, Prober, Stream};
+pub use probe::{Chapter, Probe, ProbeError, Prober, Stream};
 pub use service::{Phase, ScanProgress, ScanService};
 
 /// What the probe reads. Raising it probes every file again at the next scan:
-/// do that when the probe reads something new.
-pub const PROBE_VERSION: i64 = 1;
+/// do that when the probe reads something new. 2: chapters.
+pub const PROBE_VERSION: i64 = 2;
 pub(crate) use service::{finish_task, run_task};
 pub(crate) use walk::identity;
 pub use walk::{Found, Walk, canonical, is_sidecar, is_video, relative_path, stat, walk};
@@ -420,6 +420,23 @@ async fn save_probe(pool: &SqlitePool, file_id: i64, probe: &Probe) -> Result<()
         .bind(file_id)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM media_chapter WHERE file_id = ?")
+        .bind(file_id)
+        .execute(&mut *tx)
+        .await?;
+    for (ordinal, c) in probe.chapters.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO media_chapter (file_id, ordinal, start_seconds, end_seconds, title)
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(file_id)
+        .bind(ordinal as i64)
+        .bind(c.start_seconds)
+        .bind(c.end_seconds)
+        .bind(&c.title)
+        .execute(&mut *tx)
+        .await?;
+    }
     for s in &probe.streams {
         sqlx::query(
             "INSERT INTO media_stream

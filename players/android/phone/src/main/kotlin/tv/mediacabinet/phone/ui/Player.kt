@@ -29,6 +29,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -49,7 +52,10 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +66,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
+import tv.mediacabinet.core.api.Chapter
+import tv.mediacabinet.core.playback.chapterAt
+import tv.mediacabinet.core.playback.chapterName
+import tv.mediacabinet.core.playback.nextChapter
+import tv.mediacabinet.core.playback.previousChapter
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.modifiers.resizeWithContentScale
 import androidx.media3.ui.compose.state.rememberPresentationState
@@ -168,6 +179,7 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
                 playing = state.playing,
                 position = scrubbing ?: position,
                 duration = session.duration(),
+                chapters = state.plan?.version?.chapters.orEmpty(),
                 onBack = { model.back() },
                 onToggle = {
                     session.togglePause()
@@ -175,6 +187,10 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
                 },
                 onSkip = { seconds ->
                     session.seekBy(seconds)
+                    touched()
+                },
+                onSeekTo = { seconds ->
+                    session.seekTo(seconds)
                     touched()
                 },
                 onScrub = { scrubbing = it },
@@ -195,9 +211,11 @@ private fun Controls(
     playing: Boolean,
     position: Double,
     duration: Double,
+    chapters: List<Chapter>,
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onSkip: (Double) -> Unit,
+    onSeekTo: (Double) -> Unit,
     onScrub: (Double) -> Unit,
     onScrubEnd: () -> Unit,
 ) {
@@ -234,6 +252,19 @@ private fun Controls(
                 }
                 SkipButton("−10", "Back 10 seconds") { onSkip(-SKIP_SECONDS) }
                 SkipButton("+10", "Forward 10 seconds") { onSkip(SKIP_SECONDS) }
+                if (chapters.isNotEmpty()) {
+                    IconButton(onClick = { previousChapter(chapters, position)?.let(onSeekTo) }, modifier = Modifier.size(48.dp)) {
+                        Icon(SkipPreviousIcon, contentDescription = "Previous chapter", tint = Color.White)
+                    }
+                    val next = nextChapter(chapters, position)
+                    IconButton(onClick = { next?.let(onSeekTo) }, enabled = next != null, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            SkipNextIcon,
+                            contentDescription = "Next chapter",
+                            tint = if (next != null) Color.White else Palette.textSecondary,
+                        )
+                    }
+                }
                 Text(
                     "${clock(position)} / ${clock(duration)}",
                     color = Color.White,
@@ -241,20 +272,53 @@ private fun Controls(
                     fontSize = 13.sp,
                     modifier = Modifier.padding(start = Tokens.Space.space8.dp),
                 )
+                val chapter = chapterAt(chapters, position)
+                if (chapter >= 0) {
+                    Text(
+                        chapterName(chapters, chapter),
+                        color = Palette.textSecondary,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = Tokens.Space.space8.dp),
+                    )
+                }
             }
-            Slider(
-                value = position.toFloat(),
-                onValueChange = { onScrub(it.toDouble()) },
-                onValueChangeFinished = onScrubEnd,
-                valueRange = 0f..duration.toFloat().coerceAtLeast(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = Palette.accent,
-                    activeTrackColor = Palette.accent,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                ),
-            )
+            Timeline(position, duration, chapters, onScrub, onScrubEnd)
         }
     }
+}
+
+/** The slider, its track drawn with a gap where each chapter starts. */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Timeline(
+    position: Double,
+    duration: Double,
+    chapters: List<Chapter>,
+    onScrub: (Double) -> Unit,
+    onScrubEnd: () -> Unit,
+) {
+    val end = duration.toFloat().coerceAtLeast(1f)
+    Slider(
+        value = position.toFloat(),
+        onValueChange = { onScrub(it.toDouble()) },
+        onValueChangeFinished = onScrubEnd,
+        valueRange = 0f..end,
+        colors = SliderDefaults.colors(thumbColor = Palette.accent),
+        track = { state ->
+            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+                val y = size.height / 2
+                val played = size.width * ((state.value - state.valueRange.start) / end).coerceIn(0f, 1f)
+                drawLine(Color.White.copy(alpha = 0.25f), Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
+                drawLine(Palette.accent, Offset(0f, y), Offset(played, y), size.height, StrokeCap.Round)
+                for (chapter in chapters.drop(1)) {
+                    val x = size.width * (chapter.startSeconds.toFloat() / end)
+                    drawLine(Color.Black.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -316,6 +380,34 @@ private fun FullScreen() {
 }
 
 /** Material's pause icon, which the core icon set leaves out. */
+private val SkipPreviousIcon: ImageVector = ImageVector.Builder("SkipPrevious", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = SolidColor(Color.White)) {
+        moveTo(6f, 6f)
+        horizontalLineToRelative(2f)
+        verticalLineToRelative(12f)
+        horizontalLineTo(6f)
+        close()
+        moveTo(9.5f, 12f)
+        lineToRelative(8.5f, 6f)
+        verticalLineTo(6f)
+        close()
+    }
+}.build()
+
+private val SkipNextIcon: ImageVector = ImageVector.Builder("SkipNext", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = SolidColor(Color.White)) {
+        moveTo(6f, 18f)
+        lineToRelative(8.5f, -6f)
+        lineTo(6f, 6f)
+        close()
+        moveTo(16f, 6f)
+        verticalLineToRelative(12f)
+        horizontalLineToRelative(2f)
+        verticalLineTo(6f)
+        close()
+    }
+}.build()
+
 private val PauseIcon: ImageVector = ImageVector.Builder("Pause", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = SolidColor(Color.White)) {
         moveTo(6f, 19f)

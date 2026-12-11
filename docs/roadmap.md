@@ -196,7 +196,7 @@ Design: `docs/streaming.md`.
 - [x] Transcoded video: the server writes the whole playlist, keyframes forced at segment boundaries, segment requests wait, a seek far ahead restarts ffmpeg, and ffmpeg stops after a minute without requests
 - [x] A main playlist with one variant and its attributes (`CODECS`, `RESOLUTION`, `BANDWIDTH`, `VIDEO-RANGE`), and `EXT-X-START` at the resume position in place of `offset_seconds`
 - [x] `FRAME-RATE` in the main playlist: stored at scan time with the keyframe lists
-- [ ] Chapters: stored at scan time, shown in every player's controls, and listed for Apple through `EXT-X-SESSION-DATA`
+- [x] Chapters: stored at scan time, shown in every player's controls, and listed for Apple through `EXT-X-SESSION-DATA`
 - [x] Keyframe lists from MKV Cues and MP4 indexes at scan time, with a check for Cues that list every frame
 - [x] Copied video: full-length playlists from the keyframe list, cut by the server (ffmpeg's cuts didn't match)
 - [ ] Dolby Vision's own codec string (`dvh1…`) and `SUPPLEMENTAL-CODECS` for copied Dolby Vision

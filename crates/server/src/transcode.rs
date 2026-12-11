@@ -869,7 +869,8 @@ impl Transcoder {
     }
 
     /// A file of a job. A full-length playlist's are `main.m3u8`, `video.m3u8`,
-    /// `init.mp4` and its segments; asking for a segment waits for ffmpeg to
+    /// `chapters.json` when the file has chapters, `init.mp4` and its
+    /// segments; asking for a segment waits for ffmpeg to
     /// make it, and may start ffmpeg again there. A growing playlist's are
     /// ffmpeg's `index.m3u8`, `init.mp4` and the segments made so far.
     /// Asking for a segment may wake ffmpeg.
@@ -885,7 +886,11 @@ impl Transcoder {
                         full.start,
                         "video.m3u8",
                         full.independent(),
+                        !full.version.chapters.is_empty(),
                     )));
+                }
+                (Some(full), hls::CHAPTERS, _) if !full.version.chapters.is_empty() => {
+                    return Ok(Served::Text(hls::apple_chapters(&full.version.chapters)));
                 }
                 (Some(full), "video.m3u8", _) => {
                     return Ok(Served::Text(

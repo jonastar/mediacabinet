@@ -511,6 +511,7 @@ input:focus {
 }
 
 .timeline {
+  position: relative;
   height: 8px;
   overflow: hidden;
   background: rgba(255, 255, 255, 0.2);
@@ -520,6 +521,16 @@ input:focus {
 .timeline-played {
   height: 100%;
   background: token(color.accent);
+}
+
+/* A gap where a chapter starts. */
+.timeline-chapter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+  background: rgba(0, 0, 0, 0.7);
 }
 
 .controls-row {

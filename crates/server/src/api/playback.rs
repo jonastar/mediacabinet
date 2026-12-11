@@ -423,6 +423,8 @@ pub async fn session_file(
             counter.fetch_add(bytes.len() as u64, Ordering::Relaxed);
             let (content_type, cache) = if file.ends_with(".m3u8") {
                 ("application/vnd.apple.mpegurl", "no-cache")
+            } else if file.ends_with(".json") {
+                ("application/json", "no-cache")
             } else {
                 ("video/mp4", "private, max-age=3600")
             };

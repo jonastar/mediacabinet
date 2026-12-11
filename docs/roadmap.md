@@ -213,6 +213,7 @@ Designs: `docs/tasks.md`, `docs/activity.md`.
 - [x] Task outcomes and task-scoped logs (tracing span per task)
 - [x] Heavy lane: one task at a time, waits while transcodes run
 - [x] Thumbnails task
+- [x] Index task: keyframes and open GOP read after the scan, with probe and index versions instead of migrations that probe again
 - [ ] Trickplay task
 - [ ] Storage settings: artwork quality and generated thumbnails, each can be turned off (default: high quality, thumbnails on; `docs/metadata-storage.md`)
 - [x] UI: Tasks tab in Manage and task inspector

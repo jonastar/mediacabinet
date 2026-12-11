@@ -140,6 +140,7 @@ pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedul
             ..schedule(Kind::MetadataRefresh, Some(s.metadata))
         },
         schedule(Kind::Artwork, Some(s.artwork)),
+        schedule(Kind::Index, None),
         schedule(Kind::Thumbnails, None),
         schedule(Kind::TranscodeBenchmark, None),
     ];
@@ -151,8 +152,8 @@ pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedul
 
 #[derive(Deserialize, ToSchema)]
 pub struct RunTasks {
-    /// `scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or
-    /// `transcode_benchmark`.
+    /// `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`
+    /// or `transcode_benchmark`.
     kind: String,
 }
 
@@ -181,7 +182,7 @@ pub async fn run(
     let kind = Kind::parse(&body.kind)
         .ok_or_else(|| ApiError::BadRequest("There's no task of that kind.".into()))?;
     let ids = match kind {
-        Kind::Scan => "SELECT id FROM library_root ORDER BY id",
+        Kind::Scan | Kind::Index => "SELECT id FROM library_root ORDER BY id",
         Kind::MetadataRefresh => {
             if !state.provider.is_configured() {
                 return Err(ApiError::Unavailable(
@@ -205,6 +206,11 @@ pub async fn run(
     for id in &ids {
         if kind == Kind::Scan {
             state.scans.request(*id, Trigger::Manual).await?;
+        } else if kind == Kind::Index {
+            state
+                .tasks
+                .request(kind, Scope::Root(*id), Trigger::Manual)
+                .await?;
         } else {
             state
                 .tasks

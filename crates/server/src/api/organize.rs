@@ -12,6 +12,7 @@ use cabinet_core::organize::{
 };
 use cabinet_core::parse::parse;
 use cabinet_core::refs::{self, ItemRef, Position};
+use cabinet_core::tasks::Trigger;
 use serde::Deserialize;
 use utoipa::ToSchema;
 
@@ -130,6 +131,9 @@ pub async fn import_file(
         },
     )
     .await?;
+    if !body.dry_run {
+        cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
+    }
     Ok(Json(result))
 }
 
@@ -224,6 +228,9 @@ pub async fn import(
         },
     )
     .await?;
+    if !body.dry_run {
+        cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
+    }
     Ok(Json(result))
 }
 

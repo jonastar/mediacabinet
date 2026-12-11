@@ -51,6 +51,14 @@ Two lanes, no general worker pool:
 - Still to do: old finished tasks are pruned after a retention period (30 days, keeping the last run per kind and scope regardless).
 - Generated files (thumbnails, trickplay) live in the data directory keyed by file id; whether one exists is checked on disk or from a table keyed by file, never a "done" flag on the task.
 
+## Scan, probe and index
+
+- A scan finds a root's files and keeps their identity, attaches sidecars, probes new and changed files with ffprobe (streams, duration, frame rate), then matches. Matching needs the probe: it uses durations for multi-part episodes and a new movie's runtime.
+- What takes longer to read from inside a file, and playback can do without, is the `index` kind, on a root (`crates/core/src/index/`). Today that's where each file's video can be cut and whether it's open GOP (`docs/streaming.md`). It's in the light lane, a few reads at once, and can be cancelled. Its outcome counts the files indexed, those with a keyframe list, and those that are open GOP.
+- A scan asks for it after probing, so it runs while matching waits on the provider. Imports and server start ask too. It only runs when files are due.
+- Each file records which version of the probe and of the index it was read with (`probe_version` and `index_version`, migration 0035). A file is due when it's older than `scan::PROBE_VERSION` or `index::INDEX_VERSION`. Raising the constant reads every file again, so reading something new needs no migration that resets `probed_at`. New content sets the index back to 0 and drops the old keyframes. An index read that finishes after the file was probed again is thrown away.
+- Trickplay is its own kind: it decodes whole files, so it takes minutes a file where the index takes milliseconds, and it's heavy.
+
 ## Thumbnails
 
 - The `thumbnails` kind runs on a library. Its work list is present video files linked to a movie (folder videos are movies) or an episode with no provider art, and no thumbnail of the file as it is now: `file_thumbnail` (migration 0019) records each file's size and mtime when it was tried.
@@ -74,6 +82,7 @@ Two lanes, no general worker pool:
 1. Done: the queue, coalescing, progress and recovery moved from `ScanService` into the task runner (`crates/core/src/tasks.rs`); scans are the first kind. `ScanService` keeps the scan's work, its schedule and watching.
 2. Partly done: `metadata_refresh` is a kind with a library scope, requested by hand (`POST /libraries/{id}/refresh`). It refreshes every series and movie in the library not refreshed since the request, so a restart carries on. Still to do: the schedule (`metadata::refresh::spawn_refresher`) requesting it instead of refreshing on its own.
 3. Done: thumbnails, the first heavy kind. Trickplay is next.
+4. Done: the index, split from the scan's probe.
 
 ## API and UI
 

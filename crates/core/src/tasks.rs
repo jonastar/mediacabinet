@@ -31,6 +31,8 @@ pub enum Kind {
     Scan,
     MetadataRefresh,
     Thumbnails,
+    /// Reading where each file's video can be cut, after the probe.
+    Index,
     Artwork,
     /// Importing what's new in a library's inbox.
     Inbox,
@@ -44,6 +46,7 @@ impl Kind {
             Kind::Scan => "scan",
             Kind::MetadataRefresh => "metadata_refresh",
             Kind::Thumbnails => "thumbnails",
+            Kind::Index => "index",
             Kind::Artwork => "artwork",
             Kind::Inbox => "inbox",
             Kind::TranscodeBenchmark => "transcode_benchmark",
@@ -55,6 +58,7 @@ impl Kind {
             "scan" => Some(Kind::Scan),
             "metadata_refresh" => Some(Kind::MetadataRefresh),
             "thumbnails" => Some(Kind::Thumbnails),
+            "index" => Some(Kind::Index),
             "artwork" => Some(Kind::Artwork),
             "inbox" => Some(Kind::Inbox),
             "transcode_benchmark" => Some(Kind::TranscodeBenchmark),
@@ -73,6 +77,7 @@ impl Kind {
             self,
             Kind::MetadataRefresh
                 | Kind::Thumbnails
+                | Kind::Index
                 | Kind::Artwork
                 | Kind::Inbox
                 | Kind::TranscodeBenchmark
@@ -289,6 +294,10 @@ impl Handle {
 
     pub fn services(&self) -> &Services {
         &self.tasks.inner.services
+    }
+
+    pub fn tasks(&self) -> &Tasks {
+        &self.tasks
     }
 
     pub fn progress(&self, update: impl FnOnce(&mut Progress)) {
@@ -616,6 +625,9 @@ impl Tasks {
                 }
                 (Kind::Thumbnails, Scope::Library(library_id)) => {
                     crate::thumbnails::run_task(&handle, library_id).await
+                }
+                (Kind::Index, Scope::Root(root_id)) => {
+                    crate::index::run_task(&handle, root_id).await
                 }
                 (Kind::Artwork, Scope::Library(library_id)) => {
                     crate::artwork::run_task(&handle, library_id).await

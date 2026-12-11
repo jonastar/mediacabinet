@@ -16,6 +16,7 @@ pub mod guests;
 pub mod hls;
 pub mod imports;
 pub mod inbox;
+pub mod index;
 pub mod items;
 pub mod layout;
 pub mod library;

@@ -394,6 +394,8 @@ async fn main() -> anyhow::Result<()> {
         },
     );
     tasks.resume().await?;
+    // Files a newer index reads again, or that weren't indexed before a restart.
+    cabinet_core::index::request_due(&tasks, None, cabinet_core::tasks::Trigger::Scheduled).await;
     // Measures transcoding when the library has kinds of file it hasn't been
     // measured on with this ffmpeg and encoder.
     if !cabinet_core::benchmark::unmeasured(&db, &transcoder.setup().fingerprint)

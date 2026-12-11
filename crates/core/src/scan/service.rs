@@ -255,7 +255,8 @@ impl ScanService {
     }
 }
 
-/// One scan of `root_id`: walk and hash, probe, then match.
+/// One scan of `root_id`: walk and hash, probe, then match. Then asks for the
+/// index, thumbnails and artwork the scan left due.
 pub(crate) async fn run_task(task: &Handle, root_id: i64) -> Result<Finished, sqlx::Error> {
     let pool = task.pool();
     let progress = task.clone();
@@ -297,6 +298,8 @@ pub(crate) async fn run_task(task: &Handle, root_id: i64) -> Result<Finished, sq
                 ),
                 Err(e) => (json!({ "scan": scan }), Some(e.to_string())),
             };
+            // It runs while matching waits on the metadata provider.
+            crate::index::request_due(task.tasks(), Some(root_id), Trigger::Added).await;
             step(Phase::Matching);
             let matched = crate::metadata::with_priority(
                 crate::metadata::Priority::Matching,

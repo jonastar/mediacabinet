@@ -12412,7 +12412,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or\n`transcode_benchmark`."
+            "description": "`scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`\nor `transcode_benchmark`."
           }
         }
       },

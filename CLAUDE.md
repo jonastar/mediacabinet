@@ -15,6 +15,7 @@ Self-hosted media library manager and streaming server. Rust backend (`crates/`)
 
 - Migrations in `crates/core/migrations` are append-only: never edit an applied one (existing databases fail their checksum). Add `NNNN_name.sql`.
 - Derived state (availability, wanted, gaps, next up) is computed, never stored.
+- To read something new from every file, raise `PROBE_VERSION` (`scan/mod.rs`, ffprobe) or `INDEX_VERSION` (`index/mod.rs`); don't reset `probed_at` in a migration (`docs/tasks.md`).
 
 ## API
 

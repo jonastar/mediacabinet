@@ -616,3 +616,67 @@ async fn missing_ffprobe_fails_without_marking_files() {
         .unwrap();
     assert_eq!(probed, None);
 }
+
+/// (keyframe list stored, index_version)
+async fn index_state(lib: &Lib, id: i64) -> (bool, i64) {
+    sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM media_keyframes WHERE file_id = f.id), f.index_version
+         FROM media_file f WHERE f.id = ?",
+    )
+    .bind(id)
+    .fetch_one(&lib.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn indexes_probed_files_and_again_when_they_change() {
+    use cabinet_core::index::{INDEX_VERSION, has_work, index_root};
+    if !has_ffmpeg() {
+        eprintln!("skipping: ffmpeg not installed");
+        return;
+    }
+    let lib = Lib::new().await;
+    make_clip(&lib.path("e01.mkv"), 300);
+    lib.write("broken.mkv", "not a video");
+    lib.scan().await;
+    let id = lib.file_id("e01.mkv").await;
+    let index = || index_root(&lib.pool, 1, |_, _| (), || false);
+
+    // Not probed yet: nothing to index.
+    assert!(!has_work(&lib.pool, 1).await.unwrap());
+    let prober = cabinet_core::scan::Prober::default();
+    cabinet_core::scan::probe_root(&lib.pool, 1, &prober)
+        .await
+        .unwrap();
+    assert!(has_work(&lib.pool, 1).await.unwrap());
+    let report = index().await.unwrap();
+    // The broken file has nothing to read, and is done with too.
+    assert_eq!(
+        (report.indexed, report.keyframes, report.open_gop),
+        (2, 1, 0)
+    );
+    assert_eq!(index_state(&lib, id).await, (true, INDEX_VERSION));
+    assert!(!has_work(&lib.pool, 1).await.unwrap());
+
+    // Probing again for a newer probe keeps the index.
+    sqlx::query("UPDATE media_file SET probe_version = 0")
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+    let report = cabinet_core::scan::probe_root(&lib.pool, 1, &prober)
+        .await
+        .unwrap();
+    assert_eq!(report.probed + report.failed, 2);
+    assert_eq!(index_state(&lib, id).await, (true, INDEX_VERSION));
+
+    // New content drops the old keyframes until it's indexed again.
+    make_clip(&lib.path("e01.mkv"), 400);
+    assert_eq!(lib.scan().await.changed, 1);
+    assert_eq!(index_state(&lib, id).await, (false, 0));
+    cabinet_core::scan::probe_root(&lib.pool, 1, &prober)
+        .await
+        .unwrap();
+    assert_eq!(index().await.unwrap().indexed, 1);
+    assert_eq!(index_state(&lib, id).await, (true, INDEX_VERSION));
+}

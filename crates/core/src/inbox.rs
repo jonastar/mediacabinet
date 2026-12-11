@@ -412,6 +412,10 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
         .await?;
     }
 
+    if imported > 0 {
+        crate::index::request_due(task.tasks(), None, Trigger::Added).await;
+    }
+
     Ok(Finished {
         state: if task.cancelled() {
             Ended::Cancelled

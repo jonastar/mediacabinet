@@ -4267,8 +4267,8 @@ export interface components {
         };
         RunTasks: {
             /**
-             * @description `scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or
-             *     `transcode_benchmark`.
+             * @description `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`
+             *     or `transcode_benchmark`.
              */
             kind: string;
         };

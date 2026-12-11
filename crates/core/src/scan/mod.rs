@@ -1,10 +1,11 @@
 //! Scanning: discover files on a root and keep their identity across renames and
-//! moves (see `plan`), attach sidecars, then probe new and changed files.
+//! moves (see `plan`), attach sidecars, then probe new and changed files. What
+//! takes longer to read and playback can do without, the index, is its own task
+//! (`crate::index`).
 //!
 //! Scans of the same root must not run concurrently; the caller serialises them.
 
 mod hash;
-pub mod keyframes;
 mod plan;
 mod probe;
 mod service;
@@ -27,6 +28,10 @@ use plan::{Existing, MatchKind, Plan};
 pub use hash::partial_hash;
 pub use probe::{Probe, ProbeError, Prober, Stream};
 pub use service::{Phase, ScanProgress, ScanService};
+
+/// What the probe reads. Raising it probes every file again at the next scan:
+/// do that when the probe reads something new.
+pub const PROBE_VERSION: i64 = 1;
 pub(crate) use service::{finish_task, run_task};
 pub(crate) use walk::identity;
 pub use walk::{Found, Walk, canonical, is_sidecar, is_video, relative_path, stat, walk};
@@ -169,17 +174,19 @@ async fn apply(
             MatchKind::Changed { hash } => Some(hash.clone()),
             _ => None,
         };
+        let changed = new_hash.is_some();
         sqlx::query(
             "UPDATE media_file SET
                  relative_path = ?3, size = ?4, mtime = ?5, device_id = ?6, inode = ?7,
                  content_hash = CASE WHEN ?1 THEN ?2 ELSE content_hash END,
                  probed_at = CASE WHEN ?1 THEN NULL ELSE probed_at END,
                  probe_error = CASE WHEN ?1 THEN NULL ELSE probe_error END,
+                 index_version = CASE WHEN ?1 THEN 0 ELSE index_version END,
                  status = CASE WHEN status = 'ignored' THEN 'ignored' ELSE 'present' END,
                  last_seen = ?8
              WHERE id = ?9",
         )
-        .bind(new_hash.is_some())
+        .bind(changed)
         .bind(new_hash.flatten())
         .bind(&f.relative_path)
         .bind(f.size)
@@ -190,6 +197,13 @@ async fn apply(
         .bind(m.id)
         .execute(&mut *tx)
         .await?;
+        if changed {
+            // Its keyframes were another file's.
+            sqlx::query("DELETE FROM media_keyframes WHERE file_id = ?")
+                .bind(m.id)
+                .execute(&mut *tx)
+                .await?;
+        }
 
         let payload = json!({ "file_id": m.id, "root_id": root_id, "path": f.relative_path });
         match &m.kind {
@@ -353,10 +367,11 @@ pub async fn probe_root_with_progress(
     let root = PathBuf::from(root);
     let pending: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, relative_path FROM media_file
-         WHERE root_id = ? AND status = 'present' AND probed_at IS NULL
+         WHERE root_id = ? AND status = 'present' AND (probed_at IS NULL OR probe_version < ?)
          ORDER BY relative_path",
     )
     .bind(root_id)
+    .bind(PROBE_VERSION)
     .fetch_all(pool)
     .await?;
 
@@ -365,24 +380,7 @@ pub async fn probe_root_with_progress(
     let mut results = futures::stream::iter(pending)
         .map(|(id, path)| {
             let full = root.join(&path);
-            async move {
-                let probe = prober.probe(&full).await;
-                // The keyframes too, for video: a few KB of the container's index.
-                let video = probe.as_ref().ok().and_then(|p| {
-                    let v = p.streams.iter().find(|s| s.kind == "video")?;
-                    Some((p.duration_seconds, v.frame_rate))
-                });
-                let keyframes = match video {
-                    Some((duration, rate)) => {
-                        tokio::task::spawn_blocking(move || keyframes::read(&full, duration, rate))
-                            .await
-                            .ok()
-                            .flatten()
-                    }
-                    None => None,
-                };
-                (id, path, probe.map(|p| (p, keyframes)))
-            }
+            async move { (id, path, prober.probe(&full).await) }
         })
         .buffer_unordered(prober.concurrency.max(1));
 
@@ -390,8 +388,8 @@ pub async fn probe_root_with_progress(
     while let Some((id, path, result)) = results.next().await {
         progress(report.probed + report.failed + 1, total);
         match result {
-            Ok((probe, keyframes)) => {
-                save_probe(pool, id, &probe, keyframes.as_ref()).await?;
+            Ok(probe) => {
+                save_probe(pool, id, &probe).await?;
                 report.probed += 1;
             }
             Err(err @ ProbeError::Unavailable { .. }) => {
@@ -400,9 +398,11 @@ pub async fn probe_root_with_progress(
             Err(err) => {
                 tracing::warn!(path, error = %err, "probe failed");
                 sqlx::query(
-                    "UPDATE media_file SET probed_at = unixepoch(), probe_error = ? WHERE id = ?",
+                    "UPDATE media_file SET probed_at = unixepoch(), probe_error = ?, probe_version = ?
+                     WHERE id = ?",
                 )
                 .bind(err.to_string())
+                .bind(PROBE_VERSION)
                 .bind(id)
                 .execute(pool)
                 .await?;
@@ -414,29 +414,12 @@ pub async fn probe_root_with_progress(
     Ok(report)
 }
 
-async fn save_probe(
-    pool: &SqlitePool,
-    file_id: i64,
-    probe: &Probe,
-    keyframes: Option<&keyframes::Index>,
-) -> Result<(), sqlx::Error> {
+async fn save_probe(pool: &SqlitePool, file_id: i64, probe: &Probe) -> Result<(), sqlx::Error> {
     let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query("DELETE FROM media_stream WHERE file_id = ?")
         .bind(file_id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM media_keyframes WHERE file_id = ?")
-        .bind(file_id)
-        .execute(&mut *tx)
-        .await?;
-    if let Some(index) = keyframes {
-        sqlx::query("INSERT INTO media_keyframes (file_id, times, open_gop) VALUES (?, ?, ?)")
-            .bind(file_id)
-            .bind(keyframes::encode(&index.times))
-            .bind(index.open_gop)
-            .execute(&mut *tx)
-            .await?;
-    }
     for s in &probe.streams {
         sqlx::query(
             "INSERT INTO media_stream
@@ -462,12 +445,13 @@ async fn save_probe(
     }
     sqlx::query(
         "UPDATE media_file SET container = ?, duration_seconds = ?, start_seconds = ?,
-             probed_at = unixepoch(), probe_error = NULL
+             probed_at = unixepoch(), probe_error = NULL, probe_version = ?
          WHERE id = ?",
     )
     .bind(&probe.container)
     .bind(probe.duration_seconds)
     .bind(probe.start_seconds)
+    .bind(PROBE_VERSION)
     .bind(file_id)
     .execute(&mut *tx)
     .await?;

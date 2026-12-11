@@ -317,7 +317,7 @@ pub struct Version {
     #[serde(skip)]
     pub start_seconds: f64,
     /// Where the video can be cut when copied, in seconds on the file's own
-    /// timeline (`scan::keyframes`); none without a usable index.
+    /// timeline (`index::keyframes`); none without a usable index.
     #[serde(skip)]
     pub keyframes: Option<Arc<[f64]>>,
     /// Some keyframes aren't IDR frames (open GOP), which some players can't
@@ -598,7 +598,7 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
         frame_rate: video.and_then(|v| v.frame_rate),
         start_seconds: file.start_seconds.unwrap_or(0.0),
         open_gop: keyframes.as_ref().is_some_and(|(_, open)| *open),
-        keyframes: keyframes.map(|(k, _)| crate::scan::keyframes::decode(&k).into()),
+        keyframes: keyframes.map(|(k, _)| crate::index::keyframes::decode(&k).into()),
     })
 }
 

@@ -2091,8 +2091,8 @@ data class Run(
 @Serializable
 data class RunTasks(
     /**
-     * `scan`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox` or
-     * `transcode_benchmark`.
+     * `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`
+     * or `transcode_benchmark`.
      */
     val kind: String,
 )

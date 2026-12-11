@@ -265,6 +265,8 @@ function runsWhen(s: Schedule) {
         : 'After scans'
     case 'thumbnails':
       return 'After each scan, paused while a converted stream plays'
+    case 'index':
+      return 'After each scan and import, for new and changed files'
     case 'transcode_benchmark':
       return 'When the library has a new kind of file, or ffmpeg or the encoder changes'
     default:

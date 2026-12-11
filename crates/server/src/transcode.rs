@@ -9,13 +9,15 @@
 //!
 //! ffmpeg reports its progress on stdout (`-progress`), for the player's stats.
 //!
-//! Encoded video gets a full-length playlist (`docs/streaming.md`): the server
-//! lists every segment, and a request for one ffmpeg hasn't made waits for it.
-//! One far ahead of ffmpeg, or before where it started, starts ffmpeg again
-//! there; segments made by earlier runs stay. Copied video gets ffmpeg's own
-//! playlist, which grows as it works. A full-length playlist's ffmpeg stops
-//! after a minute without segment requests, as when paused, and starts again
-//! at the next one.
+//! Encoded video, and copied video whose keyframes are known, get a
+//! full-length playlist (`docs/streaming.md`): the server lists every segment,
+//! and a request for one ffmpeg hasn't made waits for it. One far ahead of
+//! ffmpeg, or before where it started, starts ffmpeg again there; segments
+//! made by earlier runs stay. Encoded video goes through ffmpeg's HLS muxer,
+//! and copied video through `crate::split`. Other copied video gets ffmpeg's
+//! own playlist, which grows as it works. A full-length playlist's ffmpeg
+//! stops after a minute without segment requests, as when paused, and starts
+//! again at the next one.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,6 +31,8 @@ use cabinet_core::playback::{
 };
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, BufReader};
+
+use crate::split::{self, Split};
 use tokio::process::{Child, Command};
 use utoipa::ToSchema;
 
@@ -290,6 +294,21 @@ fn playlist_seconds(dir: &Path) -> f64 {
 
 fn segments_written(dir: &Path) -> usize {
     segments(dir).len()
+}
+
+/// How a run of copied video is put into segments; none for encoded video,
+/// which ffmpeg's HLS muxer cuts.
+fn splitting(
+    layout: &Layout,
+    first: usize,
+    version: &Version,
+    decision: &Decision,
+) -> Option<Split> {
+    matches!(decision.video, VideoPlan::Copy).then(|| Split {
+        layout: layout.clone(),
+        first,
+        offset: version.start_seconds,
+    })
 }
 
 /// Why a stream didn't start.
@@ -676,15 +695,19 @@ impl Transcoder {
     }
 
     /// Starts an ffmpeg run writing into `dir`, its log added to the job's.
-    fn spawn(&self, args: Vec<String>, dir: &Path) -> Result<Run, String> {
+    /// With `split`, ffmpeg writes copied video to stdout for `split::run`.
+    fn spawn(&self, args: Vec<String>, dir: &Path, split: Option<Split>) -> Result<Run, String> {
         let log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(dir.join("ffmpeg.log"))
             .map_err(|e| e.to_string())?;
         tracing::debug!(dir = %dir.display(), ?args, "starting ffmpeg");
-        let mut child = Command::new(&self.ffmpeg)
-            .args(["-progress", "pipe:1", "-stats_period", "1"])
+        let mut command = Command::new(&self.ffmpeg);
+        if split.is_none() {
+            command.args(["-progress", "pipe:1", "-stats_period", "1"]);
+        }
+        let mut child = command
             .args(&args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -693,14 +716,32 @@ impl Transcoder {
             .spawn()
             .map_err(|e| format!("can't run ffmpeg: {e}"))?;
         let progress = Arc::new(Mutex::new(Progress::default()));
-        if let Some(stdout) = child.stdout.take() {
-            let progress = progress.clone();
-            tokio::spawn(async move {
-                let mut lines = BufReader::new(stdout).lines();
-                while let Ok(Some(line)) = lines.next_line().await {
-                    progress.lock().unwrap().read(&line);
-                }
-            });
+        match (child.stdout.take(), split) {
+            (Some(stdout), Some(split)) => {
+                // Progress from the fragments: how far, and how fast.
+                let progress = progress.clone();
+                let (from, began) = (split.layout.start(split.first), Instant::now());
+                let report = move |at: f64, finished: bool| {
+                    let mut p = progress.lock().unwrap();
+                    p.out_seconds = at;
+                    p.finished = finished;
+                    let elapsed = began.elapsed().as_secs_f64();
+                    if elapsed > 0.5 {
+                        p.speed = Some((at - from).max(0.0) / elapsed);
+                    }
+                };
+                tokio::spawn(split::run(stdout, dir.to_path_buf(), split, report));
+            }
+            (Some(stdout), None) => {
+                let progress = progress.clone();
+                tokio::spawn(async move {
+                    let mut lines = BufReader::new(stdout).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        progress.lock().unwrap().read(&line);
+                    }
+                });
+            }
+            (None, _) => {}
         }
         let mut command = vec![self.ffmpeg.to_string_lossy().into_owned()];
         command.extend(args);
@@ -727,16 +768,20 @@ impl Transcoder {
             .map_err(|e| Failure::Other(e.to_string()))?;
         let layout = playback::full_length(version, decision);
         let first = layout.as_ref().map(|l| l.segment_at(start));
-        let run = match first {
-            Some(k) => Start::Segment(k),
-            None => Start::From(start),
+        let run = match (&layout, first) {
+            (Some(layout), Some(k)) => Start::Segment(k, layout.start(k)),
+            _ => Start::From(start),
         };
         let args = playback::hls_args(version, decision, run, &dir, accel);
+        let split = match (&layout, first) {
+            (Some(layout), Some(k)) => splitting(layout, k, version, decision),
+            _ => None,
+        };
         let Run {
             child,
             command,
             progress,
-        } = self.spawn(args, &dir).map_err(Failure::Other)?;
+        } = self.spawn(args, &dir, split).map_err(Failure::Other)?;
         self.jobs.lock().unwrap().insert(
             id.clone(),
             Job {
@@ -925,11 +970,14 @@ impl Transcoder {
         let args = playback::hls_args(
             &full.version,
             &full.decision,
-            Start::Segment(k),
+            Start::Segment(k, full.layout.start(k)),
             &job.dir,
             &full.accel,
         );
-        let run = self.spawn(args, &job.dir).map_err(Unserved::Unavailable)?;
+        let split = splitting(&full.layout, k, &full.version, &full.decision);
+        let run = self
+            .spawn(args, &job.dir, split)
+            .map_err(Unserved::Unavailable)?;
         tracing::debug!(segment = k, "starting ffmpeg again for a seek");
         let mut old = std::mem::replace(&mut job.child, run.child);
         tokio::spawn(async move {

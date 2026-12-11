@@ -11,6 +11,7 @@ mod api;
 mod artwork;
 mod monitor;
 mod sessions;
+mod split;
 mod transcode;
 mod updates;
 mod web;

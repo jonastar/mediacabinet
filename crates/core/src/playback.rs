@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -302,6 +303,17 @@ pub struct Version {
     pub subtitles: Vec<SubtitleTrack>,
     #[serde(skip)]
     pub path: PathBuf,
+    /// The video's frames per second.
+    #[serde(skip)]
+    pub frame_rate: Option<f64>,
+    /// Where the file's timestamps start: a copied stream keeps the file's
+    /// own timestamps, and its keyframes are on them too.
+    #[serde(skip)]
+    pub start_seconds: f64,
+    /// Where the video can be cut when copied, in seconds on the file's own
+    /// timeline (`scan::keyframes`); none without a usable index.
+    #[serde(skip)]
+    pub keyframes: Option<Arc<[f64]>>,
 }
 
 impl Version {
@@ -427,6 +439,7 @@ struct FileRow {
     size: i64,
     container: Option<String>,
     duration_seconds: Option<f64>,
+    start_seconds: Option<f64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -439,6 +452,7 @@ struct StreamRow {
     width: Option<i64>,
     height: Option<i64>,
     hdr_format: Option<String>,
+    frame_rate: Option<f64>,
     is_default: bool,
     is_forced: bool,
 }
@@ -446,7 +460,8 @@ struct StreamRow {
 /// The item's present files, best first (tallest picture, then largest).
 pub async fn versions(pool: &SqlitePool, item: i64) -> Result<Vec<Version>, sqlx::Error> {
     let files: Vec<FileRow> = sqlx::query_as(
-        "SELECT f.id, r.path AS root_path, f.relative_path, f.size, f.container, f.duration_seconds
+        "SELECT f.id, r.path AS root_path, f.relative_path, f.size, f.container, f.duration_seconds,
+                f.start_seconds
          FROM file_link l JOIN media_file f ON f.id = l.file_id JOIN library_root r ON r.id = f.root_id
          WHERE l.item_id = ? AND f.status = 'present' AND r.offline_since IS NULL",
     )
@@ -469,7 +484,8 @@ pub async fn versions(pool: &SqlitePool, item: i64) -> Result<Vec<Version>, sqlx
 /// One present file, linked or not, even on a root that's offline.
 pub async fn version_of_file(pool: &SqlitePool, file: i64) -> Result<Option<Version>, sqlx::Error> {
     let row: Option<FileRow> = sqlx::query_as(
-        "SELECT f.id, r.path AS root_path, f.relative_path, f.size, f.container, f.duration_seconds
+        "SELECT f.id, r.path AS root_path, f.relative_path, f.size, f.container, f.duration_seconds,
+                f.start_seconds
          FROM media_file f JOIN library_root r ON r.id = f.root_id
          WHERE f.id = ? AND f.status = 'present'",
     )
@@ -484,12 +500,18 @@ pub async fn version_of_file(pool: &SqlitePool, file: i64) -> Result<Option<Vers
 
 async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Error> {
     let streams: Vec<StreamRow> = sqlx::query_as(
-        "SELECT stream_index, kind, codec, language, channels, width, height, hdr_format, is_default, is_forced
+        "SELECT stream_index, kind, codec, language, channels, width, height, hdr_format, frame_rate,
+                is_default, is_forced
          FROM media_stream WHERE file_id = ? ORDER BY stream_index",
     )
     .bind(file.id)
     .fetch_all(pool)
     .await?;
+    let keyframes: Option<Vec<u8>> =
+        sqlx::query_scalar("SELECT times FROM media_keyframes WHERE file_id = ?")
+            .bind(file.id)
+            .fetch_optional(pool)
+            .await?;
     let sidecars: Vec<(i64, String, Option<String>, bool, bool)> = sqlx::query_as(
         "SELECT id, relative_path, language, is_forced, is_hearing_impaired FROM sidecar
          WHERE file_id = ? AND kind = 'subtitle' AND location = 'root' ORDER BY relative_path",
@@ -563,6 +585,9 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
         audio,
         subtitles,
         path: Path::new(&file.root_path).join(&file.relative_path),
+        frame_rate: video.and_then(|v| v.frame_rate),
+        start_seconds: file.start_seconds.unwrap_or(0.0),
+        keyframes: keyframes.map(|k| crate::scan::keyframes::decode(&k).into()),
     })
 }
 
@@ -1227,20 +1252,32 @@ pub fn stream_output(version: &Version, decision: &Decision, accel: &Accel) -> S
     output
 }
 
-/// The full-length layout of a stream (`hls::Layout`): encoded video of a
-/// known duration. Copied video can only be cut at the file's own keyframes,
-/// so it gets a playlist that grows as ffmpeg works.
+/// The full-length layout of a stream (`hls::Layout`), for a file of known
+/// duration: encoded video, or copied video whose keyframes are known. Copied
+/// video can only be cut at those, so without them it gets a playlist that
+/// grows as ffmpeg works.
 pub fn full_length(version: &Version, decision: &Decision) -> Option<crate::hls::Layout> {
-    if !matches!(decision.video, VideoPlan::Encode { .. }) {
-        return None;
+    let duration = version.duration_seconds?;
+    match (&decision.video, version.video_stream) {
+        (VideoPlan::Encode { .. }, _) => crate::hls::Layout::new(duration),
+        // Cut where the video can be cut, on a timeline starting at 0.
+        (VideoPlan::Copy, Some(_)) => {
+            let keyframes: Vec<f64> = version
+                .keyframes
+                .as_deref()?
+                .iter()
+                .map(|t| t - version.start_seconds)
+                .collect();
+            crate::hls::Layout::from_keyframes(&keyframes, duration)
+        }
+        (VideoPlan::Copy, None) => None,
     }
-    crate::hls::Layout::new(version.duration_seconds?)
 }
 
-/// The main playlist's variant for an encoded stream, from the init segment
-/// ffmpeg wrote (`init`), which has the H.264 profile, level and size.
+/// The main playlist's variant, from the init segment ffmpeg wrote (`init`),
+/// which has the video's profile, level and size.
 pub fn hls_variant(version: &Version, decision: &Decision, init: &[u8]) -> crate::hls::Variant {
-    let (video, resolution) = match crate::hls::avc_info(init) {
+    let (video, resolution) = match crate::mp4::video_codec(init) {
         Some((codec, size)) => (Some(codec), size),
         None => (None, None),
     };
@@ -1267,12 +1304,18 @@ pub fn hls_variant(version: &Version, decision: &Decision, init: &[u8]) -> crate
         (Some(v), _, false) => vec![v],
         _ => Vec::new(),
     };
+    let video_range = match (&decision.video, version.hdr_format.as_deref()) {
+        // Encoding to 8-bit H.264 always tone-maps to SDR.
+        (VideoPlan::Encode { .. }, _) | (_, None) => "SDR",
+        (VideoPlan::Copy, Some("hlg")) => "HLG",
+        (VideoPlan::Copy, Some(_)) => "PQ",
+    };
     crate::hls::Variant {
         bandwidth: u64::from(video_kbps + audio_kbps) * 1000,
         codecs,
         resolution,
-        // Encoding to 8-bit H.264 always tone-maps to SDR.
-        video_range: "SDR",
+        frame_rate: version.frame_rate,
+        video_range,
     }
 }
 
@@ -1300,13 +1343,17 @@ pub(crate) const TONEMAP: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscal
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Start {
     /// This many seconds into the file, with the stream's time 0 there, in a
-    /// playlist that grows as ffmpeg works (`index.m3u8`). For copied video.
+    /// playlist that grows as ffmpeg works (`index.m3u8`). For copied video
+    /// without a keyframe list.
     From(f64),
-    /// At segment `k` of the full-length layout (`hls::Layout`), timed as the
-    /// file, for encoded video. ffmpeg's playlist (`ffmpeg.m3u8`) only says
-    /// which segments are done, and the init segment is `init-{k}.mp4`, so a
-    /// run started later doesn't rewrite the one players have.
-    Segment(usize),
+    /// At segment `k` of the full-length layout (`hls::Layout`), which starts
+    /// this many seconds in, timed as the file. Encoded video goes to ffmpeg's
+    /// HLS muxer, whose playlist (`ffmpeg.m3u8`) only says which segments are
+    /// done; its init segment is `init-{k}.mp4`, so a run started later
+    /// doesn't rewrite the one players have. Copied video goes to stdout as
+    /// fragmented MP4, a fragment at each keyframe, for the server to put
+    /// into segments.
+    Segment(usize, f64),
 }
 
 /// The ffmpeg arguments (without the program) that write an HLS stream into
@@ -1332,7 +1379,14 @@ pub fn hls_args(
     }
     let (seconds, first) = match start {
         Start::From(seconds) => (seconds, None),
-        Start::Segment(k) => (crate::hls::boundary(k), Some(k)),
+        Start::Segment(k, seconds) => (seconds, Some(k)),
+    };
+    // Copied video of a full-length playlist goes to stdout.
+    let piped = first.is_some() && matches!(decision.video, VideoPlan::Copy);
+    let seconds = if piped {
+        copy_seek(version, seconds)
+    } else {
+        seconds
     };
     if seconds > 0.0 {
         args.extend(["-ss".into(), format!("{seconds:.3}")]);
@@ -1428,7 +1482,11 @@ pub fn hls_args(
         }
     }
 
-    if let Some(k) = first {
+    if piped {
+        // The file's own timestamps, so the server can tell which keyframe
+        // each fragment starts at; the seek may land a keyframe or so early.
+        args.extend(["-copyts", "-avoid_negative_ts", "disabled"].map(String::from));
+    } else if let Some(k) = first {
         // On the file's timeline, so each run's segments fit the playlist.
         // Without `frag_discont`, each fragment's decode time (`tfdt`) counts
         // from the run's start and the offset goes into the init segment's
@@ -1442,21 +1500,41 @@ pub fn hls_args(
             k.to_string(),
         ]);
     }
+    let common = [
+        "-sn",
+        "-dn",
+        "-map_metadata",
+        "-1",
+        "-map_chapters",
+        "-1",
+        "-max_muxing_queue_size",
+        "2048",
+    ];
+    if piped {
+        // A fragment at each keyframe. `frag_discont` keeps the timestamps in
+        // each fragment's decode time, and `delay_moov` writes the edit list
+        // that takes out the B-frame delay, as the HLS muxer does.
+        args.extend(common.map(String::from));
+        args.extend(
+            [
+                "-f",
+                "mp4",
+                "-movflags",
+                "+frag_keyframe+empty_moov+default_base_moof+frag_discont+delay_moov",
+                "pipe:1",
+            ]
+            .map(String::from),
+        );
+        return args;
+    }
     let dir = out_dir.to_string_lossy();
     let (init_name, playlist) = match first {
         Some(k) => (format!("init-{k}.mp4"), "ffmpeg.m3u8"),
         None => ("init.mp4".to_string(), "index.m3u8"),
     };
+    args.extend(common.map(String::from));
     args.extend(
         [
-            "-sn",
-            "-dn",
-            "-map_metadata",
-            "-1",
-            "-map_chapters",
-            "-1",
-            "-max_muxing_queue_size",
-            "2048",
             "-f",
             "hls",
             "-hls_time",
@@ -1476,6 +1554,26 @@ pub fn hls_args(
         .map(String::from),
     );
     args
+}
+
+/// Where a run of copied video starting at `at` seeks to: two keyframes
+/// before it. Audio starts where the seek asks and video at a keyframe before
+/// that, and ffmpeg's first fragment waits for the audio (`delay_moov`), so it
+/// runs on past the keyframe after the seek point. Starting two back, that
+/// first fragment ends at or before the keyframe before `at`, and the server
+/// drops it; the fragments from `at` on are the playlist's segments.
+fn copy_seek(version: &Version, at: f64) -> f64 {
+    let Some(keyframes) = version.keyframes.as_deref() else {
+        return 0.0;
+    };
+    let up_to = keyframes
+        .iter()
+        .take_while(|t| **t - version.start_seconds <= at + 0.001)
+        .count();
+    match up_to.checked_sub(3) {
+        Some(i) => (keyframes[i] - version.start_seconds).max(0.0),
+        None => 0.0,
+    }
 }
 
 /// The ffmpeg arguments (without the program) that write one subtitle stream of
@@ -1616,6 +1714,9 @@ mod tests {
                 .collect(),
             subtitles: Vec::new(),
             path: "/media/f.mkv".into(),
+            frame_rate: Some(24.0),
+            start_seconds: 0.0,
+            keyframes: None,
         }
     }
 
@@ -1835,7 +1936,7 @@ mod tests {
         let args = hls_args(
             &v,
             &d,
-            Start::Segment(25),
+            Start::Segment(25, 88.0),
             Path::new("/tmp/s"),
             &HwAccel::Software.into(),
         )
@@ -1875,7 +1976,7 @@ mod tests {
         let args = hls_args(
             &hdr,
             &d,
-            Start::Segment(0),
+            Start::Segment(0, 0.0),
             Path::new("/tmp/s"),
             &HwAccel::Software.into(),
         )
@@ -1889,7 +1990,7 @@ mod tests {
         let args = hls_args(
             &v,
             &d,
-            Start::Segment(0),
+            Start::Segment(0, 0.0),
             Path::new("/tmp/s"),
             &vaapi.into(),
         )
@@ -1915,6 +2016,41 @@ mod tests {
         .join(" ");
         assert!(args.contains("-map 0:0 -c:v copy -tag:v hvc1"), "{args}");
         assert!(!args.contains("-hls_init_time"), "{args}");
+        assert_eq!(full_length(&v, &d), None, "no keyframes known");
+
+        // With keyframes, a full-length playlist, made from fragments on stdout.
+        let mut keyed = v.clone();
+        keyed.keyframes = Some(vec![0.0, 2.0, 4.5, 9.0, 13.0, 17.5].into());
+        let layout = full_length(&keyed, &d).unwrap();
+        assert_eq!(layout.start(3), 9.0);
+        let args = hls_args(
+            &keyed,
+            &d,
+            Start::Segment(3, 9.0),
+            Path::new("/tmp/s"),
+            &HwAccel::Software.into(),
+        )
+        .join(" ");
+        // Two keyframes back, at 2 s.
+        assert!(args.contains("-ss 2.000 -i /media/f.mkv"), "{args}");
+        assert!(
+            args.contains("-copyts -avoid_negative_ts disabled -sn -dn"),
+            "{args}"
+        );
+        assert!(
+            args.ends_with("-f mp4 -movflags +frag_keyframe+empty_moov+default_base_moof+frag_discont+delay_moov pipe:1"),
+            "{args}"
+        );
+        // Near the start, from the start.
+        let args = hls_args(
+            &keyed,
+            &d,
+            Start::Segment(1, 2.0),
+            Path::new("/tmp/s"),
+            &HwAccel::Software.into(),
+        )
+        .join(" ");
+        assert!(!args.contains("-ss"), "{args}");
         assert_eq!(HwAccel::parse("bogus"), None);
     }
 
@@ -2004,7 +2140,7 @@ mod tests {
         let args = hls_args(
             &phone,
             &d,
-            Start::Segment(0),
+            Start::Segment(0, 0.0),
             Path::new("/tmp/s"),
             &HwAccel::Software.into(),
         )
@@ -2158,7 +2294,14 @@ mod tests {
             ..Default::default()
         };
         let d = decide(&hdr, &lower, &chrome());
-        let args = hls_args(&hdr, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(
+            &hdr,
+            &d,
+            Start::Segment(0, 0.0),
+            Path::new("/tmp/s"),
+            &gpu(),
+        )
+        .join(" ");
         assert!(
             args.contains("-hwaccel vulkan -hwaccel_output_format vulkan -i /media/f.mkv"),
             "{args}"
@@ -2199,7 +2342,14 @@ mod tests {
             ..Default::default()
         };
         let d = decide(&pgs, &burn, &chrome());
-        let args = hls_args(&pgs, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(
+            &pgs,
+            &d,
+            Start::Segment(0, 0.0),
+            Path::new("/tmp/s"),
+            &gpu(),
+        )
+        .join(" ");
         assert!(!args.contains("-hwaccel"), "{args}");
         assert!(
             args.contains("overlay,libplacebo=") && !args.contains("hwdownload"),
@@ -2210,7 +2360,14 @@ mod tests {
         let mut av1 = hdr.clone();
         av1.video_codec = Some("av1".into());
         let d = decide(&av1, &lower, &chrome());
-        let args = hls_args(&av1, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(
+            &av1,
+            &d,
+            Start::Segment(0, 0.0),
+            Path::new("/tmp/s"),
+            &gpu(),
+        )
+        .join(" ");
         assert!(
             !args.contains("-hwaccel") && args.contains(",libplacebo="),
             "{args}"
@@ -2225,7 +2382,14 @@ mod tests {
         // SDR video doesn't need it.
         let sdr = version("mkv", "hevc", &["aac"]);
         let d = decide(&sdr, &Choice::default(), &chrome());
-        let args = hls_args(&sdr, &d, Start::Segment(0), Path::new("/tmp/s"), &gpu()).join(" ");
+        let args = hls_args(
+            &sdr,
+            &d,
+            Start::Segment(0, 0.0),
+            Path::new("/tmp/s"),
+            &gpu(),
+        )
+        .join(" ");
         assert!(
             !args.contains("libplacebo") && !args.contains("-hwaccel"),
             "{args}"
@@ -2242,7 +2406,14 @@ mod tests {
             tonemapper: Tonemapper::Tonemapx,
             ..HwAccel::Software.into()
         };
-        let args = hls_args(&hdr, &d, Start::Segment(0), Path::new("/tmp/s"), &accel).join(" ");
+        let args = hls_args(
+            &hdr,
+            &d,
+            Start::Segment(0, 0.0),
+            Path::new("/tmp/s"),
+            &accel,
+        )
+        .join(" ");
         assert!(
             args.contains("force_divisible_by=2,tonemapx=tonemap=bt2390:"),
             "{args}"

@@ -4,6 +4,7 @@
 //! Scans of the same root must not run concurrently; the caller serialises them.
 
 mod hash;
+pub mod keyframes;
 mod plan;
 mod probe;
 mod service;
@@ -364,7 +365,24 @@ pub async fn probe_root_with_progress(
     let mut results = futures::stream::iter(pending)
         .map(|(id, path)| {
             let full = root.join(&path);
-            async move { (id, path, prober.probe(&full).await) }
+            async move {
+                let probe = prober.probe(&full).await;
+                // The keyframes too, for video: a few KB of the container's index.
+                let video = probe.as_ref().ok().and_then(|p| {
+                    let v = p.streams.iter().find(|s| s.kind == "video")?;
+                    Some((p.duration_seconds, v.frame_rate))
+                });
+                let keyframes = match video {
+                    Some((duration, rate)) => {
+                        tokio::task::spawn_blocking(move || keyframes::read(&full, duration, rate))
+                            .await
+                            .ok()
+                            .flatten()
+                    }
+                    None => None,
+                };
+                (id, path, probe.map(|p| (p, keyframes)))
+            }
         })
         .buffer_unordered(prober.concurrency.max(1));
 
@@ -372,8 +390,8 @@ pub async fn probe_root_with_progress(
     while let Some((id, path, result)) = results.next().await {
         progress(report.probed + report.failed + 1, total);
         match result {
-            Ok(probe) => {
-                save_probe(pool, id, &probe).await?;
+            Ok((probe, keyframes)) => {
+                save_probe(pool, id, &probe, keyframes.as_deref()).await?;
                 report.probed += 1;
             }
             Err(err @ ProbeError::Unavailable { .. }) => {
@@ -396,18 +414,34 @@ pub async fn probe_root_with_progress(
     Ok(report)
 }
 
-async fn save_probe(pool: &SqlitePool, file_id: i64, probe: &Probe) -> Result<(), sqlx::Error> {
+async fn save_probe(
+    pool: &SqlitePool,
+    file_id: i64,
+    probe: &Probe,
+    keyframes: Option<&[u32]>,
+) -> Result<(), sqlx::Error> {
     let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query("DELETE FROM media_stream WHERE file_id = ?")
         .bind(file_id)
         .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM media_keyframes WHERE file_id = ?")
+        .bind(file_id)
+        .execute(&mut *tx)
+        .await?;
+    if let Some(times) = keyframes {
+        sqlx::query("INSERT INTO media_keyframes (file_id, times) VALUES (?, ?)")
+            .bind(file_id)
+            .bind(keyframes::encode(times))
+            .execute(&mut *tx)
+            .await?;
+    }
     for s in &probe.streams {
         sqlx::query(
             "INSERT INTO media_stream
                  (file_id, stream_index, kind, codec, language, channels, width, height,
-                  hdr_format, bitrate, is_default, is_forced)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  hdr_format, bitrate, frame_rate, is_default, is_forced)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(file_id)
         .bind(s.index)
@@ -419,18 +453,20 @@ async fn save_probe(pool: &SqlitePool, file_id: i64, probe: &Probe) -> Result<()
         .bind(s.height)
         .bind(&s.hdr_format)
         .bind(s.bitrate)
+        .bind(s.frame_rate)
         .bind(s.is_default)
         .bind(s.is_forced)
         .execute(&mut *tx)
         .await?;
     }
     sqlx::query(
-        "UPDATE media_file SET container = ?, duration_seconds = ?, probed_at = unixepoch(),
-             probe_error = NULL
+        "UPDATE media_file SET container = ?, duration_seconds = ?, start_seconds = ?,
+             probed_at = unixepoch(), probe_error = NULL
          WHERE id = ?",
     )
     .bind(&probe.container)
     .bind(probe.duration_seconds)
+    .bind(probe.start_seconds)
     .bind(file_id)
     .execute(&mut *tx)
     .await?;

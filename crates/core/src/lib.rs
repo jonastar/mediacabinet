@@ -22,6 +22,7 @@ pub mod library;
 pub mod matcher;
 pub mod metadata;
 pub mod mounts;
+pub mod mp4;
 pub mod oauth2;
 pub mod oidc;
 pub mod organize;

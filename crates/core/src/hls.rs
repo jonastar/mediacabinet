@@ -1,8 +1,8 @@
-//! Full-length HLS playlists for encoded video (`docs/streaming.md`): the
-//! server lists every segment up front and ffmpeg only makes them. Segments
-//! are cut at fixed times from the start of the file, the same in every
-//! ffmpeg run, so a run started partway in makes the segments the playlist
-//! already lists.
+//! Full-length HLS playlists (`docs/streaming.md`): the server lists every
+//! segment up front and ffmpeg only makes them. Segments are cut at the same
+//! times in every ffmpeg run, so a run started partway in makes the segments
+//! the playlist already lists: at fixed times for encoded video, and at the
+//! first keyframe after each of those times for copied video.
 
 use std::fmt::Write;
 
@@ -12,9 +12,10 @@ use crate::playback::{INITIAL_SEGMENT_SECONDS, SEGMENT_SECONDS};
 /// the file's duration runs a little past its last frame.
 const SHORTEST_LAST: f64 = 0.5;
 
-/// Where each segment of an encoded stream starts, in seconds into the file:
-/// `INITIAL_SEGMENT_SECONDS` apart for the first `SEGMENT_SECONDS`, then
-/// `SEGMENT_SECONDS` apart. The last segment ends at the file's end.
+/// Where each segment of a stream starts, in seconds into the file. Encoded
+/// video's are `INITIAL_SEGMENT_SECONDS` apart for the first `SEGMENT_SECONDS`,
+/// then `SEGMENT_SECONDS` apart; copied video's are the first keyframe at or
+/// after each of those times. The last segment ends at the file's end.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
     starts: Vec<f64>,
@@ -39,6 +40,30 @@ impl Layout {
             return None;
         }
         let mut starts: Vec<f64> = (0..).map(boundary).take_while(|s| *s < duration).collect();
+        if starts.len() > 1 && duration - starts[starts.len() - 1] < SHORTEST_LAST {
+            starts.pop();
+        }
+        Some(Layout { starts, duration })
+    }
+
+    /// For copied video: cut at the first of `keyframes` (seconds into the
+    /// file, in order) at or after each of encoded video's cuts. Keyframes
+    /// are stored rounded down to the millisecond, hence the slack.
+    pub fn from_keyframes(keyframes: &[f64], duration: f64) -> Option<Layout> {
+        if !duration.is_finite() || duration <= 0.0 {
+            return None;
+        }
+        let mut starts = vec![0.0];
+        let mut next = keyframes.iter().copied().peekable();
+        for cut in (1..).map(boundary).take_while(|s| *s < duration) {
+            while next.next_if(|t| *t < cut - 0.001).is_some() {}
+            let Some(&t) = next.peek() else {
+                break;
+            };
+            if t < duration && t > starts[starts.len() - 1] {
+                starts.push(t);
+            }
+        }
         if starts.len() > 1 && duration - starts[starts.len() - 1] < SHORTEST_LAST {
             starts.pop();
         }
@@ -122,6 +147,7 @@ pub struct Variant {
     /// `CODECS`: the video's, then the audio's.
     pub codecs: Vec<String>,
     pub resolution: Option<(u16, u16)>,
+    pub frame_rate: Option<f64>,
     /// `SDR`, `PQ` or `HLG`.
     pub video_range: &'static str,
 }
@@ -139,6 +165,9 @@ pub fn main_playlist(variant: &Variant, start: f64, media: &str) -> String {
     if let Some((w, h)) = variant.resolution {
         let _ = write!(out, ",RESOLUTION={w}x{h}");
     }
+    if let Some(rate) = variant.frame_rate {
+        let _ = write!(out, ",FRAME-RATE={rate:.3}");
+    }
     let _ = writeln!(out, ",VIDEO-RANGE={}\n{media}", variant.video_range);
     out
 }
@@ -155,29 +184,6 @@ pub fn audio_codec(codec: &str) -> Option<&'static str> {
         "flac" => "fLaC",
         _ => return None,
     })
-}
-
-/// The H.264 video in an fMP4 init segment: its `CODECS` name
-/// (`avc1.PPCCLL`, from the `avcC` box) and its size, from the `avc1` entry.
-pub fn avc_info(init: &[u8]) -> Option<(String, Option<(u16, u16)>)> {
-    let at = find(init, b"avcC")?;
-    // The box's type, then version, profile, compatibility and level.
-    let config = init.get(at + 4..at + 8)?;
-    let codec = format!("avc1.{:02x}{:02x}{:02x}", config[1], config[2], config[3]);
-    // A visual sample entry: 8 bytes of box header, 24 of fields, then the
-    // size. Looked for in the sample descriptions, as `ftyp` may list `avc1`.
-    let size = find(init, b"stsd").and_then(|descriptions| {
-        let entry = descriptions + find(&init[descriptions..], b"avc1")?;
-        let fields = init.get(entry + 4 + 24..entry + 4 + 28)?;
-        let w = u16::from_be_bytes([fields[0], fields[1]]);
-        let h = u16::from_be_bytes([fields[2], fields[3]]);
-        (w > 0 && h > 0).then_some((w, h))
-    });
-    Some((codec, size))
-}
-
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|w| w == needle)
 }
 
 #[cfg(test)]
@@ -208,6 +214,20 @@ mod tests {
     }
 
     #[test]
+    fn lays_out_segments_at_keyframes() {
+        let keyframes = [0.0, 0.8, 2.5, 3.999, 7.2, 10.427, 19.269, 20.938, 21.3];
+        let layout = Layout::from_keyframes(&keyframes, 21.5).unwrap();
+        let starts: Vec<f64> = (0..layout.len()).map(|k| layout.start(k)).collect();
+        // Cuts at 1, 2, 3, 4, 8, 12, 16 and 20 s: 3.999 counts as 4 (it was
+        // rounded down), 7.2 isn't the first after any, and 21.3 is too close
+        // to the end.
+        assert_eq!(starts, vec![0.0, 2.5, 3.999, 10.427, 19.269, 20.938]);
+        assert_eq!(layout.end(5), 21.5);
+        // No keyframes after the start: one segment.
+        assert_eq!(Layout::from_keyframes(&[0.0], 9.0).unwrap().len(), 1);
+    }
+
+    #[test]
     fn writes_the_media_playlist() {
         let text = Layout::new(10.5).unwrap().media_playlist(5.0);
         assert_eq!(
@@ -235,13 +255,14 @@ mod tests {
             bandwidth: 8_192_000,
             codecs: vec!["avc1.640028".into(), "mp4a.40.2".into()],
             resolution: Some((1920, 800)),
+            frame_rate: Some(24000.0 / 1001.0),
             video_range: "SDR",
         };
         assert_eq!(
             main_playlist(&variant, 61.5, "video.m3u8"),
             "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n\
              #EXT-X-START:TIME-OFFSET=61.500,PRECISE=YES\n\
-             #EXT-X-STREAM-INF:BANDWIDTH=8192000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x800,VIDEO-RANGE=SDR\n\
+             #EXT-X-STREAM-INF:BANDWIDTH=8192000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x800,FRAME-RATE=23.976,VIDEO-RANGE=SDR\n\
              video.m3u8\n"
         );
     }
@@ -253,22 +274,5 @@ mod tests {
         assert_eq!(segment_number("seg../x.m4s"), None);
         assert_eq!(segment_number("seg+1.m4s"), None);
         assert_eq!(segment_number("index.m3u8"), None);
-    }
-
-    #[test]
-    fn reads_an_init_segment() {
-        // Just enough of an avc1 entry and its avcC box.
-        let mut init = b"....ftypiso5avc1....stsd".to_vec();
-        init.extend(b"\0\0\0\x80avc1");
-        init.extend([0; 24]);
-        init.extend(1920u16.to_be_bytes());
-        init.extend(800u16.to_be_bytes());
-        init.extend([0; 50]);
-        init.extend(b"\0\0\0\x30avcC\x01\x64\x00\x28\xff");
-        assert_eq!(
-            avc_info(&init),
-            Some(("avc1.640028".into(), Some((1920, 800))))
-        );
-        assert_eq!(avc_info(b"nothing here"), None);
     }
 }

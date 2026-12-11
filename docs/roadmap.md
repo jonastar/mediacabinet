@@ -195,10 +195,11 @@ Design: `docs/streaming.md`.
 
 - [x] Transcoded video: the server writes the whole playlist, keyframes forced at segment boundaries, segment requests wait, a seek far ahead restarts ffmpeg, and ffmpeg stops after a minute without requests
 - [x] A main playlist with one variant and its attributes (`CODECS`, `RESOLUTION`, `BANDWIDTH`, `VIDEO-RANGE`), and `EXT-X-START` at the resume position in place of `offset_seconds`
-- [ ] `FRAME-RATE` in the main playlist: stored at scan time with the keyframe lists
+- [x] `FRAME-RATE` in the main playlist: stored at scan time with the keyframe lists
 - [ ] Chapters: stored at scan time, shown in every player's controls, and listed for Apple through `EXT-X-SESSION-DATA`
-- [ ] Keyframe lists from MKV Cues and MP4 indexes at scan time, with a check for Cues that list every frame
-- [ ] Copied video: full-length playlists from the keyframe list, after checking that ffmpeg's cuts match on real files
+- [x] Keyframe lists from MKV Cues and MP4 indexes at scan time, with a check for Cues that list every frame
+- [x] Copied video: full-length playlists from the keyframe list, cut by the server (ffmpeg's cuts didn't match)
+- [ ] Dolby Vision's own codec string (`dvh1…`) and `SUPPLEMENTAL-CODECS` for copied Dolby Vision
 - [ ] Open GOP: flag files at scan time, transcode for clients that can't start a segment on a CRA, no `independent_segments` for those copies
 - [ ] ffprobe keyframes for files without an index, in the trickplay task
 

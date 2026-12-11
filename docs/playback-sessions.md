@@ -54,7 +54,7 @@ Breaking changes are fine for now (`docs/releasing.md`), so the old routes go. T
 
 - **A session ends** on `DELETE`, a `stopped` progress report, a new session on the same device, or 2 minutes without a request or report. Players report every 10–15 seconds while open, even when paused, so a paused player keeps its session.
 - **The ffmpeg job stays throttled as today** (paused 45 segments ahead, resumed below 22) for as long as its session is alive. A long pause no longer breaks playback.
-- **With a full-length playlist,** a job with no segment requests for 60 s is stopped to free the CPU and GPU, and the next segment request starts it again at that segment. A paused job with a growing playlist (copied video) only holds memory.
+- **With a full-length playlist,** a job with no segment requests for 60 s is stopped to free the CPU and GPU, and the next segment request starts it again at that segment. A paused job with a growing playlist (copied video without a keyframe list) only holds memory.
 
 ## Activity
 

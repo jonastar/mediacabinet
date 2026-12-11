@@ -29,10 +29,12 @@ pub struct Probe {
     /// ffprobe's format name, e.g. `matroska,webm` or `mov,mp4,m4a,3gp,3g2,mj2`.
     pub container: Option<String>,
     pub duration_seconds: Option<f64>,
+    /// Where the file's timestamps start; ffmpeg's `-ss` counts from here.
+    pub start_seconds: Option<f64>,
     pub streams: Vec<Stream>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Stream {
     pub index: i64,
     /// `video`, `audio` or `subtitle`.
@@ -45,6 +47,8 @@ pub struct Stream {
     /// `hdr10`, `hlg` or `dolby_vision`. HDR10+ needs frame data and isn't detected yet.
     pub hdr_format: Option<String>,
     pub bitrate: Option<i64>,
+    /// Frames per second, for video.
+    pub frame_rate: Option<f64>,
     pub is_default: bool,
     pub is_forced: bool,
 }
@@ -102,6 +106,7 @@ pub fn parse(json: &[u8]) -> Result<Probe, serde_json::Error> {
     Ok(Probe {
         container: format.format_name,
         duration_seconds: format.duration.and_then(|d| d.parse().ok()),
+        start_seconds: format.start_time.and_then(|d| d.parse().ok()),
         streams: raw.streams.into_iter().filter_map(stream).collect(),
     })
 }
@@ -163,9 +168,23 @@ fn stream(raw: RawStream) -> Option<Stream> {
         height: raw.height,
         hdr_format: hdr_format.map(String::from),
         bitrate,
+        frame_rate: if kind == "video" {
+            // The average, as a variable rate's nominal one can be far off.
+            rate(raw.avg_frame_rate.as_deref()).or_else(|| rate(raw.r_frame_rate.as_deref()))
+        } else {
+            None
+        },
         is_default: flag("default"),
         is_forced: flag("forced"),
     })
+}
+
+/// ffprobe's `24000/1001`; none for `0/0`.
+fn rate(text: Option<&str>) -> Option<f64> {
+    let (n, d) = text?.split_once('/')?;
+    let (n, d): (f64, f64) = (n.parse().ok()?, d.parse().ok()?);
+    let rate = n / d;
+    (rate.is_finite() && rate > 0.0).then_some(rate)
 }
 
 #[derive(Deserialize)]
@@ -179,6 +198,7 @@ struct RawProbe {
 struct RawFormat {
     format_name: Option<String>,
     duration: Option<String>,
+    start_time: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -191,6 +211,8 @@ struct RawStream {
     height: Option<i64>,
     color_transfer: Option<String>,
     bit_rate: Option<String>,
+    avg_frame_rate: Option<String>,
+    r_frame_rate: Option<String>,
     #[serde(default)]
     tags: HashMap<String, String>,
     #[serde(default)]
@@ -209,8 +231,10 @@ mod tests {
             "streams": [
                 {"index": 0, "codec_type": "video", "codec_name": "hevc", "width": 3840, "height": 2160,
                  "color_transfer": "smpte2084", "tags": {"BPS-eng": "15000000"},
+                 "avg_frame_rate": "24000/1001", "r_frame_rate": "24000/1001",
                  "disposition": {"default": 1, "forced": 0}},
                 {"index": 1, "codec_type": "audio", "codec_name": "eac3", "channels": 6,
+                 "avg_frame_rate": "0/0",
                  "bit_rate": "640000", "tags": {"language": "eng"}, "disposition": {"default": 1}},
                 {"index": 2, "codec_type": "subtitle", "codec_name": "subrip",
                  "tags": {"language": "eng"}, "disposition": {"forced": 1}},
@@ -218,12 +242,14 @@ mod tests {
                  "disposition": {"attached_pic": 1}},
                 {"index": 4, "codec_type": "attachment", "codec_name": "ttf"}
             ],
-            "format": {"format_name": "matroska,webm", "duration": "2712.512000"}
+            "format": {"format_name": "matroska,webm", "duration": "2712.512000",
+                       "start_time": "0.007000"}
         }"#;
         let probe = parse(json).unwrap();
 
         assert_eq!(probe.container.as_deref(), Some("matroska,webm"));
         assert_eq!(probe.duration_seconds, Some(2712.512));
+        assert_eq!(probe.start_seconds, Some(0.007));
         assert_eq!(probe.streams.len(), 3);
         let video = &probe.streams[0];
         assert_eq!(
@@ -231,7 +257,9 @@ mod tests {
             (Some(3840), Some("hdr10"))
         );
         assert_eq!(video.bitrate, Some(15_000_000));
+        assert_eq!(video.frame_rate, Some(24000.0 / 1001.0));
         assert_eq!(probe.streams[1].channels, Some(6));
+        assert_eq!(probe.streams[1].frame_rate, None);
         assert!(probe.streams[2].is_forced && !probe.streams[2].is_default);
     }
 

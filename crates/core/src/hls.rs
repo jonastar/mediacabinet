@@ -94,7 +94,9 @@ impl Layout {
     }
 
     /// The media playlist: every segment, with the stream starting at `start`.
-    pub fn media_playlist(&self, start: f64) -> String {
+    /// `independent`: every segment starts on a frame that plays without earlier ones
+    /// (false for copies of open-GOP video).
+    pub fn media_playlist(&self, start: f64, independent: bool) -> String {
         let longest = (0..self.len())
             .map(|k| self.end(k) - self.start(k))
             .fold(0.0, f64::max);
@@ -107,7 +109,9 @@ impl Layout {
             longest.round().max(1.0) as u64
         );
         out.push_str("#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n");
-        out.push_str("#EXT-X-INDEPENDENT-SEGMENTS\n");
+        if independent {
+            out.push_str("#EXT-X-INDEPENDENT-SEGMENTS\n");
+        }
         if start > 0.0 {
             let _ = writeln!(out, "#EXT-X-START:TIME-OFFSET={start:.3},PRECISE=YES");
         }
@@ -153,8 +157,12 @@ pub struct Variant {
 }
 
 /// The main playlist: one variant, `media` (the media playlist's name).
-pub fn main_playlist(variant: &Variant, start: f64, media: &str) -> String {
-    let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
+/// `independent` as for [`Layout::media_playlist`].
+pub fn main_playlist(variant: &Variant, start: f64, media: &str, independent: bool) -> String {
+    let mut out = String::from("#EXTM3U\n#EXT-X-VERSION:7\n");
+    if independent {
+        out.push_str("#EXT-X-INDEPENDENT-SEGMENTS\n");
+    }
     if start > 0.0 {
         let _ = writeln!(out, "#EXT-X-START:TIME-OFFSET={start:.3},PRECISE=YES");
     }
@@ -229,7 +237,7 @@ mod tests {
 
     #[test]
     fn writes_the_media_playlist() {
-        let text = Layout::new(10.5).unwrap().media_playlist(5.0);
+        let text = Layout::new(10.5).unwrap().media_playlist(5.0, true);
         assert_eq!(
             text,
             "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n\
@@ -244,7 +252,7 @@ mod tests {
         assert!(
             !Layout::new(10.5)
                 .unwrap()
-                .media_playlist(0.0)
+                .media_playlist(0.0, true)
                 .contains("EXT-X-START")
         );
     }
@@ -259,7 +267,7 @@ mod tests {
             video_range: "SDR",
         };
         assert_eq!(
-            main_playlist(&variant, 61.5, "video.m3u8"),
+            main_playlist(&variant, 61.5, "video.m3u8", true),
             "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n\
              #EXT-X-START:TIME-OFFSET=61.500,PRECISE=YES\n\
              #EXT-X-STREAM-INF:BANDWIDTH=8192000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x800,FRAME-RATE=23.976,VIDEO-RANGE=SDR\n\

@@ -40,7 +40,7 @@ Keyframes are irregular: encoders add one at every scene change and at least eve
 
 Check Cues before trusting them. Jellyfin #18644 (open, Nov 2026) has files whose Cues list every frame. Jellyfin took those as keyframes, the playlist didn't match ffmpeg's cuts, and webOS stalled. If there are about as many cues as frames, or the blocks they point to aren't marked as keyframes, use ffprobe instead.
 
-The scan reads the list (`crates/core/src/scan/keyframes.rs`) right after ffprobe, and stores it with the frame rate and the file's start time. A file's Cues are refused when there's more than one for every two frames, or when one of 8 cues spread through the file points at a block not marked as a keyframe; the file then gets no list. The list keeps only the first keyframe at or after each whole second, in milliseconds rounded down: segments are cut at whole seconds, so the rest would never be used. The migration that added it probes every file again.
+The scan reads the list (`crates/core/src/scan/keyframes.rs`) right after ffprobe, and stores it with the frame rate and the file's start time. A file's Cues are refused when there's more than one for every two frames, or when one of 32 cues spread through the file points at a block not marked as a keyframe; the file then gets no list. The list keeps only the first keyframe at or after each whole second, in milliseconds rounded down: segments are cut at whole seconds, so the rest would never be used. The migration that added it probes every file again.
 
 **How copied video is cut.** Segments start at the first listed keyframe at or after each of encoded video's cut times (`Layout::from_keyframes`), so they're 1 to 4 seconds at the start and at least 4 after, as long as the keyframes are that far apart. ffmpeg writes the stream to stdout as one fragmented MP4 with a fragment at each keyframe (`frag_keyframe`), keeping the file's own timestamps (`-copyts`, `-avoid_negative_ts disabled`). The server reads it and puts each fragment into the segment its first frame falls in, by presentation time: `tfdt`, plus the first sample's composition offset, minus the edit list. That lands on the listed keyframe times to the millisecond. A segment's file appears once the next segment starts, or once ffmpeg finishes the stream (its `mfra` box comes last), so a stopped run leaves no half-made segment. Fragments before where the run starts are dropped.
 
@@ -88,12 +88,13 @@ Not every player handles it:
 
 This isn't new. Today's `event` streams cut copied video at CRA frames too, so full-length playlists don't make it worse.
 
-**Cutting only at IDR frames doesn't work.** Most x265 files have one, the first frame. So:
+**Cutting only at IDR frames doesn't work.** Most x265 files have one, the first frame. So, as built:
 
-- At scan time, read the frame type behind each cue: a few hundred bytes at the position the cue gives, skipping parameter sets and SEI. H.264 `nal & 0x1F == 5` is IDR. HEVC `(nal >> 1) & 0x3F` is 19 or 20 for IDR and 21 for CRA. Store whether the file is open GOP.
-- Clients that can't start on a CRA get the video transcoded instead of copied. This is part of deciding what each player can handle, not something the HLS code works around.
-- Drop `independent_segments` for open-GOP copies. It claims every segment decodes on its own.
-- Jellyfin cuts at Cues without looking at frame types, and turns open GOP off when it encodes (`no-open-gop=1`, `open_gop=0`). Do the same: transcoded video never has this problem.
+- **Scan.** The keyframe reader looks at the first picture of up to 32 keyframes spread through the file: the block a cue points at in MKV, the sync sample in MP4 (up to 64 KB of each). It skips parameter sets and SEI. H.264 `nal & 0x1F` is 5 for IDR, 1 to 4 for other pictures. HEVC `(nal >> 1) & 0x3F` is 19 or 20 for IDR, and any other value up to 31 is a picture that isn't one (21 is CRA). The NAL length size comes from `avcC` or `hvcC`, in CodecPrivate for MKV. A file is open GOP when any keyframe looked at isn't IDR, or when none could be read (compressed MKV tracks, laced blocks): unknown is taken as open. AV1 and VP9 keyframes are never open. It's stored in `media_keyframes.open_gop` (migration 0034, which probes every file again).
+- **Sampling.** Only listed keyframes matter, since segments are only cut there. 32 of them can miss a file where few aren't IDR: one in 11 is missed about once in 20. x265 files, the common case, are nearly all CRA, so reading stops at the first one that isn't IDR (after 8 cues in MKV, which are still checked for pointing at keyframes).
+- **Decision.** Players list the codecs whose open-GOP keyframes they can start on in `open_gop` of their capabilities. An open-GOP file to be repackaged, whose codec isn't listed, is converted instead, with a reason in the plan. Playing a file as it is doesn't change: the player seeks in the file itself. The web player lists every codec except HEVC and H.264 in Firefox before 164, and H.264 in Chrome before 149 (`web/src/core/caps.ts`). The Android player lists every codec it decodes.
+- **Playlists.** Open-GOP copies don't get `EXT-X-INDEPENDENT-SEGMENTS`, which claims every segment decodes on its own. Files without a keyframe index (TS, M2TS) get no flag, as nothing is read from them, and keep ffmpeg's growing playlist with it; step 5 reads them.
+- Jellyfin cuts at Cues without looking at frame types, and turns open GOP off when it encodes (`no-open-gop=1`, `open_gop=0`). Converted video here has its keyframes forced at every segment, so it never has this problem.
 
 Rejected: rewriting CRA frames as IDR frames when copying. Every frame up to the next keyframe needs a new header, since an IDR restarts frame numbering. H.264 with CAVLC would also need its picture data bit-shifted. Worse, the RASL frames have to go, and they're the last 2 or 3 frames shown before each boundary, so normal playback would stutter every segment. Serving the rewrite only for the first segment after a seek means guessing from the order of requests, with the same URL giving different bytes. Relabelling a CRA as BLA is a one-byte change the spec allows, but the players that fail only accept IDR frames, so it doesn't help them.
 
@@ -111,6 +112,8 @@ Library at `/mnt/big/media`, Dec 9, 2026. One file per folder for the frame type
 | Cues against ffprobe's keyframes | 152 | No cue on a frame that isn't a keyframe. One file lists every other keyframe (a cue every 2 s): usable, just coarser |
 | Longest gap between cues | 1,551 | 10.4 s. None over 15 s |
 | The scan's reader (Dec 10) | 1,565 | Lists for all 1,551 readable files, about 75 ms a file from a cold disk. On 4 of them, and 3 MP4 copies of them (the library has no MP4), the same as ffprobe's keyframes |
+| The open-GOP flag (Dec 11) | 1,566 | Open: 985 of 1,165 HEVC, 12 of 356 H.264, none of 31 AV1. 3 min 15 s in all: median 76 ms a file, 90th percentile 275 ms, most 497 ms, mostly from a cold disk |
+| The flag against ffmpeg's frame types | 152 sampled | All 103 HEVC and 4 AV1 the same. H.264: the 2 files with keyframes that aren't IDR read as closed, as their Cues list only the IDR ones (all 2,952 cues of one checked); 1 read as open has such cues after the first 5 minutes |
 
 Cutting a Breaking Bad episode at a CRA and decoding it with ffmpeg: 351 frames in, 348 out. The 3 dropped frames were shown before the cut point.
 
@@ -120,7 +123,7 @@ Playback sessions (`docs/playback-sessions.md`) come first: restarting ffmpeg on
 
 1. Done: full-length playlists for transcoded video: forced keyframes, segment requests that wait, and restarting ffmpeg on a seek far ahead. The main playlist with its attributes and `EXT-X-START`, and the players seeking in it instead of using `offset_seconds`.
 2. Done: keyframe lists from MKV Cues and MP4 indexes at scan time, with the Cues check and the frame rate, and full-length playlists for copied video. ffmpeg's copy cuts didn't match, so the server cuts copied video itself.
-3. The open-GOP flag at scan time, and transcoding for clients that can't start on a CRA. Then seek in an x265 file in Firefox to check.
+3. Done: the open-GOP flag at scan time, and converting for players that can't start on open-GOP keyframes. Still to do: seek in an x265 file in Firefox to check.
 4. Chapters: stored at scan time, in the API and the players' controls, and listed for Apple through session data.
-5. ffprobe keyframes for files without an index, in the trickplay task.
+5. Trickplay (its own design, `docs/trickplay.md`, first): a heavy task that reads each file once for preview frames, and in the same pass gets the keyframes of files without an index (TS, M2TS) with ffprobe. The frames in the API, and scrub previews in the web, TV and Android players. Apple's chapter images can come from the same frames.
 6. System player controls on tvOS and Android, now that the timeline is real (`docs/clients.md`). Text subtitles and audio tracks in the playlist come with them.

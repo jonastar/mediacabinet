@@ -391,7 +391,7 @@ pub async fn probe_root_with_progress(
         progress(report.probed + report.failed + 1, total);
         match result {
             Ok((probe, keyframes)) => {
-                save_probe(pool, id, &probe, keyframes.as_deref()).await?;
+                save_probe(pool, id, &probe, keyframes.as_ref()).await?;
                 report.probed += 1;
             }
             Err(err @ ProbeError::Unavailable { .. }) => {
@@ -418,7 +418,7 @@ async fn save_probe(
     pool: &SqlitePool,
     file_id: i64,
     probe: &Probe,
-    keyframes: Option<&[u32]>,
+    keyframes: Option<&keyframes::Index>,
 ) -> Result<(), sqlx::Error> {
     let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query("DELETE FROM media_stream WHERE file_id = ?")
@@ -429,10 +429,11 @@ async fn save_probe(
         .bind(file_id)
         .execute(&mut *tx)
         .await?;
-    if let Some(times) = keyframes {
-        sqlx::query("INSERT INTO media_keyframes (file_id, times) VALUES (?, ?)")
+    if let Some(index) = keyframes {
+        sqlx::query("INSERT INTO media_keyframes (file_id, times, open_gop) VALUES (?, ?, ?)")
             .bind(file_id)
-            .bind(keyframes::encode(times))
+            .bind(keyframes::encode(&index.times))
+            .bind(index.open_gop)
             .execute(&mut *tx)
             .await?;
     }

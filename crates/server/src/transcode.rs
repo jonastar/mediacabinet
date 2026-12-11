@@ -85,6 +85,12 @@ struct Full {
 }
 
 impl Full {
+    /// Every segment starts on a frame that plays without earlier ones: false
+    /// when open-GOP video is copied, as its keyframes may need them.
+    fn independent(&self) -> bool {
+        !(self.version.open_gop && matches!(self.decision.video, VideoPlan::Copy))
+    }
+
     /// Moves `next` past the segments that are there.
     fn advance(&mut self, dir: &Path) {
         while self.next < self.layout.len() && dir.join(hls::segment_name(self.next)).exists() {
@@ -878,10 +884,13 @@ impl Transcoder {
                         &full.variant,
                         full.start,
                         "video.m3u8",
+                        full.independent(),
                     )));
                 }
                 (Some(full), "video.m3u8", _) => {
-                    return Ok(Served::Text(full.layout.media_playlist(full.start)));
+                    return Ok(Served::Text(
+                        full.layout.media_playlist(full.start, full.independent()),
+                    ));
                 }
                 (Some(full), "init.mp4", _) => {
                     return Ok(Served::File(

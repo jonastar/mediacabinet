@@ -200,8 +200,8 @@ Design: `docs/streaming.md`.
 - [x] Keyframe lists from MKV Cues and MP4 indexes at scan time, with a check for Cues that list every frame
 - [x] Copied video: full-length playlists from the keyframe list, cut by the server (ffmpeg's cuts didn't match)
 - [ ] Dolby Vision's own codec string (`dvh1…`) and `SUPPLEMENTAL-CODECS` for copied Dolby Vision
-- [ ] Open GOP: flag files at scan time, transcode for clients that can't start a segment on a CRA, no `independent_segments` for those copies
-- [ ] ffprobe keyframes for files without an index, in the trickplay task
+- [x] Open GOP: flag files at scan time, transcode for clients that can't start a segment on a CRA, no `independent_segments` for those copies
+- [ ] Trickplay (`docs/trickplay.md`, to write): the task, the API and scrub previews in the players, with ffprobe keyframes for files without an index in the same pass
 
 ## Phase 8 — Tasks and activity
 

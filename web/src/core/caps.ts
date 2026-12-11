@@ -1,5 +1,6 @@
 import type { components } from '../api/schema.d.ts'
-import { without, worthRemembering, type Failure } from './fallback'
+import { without, worthRemembering, type Failure } from './fallback.ts'
+import { openGopCodecs } from './opengop.ts'
 
 type ClientCaps = components['schemas']['ClientCaps']
 
@@ -72,6 +73,7 @@ export function clientCaps(): ClientCaps {
     audio_codecs: pick(AUDIO),
     hdr: hdrCodec && hdrScreen,
     hdr_formats: hdrCodec && !hdrScreen && tonemapsHdr() ? ['hdr10', 'hlg'] : [],
+    open_gop: openGopCodecs(videoCodecs, navigator.userAgent),
   }
   return cached
 }

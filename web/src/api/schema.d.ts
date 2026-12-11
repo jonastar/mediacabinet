@@ -2722,6 +2722,13 @@ export interface components {
              * @description Audio with more channels than this is converted to stereo. No limit if unset.
              */
             max_audio_channels?: number | null;
+            /**
+             * @description Video codecs whose open-GOP keyframes this player can start playing
+             *     at, as after a seek: HEVC CRA frames, and H.264 keyframes that aren't
+             *     IDR. A repackaged stream of another codec with such keyframes is
+             *     converted instead.
+             */
+            open_gop?: string[];
             video_codecs?: string[];
         };
         ComingUp: {

@@ -162,9 +162,7 @@ impl VideoTrack {
 /// description: H.264 (`avc1.PPCCLL`), HEVC (`hvc1.…`) or AV1 (`av01.…`).
 pub fn video_codec(init: &[u8]) -> Option<(String, Option<(u16, u16)>)> {
     let moov = child(init, &[b"moov"])?;
-    let stsd = child(video_trak(moov)?, &[b"mdia", b"minf", b"stbl", b"stsd"])?;
-    // A full box with an entry count, then the entries.
-    let (kind, entry) = *boxes(stsd.get(8..)?).first()?;
+    let (kind, entry) = sample_entry(video_trak(moov)?)?;
     // A visual sample entry's fields before its own boxes: 78 bytes, the
     // size at 24.
     let w = u16::from_be_bytes(entry.get(24..26)?.try_into().ok()?);
@@ -182,6 +180,68 @@ pub fn video_codec(init: &[u8]) -> Option<(String, Option<(u16, u16)>)> {
         _ => return None,
     };
     Some((codec, size))
+}
+
+/// A track's first sample description: its type (`avc1`, `hvc1`, …) and
+/// contents.
+pub fn sample_entry(trak: &[u8]) -> Option<([u8; 4], &[u8])> {
+    let stsd = child(trak, &[b"mdia", b"minf", b"stbl", b"stsd"])?;
+    // A full box with an entry count, then the entries.
+    boxes(stsd.get(8..)?).first().copied()
+}
+
+/// A video sample entry's own boxes (`avcC`, `hvcC`, …), after its fields.
+pub fn sample_configs(entry: &[u8]) -> Option<&[u8]> {
+    entry.get(78..)
+}
+
+/// Where each sample of a track is in the file, and its size, from its
+/// sample table (`stbl`): sizes from `stsz`, chunks from `stsc` and their
+/// offsets from `stco` or `co64`.
+pub fn sample_ranges(stbl: &[u8]) -> Option<Vec<(u64, u32)>> {
+    let stsz = child(stbl, &[b"stsz"])?;
+    let fixed = be32(stsz, 4)?;
+    let count = be32(stsz, 8)? as usize;
+    let sizes: Vec<u32> = if fixed != 0 {
+        vec![fixed; count]
+    } else {
+        let rows = stsz.get(12..12 + count.checked_mul(4)?)?;
+        rows.chunks_exact(4)
+            .map(|r| u32::from_be_bytes(r.try_into().unwrap()))
+            .collect()
+    };
+    let chunks: Vec<u64> =
+        if let Some((_, rows)) = child(stbl, &[b"stco"]).and_then(|b| table(b, 4)) {
+            rows.iter()
+                .map(|r| be32(r, 0).unwrap_or(0) as u64)
+                .collect()
+        } else {
+            let (_, rows) = table(child(stbl, &[b"co64"])?, 8)?;
+            rows.iter().map(|r| be64(r, 0).unwrap_or(0)).collect()
+        };
+    // Runs of chunks with the same number of samples: (first chunk, samples).
+    let (_, stsc) = table(child(stbl, &[b"stsc"])?, 12)?;
+    let runs: Vec<(usize, u32)> = stsc
+        .iter()
+        .filter_map(|r| Some((be32(r, 0)? as usize, be32(r, 4)?)))
+        .collect();
+    let mut out = Vec::with_capacity(sizes.len());
+    let mut sample = 0;
+    for (i, run) in runs.iter().enumerate() {
+        let last = runs
+            .get(i + 1)
+            .map_or(chunks.len(), |next| next.0.saturating_sub(1));
+        for chunk in run.0.max(1)..=last {
+            let mut at = *chunks.get(chunk - 1)?;
+            for _ in 0..run.1 {
+                let size = *sizes.get(sample)?;
+                out.push((at, size));
+                at += size as u64;
+                sample += 1;
+            }
+        }
+    }
+    Some(out)
 }
 
 /// `hvc1.<space><profile>.<compatibility>.<tier><level>.<constraints>`, as

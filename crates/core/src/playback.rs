@@ -49,6 +49,12 @@ pub struct ClientCaps {
     /// Audio with more channels than this is converted to stereo. No limit if unset.
     #[serde(default)]
     pub max_audio_channels: Option<i64>,
+    /// Video codecs whose open-GOP keyframes this player can start playing
+    /// at, as after a seek: HEVC CRA frames, and H.264 keyframes that aren't
+    /// IDR. A repackaged stream of another codec with such keyframes is
+    /// converted instead.
+    #[serde(default)]
+    pub open_gop: Vec<String>,
 }
 
 impl ClientCaps {
@@ -314,6 +320,10 @@ pub struct Version {
     /// timeline (`scan::keyframes`); none without a usable index.
     #[serde(skip)]
     pub keyframes: Option<Arc<[f64]>>,
+    /// Some keyframes aren't IDR frames (open GOP), which some players can't
+    /// start playing at (`ClientCaps::open_gop`).
+    #[serde(skip)]
+    pub open_gop: bool,
 }
 
 impl Version {
@@ -507,8 +517,8 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
     .bind(file.id)
     .fetch_all(pool)
     .await?;
-    let keyframes: Option<Vec<u8>> =
-        sqlx::query_scalar("SELECT times FROM media_keyframes WHERE file_id = ?")
+    let keyframes: Option<(Vec<u8>, bool)> =
+        sqlx::query_as("SELECT times, open_gop FROM media_keyframes WHERE file_id = ?")
             .bind(file.id)
             .fetch_optional(pool)
             .await?;
@@ -587,7 +597,8 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
         path: Path::new(&file.root_path).join(&file.relative_path),
         frame_rate: video.and_then(|v| v.frame_rate),
         start_seconds: file.start_seconds.unwrap_or(0.0),
-        keyframes: keyframes.map(|k| crate::scan::keyframes::decode(&k).into()),
+        open_gop: keyframes.as_ref().is_some_and(|(_, open)| *open),
+        keyframes: keyframes.map(|(k, _)| crate::scan::keyframes::decode(&k).into()),
     })
 }
 
@@ -818,18 +829,33 @@ fn decide_once(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decisio
     let container = version.container.as_deref().unwrap_or("unknown");
     let container_ok = has(&caps.containers, container);
     let other_audio = chosen.map(|a| a.index) != first_audio;
+    let mut repackaged = Vec::new();
+    if !container_ok {
+        repackaged.push(format!(
+            "The {container} container is repackaged for this player."
+        ));
+    }
+    if other_audio && !convert_audio {
+        repackaged.push("Another audio track is picked, so the file is repackaged.".into());
+    }
     let mode = if !copy_video {
         Mode::Transcode
     } else if !container_ok || convert_audio || other_audio {
-        if !container_ok {
+        // Repackaged into HLS, a segment may start at any keyframe.
+        if version.open_gop && !has(&caps.open_gop, codec) {
             reasons.push(format!(
-                "The {container} container is repackaged for this player."
+                "This player can't start {} video partway through, so it's converted.",
+                upper(codec)
             ));
+            copy_video = false;
+            if version.hdr_format.is_some() {
+                tonemap = true;
+            }
+            Mode::Transcode
+        } else {
+            reasons.append(&mut repackaged);
+            Mode::Remux
         }
-        if other_audio && !convert_audio {
-            reasons.push("Another audio track is picked, so the file is repackaged.".into());
-        }
-        Mode::Remux
     } else {
         Mode::Direct
     };
@@ -1717,6 +1743,7 @@ mod tests {
             frame_rate: Some(24.0),
             start_seconds: 0.0,
             keyframes: None,
+            open_gop: false,
         }
     }
 
@@ -1829,6 +1856,29 @@ mod tests {
         };
         let d = decide(&version("mp4", "h264", &["aac", "aac"]), &choice, &chrome());
         assert_eq!((d.mode, d.audio), (Mode::Remux, Some((2, false))));
+    }
+
+    #[test]
+    fn open_gop_copies_need_the_player_to_start_on_them() {
+        let mut file = version("mkv", "h264", &["aac"]);
+        file.open_gop = true;
+        let d = decide(&file, &Choice::default(), &chrome());
+        assert_eq!(d.mode, Mode::Transcode);
+        assert!(matches!(d.video, VideoPlan::Encode { .. }));
+        assert_eq!(
+            d.reasons,
+            ["This player can't start H.264 video partway through, so it's converted."]
+        );
+        let mut caps = chrome();
+        caps.open_gop.push("h264".into());
+        let d = decide(&file, &Choice::default(), &caps);
+        assert_eq!((d.mode, d.video), (Mode::Remux, VideoPlan::Copy));
+        // Played as it is, the player finds its own way in.
+        file.container = Some("mp4".into());
+        assert_eq!(
+            decide(&file, &Choice::default(), &chrome()).mode,
+            Mode::Direct
+        );
     }
 
     #[test]

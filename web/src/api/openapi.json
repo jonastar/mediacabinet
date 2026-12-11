@@ -7503,6 +7503,13 @@
             "format": "int64",
             "description": "Audio with more channels than this is converted to stereo. No limit if unset."
           },
+          "open_gop": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Video codecs whose open-GOP keyframes this player can start playing\nat, as after a seek: HEVC CRA frames, and H.264 keyframes that aren't\nIDR. A repackaged stream of another codec with such keyframes is\nconverted instead."
+          },
           "video_codecs": {
             "type": "array",
             "items": {

@@ -57,6 +57,8 @@ class Caps(private val context: Context) {
             audioCodecs = audio + passthrough,
             hdr = hdr.isNotEmpty(),
             hdrFormats = hdr,
+            // Media3 starts on open-GOP keyframes; no failures have been reported.
+            openGop = video,
         )
     }
 

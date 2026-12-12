@@ -61,6 +61,7 @@ An Android TV device works the same way, or with **Network debugging** and `adb 
 - **HLS sessions look live to Media3,** since the playlist grows as ffmpeg works. The session plays them from the start at normal speed, and uses the plan's `offset_seconds` for the timeline.
 - **Failures:** a stream Media3 can't decode often plays on without its picture or sound, so the session treats an unsupported video or audio track as a failure and falls back, as well as errors and the no-picture watchdog.
 - **Plain HTTP and own certificates:** both are allowed in the network security config, for servers on a home network or behind a private certificate authority.
+- **System controls:** a Media3 media session (`SystemPlayer` in `core`, made in `PlayerScreen`) gives headsets, Bluetooth, the Assistant and the picture-in-picture window play, pause and seeking, which go through the playback session. Picture in picture starts when leaving the app while a video plays. There's no notification or lock-screen controls, which would need a `MediaSessionService` (`docs/clients.md`).
 - **Subtitles:** drawn by the app from the server's WebVTT, like the TV app. The server shifts cues by the plan's `offset_seconds`, so they're timed against the stream, not the file.
 - **Sizes:** Android TV lays out at 960×540 dp, so TV values in `docs/design-language.md` are halved here.
 - **TV screens:** follow the layouts and focus behaviour of [`players/web/`](../web/), and use what Compose for TV does well on top.

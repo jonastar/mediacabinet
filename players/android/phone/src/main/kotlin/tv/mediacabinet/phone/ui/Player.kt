@@ -66,6 +66,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import tv.mediacabinet.core.playback.SystemPlayer
+import tv.mediacabinet.core.playback.pictureInPictureAspect
+import kotlin.math.roundToInt
 import tv.mediacabinet.core.api.Chapter
 import tv.mediacabinet.core.api.Trickplay
 import tv.mediacabinet.core.playback.PreviewFrame
@@ -111,6 +117,14 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
     DisposableEffect(session) {
         onDispose { session.release() }
     }
+    // Headset, Bluetooth and Assistant controls, and the picture-in-picture
+    // window's buttons. Released before the session, which this one wraps.
+    val mediaSession = remember(session) {
+        MediaSession.Builder(context, SystemPlayer(session)).setId("player-${System.nanoTime()}").build()
+    }
+    DisposableEffect(mediaSession) {
+        onDispose { mediaSession.release() }
+    }
     FullScreen()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         session.player.pause()
@@ -142,6 +156,12 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
         lastTouch = System.currentTimeMillis()
     }
 
+    val presentation = rememberPresentationState(session.player)
+    var videoBounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    val aspect = presentation.videoSizeDp?.let { pictureInPictureAspect(it.width.roundToInt(), it.height.roundToInt()) }
+    PictureInPicture(playing = state.playing, aspect = aspect, video = videoBounds)
+    val inWindow = inPictureInPicture()
+
     Box(
         Modifier
             .fillMaxSize()
@@ -151,25 +171,37 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
                 touched()
             },
     ) {
-        val presentation = rememberPresentationState(session.player)
         PlayerSurface(
             player = session.player,
             modifier = Modifier
                 .align(Alignment.Center)
-                .resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp),
+                .resizeWithContentScale(ContentScale.Fit, presentation.videoSizeDp)
+                .onGloballyPositioned {
+                    val bounds = it.boundsInWindow()
+                    videoBounds = android.graphics.Rect(
+                        bounds.left.roundToInt(),
+                        bounds.top.roundToInt(),
+                        bounds.right.roundToInt(),
+                        bounds.bottom.roundToInt(),
+                    )
+                },
         )
 
         if (subtitle.isNotEmpty()) {
             Text(
                 subtitle,
                 color = Color.White,
-                fontSize = 20.sp,
+                fontSize = when {
+                    inWindow -> 11.sp
+                    else -> 20.sp
+                },
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .safeDrawingPadding()
                     .padding(
                         bottom = when {
+                            inWindow -> 4.dp
                             controls -> 96.dp
                             else -> 24.dp
                         },
@@ -187,7 +219,8 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
             state.loading || state.plan == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
 
-        AnimatedVisibility(controls && error == null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+        // The small window has the system's own buttons, from the media session.
+        AnimatedVisibility(controls && error == null && !inWindow, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
             val playing = state.plan?.context
             Controls(
                 // An episode shows its series above its own number and title.

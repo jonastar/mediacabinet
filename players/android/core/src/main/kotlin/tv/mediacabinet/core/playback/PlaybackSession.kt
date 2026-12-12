@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -21,6 +22,7 @@ import tv.mediacabinet.core.api.Mode
 import tv.mediacabinet.core.api.PlayPlan
 import tv.mediacabinet.core.api.PlayerState
 import tv.mediacabinet.core.api.await
+import tv.mediacabinet.core.episodeLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +81,9 @@ class PlaybackSession(
             true,
         )
         .setHandleAudioBecomingNoisy(true)
+        // The steps of the system's skip buttons, as the app's own.
+        .setSeekBackIncrementMs(SKIP_MS)
+        .setSeekForwardIncrementMs(SKIP_MS)
         .build()
 
     private val mutableState = MutableStateFlow(PlaybackState())
@@ -198,6 +203,15 @@ class PlaybackSession(
         }
     }
 
+    /**
+     * Seeks to a time in the stream rather than the file, as the system's
+     * controls give it: a growing playlist starts partway into the file.
+     */
+    fun seekInStream(seconds: Double) {
+        val plan = state.value.plan ?: return
+        seekTo(seconds + plan.offsetSeconds)
+    }
+
     /** Changes the version, quality, audio or subtitles, restarting only if it has to. */
     fun choose(next: Choice) {
         val current = state.value
@@ -311,6 +325,15 @@ class PlaybackSession(
         watchJob?.cancel()
         val hls = plan.url.substringBefore('?').endsWith(".m3u8")
         val item = MediaItem.Builder().setUri(api.url(plan.url).toString())
+        // What the system shows: the title, and an episode's number and name under its series.
+        val playing = plan.context
+        val metadata = MediaMetadata.Builder()
+            .setTitle(playing.seriesTitle ?: playing.title)
+            .setIsPlayable(true)
+        if (playing.seriesTitle != null) {
+            metadata.setArtist(episodeLine(playing.number, playing.title))
+        }
+        item.setMediaMetadata(metadata.build())
         if (hls) {
             item.setMimeType(MimeTypes.APPLICATION_M3U8)
         }
@@ -457,6 +480,7 @@ class PlaybackSession(
 
     private companion object {
         const val REPORT_EVERY_MS = 15_000L
+        const val SKIP_MS = 10_000L
         /** Waits for more presses, so seeking doesn't start a stream per press. */
         const val SEEK_SETTLE_MS = 600L
         const val NETWORK_RETRIES = 2

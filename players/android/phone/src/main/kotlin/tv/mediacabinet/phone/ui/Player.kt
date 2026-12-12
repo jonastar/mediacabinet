@@ -67,6 +67,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
 import tv.mediacabinet.core.api.Chapter
+import tv.mediacabinet.core.api.Trickplay
+import tv.mediacabinet.core.playback.PreviewFrame
+import tv.mediacabinet.core.playback.previewFrame
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import tv.mediacabinet.core.playback.chapterAt
 import tv.mediacabinet.core.playback.chapterName
 import tv.mediacabinet.core.playback.nextChapter
@@ -180,6 +197,9 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
                 position = scrubbing ?: position,
                 duration = session.duration(),
                 chapters = state.plan?.version?.chapters.orEmpty(),
+                trickplay = state.plan?.version?.trickplay,
+                scrubbing = scrubbing != null,
+                sheetUrl = { model.api().url(it).toString() },
                 onBack = { model.back() },
                 onToggle = {
                     session.togglePause()
@@ -212,6 +232,9 @@ private fun Controls(
     position: Double,
     duration: Double,
     chapters: List<Chapter>,
+    trickplay: Trickplay?,
+    scrubbing: Boolean,
+    sheetUrl: (String) -> String,
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onSkip: (Double) -> Unit,
@@ -284,22 +307,85 @@ private fun Controls(
                     )
                 }
             }
-            Timeline(position, duration, chapters, onScrub, onScrubEnd)
+            Timeline(position, duration, chapters, trickplay.takeIf { scrubbing }, sheetUrl, onScrub, onScrubEnd)
         }
     }
 }
 
-/** The slider, its track drawn with a gap where each chapter starts. */
+/**
+ * The slider, its track drawn with a gap where each chapter starts. While it's
+ * dragged, the frame there shows above it, when the file has preview frames.
+ */
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Timeline(
     position: Double,
     duration: Double,
     chapters: List<Chapter>,
+    /** Given while scrubbing. */
+    trickplay: Trickplay?,
+    sheetUrl: (String) -> String,
     onScrub: (Double) -> Unit,
     onScrubEnd: () -> Unit,
 ) {
     val end = duration.toFloat().coerceAtLeast(1f)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val frame = trickplay?.let { previewFrame(it, position) }
+        if (frame != null) {
+            val width = SCRUB_FRAME_WIDTH.dp
+            val height = width * frame.height / frame.width
+            val fraction = (position.toFloat() / end).coerceIn(0f, 1f)
+            val x = (maxWidth * fraction - width / 2).coerceIn(0.dp, (maxWidth - width).coerceAtLeast(0.dp))
+            ScrubFrame(
+                frame,
+                sheetUrl(frame.url),
+                Modifier.offset(x = x, y = -(height + Tokens.Space.space8.dp)).size(width, height),
+            )
+        }
+        TimelineSlider(position, end, chapters, onScrub, onScrubEnd)
+    }
+}
+
+/** How wide the frame shows while scrubbing, in dp. */
+private const val SCRUB_FRAME_WIDTH = 200
+
+/** One frame, cut from its sheet once that's loaded. */
+@Composable
+private fun ScrubFrame(frame: PreviewFrame, url: String, modifier: Modifier) {
+    val context = LocalContext.current
+    var sheet by remember { mutableStateOf<Pair<String, ImageBitmap>?>(null) }
+    LaunchedEffect(url) {
+        val request = ImageRequest.Builder(context)
+            .data(url)
+            // Cut in the sheet's own pixels, from a bitmap that can be read.
+            .size(coil3.size.Size.ORIGINAL)
+            .allowHardware(false)
+            .build()
+        val result = SingletonImageLoader.get(context).execute(request)
+        (result as? SuccessResult)?.let { sheet = url to it.image.toBitmap().asImageBitmap() }
+    }
+    Box(modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black)) {
+        val loaded = sheet?.takeIf { it.first == url }?.second
+        if (loaded != null) {
+            Image(
+                BitmapPainter(loaded, IntOffset(frame.x, frame.y), IntSize(frame.width, frame.height)),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimelineSlider(
+    position: Double,
+    end: Float,
+    chapters: List<Chapter>,
+    onScrub: (Double) -> Unit,
+    onScrubEnd: () -> Unit,
+) {
     Slider(
         value = position.toFloat(),
         onValueChange = { onScrub(it.toDouble()) },

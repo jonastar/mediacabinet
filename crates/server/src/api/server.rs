@@ -85,6 +85,8 @@ pub struct ServerSettings {
     onboarded: bool,
     /// The calendar, and Home's week of airings, are shown.
     show_calendar: bool,
+    /// Preview frames for scrubbing are made in the background.
+    trickplay: bool,
 }
 
 #[utoipa::path(
@@ -109,6 +111,7 @@ pub async fn settings(
         motd: saved.motd,
         onboarded: saved.onboarded,
         show_calendar: saved.show_calendar,
+        trickplay: saved.trickplay,
     }))
 }
 
@@ -144,6 +147,15 @@ pub async fn update_settings(
     let changed = server_settings::update(&state.db, &body, now()).await?;
     if !changed.is_empty() {
         config_changed(&state, actor, "server", "changed", 1, None, &changed).await;
+    }
+    // Turned on: make what's missing. Turned off, a run stops before its next file.
+    if changed.contains(&"trickplay") {
+        cabinet_core::trickplay::request_due(
+            &state.tasks,
+            None,
+            cabinet_core::tasks::Trigger::Manual,
+        )
+        .await;
     }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import {
   api,
   type ClientCaps,
@@ -10,6 +11,7 @@ import { useApi } from '../api/useApi'
 import { ReportDialog } from '../components/ReportProblem'
 import { playbackCaps } from '../core/caps'
 import { chapterAt, chapterName, nextChapter, previousChapter } from '../core/chapters'
+import { sheetUrls } from '../core/trickplay'
 import { clock } from '../core/labels'
 import { requestPlan } from '../core/session'
 import { needsNewStream } from '../core/tracks'
@@ -32,6 +34,7 @@ import { bufferedEnd, useServerStats, useStats } from './player/useStats'
 import { useSubtitleDelay } from './player/useSubtitleDelay'
 import { useVolume } from './player/useVolume'
 import styles from './player/Player.module.css'
+import { ScrubPreview } from './player/ScrubPreview'
 
 /** How often progress is saved, and the server told the player is still open. */
 const REPORT_EVERY_MS = 10_000
@@ -88,6 +91,9 @@ export function PlayerPage({ id }: { id: number }) {
   const [videoDuration, setVideoDuration] = useState(0)
   const [restartingAt, setRestartingAt] = useState<number | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
+  // Where the pointer is over the timeline, in seconds.
+  const [hover, setHover] = useState<number | null>(null)
+  const preloaded = useRef<string | null>(null)
   const [playing, setPlaying] = useState(false)
   const [waiting, setWaiting] = useState(true)
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -251,6 +257,26 @@ export function PlayerPage({ id }: { id: number }) {
   const position = scrub ?? restartingAt ?? offset + time
   const chapters = plan?.version.chapters ?? []
   const chapter = chapterAt(chapters, position)
+  const trickplay = plan?.version.trickplay ?? null
+  const previewAt = scrub ?? hover
+  const previewChapter = previewAt === null ? -1 : chapterAt(chapters, previewAt)
+
+  const hoverAt = (e: ReactPointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect()
+    const fraction = Math.min(Math.max((e.clientX - box.left) / box.width, 0), 1)
+    setHover(fraction * duration)
+  }
+  // The sheets load the first time the pointer comes near the timeline, so
+  // the frames are there by the time it moves.
+  const preload = () => {
+    if (!trickplay || preloaded.current === trickplay.url) {
+      return
+    }
+    preloaded.current = trickplay.url
+    for (const url of sheetUrls(trickplay)) {
+      new Image().src = url
+    }
+  }
   const next = plan?.context.next ?? null
   const seriesId = plan?.context.kind === 'episode' ? (plan.context.series_id ?? null) : null
   const hasEpisodes = seriesId !== null
@@ -653,7 +679,24 @@ export function PlayerPage({ id }: { id: number }) {
             />
           )}
 
-          <div className={styles.timeline}>
+          <div
+            className={styles.timeline}
+            onPointerEnter={preload}
+            onPointerMove={(e) => {
+              if (e.pointerType === 'mouse') {
+                hoverAt(e)
+              }
+            }}
+            onPointerLeave={() => setHover(null)}
+          >
+            {previewAt !== null && duration > 0 && (
+              <ScrubPreview
+                trickplay={trickplay}
+                seconds={previewAt}
+                fraction={previewAt / duration}
+                chapter={previewChapter >= 0 ? chapterName(chapters, previewChapter) : null}
+              />
+            )}
             <div className={styles.track} aria-hidden="true">
               {plan && (
                 <div

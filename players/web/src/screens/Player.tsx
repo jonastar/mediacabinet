@@ -6,6 +6,7 @@ import { clock } from '@core/labels'
 import { PlaybackSession } from '@core/session'
 import { parseVtt, textAt, type Cue } from '@core/subtitles'
 import { subtitleUrl, type PlayChoice } from '@core/tracks'
+import { previewFrame, sheetUrls } from '@core/trickplay'
 import type { Screen } from '../App'
 import {
   api,
@@ -23,6 +24,8 @@ import { TracksPanel } from './TracksPanel'
 
 const SEEK_STEP = 10
 const CONTROLS_HIDE_MS = 4000
+/** How long the preview frame stays after the last seek. */
+const PREVIEW_MS = 1500
 const MODE_LABEL = { direct: 'Playing the file', remux: 'Repackaging', transcode: 'Converting' }
 /** How long before the end the next episode is offered. */
 const UP_NEXT_SECONDS = 30
@@ -111,6 +114,15 @@ export function Player({
   /** Back from the panel returns focus to the button that opened it. */
   const [focusTracks, setFocusTracks] = useState(false)
   const redraw = useCallback(() => setTick((n) => n + 1), [])
+  /** The timeline's width while the preview frame shows, after a seek by key. */
+  const [previewWidth, setPreviewWidth] = useState<number | null>(null)
+  const previewTimerRef = useRef<number | undefined>(undefined)
+  const timelineRef = useRef<HTMLDivElement>(null)
+  const seeked = useCallback(() => {
+    setPreviewWidth(timelineRef.current?.offsetWidth ?? null)
+    window.clearTimeout(previewTimerRef.current)
+    previewTimerRef.current = window.setTimeout(() => setPreviewWidth(null), PREVIEW_MS)
+  }, [])
 
   /** Fades what's showing after a while, unless paused, when it's wanted. */
   const hideLater = useCallback(() => {
@@ -185,6 +197,17 @@ export function Player({
   const percent = duration > 0 ? Math.min(100, (position / duration) * 100) : 0
   const chapters = plan?.version.chapters ?? []
   const chapter = chapterAt(chapters, position)
+  const trickplay = plan?.version.trickplay ?? null
+  // The sheets load ahead, so the frames are there when seeking starts. The
+  // plan, and so this, only changes with a new stream.
+  useEffect(() => {
+    if (!trickplay || !token) {
+      return
+    }
+    for (const url of sheetUrls(trickplay)) {
+      new Image().src = mediaUrl(url, token)
+    }
+  }, [trickplay, token])
   const toChapter = (target: number | null) => {
     if (playback && target !== null) {
       playback.seekTo(target)
@@ -243,10 +266,12 @@ export function Player({
       switch (keyCode) {
         case 37:
           playback.seekBy(-SEEK_STEP)
+          seeked()
           show('timeline')
           return true
         case 39:
           playback.seekBy(SEEK_STEP)
+          seeked()
           show('timeline')
           return true
         case 13:
@@ -258,7 +283,7 @@ export function Player({
           return false
       }
     },
-    [playback, layer, seeks, hideLater, show],
+    [playback, layer, seeks, hideLater, show, seeked],
   )
   useKeys(onKey, seeks)
 
@@ -335,14 +360,16 @@ export function Player({
           break
         case 'forward':
           playback.seekBy(SEEK_STEP * 3)
+          seeked()
           break
         case 'rewind':
           playback.seekBy(-SEEK_STEP * 3)
+          seeked()
           break
         default:
       }
     },
-    [playback, video, seeks, show, hideLater, onLeave],
+    [playback, video, seeks, show, hideLater, onLeave, seeked],
   )
   useRemote(onRemote)
 
@@ -385,7 +412,15 @@ export function Player({
       <div className={overlay === 'hidden' ? 'controls hidden' : 'controls'}>
         <h1>{context?.series_title ?? context?.title ?? screen.title}</h1>
         {isEpisode && context && <p className="episode">{episodeLine(context)}</p>}
-        <div className="timeline-target" onClick={seekToClick}>
+        <div className="timeline-target" onClick={seekToClick} ref={timelineRef}>
+          {overlay === 'timeline' && previewWidth !== null && (
+            <Preview
+              frame={trickplay && token ? previewFrame(trickplay, position) : null}
+              token={token}
+              fraction={duration > 0 ? position / duration : 0}
+              width={previewWidth}
+            />
+          )}
           <div className="timeline">
             <div className="timeline-played" style={{ width: `${percent}%` }} />
             {duration > 0 &&
@@ -461,5 +496,40 @@ export function Player({
         />
       )}
     </main>
+  )
+}
+
+/**
+ * The frame where seeking has got to, over the timeline, for a moment after
+ * each press. Placed in pixels: old TVs have no CSS `clamp()`.
+ */
+function Preview({
+  frame,
+  token,
+  fraction,
+  width,
+}: {
+  frame: ReturnType<typeof previewFrame>
+  token: string | null
+  fraction: number
+  width: number
+}) {
+  if (!frame || !token || width <= 0) {
+    return null
+  }
+  const half = frame.width / 2
+  const center = Math.min(Math.max(fraction * width, half), width - half)
+  return (
+    <div
+      className="trickplay"
+      style={{
+        left: `${center - half}px`,
+        width: `${frame.width}px`,
+        height: `${frame.height}px`,
+        backgroundImage: `url("${mediaUrl(frame.url, token)}")`,
+        backgroundSize: `${frame.sheetWidth}px ${frame.sheetHeight}px`,
+        backgroundPosition: `${-frame.x}px ${-frame.y}px`,
+      }}
+    />
   )
 }

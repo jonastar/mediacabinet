@@ -6,8 +6,8 @@
 //! info, the login endpoints and the OpenAPI document. API keys act as an admin.
 //!
 //! Requests that can't send a header (`<img>`, `<video>`) may use a media token
-//! (`?media_token=<token>`) instead, to read artwork, streams and subtitles and
-//! nothing else.
+//! (`?media_token=<token>`) instead, to read artwork, streams, subtitles and
+//! preview frames, and nothing else.
 //!
 //! Changes need an admin, apart from a user's own things: their account, watch
 //! state, views, playlists and watch activity. A few reads need an admin too: keys, webhooks,
@@ -59,6 +59,7 @@ fn is_media_read(method: &Method, path: &str) -> bool {
         ["artwork", _, _]
             | ["people", _, "photo"]
             | ["files", _, "subtitles", _]
+            | ["files", _, "trickplay", _]
             | ["sessions", _, _, _]
             | ["sidecars", _, "subtitles"]
     )
@@ -439,6 +440,7 @@ mod tests {
             "/api/people/3/photo",
             "/api/sessions/abc/1/stream",
             "/api/files/3/subtitles/2",
+            "/api/files/3/trickplay/0.jpg",
             "/api/sessions/abc/1/index.m3u8",
             "/api/sidecars/3/subtitles",
         ] {

@@ -119,6 +119,7 @@ pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedul
         sqlx::query_scalar("SELECT count(*) FROM library WHERE inbox_path IS NOT NULL")
             .fetch_one(&state.db)
             .await?;
+    let trickplay_on = cabinet_core::trickplay::enabled(&state.db).await?;
     let no_provider =
         (!state.provider.is_configured()).then(|| MetadataError::NotConfigured.to_string());
     let schedule = |kind: Kind, interval_seconds: Option<i64>| Schedule {
@@ -142,6 +143,10 @@ pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedul
         schedule(Kind::Artwork, Some(s.artwork)),
         schedule(Kind::Index, None),
         schedule(Kind::Thumbnails, None),
+        Schedule {
+            unavailable: (!trickplay_on).then(|| "Turned off in Manage → General.".into()),
+            ..schedule(Kind::Trickplay, None)
+        },
         schedule(Kind::TranscodeBenchmark, None),
     ];
     if inboxes > 0 {
@@ -152,8 +157,8 @@ pub async fn schedules(State(state): State<AppState>) -> Result<Json<Vec<Schedul
 
 #[derive(Deserialize, ToSchema)]
 pub struct RunTasks {
-    /// `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`
-    /// or `transcode_benchmark`.
+    /// `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `trickplay`,
+    /// `inbox` or `transcode_benchmark`.
     kind: String,
 }
 
@@ -192,6 +197,7 @@ pub async fn run(
             "SELECT id FROM library WHERE kind <> 'folders' ORDER BY id"
         }
         Kind::Thumbnails => "SELECT id FROM library WHERE kind <> 'tv' ORDER BY id",
+        Kind::Trickplay => "SELECT id FROM library ORDER BY id",
         Kind::Artwork => "SELECT id FROM library WHERE kind <> 'folders' ORDER BY id",
         Kind::Inbox => "SELECT id FROM library WHERE inbox_path IS NOT NULL ORDER BY id",
         Kind::TranscodeBenchmark => {

@@ -264,6 +264,7 @@ function runsWhen(s: Schedule) {
         ? `${interval(s.interval_seconds)}, when there’s any to download`
         : 'After scans'
     case 'thumbnails':
+    case 'trickplay':
       return 'After each scan, paused while a converted stream plays'
     case 'index':
       return 'After each scan and import, for new and changed files'

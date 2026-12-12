@@ -89,7 +89,8 @@ fn read_times(
     Ok(times.filter(|(t, _)| !t.is_empty()))
 }
 
-fn thin(times: &[f64]) -> Vec<u32> {
+/// Milliseconds, sorted, the first at or after each whole second.
+pub(crate) fn thin(times: &[f64]) -> Vec<u32> {
     let mut ms: Vec<u32> = times
         .iter()
         .filter(|t| t.is_finite() && **t >= 0.0)

@@ -275,6 +275,43 @@ function Pages({ settings: s, onSaved }: { settings: ServerSettings; onSaved: ()
   )
 }
 
+/** Work the server does in the background. Saves on change. */
+function Background({ settings: s, onSaved }: { settings: ServerSettings; onSaved: () => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const toggle = async (on: boolean) => {
+    const failed = await save({ trickplay: on })
+    setError(failed)
+    if (!failed) {
+      onSaved()
+    }
+  }
+  return (
+    <SectionCard
+      id="background"
+      title="Background work"
+      description="What the server makes on its own after each scan."
+    >
+      <div className={ui.section}>
+        <label className={ui.check}>
+          <input type="checkbox" checked={s.trickplay} onChange={(e) => toggle(e.target.checked)} />
+          <span>
+            Make preview frames for scrubbing
+            <span className={ui.muted}>
+              A small picture over the timeline while you scrub, in every player. About 2 to 3 MB
+              per hour of video.
+            </span>
+          </span>
+        </label>
+        {error && (
+          <p className={ui.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </SectionCard>
+  )
+}
+
 /** Where the data comes from, as TMDB's terms ask (logo and notice). */
 function Credits() {
   return (
@@ -324,6 +361,7 @@ export function GeneralPage() {
             onSaved={done('motd')}
           />
           <Pages settings={s} onSaved={settings.reload} />
+          <Background settings={s} onSaved={settings.reload} />
           {updates.error && <Failed error={updates.error} onRetry={updates.reload} />}
           {updates.data && <Updates updates={updates.data} onReload={updates.reload} />}
         </>

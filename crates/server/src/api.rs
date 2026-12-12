@@ -189,6 +189,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(playback::progress))
         .routes(routes!(playback::stats, playback::stop))
         .routes(routes!(playback::file_subtitles))
+        .routes(routes!(playback::file_trickplay))
         .routes(routes!(playback::sidecar_subtitles))
         .routes(routes!(
             transcoding::transcoding,

@@ -506,8 +506,21 @@ input:focus {
 
 /* Taller than the line itself, so a pointer can hit it. */
 .timeline-target {
+  position: relative;
   margin: -16px 0;
   padding: 16px 0;
+}
+
+/* The frame where seeking has got to, just above the timeline. */
+.trickplay {
+  position: absolute;
+  bottom: 40px;
+  background-color: #000;
+  background-repeat: no-repeat;
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.3),
+    0 8px 24px rgba(0, 0, 0, 0.6);
 }
 
 .timeline {

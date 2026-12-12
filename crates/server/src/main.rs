@@ -43,6 +43,8 @@ pub struct AppState {
     pub monitor: monitor::Monitor,
     /// Where extracted frames are kept.
     pub thumbnailer: cabinet_core::thumbnails::Thumbnailer,
+    /// Where preview frames for scrubbing are kept.
+    pub trickplayer: cabinet_core::trickplay::Trickplayer,
     /// Derived files that can be rebuilt, such as subtitles as WebVTT.
     pub cache: PathBuf,
     /// Reads what's in a video, for imports.
@@ -360,6 +362,10 @@ async fn main() -> anyhow::Result<()> {
         },
         dir: data_dir.join("transcode-benchmark"),
     };
+    let trickplayer = cabinet_core::trickplay::Trickplayer {
+        ffmpeg: ffmpeg.clone(),
+        dir: data_dir.join("trickplay"),
+    };
     let thumbnailer = cabinet_core::thumbnails::Thumbnailer {
         ffmpeg,
         dir: data_dir.join("thumbnails"),
@@ -384,6 +390,7 @@ async fn main() -> anyhow::Result<()> {
             match_settings,
             omdb: omdb.clone(),
             thumbnailer: Some(thumbnailer.clone()),
+            trickplayer: Some(trickplayer.clone()),
             artwork: Some(artwork.clone()),
             transcoding: {
                 let transcoder = transcoder.clone();
@@ -396,6 +403,10 @@ async fn main() -> anyhow::Result<()> {
     tasks.resume().await?;
     // Files a newer index reads again, or that weren't indexed before a restart.
     cabinet_core::index::request_due(&tasks, None, cabinet_core::tasks::Trigger::Scheduled).await;
+    // Preview frames for files that have none yet, such as everything before
+    // they were made.
+    cabinet_core::trickplay::request_due(&tasks, None, cabinet_core::tasks::Trigger::Scheduled)
+        .await;
     // Measures transcoding when the library has kinds of file it hasn't been
     // measured on with this ffmpeg and encoder.
     if !cabinet_core::benchmark::unmeasured(&db, &transcoder.setup().fingerprint)
@@ -485,6 +496,7 @@ async fn main() -> anyhow::Result<()> {
         sessions,
         monitor,
         thumbnailer,
+        trickplayer,
         cache: data_dir.join("cache"),
         prober,
         import_settle: inbox_settle,

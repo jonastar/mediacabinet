@@ -201,7 +201,7 @@ Design: `docs/streaming.md`.
 - [x] Copied video: full-length playlists from the keyframe list, cut by the server (ffmpeg's cuts didn't match)
 - [ ] Dolby Vision's own codec string (`dvh1…`) and `SUPPLEMENTAL-CODECS` for copied Dolby Vision
 - [x] Open GOP: flag files at scan time, transcode for clients that can't start a segment on a CRA, no `independent_segments` for those copies
-- [ ] Trickplay (`docs/trickplay.md`, to write): the task, the API and scrub previews in the players, with ffprobe keyframes for files without an index in the same pass
+- [x] Trickplay (`docs/trickplay.md`): the task, the API and scrub previews in the players, with keyframes for files without an index from the same pass
 
 ## Phase 8 — Tasks and activity
 
@@ -214,7 +214,7 @@ Designs: `docs/tasks.md`, `docs/activity.md`.
 - [x] Heavy lane: one task at a time, waits while transcodes run
 - [x] Thumbnails task
 - [x] Index task: keyframes and open GOP read after the scan, with probe and index versions instead of migrations that probe again
-- [ ] Trickplay task
+- [x] Trickplay task
 - [ ] Storage settings: artwork quality and generated thumbnails, each can be turned off (default: high quality, thumbnails on; `docs/metadata-storage.md`)
 - [x] UI: Tasks tab in Manage and task inspector
 - [x] Activity: table, per-viewer audience filter, library additions from the event outbox

@@ -681,6 +681,40 @@ pub async fn file_subtitles(
     Ok(vtt_response(&text, query.offset))
 }
 
+/// Sheet `n` of a file's preview frames (`Version.trickplay`), counting from 0.
+/// Its URL changes when the frames are made again, so it can be kept for good.
+#[utoipa::path(
+    get,
+    path = "/files/{id}/trickplay/{sheet}",
+    tag = "playback",
+    params(("id" = i64, Path), ("sheet" = String, Path, description = "Like `0.jpg`.")),
+    responses((status = 200, content_type = "image/jpeg"), (status = 404, body = ErrorBody))
+)]
+pub async fn file_trickplay(
+    State(state): State<AppState>,
+    Path((id, sheet)): Path<(i64, String)>,
+) -> Result<Response, ApiError> {
+    let n: i64 = sheet
+        .strip_suffix(".jpg")
+        .and_then(|n| n.parse().ok())
+        .filter(|n| *n >= 0)
+        .ok_or(ApiError::NotFound)?;
+    let bytes = tokio::fs::read(state.trickplayer.sheet(id, n))
+        .await
+        .map_err(|_| ApiError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (
+                header::CACHE_CONTROL,
+                "private, max-age=31536000, immutable",
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
 /// A subtitle file next to the video, as WebVTT.
 #[utoipa::path(
     get,

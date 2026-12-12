@@ -2100,8 +2100,8 @@ data class Run(
 @Serializable
 data class RunTasks(
     /**
-     * `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`
-     * or `transcode_benchmark`.
+     * `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `trickplay`,
+     * `inbox` or `transcode_benchmark`.
      */
     val kind: String,
 )
@@ -2302,6 +2302,8 @@ data class ServerSettings(
     @SerialName("request_url") val requestUrl: String,
     /** The calendar, and Home's week of airings, are shown. */
     @SerialName("show_calendar") val showCalendar: Boolean = false,
+    /** Preview frames for scrubbing are made in the background. */
+    val trickplay: Boolean = false,
 )
 
 /** What to change; `None` leaves a setting as it is, and blank text clears it. */
@@ -2322,6 +2324,8 @@ data class ServerSettingsChanges(
     @SerialName("public_url") val publicUrl: String? = null,
     /** Show the calendar, and Home's week of airings, to everyone. */
     @SerialName("show_calendar") val showCalendar: Boolean? = null,
+    /** Make preview frames for scrubbing in the background. */
+    val trickplay: Boolean? = null,
 )
 
 @Serializable
@@ -2808,6 +2812,29 @@ value class TransferMode(val value: String) {
     }
 }
 
+/** A file's preview frames, for players. */
+@Serializable
+data class Trickplay(
+    /**
+     * Frames across and down a sheet. Frame `i` is on sheet `i / (columns × rows)`,
+     * in column `i % columns` and row `(i % (columns × rows)) / columns`.
+     */
+    val columns: Long,
+    val frames: Long,
+    val height: Long,
+    /**
+     * A frame every this many seconds. Frame `i` is the keyframe nearest to
+     * `i × interval` on the player's timeline, so for time `t` show frame
+     * `round(t / interval)`, at most `frames - 1`.
+     */
+    @SerialName("interval_seconds") val intervalSeconds: Double,
+    val rows: Long,
+    /** Where sheet `{n}` is, counting from 0. Changes when the frames are made again. */
+    val url: String,
+    /** One frame's size in pixels. */
+    val width: Long,
+)
+
 @Serializable
 data class UpdateOutcome(
     val error: String? = null,
@@ -2987,6 +3014,8 @@ data class Version(
     val height: Long? = null,
     val size: Long,
     val subtitles: List<SubtitleTrack> = emptyList(),
+    /** Preview frames for scrubbing; none until they're made. */
+    val trickplay: Trickplay? = null,
     @SerialName("video_codec") val videoCodec: String? = null,
     @SerialName("video_stream") val videoStream: Long? = null,
     val width: Long? = null,

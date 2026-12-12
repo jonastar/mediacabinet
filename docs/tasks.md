@@ -68,6 +68,13 @@ Two lanes, no general worker pool:
 - An episode has one picture, so clients don't choose: `artwork` lists `still` if it has either sort, and `GET /artwork/{id}/still` serves the provider's if there is one, otherwise the frame. A frame made before the provider had a still is simply no longer served.
 - A scan asks for a run, on its root's library, when that would find anything. A file that fails is listed in the outcome and remembered: scans skip it until the file changes, and asking by hand tries it again. Failing to start ffmpeg ends the run without marking anything.
 
+## Trickplay
+
+- The `trickplay` kind runs on a library and makes preview frames for scrubbing: one frame per 10 seconds, in sheets of 10×10, at `trickplay/{file_id}/` in the data directory. The design is `docs/trickplay.md`.
+- Its work list is present, probed video files linked to a movie or an episode, without previews of the file as it is now: `file_trickplay` (migration 0037) records each file's size and mtime, the layout or the error. Newest files first.
+- The same pass stores the keyframes of files without an index (TS, M2TS), so they get full-length playlists.
+- A scan asks for a run after the index, and so does the server starting up. A setting in Manage → General turns it off; turning it back on asks for a run. Failures are remembered as with thumbnails.
+
 ## Artwork
 
 - Provider images are kept in `artwork/{provider}/{size}/` in the data directory. Items only store the provider's path, so the `artwork` task downloads them ahead of time, and a client asking first downloads that one image. It's why the library keeps working when TMDB doesn't.
@@ -81,7 +88,7 @@ Two lanes, no general worker pool:
 
 1. Done: the queue, coalescing, progress and recovery moved from `ScanService` into the task runner (`crates/core/src/tasks.rs`); scans are the first kind. `ScanService` keeps the scan's work, its schedule and watching.
 2. Partly done: `metadata_refresh` is a kind with a library scope, requested by hand (`POST /libraries/{id}/refresh`). It refreshes every series and movie in the library not refreshed since the request, so a restart carries on. Still to do: the schedule (`metadata::refresh::spawn_refresher`) requesting it instead of refreshing on its own.
-3. Done: thumbnails, the first heavy kind. Trickplay is next.
+3. Done: thumbnails, the first heavy kind, then trickplay.
 4. Done: the index, split from the scan's probe.
 
 ## API and UI

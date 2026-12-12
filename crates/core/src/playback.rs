@@ -318,6 +318,8 @@ pub struct Version {
     pub subtitles: Vec<SubtitleTrack>,
     /// In order; empty unless the file has two or more.
     pub chapters: Vec<Chapter>,
+    /// Preview frames for scrubbing; none until they're made.
+    pub trickplay: Option<crate::trickplay::Trickplay>,
     #[serde(skip)]
     pub path: PathBuf,
     /// The video's frames per second.
@@ -617,6 +619,7 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
             file.start_seconds.unwrap_or(0.0),
             file.duration_seconds,
         ),
+        trickplay: crate::trickplay::for_file(pool, file.id).await?,
         path: Path::new(&file.root_path).join(&file.relative_path),
         frame_rate: video.and_then(|v| v.frame_rate),
         start_seconds: file.start_seconds.unwrap_or(0.0),
@@ -1828,6 +1831,7 @@ mod tests {
             keyframes: None,
             open_gop: false,
             chapters: Vec::new(),
+            trickplay: None,
         }
     }
 

@@ -693,6 +693,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/{id}/trickplay/{sheet}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sheet `n` of a file's preview frames (`Version.trickplay`), counting from 0.
+         *     Its URL changes when the frames are made again, so it can be kept for good.
+         */
+        get: operations["file_trickplay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/folders": {
         parameters: {
             query?: never;
@@ -4276,8 +4296,8 @@ export interface components {
         };
         RunTasks: {
             /**
-             * @description `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`
-             *     or `transcode_benchmark`.
+             * @description `scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `trickplay`,
+             *     `inbox` or `transcode_benchmark`.
              */
             kind: string;
         };
@@ -4481,6 +4501,8 @@ export interface components {
             request_url: string;
             /** @description The calendar, and Home's week of airings, are shown. */
             show_calendar: boolean;
+            /** @description Preview frames for scrubbing are made in the background. */
+            trickplay: boolean;
         };
         /** @description What to change; `None` leaves a setting as it is, and blank text clears it. */
         ServerSettingsChanges: {
@@ -4502,6 +4524,8 @@ export interface components {
             public_url?: string | null;
             /** @description Show the calendar, and Home's week of airings, to everyone. */
             show_calendar?: boolean | null;
+            /** @description Make preview frames for scrubbing in the background. */
+            trickplay?: boolean | null;
         };
         SetMonitor: {
             /** @description `null` inherits from the parent (an episode from its series). */
@@ -4956,6 +4980,35 @@ export interface components {
         };
         /** @enum {string} */
         TransferMode: "hardlink" | "copy" | "move";
+        /** @description A file's preview frames, for players. */
+        Trickplay: {
+            /**
+             * Format: int64
+             * @description Frames across and down a sheet. Frame `i` is on sheet `i / (columns × rows)`,
+             *     in column `i % columns` and row `(i % (columns × rows)) / columns`.
+             */
+            columns: number;
+            /** Format: int64 */
+            frames: number;
+            /** Format: int64 */
+            height: number;
+            /**
+             * Format: double
+             * @description A frame every this many seconds. Frame `i` is the keyframe nearest to
+             *     `i × interval` on the player's timeline, so for time `t` show frame
+             *     `round(t / interval)`, at most `frames - 1`.
+             */
+            interval_seconds: number;
+            /** Format: int64 */
+            rows: number;
+            /** @description Where sheet `{n}` is, counting from 0. Changes when the frames are made again. */
+            url: string;
+            /**
+             * Format: int64
+             * @description One frame's size in pixels.
+             */
+            width: number;
+        };
         UpdateOutcome: {
             error?: string | null;
             /** Format: int64 */
@@ -5103,6 +5156,7 @@ export interface components {
             /** Format: int64 */
             size: number;
             subtitles: components["schemas"]["SubtitleTrack"][];
+            trickplay?: components["schemas"]["Trickplay"] | null;
             video_codec?: string | null;
             /** Format: int64 */
             video_stream?: number | null;
@@ -6532,6 +6586,37 @@ export interface operations {
                 };
                 content: {
                     "text/vtt": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    file_trickplay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                /** @description Like `0.jpg`. */
+                sheet: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             404: {

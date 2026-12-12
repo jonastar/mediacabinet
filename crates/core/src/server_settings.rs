@@ -1,7 +1,7 @@
 //! What an admin sets for the whole server in Manage → General: its name, the
 //! public address people reach it at, a banner (the message of the day) for
 //! everyone signed in, whether updates install on their own, and whether the
-//! calendar is shown.
+//! calendar is shown and preview frames for scrubbing are made.
 //!
 //! The name and address can be set by `CABINET_SERVER_NAME` and
 //! `CABINET_PUBLIC_URL` instead; those win, and the page shows them read-only.
@@ -71,6 +71,8 @@ pub struct Saved {
     pub onboarded: bool,
     /// The calendar, and Home's week of airings, are shown to everyone.
     pub show_calendar: bool,
+    /// Preview frames for scrubbing are made in the background (`docs/trickplay.md`).
+    pub trickplay: bool,
 }
 
 impl Default for Saved {
@@ -85,6 +87,7 @@ impl Default for Saved {
             auto_update_hour: AUTO_UPDATE_HOUR,
             onboarded: false,
             show_calendar: true,
+            trickplay: true,
         }
     }
 }
@@ -168,7 +171,7 @@ pub fn public_url(text: &str) -> Result<Option<String>, ServerSettingsError> {
 pub async fn saved(pool: &SqlitePool) -> Result<Saved, sqlx::Error> {
     let row = sqlx::query_as(
         "SELECT name, public_url, motd, motd_tone, motd_changed_at, auto_update, auto_update_hour,
-                onboarded, show_calendar
+                onboarded, show_calendar, trickplay
          FROM server_setting WHERE id = 1",
     )
     .fetch_optional(pool)
@@ -195,6 +198,8 @@ pub struct Changes {
     pub onboarded: Option<bool>,
     /// Show the calendar, and Home's week of airings, to everyone.
     pub show_calendar: Option<bool>,
+    /// Make preview frames for scrubbing in the background.
+    pub trickplay: Option<bool>,
 }
 
 /// Saves `changes`. Returns the settings that actually changed, by name.
@@ -246,6 +251,9 @@ pub async fn update(
     if let Some(show) = changes.show_calendar {
         after.show_calendar = show;
     }
+    if let Some(on) = changes.trickplay {
+        after.trickplay = on;
+    }
     let mut changed = vec![];
     if after.name != before.name {
         changed.push("name");
@@ -267,6 +275,9 @@ pub async fn update(
     if after.show_calendar != before.show_calendar {
         changed.push("show_calendar");
     }
+    if after.trickplay != before.trickplay {
+        changed.push("trickplay");
+    }
     if changed.is_empty() {
         return Ok(changed);
     }
@@ -274,7 +285,8 @@ pub async fn update(
     sqlx::query(
         "UPDATE server_setting
          SET name = ?, public_url = ?, motd = ?, motd_tone = ?, motd_changed_at = ?,
-             auto_update = ?, auto_update_hour = ?, onboarded = ?, show_calendar = ?
+             auto_update = ?, auto_update_hour = ?, onboarded = ?, show_calendar = ?,
+             trickplay = ?
          WHERE id = 1",
     )
     .bind(&after.name)
@@ -286,6 +298,7 @@ pub async fn update(
     .bind(after.auto_update_hour)
     .bind(after.onboarded)
     .bind(after.show_calendar)
+    .bind(after.trickplay)
     .execute(&mut *tx)
     .await?;
     events::emit(

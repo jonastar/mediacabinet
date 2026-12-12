@@ -169,8 +169,11 @@ async fn save(
         // Changed or gone since: the next run reads it again.
         return Ok(false);
     }
-    sqlx::query("DELETE FROM media_keyframes WHERE file_id = ?")
+    // Keyframes found by decoding stay when there's no index to replace them;
+    // the scan removes them when the file changes.
+    sqlx::query("DELETE FROM media_keyframes WHERE file_id = ? AND (decoded = 0 OR ?)")
         .bind(due.id)
+        .bind(index.is_some())
         .execute(&mut *tx)
         .await?;
     if let Some(index) = index {

@@ -10,7 +10,9 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.2.0 (unreleased)
 
-- Converted and repackaged video have a full-length timeline: seek anywhere in it without restarting playback, and the player shows the real duration from the start. Repackaged TS and M2TS files don't yet.
+- Preview frames while scrubbing: hovering or dragging the timeline shows a picture of that point. A new Preview frames task makes them, about 2 to 3 MB per hour of video; turn it off in Manage → General.
+- API: each version has `trickplay` (the frame layout and the sheets' URL, served at `/files/{id}/trickplay/{n}.jpg`), and the server settings have `trickplay`.
+- Converted and repackaged video have a full-length timeline: seek anywhere in it without restarting playback, and the player shows the real duration from the start. Repackaged TS and M2TS files get it once their preview frames are made.
 - API: a converted or repackaged stream's plan has `full_length` and a `main.m3u8` URL listing the whole file, timed as the file, with `offset_seconds` 0; seek in it rather than asking for a new plan. Repackaged files without a keyframe index (TS, M2TS) keep the growing `index.m3u8`.
 - Chapters in the player: marks on the timeline, the chapter playing next to the time, a list to jump to one, and Shift+←/→ for the previous or next. Apple's players get them through the stream too.
 - API: each version lists its `chapters` (start, end and title; no title when the file only numbers them).

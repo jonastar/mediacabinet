@@ -22,6 +22,7 @@ use crate::metadata::Provider;
 use crate::metadata::omdb::Omdb;
 use crate::scan::{self, Prober};
 use crate::thumbnails::Thumbnailer;
+use crate::trickplay::Trickplayer;
 
 pub mod history;
 pub mod log;
@@ -31,6 +32,8 @@ pub enum Kind {
     Scan,
     MetadataRefresh,
     Thumbnails,
+    /// Preview frames for scrubbing.
+    Trickplay,
     /// Reading where each file's video can be cut, after the probe.
     Index,
     Artwork,
@@ -46,6 +49,7 @@ impl Kind {
             Kind::Scan => "scan",
             Kind::MetadataRefresh => "metadata_refresh",
             Kind::Thumbnails => "thumbnails",
+            Kind::Trickplay => "trickplay",
             Kind::Index => "index",
             Kind::Artwork => "artwork",
             Kind::Inbox => "inbox",
@@ -58,6 +62,7 @@ impl Kind {
             "scan" => Some(Kind::Scan),
             "metadata_refresh" => Some(Kind::MetadataRefresh),
             "thumbnails" => Some(Kind::Thumbnails),
+            "trickplay" => Some(Kind::Trickplay),
             "index" => Some(Kind::Index),
             "artwork" => Some(Kind::Artwork),
             "inbox" => Some(Kind::Inbox),
@@ -68,7 +73,10 @@ impl Kind {
 
     /// Heavy tasks run one at a time and give way to playback.
     fn is_heavy(self) -> bool {
-        matches!(self, Kind::Thumbnails | Kind::TranscodeBenchmark)
+        matches!(
+            self,
+            Kind::Thumbnails | Kind::Trickplay | Kind::TranscodeBenchmark
+        )
     }
 
     /// Whether it stops when asked once it's running. A scan runs to the end.
@@ -77,6 +85,7 @@ impl Kind {
             self,
             Kind::MetadataRefresh
                 | Kind::Thumbnails
+                | Kind::Trickplay
                 | Kind::Index
                 | Kind::Artwork
                 | Kind::Inbox
@@ -209,6 +218,8 @@ pub struct Services {
     pub omdb: Option<Omdb>,
     /// Without this, scans don't ask for thumbnails.
     pub thumbnailer: Option<Thumbnailer>,
+    /// Without this, scans don't ask for preview frames.
+    pub trickplayer: Option<Trickplayer>,
     /// Without this, nothing asks for artwork to be downloaded ahead of time.
     pub artwork: Option<ArtworkStore>,
     /// Whether anything is being transcoded for playback now; heavy tasks wait.
@@ -227,6 +238,7 @@ impl Default for Services {
             match_settings: MatchSettings::default(),
             omdb: None,
             thumbnailer: None,
+            trickplayer: None,
             artwork: None,
             transcoding: Arc::new(|| false),
             inbox_settle: crate::imports::SETTLE_SECONDS,
@@ -625,6 +637,9 @@ impl Tasks {
                 }
                 (Kind::Thumbnails, Scope::Library(library_id)) => {
                     crate::thumbnails::run_task(&handle, library_id).await
+                }
+                (Kind::Trickplay, Scope::Library(library_id)) => {
+                    crate::trickplay::run_task(&handle, library_id).await
                 }
                 (Kind::Index, Scope::Root(root_id)) => {
                     crate::index::run_task(&handle, root_id).await

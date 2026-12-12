@@ -1823,6 +1823,51 @@
         }
       }
     },
+    "/api/files/{id}/trickplay/{sheet}": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Sheet `n` of a file's preview frames (`Version.trickplay`), counting from 0.\nIts URL changes when the frames are made again, so it can be kept for good.",
+        "operationId": "file_trickplay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "path",
+            "description": "Like `0.jpg`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/folders": {
       "get": {
         "tags": [
@@ -12437,7 +12482,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `inbox`\nor `transcode_benchmark`."
+            "description": "`scan`, `index`, `metadata_refresh`, `artwork`, `thumbnails`, `trickplay`,\n`inbox` or `transcode_benchmark`."
           }
         }
       },
@@ -12926,7 +12971,8 @@
           "request_url",
           "motd_tone",
           "onboarded",
-          "show_calendar"
+          "show_calendar",
+          "trickplay"
         ],
         "properties": {
           "motd": {
@@ -12976,6 +13022,10 @@
           "show_calendar": {
             "type": "boolean",
             "description": "The calendar, and Home's week of airings, are shown."
+          },
+          "trickplay": {
+            "type": "boolean",
+            "description": "Preview frames for scrubbing are made in the background."
           }
         }
       },
@@ -13042,6 +13092,13 @@
               "null"
             ],
             "description": "Show the calendar, and Home's week of airings, to everyone."
+          },
+          "trickplay": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Make preview frames for scrubbing in the background."
           }
         }
       },
@@ -14415,6 +14472,52 @@
           "move"
         ]
       },
+      "Trickplay": {
+        "type": "object",
+        "description": "A file's preview frames, for players.",
+        "required": [
+          "interval_seconds",
+          "width",
+          "height",
+          "columns",
+          "rows",
+          "frames",
+          "url"
+        ],
+        "properties": {
+          "columns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Frames across and down a sheet. Frame `i` is on sheet `i / (columns × rows)`,\nin column `i % columns` and row `(i % (columns × rows)) / columns`."
+          },
+          "frames": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "interval_seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "A frame every this many seconds. Frame `i` is the keyframe nearest to\n`i × interval` on the player's timeline, so for time `t` show frame\n`round(t / interval)`, at most `frames - 1`."
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where sheet `{n}` is, counting from 0. Changes when the frames are made again."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int64",
+            "description": "One frame's size in pixels."
+          }
+        }
+      },
       "UpdateOutcome": {
         "type": "object",
         "required": [
@@ -14889,6 +14992,17 @@
             "items": {
               "$ref": "#/components/schemas/SubtitleTrack"
             }
+          },
+          "trickplay": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Trickplay",
+                "description": "Preview frames for scrubbing; none until they're made."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "video_codec": {
             "type": [

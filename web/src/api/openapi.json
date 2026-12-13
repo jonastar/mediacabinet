@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "2026.2.0-dev"
+    "version": "2026.3.0-dev"
   },
   "paths": {
     "/api/activity": {

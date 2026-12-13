@@ -21,6 +21,8 @@ tizen_version=$root/players/tizen/VERSION
 tizen_config=$root/players/tizen/config.xml
 webos_package=$root/players/webos/package.json
 webos_appinfo=$root/players/webos/appinfo.json
+# The OpenAPI spec carries the server's version, and CI checks it's up to date.
+openapi_json=$root/web/src/api/openapi.json
 
 # Sets the first "version" in a JSON file.
 set_json() {
@@ -68,6 +70,7 @@ case $app in
 server)
     sed -i "/^\[workspace.package\]/,/^\[/ s/^version = \".*\"/version = \"$version\"/" "$cargo_toml"
     set_json "$web_package" "$version"
+    set_json "$openapi_json" "$version"
     cargo update --manifest-path "$cargo_toml" --workspace --quiet
     ;;
 android)

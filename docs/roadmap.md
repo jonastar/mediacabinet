@@ -321,7 +321,7 @@ Samsung and LG TVs, Android, Android TV, iOS and Apple TV, for browsing and watc
 - [ ] Remote access test through a reverse proxy
 - [x] Guest access, for a public demo and store review (`docs/guests.md`)
 - [ ] Public demo server with openly licensed films, for store review
-- [ ] App icons, screenshots and store listings (`docs/brand/`)
+- [ ] App icons, screenshots and store listings (`docs/store/`): TV screenshots, Play, Samsung and LG graphics and the listing text made; phone screenshots, the player and Apple to come
 - [ ] Google Play: closed test with 12 testers for 14 days, then production
 - [ ] App Store: TestFlight beta, then review for iOS and tvOS
 - [ ] Samsung and LG: seller registration, then store review

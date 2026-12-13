@@ -10,7 +10,6 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import tv.mediacabinet.core.R
 import tv.mediacabinet.core.Tokens
@@ -50,13 +49,18 @@ private fun manrope(weight: Int) = Font(
 
 val Manrope = FontFamily(manrope(400), manrope(500), manrope(600), manrope(700), manrope(800))
 
+/**
+ * Tight tracking is -2% of the size, in sp rather than em: Material's own styles
+ * use sp, and Compose can't blend em with sp, which text fields do when their
+ * label moves (it crashed the sign-in screen).
+ */
 private fun style(size: Int, weight: Int, tight: Boolean = false) = TextStyle(
     fontFamily = Manrope,
     fontSize = size.sp,
     fontWeight = FontWeight(weight),
     letterSpacing = when {
-        tight -> (-0.02).em
-        else -> 0.em
+        tight -> (size * -0.02).sp
+        else -> 0.sp
     },
 )
 

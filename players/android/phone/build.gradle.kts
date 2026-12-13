@@ -46,6 +46,10 @@ android {
     }
 
     buildTypes {
+        // Its own app, so it installs next to the one from Play or GitHub.
+        debug {
+            applicationIdSuffix = ".dev"
+        }
         release {
             signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true

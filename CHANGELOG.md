@@ -8,7 +8,7 @@ How versions and releases work is in `docs/releasing.md`.
 Keep entries brief: one line each, saying what changed for the user, not how.
 Details belong in the commit, docs or API reference.
 
-## 2026.2.0 (unreleased)
+## 2026.2.0 (2026-12-13)
 
 - Preview frames while scrubbing: hovering or dragging the timeline shows a picture of that point. A new Preview frames task makes them, about 2 to 3 MB per hour of video; turn it off in Manage → General.
 - API: each version has `trickplay` (the frame layout and the sheets' URL, served at `/files/{id}/trickplay/{n}.jpg`), and the server settings have `trickplay`.

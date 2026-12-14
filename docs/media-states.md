@@ -134,23 +134,23 @@ States: `open`, `resolved`, `dismissed`. A flag resolved by rejecting a file sta
 
 A review of the whole schema (Dec 14, 2026) found more places where a simpler model fits. They're built alongside the state changes (see Plan).
 
-1. **File status is only about the disk.** `media_file.status` becomes `present`, `missing`, `removed`. `ignored` moves to an `ignored_at` column, beside `rejected_at` and `rejected_reason`. This fixes a bug: today a scan marks a vanished `ignored` file `missing` (`scan/mod.rs`, every row that isn't `removed` is checked), so a deleted sample shows under Files missing, and if it returns it comes back `present` and is matched again.
-2. **Monitoring per item**, as above. Episode rows lose `quality_profile_id`.
-3. **Quality profiles get a column.** `quality_profile.rules` (JSON with one key) becomes `cutoff_height INTEGER`, null for no cutoff. `item_wanted` stops decoding `'1080p'` strings with a `CASE`.
-4. **Roots: read-only and where new items go.** `library_root.write_policy` and `is_import_target` become `read_only` (boolean) and `library.new_items_root_id`. That drops the CHECK and the one-import-target index. `library-management.md` kept the old columns to keep the API additive; nothing is published yet, so that isn't needed. An API import that doesn't say how to name files renames to the layout.
-5. **Layouts: null means inherit.** `library_root.layout_template`, `inherit_top` and `inherit_file` become `layout_top` and `layout_file`, each null when the root uses the library's part. Today a root stores a template that's ignored while its inherit flag is set. A read-only root always stores both parts (it never inherits). `library.layout_template` splits the same way.
-6. **Users have one role.** `app_user.is_admin` and `is_guest` become `role` (`admin`, `user`, `guest`); today nothing stops a user being both admin and guest.
-7. **Small cleanups.** `auth_setting` (a second single-row settings table) merges into `server_setting`; `ignored_folder` becomes `STRICT` like every other table.
+1. **Monitoring per item**, as above. Episode rows lose `quality_profile_id`.
+2. **Quality profiles get a column.** `quality_profile.rules` (JSON with one key) becomes `cutoff_height INTEGER`, null for no cutoff. `item_wanted` stops decoding `'1080p'` strings with a `CASE`.
+3. **Roots: read-only and where new items go.** `library_root.write_policy` and `is_import_target` become `read_only` (boolean) and `library.new_items_root_id`. That drops the CHECK and the one-import-target index. `library-management.md` kept the old columns to keep the API additive; nothing is published yet, so that isn't needed. An API import that doesn't say how to name files renames to the layout.
+4. **Layouts: null means inherit.** `library_root.layout_template`, `inherit_top` and `inherit_file` become `layout_top` and `layout_file`, each null when the root uses the library's part. Today a root stores a template that's ignored while its inherit flag is set. A read-only root always stores both parts (it never inherits). `library.layout_template` splits the same way.
+5. **Users have one role.** `app_user.is_admin` and `is_guest` become `role` (`admin`, `user`, `guest`); today nothing stops a user being both admin and guest.
+6. **Small cleanups.** `auth_setting` (a second single-row settings table) merges into `server_setting`; `ignored_folder` becomes `STRICT` like every other table.
 
 Kept as they are, on purpose:
 
 - The `library_id` and `kind` columns repeated on `file_link`, `external_id`, `series_location`, `match_candidate` and `media_file`, with their composite keys. They let the database guarantee that a file only links to items in its own library, and that a parent is a series. Checking that in code would be shorter and easier to break.
+- `ignored` as a file status. It describes the file rather than the disk, but scans already leave ignored rows alone (they're never marked missing; `scan/plan.rs`), and an ignored file is never linked or played, so a column would add nothing.
 - `wanted_snapshot`: stored derived state, but only to tell what changed for events.
 - `item_status` with expiry, `series` as an extension of `item`, `link_rejection`.
 
 ## What changes
 
-- **Migrations** (one per step of the plan, converting existing databases, not resetting them): `monitor.mode` (series rows); a row for every episode, filled from today's inherited value, and episode rows' `quality_profile_id` cleared; `media_file.ignored_at`, `rejected_at`, `rejected_reason`, with `ignored` rows becoming `present` with `ignored_at` set (files the bug already turned `missing` can't be told apart and stay as they are); `item_status.phase`; the cleanups above; new tables for requests (and the people on them) and flags (and their reports). `item_state` and `item_wanted` are recreated with `presence` and `release` in place of `availability`.
+- **Migrations** (one per step of the plan, converting existing databases, not resetting them): `monitor.mode` (series rows); a row for every episode, filled from today's inherited value, and episode rows' `quality_profile_id` cleared; `media_file.rejected_at`, `rejected_reason`; `item_status.phase`; the cleanups above; new tables for requests (and the people on them) and flags (and their reports). `item_state` and `item_wanted` are recreated with `presence` and `release` in place of `availability`.
 - **Docs**: `decisions.md` (resolved monitoring stops being a view), `library-management.md` (Changing over), and the derived-state line in `CLAUDE.md`.
 - **Rust**: `catalog::rules::Availability` splits into `Presence` and `Release`; gaps use presence and release. Metadata refresh and adding a series write monitor rows for new episodes; the series monitoring endpoint applies the mode.
 - **API** (breaking, allowed before the stable release): `availability` is replaced by `presence` and `release` on episodes, movies and wanted rows; wanted reasons are renamed and gain `replace`; the series monitoring endpoint takes a mode. Web, Android (`Wording.kt`, models through `pnpm api:types`) and the TV app change in the same commit.
@@ -182,13 +182,12 @@ Every step:
 
 Ordered so the small, contained steps go first and the ones that touch every app go together in the middle.
 
-- [ ] **A1. File status only about the disk.** `ignored_at`; `ignored` leaves `status`; scan and matcher use the column. Fixes the vanished-sample bug (test: an ignored file that disappears and comes back stays ignored and out of Files missing). No API change expected. Then clear any former samples the bug left in Files missing by hand.
-- [ ] **A2. Quality profile cutoff column.** `cutoff_height`; `item_wanted` drops the `CASE`; profile API and Manage form. Small.
-- [ ] **A3. Monitoring per item.** `monitor.mode` on series rows, a row for every episode and movie, episode profiles dropped; adding a series and metadata refresh write rows for new episodes; the series endpoint takes a mode and rewrites episodes; `item_state` reads rows directly. Series Manage panel gets the mode. Tests: future mode on refresh, mode switches, single-episode changes, migration keeps today's resolved values. Updates `decisions.md` and `CLAUDE.md`.
-- [ ] **A4. Presence and release.** `item_state` and `item_wanted` with `presence` and `release`; `Availability` splits in Rust; wanted reasons `absent`, `offline`, `upgrade`; API; web `wording.ts` and the pages using availability; Android `Wording.kt` and screens; the TV app. The step with the most client changes, so it goes before more player work.
-- [ ] **A5. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.
-- [ ] **A6. Users and settings.** `app_user.role`; `auth_setting` merged into `server_setting`; `ignored_folder` made `STRICT`. Auth checks, users API and pages, and whatever the players read from the signed-in user.
-- [ ] **A7. Acquisition phase.** `item_status.phase`; shown in Wanted; failed counted in Overview. Additive.
+- [ ] **A1. Quality profile cutoff column.** `cutoff_height`; `item_wanted` drops the `CASE`; profile API and Manage form. Small.
+- [ ] **A2. Monitoring per item.** `monitor.mode` on series rows, a row for every episode and movie, episode profiles dropped; adding a series and metadata refresh write rows for new episodes; the series endpoint takes a mode and rewrites episodes; `item_state` reads rows directly. Series Manage panel gets the mode. Tests: future mode on refresh, mode switches, single-episode changes, migration keeps today's resolved values. Updates `decisions.md` and `CLAUDE.md`.
+- [ ] **A3. Presence and release.** `item_state` and `item_wanted` with `presence` and `release`; `Availability` splits in Rust; wanted reasons `absent`, `offline`, `upgrade`; API; web `wording.ts` and the pages using availability; Android `Wording.kt` and screens; the TV app. The step with the most client changes, so it goes before more player work.
+- [ ] **A4. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.
+- [ ] **A5. Users and settings.** `app_user.role`; `auth_setting` merged into `server_setting`; `ignored_folder` made `STRICT`. Auth checks, users API and pages, and whatever the players read from the signed-in user.
+- [ ] **A6. Acquisition phase.** `item_status.phase`; shown in Wanted; failed counted in Overview. Additive.
 
 ### Part B: after the test release
 

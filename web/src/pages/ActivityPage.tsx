@@ -45,7 +45,7 @@ export function ActivityPage() {
   const [older, setOlder] = useState<{ entries: ActivityEntry[]; next: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   // All is about the library and watching, even for admins; they have Admin for the rest.
-  const watchOnly = filter === 'all' || (filter === 'admin' && !user.is_admin)
+  const watchOnly = filter === 'all' || (filter === 'admin' && user.role !== 'admin')
   const kinds = watchOnly ? `${KINDS.added},${KINDS.watching}` : KINDS[filter]
   const page = useApi(`activity:${kinds ?? 'all'}`, () => api.activity({ kinds }))
   const playing = useNowPlaying(NOW_PLAYING_EVERY_MS)
@@ -76,7 +76,7 @@ export function ActivityPage() {
     { value: 'added', label: 'Added' },
     { value: 'watching', label: 'Watching' },
   ]
-  if (user.is_admin) {
+  if (user.role === 'admin') {
     options.push({ value: 'admin', label: 'Admin' })
   }
   const seen = new Set(page.data?.entries.map((e) => e.id))
@@ -100,7 +100,7 @@ export function ActivityPage() {
           <Loading />
         )}
       </section>
-      {user.is_admin && (
+      {user.role === 'admin' && (
         <section aria-labelledby="server-load" className={styles.section}>
           <h2 id="server-load">Server</h2>
           <ServerLoad />

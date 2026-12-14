@@ -111,7 +111,7 @@ export default function App() {
   const path = usePath()
   const session = useSession()
   const signedIn = session.state === 'signedIn'
-  const admin = signedIn && session.user.is_admin
+  const admin = signedIn && session.user.role === 'admin'
   // Admins go to the first-run setup until it's finished or skipped.
   const server = useApi(admin ? 'onboarding' : null, api.serverSettings)
   const toOnboard = server.data?.onboarded === false && path !== '/onboard' && path !== '/pair'
@@ -167,7 +167,7 @@ export default function App() {
   }
   return (
     <Shell>
-      <Page path={path} admin={session.user.is_admin} />
+      <Page path={path} admin={session.user.role === 'admin'} />
     </Shell>
   )
 }

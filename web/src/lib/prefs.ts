@@ -50,7 +50,7 @@ export type Layout = 'list' | 'grid'
 export function useMode() {
   const [mode, setMode] = usePref<Mode>('mc.mode', ['watch', 'manage'], 'watch')
   const session = useSession()
-  const admin = session.state === 'signedIn' && session.user.is_admin
+  const admin = session.state === 'signedIn' && session.user.role === 'admin'
   return [admin ? mode : 'watch', setMode] as const
 }
 

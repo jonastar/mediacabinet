@@ -530,7 +530,7 @@ async fn signed_in(
     .execute(pool)
     .await?;
     if let Some(admin) = access.admin
-        && admin != current.is_admin
+        && admin != current.is_admin()
     {
         let changed = accounts::set_admin(pool, user, admin).await?;
         let data = if changed {
@@ -574,7 +574,7 @@ pub async fn create_user(
     insert_link(pool, identity, user.id).await?;
     let data = json!({
         "name": user.name,
-        "is_admin": user.is_admin,
+        "is_admin": user.is_admin(),
         "via": s.name,
         "pending": status == UserStatus::Pending,
     });

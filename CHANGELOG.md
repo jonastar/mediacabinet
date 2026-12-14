@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- API: users have a `role` (`admin`, `user` or `guest`) instead of `is_admin` and `is_guest`; `POST /users` and `PATCH /users/{id}` take `role` (`admin` or `user`).
 - An import through the API that doesn’t say how to name files now renames them to the layout, whatever folder it goes to.
 - API: roots have `read_only` only (`write_policy` and `is_import_target` are gone); the folder new items go to is the library's `new_items_root_id`, set with `PATCH /libraries/{id}`; a new root takes `new_items`; series locations have `read_only`. In the settings file, a root's `write_policy` is now `read_only: true`.
 - Episodes and movies are now present, offline or absent, and separately released, upcoming or unannounced, so an early release counts as both present and upcoming. Wanted shows Absent and Offline instead of Not acquired and Missing.

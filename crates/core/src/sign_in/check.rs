@@ -472,8 +472,8 @@ async fn preview(
         }
         let mut text = format!("Signs in as {}", user.name);
         match access.admin {
-            Some(true) if !user.is_admin => text.push_str(", who becomes an admin"),
-            Some(false) if user.is_admin => {
+            Some(true) if !user.is_admin() => text.push_str(", who becomes an admin"),
+            Some(false) if user.is_admin() => {
                 text.push_str(", who stops being an admin unless they're the last one")
             }
             _ => {}

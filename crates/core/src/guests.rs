@@ -43,7 +43,7 @@ async fn create(pool: &SqlitePool) -> Result<i64, AccountError> {
         getrandom::fill(&mut bytes).expect("the OS random source works");
         let name = format!("guest-{}", hex::encode(bytes));
         let created: Result<i64, sqlx::Error> = sqlx::query_scalar(
-            "INSERT INTO app_user (name, is_admin, incognito, is_guest) VALUES (?, 0, 1, 1)
+            "INSERT INTO app_user (name, role, incognito) VALUES (?, 'guest', 1)
              RETURNING id",
         )
         .bind(&name)
@@ -67,7 +67,7 @@ async fn create(pool: &SqlitePool) -> Result<i64, AccountError> {
 /// Removes guests who have no session left that's still good.
 pub async fn sweep(pool: &SqlitePool) -> Result<u64, sqlx::Error> {
     let done = sqlx::query(
-        "DELETE FROM app_user WHERE is_guest AND NOT EXISTS
+        "DELETE FROM app_user WHERE role = 'guest' AND NOT EXISTS
              (SELECT 1 FROM session s WHERE s.user_id = app_user.id AND s.expires_at > unixepoch())",
     )
     .execute(pool)
@@ -80,9 +80,9 @@ async fn make_room(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     sqlx::query(
         "DELETE FROM app_user WHERE id IN (
              SELECT u.id FROM app_user u
-             WHERE u.is_guest
+             WHERE u.role = 'guest'
              ORDER BY (SELECT max(s.last_seen_at) FROM session s WHERE s.user_id = u.id), u.id
-             LIMIT max(0, (SELECT count(*) FROM app_user WHERE is_guest) - ? + 1))",
+             LIMIT max(0, (SELECT count(*) FROM app_user WHERE role = 'guest') - ? + 1))",
     )
     .bind(MAX_GUESTS)
     .execute(pool)
@@ -93,7 +93,7 @@ async fn make_room(pool: &SqlitePool) -> Result<(), sqlx::Error> {
 /// Removes a guest once they have no session left, such as after signing out.
 pub async fn forget_if_gone(pool: &SqlitePool, user: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "DELETE FROM app_user WHERE id = ? AND is_guest
+        "DELETE FROM app_user WHERE id = ? AND role = 'guest'
              AND NOT EXISTS (SELECT 1 FROM session s WHERE s.user_id = app_user.id)",
     )
     .bind(user)
@@ -104,7 +104,7 @@ pub async fn forget_if_gone(pool: &SqlitePool, user: i64) -> Result<(), sqlx::Er
 
 /// Removes every guest, for when guest access is turned off.
 pub async fn remove_all(pool: &SqlitePool) -> Result<u64, sqlx::Error> {
-    let done = sqlx::query("DELETE FROM app_user WHERE is_guest")
+    let done = sqlx::query("DELETE FROM app_user WHERE role = 'guest'")
         .execute(pool)
         .await?;
     Ok(done.rows_affected())
@@ -112,7 +112,7 @@ pub async fn remove_all(pool: &SqlitePool) -> Result<u64, sqlx::Error> {
 
 /// How many guests there are now.
 pub async fn count(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT count(*) FROM app_user WHERE is_guest")
+    sqlx::query_scalar("SELECT count(*) FROM app_user WHERE role = 'guest'")
         .fetch_one(pool)
         .await
 }
@@ -123,7 +123,7 @@ pub async fn enabled(pool: &SqlitePool, env: Option<bool>) -> Result<bool, sqlx:
     if let Some(on) = env {
         return Ok(on);
     }
-    sqlx::query_scalar("SELECT guest_access FROM auth_setting WHERE id = 1")
+    sqlx::query_scalar("SELECT guest_access FROM server_setting WHERE id = 1")
         .fetch_optional(pool)
         .await
         .map(|v| v.unwrap_or(false))
@@ -131,7 +131,7 @@ pub async fn enabled(pool: &SqlitePool, env: Option<bool>) -> Result<bool, sqlx:
 
 /// Turns guest access on or off; off removes every guest.
 pub async fn set_enabled(pool: &SqlitePool, on: bool) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE auth_setting SET guest_access = ? WHERE id = 1")
+    sqlx::query("UPDATE server_setting SET guest_access = ? WHERE id = 1")
         .bind(on)
         .execute(pool)
         .await?;

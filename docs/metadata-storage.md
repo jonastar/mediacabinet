@@ -37,7 +37,7 @@ Quality is a single choice rather than a size per image type, which would ask pe
 
 ## What has to exist first
 
-- **A settings store.** The only one today is `auth_setting`, for sign-in. This needs a general table, an admin endpoint and a Manage section. Other options can use it later, such as how many heavy tasks run at once.
+- **A settings store.** Server settings, sign-in's included, are the single-row `server_setting` table. Anything more general needs a general table, an admin endpoint and a Manage section. Other options can use it later, such as how many heavy tasks run at once.
 - **Removing unused images.** Files are kept by size (`artwork/{provider}/{size}/`), so lowering the quality downloads the smaller ones and leaves the larger ones on disk. Without a cleanup, changing the setting uses more space, not less. `docs/tasks.md` lists this as still to do.
 
 ## Open questions

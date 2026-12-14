@@ -1107,10 +1107,8 @@ data class ManagedUser(
     val id: Long,
     /** Hides what the user watches from other users, not from admins. */
     val incognito: Boolean = false,
-    @SerialName("is_admin") val isAdmin: Boolean = false,
-    /** A throwaway account from "Continue as guest" ([`crate::guests`]). */
-    @SerialName("is_guest") val isGuest: Boolean = false,
     val name: String,
+    val role: Role,
     val status: UserStatus,
     @SerialName("has_password") val hasPassword: Boolean = false,
     /** Accounts at sign-in providers. */
@@ -1393,9 +1391,10 @@ data class NewApiKey(
 
 @Serializable
 data class NewUser(
-    @SerialName("is_admin") val isAdmin: Boolean? = null,
     val name: String,
     val password: String,
+    /** `admin` or `user` (the default). */
+    val role: Role? = null,
 )
 
 @Serializable
@@ -2092,6 +2091,17 @@ data class ReviewQueue(
     /** Files with nothing to propose: no numbers that fit, or no identified folder. */
     val unmatched: List<FileReview> = emptyList(),
 )
+
+/** What a user may do. */
+@Serializable
+@JvmInline
+value class Role(val value: String) {
+    companion object {
+        val Admin = Role("admin")
+        val User = Role("user")
+        val Guest = Role("guest")
+    }
+}
 
 @Serializable
 data class Root(
@@ -2995,10 +3005,8 @@ data class User(
     val id: Long,
     /** Hides what the user watches from other users, not from admins. */
     val incognito: Boolean = false,
-    @SerialName("is_admin") val isAdmin: Boolean = false,
-    /** A throwaway account from "Continue as guest" ([`crate::guests`]). */
-    @SerialName("is_guest") val isGuest: Boolean = false,
     val name: String,
+    val role: Role,
     val status: UserStatus,
 )
 
@@ -3023,10 +3031,11 @@ value class UserStatus(val value: String) {
 data class UserUpdate(
     /** Empty to remove it. */
     val email: String? = null,
-    @SerialName("is_admin") val isAdmin: Boolean? = null,
     val name: String? = null,
     /** Sets a new password, signing the user out everywhere. */
     val password: String? = null,
+    /** `admin` or `user`. */
+    val role: Role? = null,
 )
 
 /** A file of the item, with what's in it. */

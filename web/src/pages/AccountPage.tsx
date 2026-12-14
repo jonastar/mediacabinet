@@ -21,7 +21,7 @@ function takeLinkResult(): { ok: boolean; text: string } | null {
 
 export function AccountPage() {
   const user = useUser()
-  return user.is_guest ? <GuestAccount /> : <OwnAccount />
+  return user.role === 'guest' ? <GuestAccount /> : <OwnAccount />
 }
 
 /** A guest has nothing to change; they can pair a TV and sign out. */
@@ -134,7 +134,7 @@ function OwnAccount() {
       <div className={styles.inner}>
         <div className={styles.heading}>
           <h1>Account</h1>
-          <p className={styles.muted}>{user.is_admin ? 'Admin' : 'Viewer'}</p>
+          <p className={styles.muted}>{user.role === 'admin' ? 'Admin' : 'Viewer'}</p>
         </div>
         {message && (
           <p className={message.ok ? styles.muted : styles.warning} role="status">

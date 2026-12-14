@@ -14,7 +14,7 @@ async fn db() -> (TempDir, SqlitePool) {
         .await
         .unwrap();
     sqlx::raw_sql(
-        "INSERT INTO app_user (id, name, is_admin) VALUES (1, 'admin', 1), (2, 'kim', 0), (3, 'lee', 0);
+        "INSERT INTO app_user (id, name, role) VALUES (1, 'admin', 'admin'), (2, 'kim', 'user'), (3, 'lee', 'user');
          INSERT INTO library (id, name, kind) VALUES (1, 'Films', 'movies'), (2, 'TV', 'tv');
          INSERT INTO item (id, kind, title, library_id) VALUES (1, 'series', 'Show', 2), (5, 'movie', 'Film', 1);
          INSERT INTO series (item_id) VALUES (1);

@@ -55,7 +55,7 @@ function NavLink({ item, path }: { item: NavItem; path: string }) {
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePath()
   const user = useUser()
-  const managing = user.is_admin && isCurrent('/manage', path)
+  const managing = user.role === 'admin' && isCurrent('/manage', path)
   return (
     <div className={styles.shell}>
       <TopBar path={path} />

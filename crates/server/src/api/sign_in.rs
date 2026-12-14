@@ -135,7 +135,7 @@ pub async fn start(
     let provider = enabled_provider(&state, &key).await?;
     let purpose = if query.link {
         match session_user(&state, &headers).await? {
-            Some(user) if user.is_guest => {
+            Some(user) if user.is_guest() => {
                 return Err(ApiError::ForbiddenBecause(
                     "Guests can't link an account.".into(),
                 ));

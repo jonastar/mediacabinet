@@ -326,7 +326,7 @@ export function SeriesPage({ id }: { id: number }) {
   const note = (
     <p className={styles.viewNote}>
       {viewNote(currentView, s.views)}
-      {currentView?.kind === 'playlist' && (!currentView.shared || user.is_admin) && (
+      {currentView?.kind === 'playlist' && (!currentView.shared || user.role === 'admin') && (
         <>
           {' '}
           <button type="button" className={styles.noteAction} onClick={editPlaylist}>
@@ -458,7 +458,7 @@ export function SeriesPage({ id }: { id: number }) {
               series={s}
               playlist={editor.playlist}
               picks={editor.picks}
-              canShare={user.is_admin}
+              canShare={user.role === 'admin'}
               onSaved={(p) => {
                 setEditor(null)
                 pickView(`playlist:${p.id}`)

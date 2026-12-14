@@ -151,7 +151,7 @@ Migrations `0015_external_sign_in.sql`, `0016_oauth2_sign_in.sql` and `0017_sign
 - `auth_provider` (0016): `kind` (`oidc`, `github`, `discord`, `oauth2`; the issuer is empty for all but `oidc`), and for `oauth2` the three URLs and four user fields.
 - `auth_provider` (0017): `preset` (the entry picked in the form), and Apple's `team_id` and `key_id`. Apple is kind `oidc` with preset `apple` rather than a kind of its own, because the kind's CHECK can't change without rebuilding the table.
 - `user_login`: `user_id`, `provider_id`, `subject`, `email` (as last seen), `linked_at`, `last_used_at`; unique on `(provider_id, subject)`.
-- Password sign-in on/off: a single-row `auth_setting` table, overridden by `CABINET_PASSWORD_SIGN_IN` when set (shown read-only in the UI like env providers).
+- Password sign-in on/off: a column of the single-row `server_setting` table, overridden by `CABINET_PASSWORD_SIGN_IN` when set (shown read-only in the UI like env providers).
 
 Deleting a provider deletes its `user_login` rows; users left with no way in are disabled until an admin gives them a password (the admin is warned with a count before confirming).
 
@@ -171,7 +171,7 @@ Signed in:
 
 Admins:
 
-- `GET /users` adds `has_password`, `logins` and `role_from` (the provider deciding their role). `PATCH /users/{id}` takes `email` and refuses `is_admin` when a provider decides it.
+- `GET /users` adds `has_password`, `logins` and `role_from` (the provider deciding their role). `PATCH /users/{id}` takes `email` and refuses a `role` change when a provider decides it.
 - `PUT /users/{id}/status` `{ status }`: let in or turn back on (`active`), decline or turn off (`disabled`). `DELETE /users/{id}/logins/{login}`.
 - `GET /auth-providers` (providers, the password switch, and the redirect URL base), `POST /auth-providers`, `PUT`/`DELETE /auth-providers/{key}`, `POST`/`DELETE /auth-providers/{key}/override`, `POST /auth-providers/test` (fetches discovery; returns the issuer as the provider names it). `PUT /auth-settings` `{ password_sign_in }`.
 - Testing takes `{ existing, provider }`: the settings as in the form, and the key of the provider being edited, for its saved secret. `POST /auth-providers/check` returns notes (`good`, `info`, `warning`, `problem`), the issuer and the scopes asked for. `POST /auth-providers/try` returns the URL to open and sets the sign-in cookie; the callback then ends on a page that hands over a token, and `GET /auth-providers/tests/{token}` returns the report for ten minutes.

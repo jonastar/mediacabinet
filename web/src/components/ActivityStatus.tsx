@@ -70,7 +70,7 @@ export function ActivityStatus({ path }: { path: string }) {
 
   const playing = useNowPlaying(open ? PLAYING_OPEN_EVERY_MS : PLAYING_EVERY_MS)
   useLiveEvents(['activity.added'], playing.reload)
-  const tasks = useApi(user.is_admin ? 'top-bar-tasks' : null, () =>
+  const tasks = useApi(user.role === 'admin' ? 'top-bar-tasks' : null, () =>
     api.tasks({ limit: TASKS_LIMIT }),
   )
   const openTasks = tasks.data?.open ?? []
@@ -175,7 +175,7 @@ export function ActivityStatus({ path }: { path: string }) {
               streams.map((s) => <StreamRow key={s.id} stream={s} />)
             )}
           </Section>
-          {user.is_admin && (
+          {user.role === 'admin' && (
             <Section title="Tasks">
               {openTasks.length === 0 ? (
                 <p className={styles.empty}>Nothing running.</p>
@@ -186,7 +186,7 @@ export function ActivityStatus({ path }: { path: string }) {
           )}
           <div className={styles.footer}>
             <Link to="/activity">Activity</Link>
-            {user.is_admin && <Link to="/manage/tasks">All tasks</Link>}
+            {user.role === 'admin' && <Link to="/manage/tasks">All tasks</Link>}
           </div>
         </div>
       )}

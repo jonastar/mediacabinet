@@ -900,7 +900,7 @@ pub async fn ensure_default_user(pool: &SqlitePool) -> Result<i64, sqlx::Error> 
     if let Some(id) = default_user(pool).await? {
         return Ok(id);
     }
-    sqlx::query_scalar("INSERT INTO app_user (name, is_admin) VALUES ('admin', 1) RETURNING id")
+    sqlx::query_scalar("INSERT INTO app_user (name, role) VALUES ('admin', 'admin') RETURNING id")
         .fetch_one(pool)
         .await
 }
@@ -908,7 +908,7 @@ pub async fn ensure_default_user(pool: &SqlitePool) -> Result<i64, sqlx::Error> 
 /// The user per-user state belongs to until there are logins: the first admin.
 pub async fn default_user(pool: &SqlitePool) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT id FROM app_user WHERE NOT is_guest ORDER BY is_admin DESC, id LIMIT 1",
+        "SELECT id FROM app_user WHERE role != 'guest' ORDER BY role = 'admin' DESC, id LIMIT 1",
     )
     .fetch_optional(pool)
     .await

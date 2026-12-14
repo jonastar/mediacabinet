@@ -2373,7 +2373,7 @@ export interface paths {
         delete: operations["delete_user"];
         options?: never;
         head?: never;
-        /** Renames a user, resets their password or changes whether they're an admin. */
+        /** Renames a user, resets their password or changes their role. */
         patch: operations["update_user"];
         trace?: never;
     };
@@ -3686,9 +3686,10 @@ export interface components {
             secret: string;
         };
         NewUser: {
-            is_admin?: boolean;
             name: string;
             password: string;
+            /** @description `admin` or `user` (the default). */
+            role?: components["schemas"]["Role"];
         };
         NewWebhook: components["schemas"]["Webhook"] & {
             /** @description For verifying signatures. Shown only now. */
@@ -4284,6 +4285,11 @@ export interface components {
             /** @description Files with nothing to propose: no numbers that fit, or no identified folder. */
             unmatched: components["schemas"]["FileReview"][];
         };
+        /**
+         * @description What a user may do.
+         * @enum {string}
+         */
+        Role: "admin" | "user" | "guest";
         Root: {
             files: components["schemas"]["FileCounts"];
             /** Format: int64 */
@@ -5149,10 +5155,8 @@ export interface components {
             id: number;
             /** @description Hides what the user watches from other users, not from admins. */
             incognito: boolean;
-            is_admin: boolean;
-            /** @description A throwaway account from "Continue as guest" ([`crate::guests`]). */
-            is_guest: boolean;
             name: string;
+            role: components["schemas"]["Role"];
             status: components["schemas"]["UserStatus"];
         };
         UserRef: {
@@ -5168,10 +5172,10 @@ export interface components {
         UserUpdate: {
             /** @description Empty to remove it. */
             email?: string | null;
-            is_admin?: boolean | null;
             name?: string | null;
             /** @description Sets a new password, signing the user out everywhere. */
             password?: string | null;
+            role?: components["schemas"]["Role"] | null;
         };
         /** @description A file of the item, with what's in it. */
         Version: {

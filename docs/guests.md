@@ -42,7 +42,7 @@ A guest is removed:
 | Other apps | `GET /api/server-info` → `guest_access: true` means offer it; `POST /api/auth/device/guest` with `{ "device_name" }` returns a device token, as `POST /api/auth/device` does. |
 | Browser API | `POST /api/auth/guest` sets the session cookie and returns the user. |
 
-`GET /api/auth/status` also reports `guest_access`, and `User` has `is_guest`.
+`GET /api/auth/status` also reports `guest_access`, and a guest's `role` is `guest`.
 
 ## Running the demo server
 

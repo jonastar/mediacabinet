@@ -1,6 +1,6 @@
 //! Setup, logins, sessions and user management.
 
-use cabinet_core::accounts::{self, AccountError};
+use cabinet_core::accounts::{self, AccountError, Role};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -24,7 +24,7 @@ async fn setup_happens_once() {
         Err(AccountError::Invalid(_))
     ));
     let admin = accounts::setup(&pool, "jo", "long enough").await.unwrap();
-    assert!(admin.is_admin);
+    assert!(admin.is_admin());
     assert!(!accounts::setup_needed(&pool).await.unwrap());
     assert!(accounts::setup(&pool, "eve", "long enough").await.is_err());
     assert_eq!(
@@ -86,17 +86,17 @@ async fn logins_open_sessions() {
 async fn managing_users() {
     let (_dir, pool) = db().await;
     let admin = accounts::setup(&pool, "jo", "long enough").await.unwrap();
-    let kid = accounts::create(&pool, "kid", "kid password", false)
+    let kid = accounts::create(&pool, "kid", "kid password", Role::User)
         .await
         .unwrap();
     assert!(
-        accounts::create(&pool, "kid", "kid password", false)
+        accounts::create(&pool, "kid", "kid password", Role::User)
             .await
             .is_err(),
         "taken"
     );
     assert!(
-        accounts::update(&pool, admin.id, None, None, Some(false))
+        accounts::update(&pool, admin.id, None, None, Some(Role::User))
             .await
             .is_err(),
         "the last admin"
@@ -155,7 +155,7 @@ async fn device_sessions_are_listed_and_last_a_year() {
     assert_eq!(days[1], (Some("TV".into()), accounts::DEVICE_SESSION_DAYS));
 
     // Signing out: only your own, only devices.
-    let other = accounts::create(&pool, "Sam", "long enough", false)
+    let other = accounts::create(&pool, "Sam", "long enough", Role::User)
         .await
         .unwrap();
     assert!(
@@ -258,10 +258,10 @@ async fn names_are_taken_whatever_their_case() {
         .await
         .unwrap();
     assert!(matches!(
-        accounts::create(&pool, "admin", "long enough", false).await,
+        accounts::create(&pool, "admin", "long enough", Role::User).await,
         Err(AccountError::Invalid(_))
     ));
-    let sam = accounts::create(&pool, "sam", "long enough", false)
+    let sam = accounts::create(&pool, "sam", "long enough", Role::User)
         .await
         .unwrap();
     assert!(matches!(
@@ -295,12 +295,12 @@ async fn names_are_counted_in_characters() {
     let (_dir, pool) = db().await;
     // 64 characters, but more than 64 bytes.
     let long = "é".repeat(64);
-    let user = accounts::create(&pool, &long, "long enough", false)
+    let user = accounts::create(&pool, &long, "long enough", Role::User)
         .await
         .unwrap();
     assert_eq!(user.name, long);
     assert!(matches!(
-        accounts::create(&pool, &"é".repeat(65), "long enough", false).await,
+        accounts::create(&pool, &"é".repeat(65), "long enough", Role::User).await,
         Err(AccountError::Invalid(_))
     ));
 }
@@ -311,7 +311,7 @@ async fn a_refused_change_changes_nothing() {
     accounts::setup(&pool, "Admin", "long enough")
         .await
         .unwrap();
-    let sam = accounts::create(&pool, "sam", "long enough", false)
+    let sam = accounts::create(&pool, "sam", "long enough", Role::User)
         .await
         .unwrap();
     let (_, session) = accounts::login(&pool, "sam", "long enough").await.unwrap();

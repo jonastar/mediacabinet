@@ -12,7 +12,7 @@ export function UserMenu({ path }: { path: string }) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
-  const name = user.is_guest ? 'Guest' : user.name
+  const name = user.role === 'guest' ? 'Guest' : user.name
 
   useEffect(() => {
     if (!open) {
@@ -98,7 +98,7 @@ export function UserMenu({ path }: { path: string }) {
             </span>
             <span className={styles.names}>
               <span className={styles.name}>{name}</span>
-              {user.is_admin && <span className={styles.role}>Admin</span>}
+              {user.role === 'admin' && <span className={styles.role}>Admin</span>}
             </span>
           </div>
           <div className={styles.divider} />
@@ -144,7 +144,7 @@ export function UserMenu({ path }: { path: string }) {
             onClick={() => {
               setOpen(false)
               if (
-                !user.is_guest ||
+                user.role !== 'guest' ||
                 window.confirm('Sign out? As a guest, what you watched and saved is forgotten.')
               ) {
                 signOut()

@@ -66,7 +66,7 @@ async fn sets_up_a_new_server() {
     let users = accounts::list(&pool).await.unwrap();
     let names: Vec<_> = users
         .iter()
-        .map(|u| (u.name.as_str(), u.is_admin))
+        .map(|u| (u.name.as_str(), u.is_admin()))
         .collect();
     assert_eq!(names, [("tester", true), ("viewer", false)]);
     assert!(!accounts::setup_needed(&pool).await.unwrap());

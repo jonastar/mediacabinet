@@ -44,7 +44,7 @@ export function TopBar({ path }: { path: string }) {
         >
           <CastIcon />
         </button>
-        {user.is_admin && (
+        {user.role === 'admin' && (
           <Link
             to="/manage"
             className={styles.button}

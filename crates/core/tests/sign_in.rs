@@ -9,7 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use cabinet_core::accounts::{self, UserStatus};
+use cabinet_core::accounts::{self, Role, UserStatus};
 use cabinet_core::sign_in::providers::{self, Kind, Settings};
 use cabinet_core::sign_in::{self, Identity, Level, Outcome, Purpose, SignIn, SignInError};
 use serde_json::{Value, json};
@@ -231,7 +231,7 @@ async fn new_people_wait_for_approval() {
     let user = signed_in(w.sign_in(&p, sam.clone()).await);
     assert_eq!(user.name, "sam");
     assert_eq!(user.status, UserStatus::Pending);
-    assert!(!user.is_admin);
+    assert!(!user.is_admin());
     assert_eq!(user.email.as_deref(), Some("sam@example.com"));
     assert!(!accounts::has_password(&w.pool, user.id).await.unwrap());
 
@@ -272,7 +272,7 @@ async fn names_are_numbered_and_providers_can_let_people_in() {
 #[tokio::test]
 async fn a_matching_email_needs_proof() {
     let w = world().await;
-    let jo = accounts::create(&w.pool, "jo", "jo's password", false)
+    let jo = accounts::create(&w.pool, "jo", "jo's password", Role::User)
         .await
         .unwrap();
     accounts::set_email(&w.pool, jo.id, "Jo@Example.com")
@@ -369,7 +369,7 @@ async fn groups_decide_access_and_roles() {
     w.fake.lock().unwrap().userinfo = json!({ "groups": ["family", "media-admins"] });
     let kim = signed_in(w.sign_in(&p, json!({ "sub": "kim" })).await);
     assert_eq!(kim.status, UserStatus::Active);
-    assert!(kim.is_admin);
+    assert!(kim.is_admin());
     assert_eq!(
         sign_in::role_source(&w.pool, kim.id)
             .await
@@ -381,7 +381,7 @@ async fn groups_decide_access_and_roles() {
     // Leaving the admin group: a viewer from the next sign-in.
     w.fake.lock().unwrap().userinfo = json!({ "groups": ["family"] });
     let kim = signed_in(w.sign_in(&p, json!({ "sub": "kim" })).await);
-    assert!(!kim.is_admin);
+    assert!(!kim.is_admin());
 }
 
 #[tokio::test]
@@ -401,7 +401,7 @@ async fn the_last_admin_stays_an_admin() {
         .await
         .unwrap();
     let after = signed_in(w.sign_in(&p, json!({ "sub": "boss", "groups": [] })).await);
-    assert!(after.is_admin, "still the only admin");
+    assert!(after.is_admin(), "still the only admin");
 }
 
 #[tokio::test]

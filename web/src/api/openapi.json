@@ -6370,7 +6370,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Renames a user, resets their password or changes whether they're an admin.",
+        "summary": "Renames a user, resets their password or changes their role.",
         "operationId": "update_user",
         "parameters": [
           {
@@ -10501,14 +10501,15 @@
           "password"
         ],
         "properties": {
-          "is_admin": {
-            "type": "boolean"
-          },
           "name": {
             "type": "string"
           },
           "password": {
             "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role",
+            "description": "`admin` or `user` (the default)."
           }
         }
       },
@@ -12423,6 +12424,15 @@
             "description": "Files with nothing to propose: no numbers that fit, or no identified folder."
           }
         }
+      },
+      "Role": {
+        "type": "string",
+        "description": "What a user may do.",
+        "enum": [
+          "admin",
+          "user",
+          "guest"
+        ]
       },
       "Root": {
         "type": "object",
@@ -14879,11 +14889,10 @@
         "required": [
           "id",
           "name",
-          "is_admin",
+          "role",
           "created_at",
           "incognito",
-          "status",
-          "is_guest"
+          "status"
         ],
         "properties": {
           "created_at": {
@@ -14904,15 +14913,11 @@
             "type": "boolean",
             "description": "Hides what the user watches from other users, not from admins."
           },
-          "is_admin": {
-            "type": "boolean"
-          },
-          "is_guest": {
-            "type": "boolean",
-            "description": "A throwaway account from \"Continue as guest\" ([`crate::guests`])."
-          },
           "name": {
             "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
           },
           "status": {
             "$ref": "#/components/schemas/UserStatus"
@@ -14954,12 +14959,6 @@
             ],
             "description": "Empty to remove it."
           },
-          "is_admin": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "name": {
             "type": [
               "string",
@@ -14972,6 +14971,17 @@
               "null"
             ],
             "description": "Sets a new password, signing the user out everywhere."
+          },
+          "role": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Role",
+                "description": "`admin` or `user`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

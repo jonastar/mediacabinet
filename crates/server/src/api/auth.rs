@@ -211,7 +211,7 @@ pub async fn require_auth(
             .into_response();
     }
     if let Caller::User(user) = &caller
-        && user.is_guest
+        && user.is_guest()
         && refused_to_guests(request.method(), &path)
     {
         return ApiError::ForbiddenBecause("Guests can't change their account.".into())
@@ -219,7 +219,7 @@ pub async fn require_auth(
     }
     let admin = match &caller {
         Caller::Key => true,
-        Caller::User(user) => user.is_admin,
+        Caller::User(user) => user.is_admin(),
     };
     if !admin && needs_admin(request.method(), &path) {
         return ApiError::Forbidden.into_response();
@@ -268,7 +268,7 @@ impl FromRequestParts<AppState> for Actor {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let admin = match caller(parts)? {
-            Caller::User(user) => user.is_admin,
+            Caller::User(user) => user.is_admin(),
             Caller::Key => true,
         };
         let Viewer(user) = Viewer::from_request_parts(parts, state).await?;

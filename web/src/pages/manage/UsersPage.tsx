@@ -105,18 +105,19 @@ function UserRow({ user, onChange }: { user: ManagedUser; onChange: () => void }
       act(() => api.updateUser(user.id, { email }))
     }
   }
-  const role = user.is_admin ? 'Admin' : 'Viewer'
+  const role = user.role === 'admin' ? 'Admin' : 'Viewer'
   const self = user.id === me.id
   const actions: MenuAction[] = [
     { label: 'Email…', onClick: setEmail },
     { label: user.has_password ? 'Reset password…' : 'Set password…', onClick: setPassword },
     {
-      label: user.is_admin ? 'Make viewer' : 'Make admin',
+      label: user.role === 'admin' ? 'Make viewer' : 'Make admin',
       disabled: !!user.role_from,
       title: user.role_from
         ? `Managed by ${user.role_from}: its admin group decides this`
         : undefined,
-      onClick: () => act(() => api.updateUser(user.id, { is_admin: !user.is_admin })),
+      onClick: () =>
+        act(() => api.updateUser(user.id, { role: user.role === 'admin' ? 'user' : 'admin' })),
     },
     // TODO: overrides of the request rules, once requests are built.
     { label: 'Request rules…', disabled: true, title: 'Requests aren’t built yet' },
@@ -132,7 +133,7 @@ function UserRow({ user, onChange }: { user: ManagedUser; onChange: () => void }
       },
     })
   }
-  if (!self && !user.is_admin) {
+  if (!self && user.role !== 'admin') {
     actions.push({
       label: off ? 'Turn on' : 'Turn off',
       title: off ? undefined : 'Signs them out; they keep their watch history',
@@ -185,7 +186,7 @@ function AddUser({ onDone, onClose }: { onDone: () => void; onClose: () => void 
   const create = async () => {
     setError(null)
     try {
-      await api.createUser(draft.name, draft.password, draft.admin)
+      await api.createUser(draft.name, draft.password, draft.admin ? 'admin' : 'user')
       onDone()
     } catch (e) {
       setError((e as Error).message)

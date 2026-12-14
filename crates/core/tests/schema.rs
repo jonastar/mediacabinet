@@ -411,3 +411,35 @@ async fn event_ids_are_never_reused() {
         .unwrap();
     assert_eq!(id, 3);
 }
+
+#[tokio::test]
+async fn every_table_is_strict() {
+    let (_dir, pool) = db().await;
+    let loose: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM pragma_table_list
+         WHERE schema = 'main' AND type = 'table' AND NOT strict
+           AND name NOT LIKE 'sqlite_%' AND name != '_sqlx_migrations'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(loose, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn users_have_one_known_role() {
+    let (_dir, pool) = db().await;
+    exec(&pool, "INSERT INTO app_user (name) VALUES ('kim')")
+        .await
+        .unwrap();
+    let role: String = sqlx::query_scalar("SELECT role FROM app_user WHERE name = 'kim'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(role, "user");
+    assert_rejected(
+        &pool,
+        "INSERT INTO app_user (name, role) VALUES ('lee', 'owner')",
+    )
+    .await;
+}

@@ -41,7 +41,7 @@ pub async fn seed(pool: &SqlitePool, media_dir: &Path, now: i64) -> Result<(), D
 
     let mut tx = crate::db::begin_write(pool).await?;
     let mut s = Seeder { conn: &mut tx, now };
-    s.exec("INSERT INTO app_user (id, name, is_admin) VALUES (1, 'demo', 1)")
+    s.exec("INSERT INTO app_user (id, name, role) VALUES (1, 'demo', 'admin')")
         .await?;
     // Quality profiles come from migration 0004; the demo uses HD 1080p.
     s.exec("INSERT INTO library (id, name, kind) VALUES (1, 'TV Shows', 'tv')")
@@ -235,7 +235,7 @@ async fn people(conn: &mut SqliteConnection) -> Result<(), sqlx::Error> {
 /// some of the same.
 async fn activity(conn: &mut SqliteConnection, now: i64) -> Result<(), sqlx::Error> {
     let sam: i64 =
-        sqlx::query_scalar("INSERT INTO app_user (name, is_admin) VALUES ('sam', 0) RETURNING id")
+        sqlx::query_scalar("INSERT INTO app_user (name, role) VALUES ('sam', 'user') RETURNING id")
             .fetch_one(&mut *conn)
             .await?;
     sqlx::query(

@@ -516,7 +516,7 @@ pub async fn delete(pool: &SqlitePool, key: &str) -> Result<(Provider, usize), S
     let stranded = sole_users(pool, current.id).await?;
     let mut tx = crate::db::begin_write(pool).await?;
     for user in &stranded {
-        sqlx::query("UPDATE app_user SET status = 'disabled' WHERE id = ? AND NOT is_admin")
+        sqlx::query("UPDATE app_user SET status = 'disabled' WHERE id = ? AND role != 'admin'")
             .bind(user)
             .execute(&mut *tx)
             .await?;
@@ -629,14 +629,14 @@ pub async fn password_sign_in(pool: &SqlitePool, env: Option<bool>) -> Result<bo
     if let Some(on) = env {
         return Ok(on);
     }
-    sqlx::query_scalar("SELECT password_sign_in FROM auth_setting WHERE id = 1")
+    sqlx::query_scalar("SELECT password_sign_in FROM server_setting WHERE id = 1")
         .fetch_optional(pool)
         .await
         .map(|v| v.unwrap_or(true))
 }
 
 pub async fn set_password_sign_in(pool: &SqlitePool, on: bool) -> Result<(), sqlx::Error> {
-    sqlx::query("UPDATE auth_setting SET password_sign_in = ? WHERE id = 1")
+    sqlx::query("UPDATE server_setting SET password_sign_in = ? WHERE id = 1")
         .bind(on)
         .execute(pool)
         .await?;

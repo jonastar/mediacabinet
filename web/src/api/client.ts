@@ -76,6 +76,7 @@ export interface ImportFile {
 export type OrganizeScope = { library_id: number } | { root_id: number } | { item_id: number }
 export type FolderRename = Schemas['FolderRename']
 export type User = Schemas['User']
+export type Role = Schemas['Role']
 export type UserStatus = Schemas['UserStatus']
 export type ManagedUser = Schemas['ManagedUser']
 export type Login = Schemas['Login']
@@ -436,11 +437,11 @@ export const api = {
   answerPairing: (code: string, approve: boolean) =>
     request<PairingRequest>('POST', '/api/me/pair', { code, approve }),
   users: () => request<ManagedUser[]>('GET', '/api/users'),
-  createUser: (name: string, password: string, isAdmin: boolean) =>
-    request<User>('POST', '/api/users', { name, password, is_admin: isAdmin }),
+  createUser: (name: string, password: string, role: Role) =>
+    request<User>('POST', '/api/users', { name, password, role }),
   updateUser: (
     id: number,
-    changes: { name?: string; email?: string; password?: string; is_admin?: boolean },
+    changes: { name?: string; email?: string; password?: string; role?: Role },
   ) => request<User>('PATCH', `/api/users/${id}`, changes),
   deleteUser: (id: number) => request<void>('DELETE', `/api/users/${id}`),
   /** Approve (`active`), decline or turn off (`disabled`), or turn back on. */

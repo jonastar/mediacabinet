@@ -11,7 +11,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
-use crate::accounts::{self, AccountError, User, UserStatus};
+use crate::accounts::{self, AccountError, Role, User, UserStatus};
 use crate::library::{self, Library, LibraryError, NewRoot, RootChanges};
 use crate::server_settings::{self, ServerSettingsError};
 use crate::sign_in::SignInError;
@@ -185,8 +185,8 @@ pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
         .await?
         .into_iter()
         .map(|u| UserEntry {
+            admin: u.is_admin(),
             name: u.name,
-            admin: u.is_admin,
             email: u.email,
             status: (u.status != UserStatus::Active).then_some(u.status),
             incognito: u.incognito.then_some(true),
@@ -303,9 +303,11 @@ async fn import_user(
                     .map_err(fail)?
             } else {
                 match &entry.password {
-                    Some(password) => accounts::create(pool, &entry.name, password, entry.admin)
-                        .await
-                        .map_err(fail)?,
+                    Some(password) => {
+                        accounts::create(pool, &entry.name, password, Role::admin_if(entry.admin))
+                            .await
+                            .map_err(fail)?
+                    }
                     None => accounts::create_external(pool, &entry.name, None, entry.admin, status)
                         .await
                         .map_err(fail)?,
@@ -320,8 +322,8 @@ async fn import_user(
     {
         changes.password = Some(password);
     }
-    if user.is_admin != entry.admin {
-        changes.is_admin = Some(entry.admin);
+    if user.is_admin() != entry.admin {
+        changes.role = Some(Role::admin_if(entry.admin));
     }
     if user.status != status {
         changes.status = Some(status);

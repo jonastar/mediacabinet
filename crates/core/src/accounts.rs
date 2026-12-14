@@ -38,6 +38,32 @@ pub enum AccountError {
     Db(#[from] sqlx::Error),
 }
 
+/// What a user may do.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum Role {
+    /// Runs the server: Manage, every write.
+    Admin,
+    #[default]
+    User,
+    /// A throwaway account from "Continue as guest" ([`crate::guests`]).
+    Guest,
+}
+
+impl Role {
+    /// Admin when `admin`, otherwise a user.
+    pub fn admin_if(admin: bool) -> Role {
+        if admin {
+            Role::Admin
+        } else {
+            Role::User
+        }
+    }
+}
+
 /// Whether a user may use the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
@@ -54,17 +80,35 @@ pub enum UserStatus {
 pub struct User {
     pub id: i64,
     pub name: String,
-    pub is_admin: bool,
+    pub role: Role,
     pub created_at: i64,
     /// Hides what the user watches from other users, not from admins.
     pub incognito: bool,
     pub email: Option<String>,
     pub status: UserStatus,
-    /// A throwaway account from "Continue as guest" ([`crate::guests`]).
-    pub is_guest: bool,
 }
 
-const USER_COLUMNS: &str = "id, name, is_admin, created_at, incognito, email, status, is_guest";
+impl User {
+    pub fn is_admin(&self) -> bool {
+        self.role == Role::Admin
+    }
+
+    pub fn is_guest(&self) -> bool {
+        self.role == Role::Guest
+    }
+}
+
+const USER_COLUMNS: &str = "id, name, role, created_at, incognito, email, status";
+
+/// Accounts are made admins or users; only "Continue as guest" makes guests.
+fn check_role(role: Role) -> Result<Role, AccountError> {
+    if role == Role::Guest {
+        return Err(AccountError::Invalid(
+            "Guest accounts come from \"Continue as guest\" only.".into(),
+        ));
+    }
+    Ok(role)
+}
 
 async fn hash_password(password: String) -> Result<String, AccountError> {
     if password.chars().count() < 8 {
@@ -150,7 +194,7 @@ pub async fn setup(pool: &SqlitePool, name: &str, password: &str) -> Result<User
     let hash = hash_password(password.to_string()).await?;
     let admin = crate::catalog::ensure_default_user(pool).await?;
     check_name_free(pool, &name, Some(admin)).await?;
-    sqlx::query("UPDATE app_user SET name = ?, password_hash = ?, is_admin = 1 WHERE id = ?")
+    sqlx::query("UPDATE app_user SET name = ?, password_hash = ?, role = 'admin' WHERE id = ?")
         .bind(&name)
         .bind(hash)
         .bind(admin)
@@ -192,7 +236,7 @@ pub async fn user(pool: &SqlitePool, id: i64) -> Result<User, AccountError> {
 /// Every user but guests.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<User>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {USER_COLUMNS} FROM app_user WHERE NOT is_guest ORDER BY id"
+        "SELECT {USER_COLUMNS} FROM app_user WHERE role != 'guest' ORDER BY id"
     )))
     .fetch_all(pool)
     .await
@@ -202,17 +246,18 @@ pub async fn create(
     pool: &SqlitePool,
     name: &str,
     password: &str,
-    is_admin: bool,
+    role: Role,
 ) -> Result<User, AccountError> {
+    let role = check_role(role)?;
     let name = check_name(name)?;
     check_name_free(pool, &name, None).await?;
     let hash = hash_password(password.to_string()).await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO app_user (name, password_hash, is_admin) VALUES (?, ?, ?) RETURNING id",
+        "INSERT INTO app_user (name, password_hash, role) VALUES (?, ?, ?) RETURNING id",
     )
     .bind(&name)
     .bind(hash)
-    .bind(is_admin)
+    .bind(role)
     .fetch_one(pool)
     .await
     .map_err(unique_or("That name is taken."))?;
@@ -225,7 +270,8 @@ pub struct Changes<'a> {
     pub name: Option<&'a str>,
     /// A new password, which signs the user out everywhere.
     pub password: Option<&'a str>,
-    pub is_admin: Option<bool>,
+    /// Admin or user; guests stay guests.
+    pub role: Option<Role>,
     /// Turning someone off signs them out everywhere.
     pub status: Option<UserStatus>,
     /// Empty to remove it.
@@ -244,6 +290,7 @@ pub async fn change(
     // Checked, and the password hashed (which is slow), before taking the write lock.
     let name = changes.name.map(check_name).transpose()?;
     let email = changes.email.map(check_email).transpose()?;
+    let role = changes.role.map(check_role).transpose()?;
     let hash = match changes.password {
         Some(password) => Some(hash_password(password.to_string()).await?),
         None => None,
@@ -257,10 +304,15 @@ pub async fn change(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AccountError::NotFound)?;
-    let admin = changes.is_admin.unwrap_or(current.is_admin);
-    if current.is_admin && !admin {
+    if role.is_some() && current.is_guest() {
+        return Err(AccountError::Invalid(
+            "A guest account can't be given a role.".into(),
+        ));
+    }
+    let admin = role.map_or(current.is_admin(), |r| r == Role::Admin);
+    if current.is_admin() && !admin {
         let admins: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM app_user WHERE is_admin AND status = 'active'",
+            "SELECT count(*) FROM app_user WHERE role = 'admin' AND status = 'active'",
         )
         .fetch_one(&mut *tx)
         .await?;
@@ -309,9 +361,9 @@ pub async fn change(
             .execute(&mut *tx)
             .await?;
     }
-    if let Some(admin) = changes.is_admin {
-        sqlx::query("UPDATE app_user SET is_admin = ? WHERE id = ?")
-            .bind(admin)
+    if let Some(role) = role {
+        sqlx::query("UPDATE app_user SET role = ? WHERE id = ?")
+            .bind(role)
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -340,18 +392,18 @@ pub async fn change(
     user(pool, id).await
 }
 
-/// Changes a user's name, password or admin flag. See [`change`].
+/// Changes a user's name, password or role. See [`change`].
 pub async fn update(
     pool: &SqlitePool,
     id: i64,
     name: Option<&str>,
     password: Option<&str>,
-    is_admin: Option<bool>,
+    role: Option<Role>,
 ) -> Result<User, AccountError> {
     let changes = Changes {
         name,
         password,
-        is_admin,
+        role,
         ..Changes::default()
     };
     change(pool, id, changes).await
@@ -368,14 +420,14 @@ pub async fn set_incognito(pool: &SqlitePool, id: i64, on: bool) -> Result<User,
 }
 
 async fn admins(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar("SELECT count(*) FROM app_user WHERE is_admin AND status = 'active'")
+    sqlx::query_scalar("SELECT count(*) FROM app_user WHERE role = 'admin' AND status = 'active'")
         .fetch_one(pool)
         .await
 }
 
 pub async fn delete(pool: &SqlitePool, id: i64) -> Result<(), AccountError> {
     let current = user(pool, id).await?;
-    if current.is_admin && admins(pool).await? <= 1 {
+    if current.is_admin() && admins(pool).await? <= 1 {
         return Err(AccountError::Invalid(
             "There must be at least one admin.".into(),
         ));
@@ -688,14 +740,14 @@ pub async fn set_status(
 /// keeping one admin. Returns false if that rule kept them an admin.
 pub async fn set_admin(pool: &SqlitePool, id: i64, admin: bool) -> Result<bool, AccountError> {
     let current = user(pool, id).await?;
-    if current.is_admin == admin {
+    if current.is_admin() == admin || current.is_guest() {
         return Ok(true);
     }
     if !admin && current.status == UserStatus::Active && admins(pool).await? <= 1 {
         return Ok(false);
     }
-    sqlx::query("UPDATE app_user SET is_admin = ? WHERE id = ?")
-        .bind(admin)
+    sqlx::query("UPDATE app_user SET role = ? WHERE id = ?")
+        .bind(Role::admin_if(admin))
         .bind(id)
         .execute(pool)
         .await?;
@@ -740,11 +792,11 @@ pub async fn create_external(
             continue;
         }
         let id: i64 = sqlx::query_scalar(
-            "INSERT INTO app_user (name, email, is_admin, status) VALUES (?, ?, ?, ?) RETURNING id",
+            "INSERT INTO app_user (name, email, role, status) VALUES (?, ?, ?, ?) RETURNING id",
         )
         .bind(&name)
         .bind(&email)
-        .bind(is_admin)
+        .bind(Role::admin_if(is_admin))
         .bind(status)
         .fetch_one(pool)
         .await?;

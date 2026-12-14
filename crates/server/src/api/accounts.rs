@@ -6,7 +6,7 @@ use axum::extract::{Path, State};
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use cabinet_core::accounts::{self, AccountError, User, UserStatus};
+use cabinet_core::accounts::{self, AccountError, Role, User, UserStatus};
 use cabinet_core::activity::{self, NewEntry};
 use cabinet_core::catalog::now;
 use cabinet_core::guests;
@@ -298,8 +298,9 @@ pub async fn list_users(State(state): State<AppState>) -> Result<Json<Vec<Manage
 pub struct NewUser {
     name: String,
     password: String,
+    /// `admin` or `user` (the default).
     #[serde(default)]
-    is_admin: bool,
+    role: Role,
 }
 
 /// Adds an account.
@@ -315,12 +316,12 @@ pub async fn create_user(
     ActingUser(actor): ActingUser,
     Json(body): Json<NewUser>,
 ) -> Result<(StatusCode, Json<User>), ApiError> {
-    let user = accounts::create(&state.db, &body.name, &body.password, body.is_admin).await?;
+    let user = accounts::create(&state.db, &body.name, &body.password, body.role).await?;
     let mut entry = NewEntry::admins(
         activity::USER_CREATED,
         now(),
         actor,
-        json!({ "name": user.name, "is_admin": user.is_admin }),
+        json!({ "name": user.name, "is_admin": user.is_admin() }),
     );
     entry.subject = Some(user.id);
     activity::record_or_warn(&state.db, entry).await;
@@ -334,10 +335,11 @@ pub struct UserUpdate {
     email: Option<String>,
     /// Sets a new password, signing the user out everywhere.
     password: Option<String>,
-    is_admin: Option<bool>,
+    /// `admin` or `user`.
+    role: Option<Role>,
 }
 
-/// Renames a user, resets their password or changes whether they're an admin.
+/// Renames a user, resets their password or changes their role.
 #[utoipa::path(
     patch,
     path = "/users/{id}",
@@ -353,7 +355,7 @@ pub async fn update_user(
     Json(body): Json<UserUpdate>,
 ) -> Result<Json<User>, ApiError> {
     let before = accounts::user(&state.db, id).await?;
-    if body.is_admin.is_some_and(|admin| admin != before.is_admin)
+    if body.role.is_some_and(|role| role != before.role)
         && let Some(provider) = sign_in::role_source(&state.db, id).await?
     {
         return Err(ApiError::BadRequest(format!(
@@ -369,14 +371,14 @@ pub async fn update_user(
         id,
         body.name.as_deref(),
         body.password.as_deref(),
-        body.is_admin,
+        body.role,
     )
     .await?;
     let changed = [
         ("name", user.name != before.name),
         ("email", user.email != before.email),
         ("password", body.password.is_some()),
-        ("is_admin", user.is_admin != before.is_admin),
+        ("is_admin", user.is_admin() != before.is_admin()),
     ];
     let fields: Vec<&str> = changed.iter().filter(|c| c.1).map(|c| c.0).collect();
     if !fields.is_empty() {
@@ -384,7 +386,7 @@ pub async fn update_user(
             activity::USER_CHANGED,
             now(),
             actor,
-            json!({ "name": user.name, "is_admin": user.is_admin, "fields": fields }),
+            json!({ "name": user.name, "is_admin": user.is_admin(), "fields": fields }),
         );
         entry.subject = Some(user.id);
         activity::record_or_warn(&state.db, entry).await;

@@ -6,7 +6,7 @@ import styles from './EditModeToggle.module.css'
 export function EditModeToggle() {
   const user = useUser()
   const [mode, setMode] = useMode()
-  if (!user.is_admin) {
+  if (user.role !== 'admin') {
     return null
   }
   const on = mode === 'manage'

@@ -1,6 +1,7 @@
 //! Guests: throwaway accounts for trying a demo server.
 
-use cabinet_core::{accounts, guests};
+use cabinet_core::accounts::{self, Role};
+use cabinet_core::guests;
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -20,7 +21,7 @@ async fn each_guest_is_their_own_and_goes_when_they_sign_out() {
     let (b, _) = guests::sign_in(&pool).await.unwrap();
     assert_ne!(a.id, b.id);
     for guest in [&a, &b] {
-        assert!(guest.is_guest && guest.incognito && !guest.is_admin);
+        assert!(guest.is_guest() && guest.incognito && !guest.is_admin());
         assert!(guest.name.starts_with("guest-"));
     }
     let seen = accounts::session_user(&pool, &a_token).await.unwrap();
@@ -30,6 +31,24 @@ async fn each_guest_is_their_own_and_goes_when_they_sign_out() {
     assert_eq!(accounts::list(&pool).await.unwrap().len(), 1);
     assert_eq!(guests::count(&pool).await.unwrap(), 2);
     assert!(accounts::login(&pool, &a.name, "").await.is_err());
+
+    // A guest is never made an account, and no account is made a guest.
+    assert!(
+        accounts::update(&pool, b.id, None, None, Some(Role::User))
+            .await
+            .is_err()
+    );
+    let jo = accounts::list(&pool).await.unwrap()[0].clone();
+    assert!(
+        accounts::update(&pool, jo.id, None, None, Some(Role::Guest))
+            .await
+            .is_err()
+    );
+    assert!(
+        accounts::create(&pool, "sam", "long enough", Role::Guest)
+            .await
+            .is_err()
+    );
 
     accounts::logout(&pool, &a_token).await.unwrap();
     assert!(accounts::user(&pool, a.id).await.is_err());

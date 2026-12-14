@@ -242,7 +242,7 @@ Design: `docs/sign-in.md`.
 
 Design: `docs/library-management.md`.
 
-- [x] Roots are writable or read-only; `read_only` in the API beside `write_policy`; no `force` override
+- [x] Roots are writable or read-only; `read_only` in the API; no `force` override
 - [x] "New items go to" on the library instead of "Make import target" on a root
 - [x] Organise on any writable root, scoped to a library, root, series or movie, with a per-change preview, applied in batches
 - [x] Import tool in the web UI: match, copy/hardlink/move (copy by default from outside the roots), rename or keep names

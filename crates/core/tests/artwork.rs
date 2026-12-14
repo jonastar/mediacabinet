@@ -244,10 +244,9 @@ async fn a_scan_asks_for_what_its_library_is_missing() {
         f.library,
         NewRoot {
             path: media.to_str().unwrap(),
-            write_policy: "read_only",
-            read_only: None,
+            read_only: true,
             layout_template: "{series}/{filename}",
-            is_import_target: false,
+            new_items: false,
         },
     )
     .await

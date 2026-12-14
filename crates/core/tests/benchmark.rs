@@ -65,10 +65,9 @@ async fn measures_each_preset_on_a_file_of_each_kind() {
         library,
         NewRoot {
             path: media.to_str().unwrap(),
-            write_policy: "read_only",
-            read_only: None,
+            read_only: true,
             layout_template: "{video}",
-            is_import_target: false,
+            new_items: false,
         },
     )
     .await

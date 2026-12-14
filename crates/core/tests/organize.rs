@@ -65,10 +65,9 @@ impl Lib {
                 tv.id,
                 NewRoot {
                     path: path.to_str().unwrap(),
-                    write_policy: policy,
-                    read_only: None,
+                    read_only: policy == "read_only",
                     layout_template: template,
-                    is_import_target: target,
+                    new_items: target,
                 },
             )
             .await

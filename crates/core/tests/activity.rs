@@ -20,7 +20,7 @@ async fn db() -> (TempDir, SqlitePool) {
          INSERT INTO series (item_id) VALUES (1);
          INSERT INTO item (id, parent_id, library_id, kind, title) VALUES
              (2, 1, 2, 'episode', 'one'), (3, 1, 2, 'episode', 'two'), (4, 1, 2, 'episode', 'three');
-         INSERT INTO library_root (id, library_id, path, layout_template) VALUES (1, 1, '/m', '{movie}/{filename}');
+         INSERT INTO library_root (id, library_id, path, layout_top, layout_file) VALUES (1, 1, '/m', '{movie}/{filename}', '');
          INSERT INTO media_file (id, root_id, library_id, relative_path, size, mtime, duration_seconds)
              VALUES (1, 1, 1, 'Film/film.mkv', 1, 1, 6000);
          INSERT INTO file_link (file_id, item_id, library_id, confidence, source) VALUES (1, 5, 1, 1, 'user');",

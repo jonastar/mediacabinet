@@ -13,13 +13,13 @@ function NewItems({ library, onChanged }: { library: Library; onChanged: () => v
   const [busy, setBusy] = useState(false)
   const things = library.kind === 'movies' ? 'movies' : 'series'
   const writable = library.roots.filter((r) => !r.read_only)
-  const current = library.roots.find((r) => r.is_import_target)
+  const current = library.roots.find((r) => r.id === library.new_items_root_id)
 
   const choose = async (rootId: number) => {
     setBusy(true)
     setError(null)
     try {
-      await api.updateRoot(rootId, { is_import_target: true })
+      await api.setNewItemsRoot(library.id, rootId)
       onChanged()
     } catch (e) {
       setError((e as Error).message)

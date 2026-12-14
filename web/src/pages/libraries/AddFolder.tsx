@@ -176,7 +176,7 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
         read_only: readOnly,
         layout_template: template.value,
         // The first writable folder takes new items; change it later in the folder's settings.
-        is_import_target: !readOnly && !library.roots.some((r) => r.is_import_target),
+        new_items: !readOnly && library.new_items_root_id == null,
       })
       onAdded()
     } catch (e) {

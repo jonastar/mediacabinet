@@ -165,7 +165,7 @@ export function ManagePanels({ series, onChanged, onNewPlaylist }: Props) {
             <span className={styles.muted}>
               {[
                 l.is_primary ? 'Primary' : null,
-                l.online ? (l.write_policy === 'read_only' ? 'Read-only folder' : null) : 'Offline',
+                l.online ? (l.read_only ? 'Read-only folder' : null) : 'Offline',
                 l.online && !l.is_primary
                   ? null
                   : `${l.file_count} ${l.file_count === 1 ? 'file' : 'files'}`,
@@ -182,11 +182,11 @@ export function ManagePanels({ series, onChanged, onNewPlaylist }: Props) {
                 <button
                   type="button"
                   className={styles.button}
-                  disabled={!l.online || l.write_policy === 'read_only'}
+                  disabled={!l.online || l.read_only}
                   title={
                     !l.online
                       ? 'The root is offline'
-                      : l.write_policy === 'read_only'
+                      : l.read_only
                         ? 'The folder is read-only. Make it writable in its settings to rename it.'
                         : undefined
                   }

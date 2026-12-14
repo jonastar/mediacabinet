@@ -26,8 +26,8 @@ impl Lib {
             .await
             .unwrap();
         sqlx::query(
-            "INSERT INTO library_root (id, library_id, path, layout_template)
-             VALUES (1, 1, ?, '{series}/Season {season:00}/{filename}')",
+            "INSERT INTO library_root (id, library_id, path, layout_top, layout_file)
+             VALUES (1, 1, ?, '{series}/Season {season:00}/{filename}', '')",
         )
         .bind(root.to_str().unwrap())
         .execute(&pool)

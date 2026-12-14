@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- An import through the API that doesn’t say how to name files now renames them to the layout, whatever folder it goes to.
+- API: roots have `read_only` only (`write_policy` and `is_import_target` are gone); the folder new items go to is the library's `new_items_root_id`, set with `PATCH /libraries/{id}`; a new root takes `new_items`; series locations have `read_only`. In the settings file, a root's `write_policy` is now `read_only: true`.
 - Episodes and movies are now present, offline or absent, and separately released, upcoming or unannounced, so an early release counts as both present and upcoming. Wanted shows Absent and Offline instead of Not acquired and Missing.
 - API: `availability` is replaced by `presence` and `release` on episodes, movies, wanted and calendar entries and item views; wanted reasons (also in `item.wanted` events) are `absent`, `offline` and `upgrade`; series counts are `present`, `offline`, `absent`, `upcoming` and `unannounced`; a movie's release date is `released_at`.
 - A series monitors all episodes, only those yet to air, or nothing (Monitor in the series' Manage panel). Changing it resets the episodes' own choices; specials are left out. Existing series keep what they monitored.

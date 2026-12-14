@@ -27,7 +27,7 @@ const FILE: &str = r#"{
       "inbox": "inbox",
       "roots": [
         { "path": "media/tv", "new_items": true },
-        { "path": "./media/old", "write_policy": "read_only", "layout": "{series}/{filename}" },
+        { "path": "./media/old", "read_only": true, "layout": "{series}/{filename}" },
         { "path": "media/unplugged" }
       ]
     },
@@ -79,7 +79,8 @@ async fn sets_up_a_new_server() {
     let libraries = library::list(&pool).await.unwrap();
     let tv = libraries.iter().find(|l| l.name == "TV").unwrap();
     assert_eq!(tv.roots.len(), 2, "the unreachable folder is left out");
-    assert!(tv.roots[0].is_import_target && tv.roots[0].inherits_file);
+    assert_eq!(tv.new_items_root_id, Some(tv.roots[0].id));
+    assert!(tv.roots[0].inherits_file);
     assert!(tv.roots[1].read_only);
     assert_eq!(tv.roots[1].layout_template, "{series}/{filename}");
     assert!(tv.inbox_path.is_some());

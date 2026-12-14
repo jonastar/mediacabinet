@@ -20,8 +20,8 @@ async fn seed(pool: &SqlitePool) {
     exec(
         pool,
         "INSERT INTO library (id, name, kind) VALUES (1, 'TV', 'tv');
-         INSERT INTO library_root (id, library_id, path, layout_template)
-             VALUES (1, 1, '/media/tv', '{series}/Season {season:00}/{filename}');
+         INSERT INTO library_root (id, library_id, path, layout_top, layout_file)
+             VALUES (1, 1, '/media/tv', '{series}/Season {season:00}/{filename}', '');
          INSERT INTO item (id, kind, title, primary_provider, library_id) VALUES (1, 'series', 'Show', 'tmdb', 1);
          INSERT INTO series (item_id) VALUES (1);
          INSERT INTO item (id, parent_id, library_id, kind, title) VALUES (2, 1, 1, 'episode', 'Pilot');
@@ -227,8 +227,8 @@ async fn items_and_files_stay_in_one_library() {
     exec(
         &pool,
         "INSERT INTO library (id, name, kind) VALUES (2, 'Kids', 'tv');
-         INSERT INTO library_root (id, library_id, path, layout_template)
-             VALUES (2, 2, '/media/kids', '{series}/{filename}');
+         INSERT INTO library_root (id, library_id, path, layout_top, layout_file)
+             VALUES (2, 2, '/media/kids', '{series}/{filename}', '');
          INSERT INTO media_file (id, root_id, library_id, relative_path, size, mtime)
              VALUES (1, 2, 2, 'a.mkv', 1, 1);",
     )

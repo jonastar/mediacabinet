@@ -1790,8 +1790,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Changes whether a root is read-only, its layout template, or makes it the
-         *     root new items of its library go to.
+         * Changes whether a root is read-only, or its layout. The folder new items go
+         *     to is the library's `new_items_root_id`.
          */
         patch: operations["update_root"];
         trace?: never;
@@ -2547,15 +2547,13 @@ export interface components {
             quality_profile_id?: number | null;
         };
         AddRoot: {
-            /** @description New series and movies of the library go here. */
-            is_import_target?: boolean;
             layout_template: string;
+            /** @description New series and movies of the library go here. */
+            new_items?: boolean;
             /** @description Absolute path on the server. */
             path: string;
-            /** @description Media Cabinet never writes here. Overrides `write_policy` when given. */
-            read_only?: boolean | null;
-            /** @description `managed`, `adaptive` (default) or `read_only`. Prefer `read_only`. */
-            write_policy?: string;
+            /** @description Media Cabinet never writes here. Always true in a folder library. */
+            read_only?: boolean;
         };
         ApiKey: {
             /** Format: int64 */
@@ -3376,6 +3374,11 @@ export interface components {
             /** @description The layout its folders follow, unless they override it. */
             layout_template: string;
             name: string;
+            /**
+             * Format: int64
+             * @description The writable folder new series and movies go to.
+             */
+            new_items_root_id?: number | null;
             refreshing?: components["schemas"]["RefreshProgress"] | null;
             roots: components["schemas"]["Root"][];
         };
@@ -3433,10 +3436,11 @@ export interface components {
             online: boolean;
             /** @description Relative to the root. */
             path: string;
+            /** @description Its root is read-only: Cabinet never writes there. */
+            read_only: boolean;
             /** Format: int64 */
             root_id: number;
             root_path: string;
-            write_policy: string;
         };
         Locks: {
             /** @description Fields refreshes must not overwrite; empty unlocks all. */
@@ -4267,6 +4271,11 @@ export interface components {
             /** @description The layout the library's folders follow. No file is renamed until Organise is run. */
             layout_template?: string | null;
             name?: string | null;
+            /**
+             * Format: int64
+             * @description The writable folder of the library new series and movies go to.
+             */
+            new_items_root_id?: number | null;
         };
         ReviewQueue: {
             /** @description Files with pending candidates. */
@@ -4283,8 +4292,6 @@ export interface components {
             inherits_file: boolean;
             /** @description The part up to the item folder comes from the library. */
             inherits_top: boolean;
-            /** @description New series and movies of the library go to this root. */
-            is_import_target: boolean;
             last_scan?: components["schemas"]["ScanRun"] | null;
             /** @description The layout that applies, whether its own or inherited. */
             layout_template: string;
@@ -4303,11 +4310,6 @@ export interface components {
             scanning?: components["schemas"]["ScanProgress"] | null;
             /** @description The template split for display. */
             template_pieces: components["schemas"]["TemplatePiece"][];
-            /**
-             * @description `managed`, `adaptive` or `read_only`. Superseded by `read_only`: apart from
-             *     it, the policy only decides how an API import names files when it doesn't say.
-             */
-            write_policy: string;
         };
         Run: {
             /** @description Conversions measured so far, of `total`; zero while it waits. */
@@ -5067,13 +5069,10 @@ export interface components {
              *     the current one as the folder's own. Read-only folders always keep their own.
              */
             inherit_top?: boolean | null;
-            is_import_target?: boolean | null;
             /** @description The folder's own layout: a part that differs from the library's becomes an override. */
             layout_template?: string | null;
             /** @description Media Cabinet never writes here. Turning it off makes the root writable. */
             read_only?: boolean | null;
-            /** @description Prefer `read_only`. */
-            write_policy?: string | null;
         };
         /** @enum {string} */
         UpdaterState: "idle" | "pulling" | "replacing" | "waiting_for_health" | "rolling_back";

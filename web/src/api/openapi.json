@@ -4829,7 +4829,7 @@
         "tags": [
           "libraries"
         ],
-        "summary": "Changes whether a root is read-only, its layout template, or makes it the\nroot new items of its library go to.",
+        "summary": "Changes whether a root is read-only, or its layout. The folder new items go\nto is the library's `new_items_root_id`.",
         "operationId": "update_root",
         "parameters": [
           {
@@ -7028,27 +7028,20 @@
           "layout_template"
         ],
         "properties": {
-          "is_import_target": {
-            "type": "boolean",
-            "description": "New series and movies of the library go here."
-          },
           "layout_template": {
             "type": "string"
+          },
+          "new_items": {
+            "type": "boolean",
+            "description": "New series and movies of the library go here."
           },
           "path": {
             "type": "string",
             "description": "Absolute path on the server."
           },
           "read_only": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Media Cabinet never writes here. Overrides `write_policy` when given."
-          },
-          "write_policy": {
-            "type": "string",
-            "description": "`managed`, `adaptive` (default) or `read_only`. Prefer `read_only`."
+            "type": "boolean",
+            "description": "Media Cabinet never writes here. Always true in a folder library."
           }
         }
       },
@@ -9567,6 +9560,14 @@
           "name": {
             "type": "string"
           },
+          "new_items_root_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The writable folder new series and movies go to."
+          },
           "refreshing": {
             "oneOf": [
               {
@@ -9724,7 +9725,7 @@
           "root_path",
           "path",
           "is_primary",
-          "write_policy",
+          "read_only",
           "online",
           "file_count"
         ],
@@ -9751,14 +9752,15 @@
             "type": "string",
             "description": "Relative to the root."
           },
+          "read_only": {
+            "type": "boolean",
+            "description": "Its root is read-only: Cabinet never writes there."
+          },
           "root_id": {
             "type": "integer",
             "format": "int64"
           },
           "root_path": {
-            "type": "string"
-          },
-          "write_policy": {
             "type": "string"
           }
         }
@@ -12381,6 +12383,14 @@
               "string",
               "null"
             ]
+          },
+          "new_items_root_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The writable folder of the library new series and movies go to."
           }
         }
       },
@@ -12420,13 +12430,11 @@
           "id",
           "library_id",
           "path",
-          "write_policy",
           "read_only",
           "layout_template",
           "inherits_top",
           "inherits_file",
           "template_pieces",
-          "is_import_target",
           "online",
           "files"
         ],
@@ -12445,10 +12453,6 @@
           "inherits_top": {
             "type": "boolean",
             "description": "The part up to the item folder comes from the library."
-          },
-          "is_import_target": {
-            "type": "boolean",
-            "description": "New series and movies of the library go to this root."
           },
           "last_scan": {
             "oneOf": [
@@ -12504,10 +12508,6 @@
               "$ref": "#/components/schemas/TemplatePiece"
             },
             "description": "The template split for display."
-          },
-          "write_policy": {
-            "type": "string",
-            "description": "`managed`, `adaptive` or `read_only`. Superseded by `read_only`: apart from\nit, the policy only decides how an API import names files when it doesn't say."
           }
         }
       },
@@ -14655,12 +14655,6 @@
             ],
             "description": "True takes the part up to the series or movie folder from the library; false keeps\nthe current one as the folder's own. Read-only folders always keep their own."
           },
-          "is_import_target": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "layout_template": {
             "type": [
               "string",
@@ -14674,13 +14668,6 @@
               "null"
             ],
             "description": "Media Cabinet never writes here. Turning it off makes the root writable."
-          },
-          "write_policy": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Prefer `read_only`."
           }
         }
       },

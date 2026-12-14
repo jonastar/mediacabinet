@@ -71,15 +71,13 @@ data class AddItem(
 
 @Serializable
 data class AddRoot(
-    /** New series and movies of the library go here. */
-    @SerialName("is_import_target") val isImportTarget: Boolean? = null,
     @SerialName("layout_template") val layoutTemplate: String,
+    /** New series and movies of the library go here. */
+    @SerialName("new_items") val newItems: Boolean? = null,
     /** Absolute path on the server. */
     val path: String,
-    /** Media Cabinet never writes here. Overrides `write_policy` when given. */
+    /** Media Cabinet never writes here. Always true in a folder library. */
     @SerialName("read_only") val readOnly: Boolean? = null,
-    /** `managed`, `adaptive` (default) or `read_only`. Prefer `read_only`. */
-    @SerialName("write_policy") val writePolicy: String? = null,
 )
 
 @Serializable
@@ -1020,6 +1018,8 @@ data class Library(
     /** The layout its folders follow, unless they override it. */
     @SerialName("layout_template") val layoutTemplate: String,
     val name: String,
+    /** The writable folder new series and movies go to. */
+    @SerialName("new_items_root_id") val newItemsRootId: Long? = null,
     /** Set while the library's metadata is refreshed; filled in by whoever runs tasks. */
     val refreshing: RefreshProgress? = null,
     val roots: List<Root> = emptyList(),
@@ -1075,9 +1075,10 @@ data class Location(
     val online: Boolean = false,
     /** Relative to the root. */
     val path: String,
+    /** Its root is read-only: Cabinet never writes there. */
+    @SerialName("read_only") val readOnly: Boolean = false,
     @SerialName("root_id") val rootId: Long,
     @SerialName("root_path") val rootPath: String,
-    @SerialName("write_policy") val writePolicy: String,
 )
 
 @Serializable
@@ -2079,6 +2080,8 @@ data class RenameLibrary(
     /** The layout the library's folders follow. No file is renamed until Organise is run. */
     @SerialName("layout_template") val layoutTemplate: String? = null,
     val name: String? = null,
+    /** The writable folder of the library new series and movies go to. */
+    @SerialName("new_items_root_id") val newItemsRootId: Long? = null,
 )
 
 @Serializable
@@ -2098,8 +2101,6 @@ data class Root(
     @SerialName("inherits_file") val inheritsFile: Boolean = false,
     /** The part up to the item folder comes from the library. */
     @SerialName("inherits_top") val inheritsTop: Boolean = false,
-    /** New series and movies of the library go to this root. */
-    @SerialName("is_import_target") val isImportTarget: Boolean = false,
     @SerialName("last_scan") val lastScan: ScanRun? = null,
     /** The layout that applies, whether its own or inherited. */
     @SerialName("layout_template") val layoutTemplate: String,
@@ -2115,11 +2116,6 @@ data class Root(
     val scanning: ScanProgress? = null,
     /** The template split for display. */
     @SerialName("template_pieces") val templatePieces: List<TemplatePiece> = emptyList(),
-    /**
-     * `managed`, `adaptive` or `read_only`. Superseded by `read_only`: apart from
-     * it, the policy only decides how an API import names files when it doesn't say.
-     */
-    @SerialName("write_policy") val writePolicy: String,
 )
 
 @Serializable
@@ -2904,13 +2900,10 @@ data class UpdateRoot(
      * the current one as the folder's own. Read-only folders always keep their own.
      */
     @SerialName("inherit_top") val inheritTop: Boolean? = null,
-    @SerialName("is_import_target") val isImportTarget: Boolean? = null,
     /** The folder's own layout: a part that differs from the library's becomes an override. */
     @SerialName("layout_template") val layoutTemplate: String? = null,
     /** Media Cabinet never writes here. Turning it off makes the root writable. */
     @SerialName("read_only") val readOnly: Boolean? = null,
-    /** Prefer `read_only`. */
-    @SerialName("write_policy") val writePolicy: String? = null,
 )
 
 @Serializable

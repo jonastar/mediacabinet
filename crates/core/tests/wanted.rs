@@ -51,7 +51,7 @@ async fn library(pool: &SqlitePool) {
     exec(
         pool,
         "INSERT INTO library (id, name, kind) VALUES (1, 'TV', 'tv');
-         INSERT INTO library_root (id, library_id, path, layout_template) VALUES (1, 1, '/tv', '{series}/{filename}');
+         INSERT INTO library_root (id, library_id, path, layout_top, layout_file) VALUES (1, 1, '/tv', '{series}/{filename}', '');
          INSERT INTO item (id, kind, title, library_id) VALUES (1, 'series', 'Show', 1);
          INSERT INTO series (item_id) VALUES (1);
          INSERT INTO item (id, parent_id, library_id, kind, title, airs_at) VALUES

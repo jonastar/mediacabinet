@@ -176,17 +176,13 @@ impl Naming {
 struct RootRow {
     id: i64,
     path: String,
-    write_policy: String,
+    read_only: bool,
     #[sqlx(flatten)]
     layout: StoredLayout,
     kind: String,
 }
 
 impl RootRow {
-    fn policy(&self) -> WritePolicy {
-        WritePolicy::parse(&self.write_policy).unwrap_or(WritePolicy::Adaptive)
-    }
-
     fn template(&self) -> Result<Template, OrganizeError> {
         let kind = LibraryKind::parse(&self.kind).unwrap_or(LibraryKind::Tv);
         Template::parse(&self.layout.effective(kind), kind).map_err(|e| OrganizeError::Invalid(e.0))
@@ -195,7 +191,7 @@ impl RootRow {
 
 fn root_select() -> String {
     format!(
-        "SELECT r.id, r.path, r.write_policy, {STORED_LAYOUT}, l.kind
+        "SELECT r.id, r.path, r.read_only, {STORED_LAYOUT}, l.kind
          FROM library_root r JOIN library l ON l.id = r.library_id"
     )
 }
@@ -211,10 +207,10 @@ async fn root(pool: &SqlitePool, id: i64) -> Result<RootRow, OrganizeError> {
     .ok_or(OrganizeError::NotFound)
 }
 
-/// The root of `library` new items go to (stored as its import target).
+/// The root of `library` new items go to.
 async fn import_target(pool: &SqlitePool, library: i64) -> Result<RootRow, OrganizeError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{} WHERE l.id = ? AND r.is_import_target AND r.write_policy <> 'read_only'",
+        "{} WHERE l.id = ? AND r.id = l.new_items_root_id AND NOT r.read_only",
         root_select()
     )))
     .bind(library)
@@ -441,7 +437,7 @@ pub async fn import_file(
         sqlx::query_scalar(
             "SELECT f.root_id FROM file_link l JOIN media_file f ON f.id = l.file_id
              JOIN library_root r ON r.id = f.root_id
-             WHERE l.item_id = ? AND f.status = 'present' AND r.write_policy <> 'read_only' LIMIT 1",
+             WHERE l.item_id = ? AND f.status = 'present' AND NOT r.read_only LIMIT 1",
         )
         .bind(top)
         .fetch_optional(pool)
@@ -454,7 +450,7 @@ pub async fn import_file(
         None => import_target(pool, library).await?,
     };
     let mut read_only_note = None;
-    if dest_root.policy() == WritePolicy::ReadOnly {
+    if dest_root.read_only {
         read_only_note = Some(format!(
             "{} is read-only, so it went to the folder for new items.",
             dest_root.path
@@ -503,13 +499,8 @@ pub async fn import_file(
         (None, None)
     };
 
-    let policy = match naming {
-        Some(n) => n.policy(),
-        None => match dest_root.policy() {
-            WritePolicy::Managed => WritePolicy::Managed,
-            _ => WritePolicy::Adaptive,
-        },
-    };
+    // Renamed to the layout unless the import says to keep the name.
+    let policy = naming.unwrap_or(Naming::Layout).policy();
     let placement = layout::place(
         policy,
         &template,
@@ -865,7 +856,7 @@ async fn plan_item(
                 groups.last_mut().expect("just pushed")
             }
         };
-        if r.policy() == WritePolicy::ReadOnly {
+        if r.read_only {
             group.skipped.push(format!(
                 "{}: on a read-only folder, files aren't renamed",
                 f.relative_path
@@ -976,7 +967,7 @@ pub async fn preview_organize(
             if r.kind == "folders" {
                 return invalid("A folder library is never organised.");
             }
-            if r.policy() == WritePolicy::ReadOnly {
+            if r.read_only {
                 return invalid(format!(
                     "{} is read-only. Make it writable in its settings to organise it.",
                     r.path
@@ -1065,7 +1056,7 @@ pub async fn apply_organize(
             continue;
         }
         let r = roots.get(pool, root_id).await?;
-        if r.policy() == WritePolicy::ReadOnly {
+        if r.read_only {
             done.failed.push(fail(format!("{} is read-only.", r.path)));
             continue;
         }
@@ -1125,7 +1116,7 @@ pub async fn move_series(
     if library != Some(target_library) {
         return invalid("Move a series into a root of its own library.");
     }
-    if target.policy() == WritePolicy::ReadOnly {
+    if target.read_only {
         return invalid("That root is read-only.");
     }
     if target.kind != "tv" {
@@ -1155,7 +1146,7 @@ pub async fn move_series(
             continue;
         }
         let source_root = root(pool, f.root_id).await?;
-        if source_root.policy() == WritePolicy::ReadOnly {
+        if source_root.read_only {
             plan.skipped.push(format!(
                 "{}: on a read-only root; it stays, and keeps its location",
                 f.relative_path
@@ -1268,7 +1259,7 @@ pub async fn fix_folder_ids(
     .await?
     .ok_or(OrganizeError::NotFound)?;
     let r = root(pool, root_id).await?;
-    if r.policy() == WritePolicy::ReadOnly {
+    if r.read_only {
         return invalid(format!(
             "{} is read-only. Turn read-only off in its settings to rename the folder.",
             r.path

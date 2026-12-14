@@ -236,7 +236,7 @@ async fn library_for(
     }
     sqlx::query_scalar(
         "SELECT l.id FROM library l WHERE l.kind = ?
-         ORDER BY EXISTS (SELECT 1 FROM library_root r WHERE r.library_id = l.id AND r.is_import_target) DESC, l.id
+         ORDER BY l.new_items_root_id IS NOT NULL DESC, l.id
          LIMIT 1",
     )
     .bind(library_kind)

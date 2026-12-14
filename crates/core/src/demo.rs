@@ -51,14 +51,8 @@ pub async fn seed(pool: &SqlitePool, media_dir: &Path, now: i64) -> Result<(), D
         .bind(template)
         .execute(&mut *s.conn)
         .await?;
-    let tv = s.root(&tv_root, template, "adaptive", true).await?;
-    let old = s.root(&old_root, template, "read_only", false).await?;
-
-    s.exec(
-        "UPDATE library_root SET inherit_top = 1, inherit_file = 1
-         WHERE write_policy <> 'read_only'",
-    )
-    .await?;
+    let tv = s.root(&tv_root, template, false, true).await?;
+    let old = s.root(&old_root, template, true, false).await?;
 
     kitsune_road(&mut s, tv, old).await?;
     for show in OTHER_SHOWS {
@@ -294,19 +288,28 @@ impl Seeder<'_> {
         &mut self,
         path: &Path,
         template: &str,
-        policy: &str,
-        import_target: bool,
+        read_only: bool,
+        new_items: bool,
     ) -> Result<i64, sqlx::Error> {
-        sqlx::query_scalar(
-            "INSERT INTO library_root (library_id, path, write_policy, layout_template, is_import_target)
+        // A writable root follows the library's layout; a read-only one keeps its own.
+        let (top, file) = crate::layout::inherit::split(template, crate::layout::LibraryKind::Tv);
+        let id = sqlx::query_scalar(
+            "INSERT INTO library_root (library_id, path, read_only, layout_top, layout_file)
              VALUES (1, ?, ?, ?, ?) RETURNING id",
         )
         .bind(path.to_string_lossy().into_owned())
-        .bind(policy)
-        .bind(template)
-        .bind(import_target)
+        .bind(read_only)
+        .bind(read_only.then_some(top))
+        .bind(read_only.then_some(file))
         .fetch_one(&mut *self.conn)
-        .await
+        .await?;
+        if new_items {
+            sqlx::query("UPDATE library SET new_items_root_id = ? WHERE id = 1")
+                .bind(id)
+                .execute(&mut *self.conn)
+                .await?;
+        }
+        Ok(id)
     }
 
     async fn series(

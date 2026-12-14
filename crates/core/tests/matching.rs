@@ -61,10 +61,9 @@ impl Lib {
             id,
             NewRoot {
                 path: path.to_str().unwrap(),
-                write_policy: "adaptive",
-                read_only: None,
+                read_only: false,
                 layout_template: template,
-                is_import_target: false,
+                new_items: false,
             },
         )
         .await

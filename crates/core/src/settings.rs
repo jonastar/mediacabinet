@@ -84,9 +84,10 @@ pub struct LibraryEntry {
 pub struct RootEntry {
     /// Relative paths are from the settings file's folder.
     pub path: String,
-    /// `adaptive` when left out, or `read_only` in a folder library.
+    /// Media Cabinet never writes here. Left out: false, or true in a folder
+    /// library, whose folders always are.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub write_policy: Option<String>,
+    pub read_only: Option<bool>,
     /// Left out: follows the library's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<String>,
@@ -197,7 +198,7 @@ pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
         .map_err(library_error)?
         .into_iter()
         .map(|l| LibraryEntry {
-            layout: (l.kind != "folders").then_some(l.layout_template),
+            layout: (l.kind != "folders").then_some(l.layout_template.clone()),
             name: l.name,
             kind: l.kind,
             inbox: l.inbox_path,
@@ -205,10 +206,10 @@ pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
                 .roots
                 .into_iter()
                 .map(|r| RootEntry {
+                    new_items: l.new_items_root_id == Some(r.id),
                     path: r.path,
-                    write_policy: Some(r.write_policy),
+                    read_only: Some(r.read_only),
                     layout: (!(r.inherits_top && r.inherits_file)).then_some(r.layout_template),
-                    new_items: r.is_import_target,
                 })
                 .collect(),
         })
@@ -419,22 +420,16 @@ async fn import_root(
         .unwrap_or(joined)
         .to_string_lossy()
         .into_owned();
-    let folders = library.kind == "folders";
-    let policy = match &entry.write_policy {
-        Some(policy) => policy.as_str(),
-        None if folders => "read_only",
-        None => "adaptive",
-    };
+    let read_only = entry.read_only.unwrap_or(library.kind == "folders");
     let Some(current) = library.roots.iter().find(|r| r.path == path) else {
         let root = library::add_root(
             pool,
             library.id,
             NewRoot {
                 path: &path,
-                write_policy: policy,
-                read_only: None,
+                read_only,
                 layout_template: entry.layout.as_ref().unwrap_or(&library.layout_template),
-                is_import_target: entry.new_items,
+                new_items: entry.new_items,
             },
         )
         .await?;
@@ -442,10 +437,10 @@ async fn import_root(
         report.added.push(format!("folder {path}"));
         return Ok(());
     };
-    let follows = entry.layout.is_none() && policy != "read_only";
+    let follows = entry.layout.is_none() && !read_only;
     let layout = entry.layout.as_ref().unwrap_or(&library.layout_template);
-    let same = current.write_policy == policy
-        && current.is_import_target == entry.new_items
+    let new_items = library.new_items_root_id == Some(current.id);
+    let same = current.read_only == read_only
         && current.layout_template == *layout
         && (!follows || (current.inherits_top && current.inherits_file));
     if !same {
@@ -453,15 +448,18 @@ async fn import_root(
             pool,
             current.id,
             RootChanges {
-                write_policy: Some(policy),
+                read_only: Some(read_only),
                 layout_template: Some(layout),
                 inherit_top: follows.then_some(true),
                 inherit_file: follows.then_some(true),
-                is_import_target: Some(entry.new_items),
-                read_only: None,
             },
         )
         .await?;
+    }
+    if entry.new_items && !new_items {
+        library::set_new_items_root(pool, library.id, current.id).await?;
+    }
+    if !same || entry.new_items != new_items {
         report.updated.push(format!("folder {path}"));
     }
     Ok(())

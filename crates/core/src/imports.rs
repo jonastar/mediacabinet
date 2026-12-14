@@ -165,8 +165,8 @@ pub async fn list(
             "That folder doesn't exist or can't be reached from the server.".into(),
         )
     })?;
-    let roots: Vec<(i64, String, String, i64)> =
-        sqlx::query_as("SELECT id, path, write_policy, library_id FROM library_root")
+    let roots: Vec<(i64, String, bool, i64)> =
+        sqlx::query_as("SELECT id, path, read_only, library_id FROM library_root")
             .fetch_all(pool)
             .await?;
     if let Some((_, root, _, _)) = roots.iter().find(|(_, root, _, _)| dir.starts_with(root)) {
@@ -177,7 +177,7 @@ pub async fn list(
     let skip: Vec<PathBuf> = roots.iter().map(|r| PathBuf::from(&r.1)).collect();
     let devices: HashSet<u64> = roots
         .iter()
-        .filter(|(_, _, policy, library)| *library == library_id && policy != "read_only")
+        .filter(|(_, _, read_only, library)| *library == library_id && !read_only)
         .filter_map(|(_, path, _, _)| device(Path::new(path)))
         .collect();
 

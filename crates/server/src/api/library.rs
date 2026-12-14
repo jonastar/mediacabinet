@@ -117,6 +117,8 @@ pub struct RenameLibrary {
     inbox_path: Option<String>,
     /// The layout the library's folders follow. No file is renamed until Organise is run.
     layout_template: Option<String>,
+    /// The writable folder of the library new series and movies go to.
+    new_items_root_id: Option<i64>,
 }
 
 #[utoipa::path(
@@ -146,6 +148,10 @@ pub async fn rename_library(
     if let Some(template) = &body.layout_template {
         changed = library::set_layout(&state.db, id, template).await?;
         fields.push("layout_template");
+    }
+    if let Some(root) = body.new_items_root_id {
+        changed = library::set_new_items_root(&state.db, id, root).await?;
+        fields.push("new_items_root_id");
     }
     if !fields.is_empty() {
         let name = Some(changed.name.as_str());
@@ -221,19 +227,13 @@ pub async fn delete_library(
 pub struct AddRoot {
     /// Absolute path on the server.
     path: String,
-    /// `managed`, `adaptive` (default) or `read_only`. Prefer `read_only`.
-    #[serde(default = "adaptive")]
-    write_policy: String,
-    /// Media Cabinet never writes here. Overrides `write_policy` when given.
-    read_only: Option<bool>,
+    /// Media Cabinet never writes here. Always true in a folder library.
+    #[serde(default)]
+    read_only: bool,
     layout_template: String,
     /// New series and movies of the library go here.
     #[serde(default)]
-    is_import_target: bool,
-}
-
-fn adaptive() -> String {
-    "adaptive".into()
+    new_items: bool,
 }
 
 /// Adds a folder to a library and starts its first scan.
@@ -261,10 +261,9 @@ pub async fn add_root(
         id,
         NewRoot {
             path: &body.path,
-            write_policy: &body.write_policy,
             read_only: body.read_only,
             layout_template: &body.layout_template,
-            is_import_target: body.is_import_target,
+            new_items: body.new_items,
         },
     )
     .await?;
@@ -285,8 +284,6 @@ pub async fn add_root(
 
 #[derive(Deserialize, ToSchema)]
 pub struct UpdateRoot {
-    /// Prefer `read_only`.
-    write_policy: Option<String>,
     /// Media Cabinet never writes here. Turning it off makes the root writable.
     read_only: Option<bool>,
     /// The folder's own layout: a part that differs from the library's becomes an override.
@@ -296,11 +293,10 @@ pub struct UpdateRoot {
     inherit_top: Option<bool>,
     /// The same for the part below that folder.
     inherit_file: Option<bool>,
-    is_import_target: Option<bool>,
 }
 
-/// Changes whether a root is read-only, its layout template, or makes it the
-/// root new items of its library go to.
+/// Changes whether a root is read-only, or its layout. The folder new items go
+/// to is the library's `new_items_root_id`.
 #[utoipa::path(
     patch,
     path = "/roots/{id}",
@@ -316,24 +312,20 @@ pub async fn update_root(
     Json(body): Json<UpdateRoot>,
 ) -> Result<Json<Root>, ApiError> {
     let given = [
-        ("write_policy", body.write_policy.is_some()),
         ("read_only", body.read_only.is_some()),
         ("layout_template", body.layout_template.is_some()),
         ("inherit_top", body.inherit_top.is_some()),
         ("inherit_file", body.inherit_file.is_some()),
-        ("is_import_target", body.is_import_target.is_some()),
     ];
     let fields: Vec<&str> = given.iter().filter(|f| f.1).map(|f| f.0).collect();
     let mut root = library::update_root(
         &state.db,
         id,
         RootChanges {
-            write_policy: body.write_policy.as_deref(),
             read_only: body.read_only,
             layout_template: body.layout_template.as_deref(),
             inherit_top: body.inherit_top,
             inherit_file: body.inherit_file,
-            is_import_target: body.is_import_target,
         },
     )
     .await?;

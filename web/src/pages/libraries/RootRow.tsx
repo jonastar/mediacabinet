@@ -43,7 +43,9 @@ export function RootRow({
         <span className={styles.identity}>
           <span className={styles.pathLine}>
             <span className={styles.rowPath}>{root.path}</span>
-            {root.is_import_target && <span className={styles.tag}>New items go here</span>}
+            {root.id === library.new_items_root_id && (
+              <span className={styles.tag}>New items go here</span>
+            )}
           </span>
           <span className={`${styles.status} ${styles[status.tone]}`}>
             <span className={styles.dot} aria-hidden="true" />

@@ -198,7 +198,8 @@ export interface NewRoot {
   path: string
   read_only: boolean
   layout_template: string
-  is_import_target: boolean
+  /** Makes it the folder new series and movies go to. */
+  new_items: boolean
 }
 
 export interface RootChanges {
@@ -207,7 +208,6 @@ export interface RootChanges {
   /** Takes the part up to the item folder from the library, or keeps it as its own. */
   inherit_top?: boolean
   inherit_file?: boolean
-  is_import_target?: boolean
 }
 
 export class ApiError extends Error {
@@ -283,6 +283,9 @@ export const api = {
     request<Library>('PATCH', `/api/libraries/${id}`, { name }),
   setLibraryLayout: (id: number, template: string) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { layout_template: template }),
+  /** The writable folder new series and movies go to. */
+  setNewItemsRoot: (id: number, rootId: number) =>
+    request<Library>('PATCH', `/api/libraries/${id}`, { new_items_root_id: rootId }),
   /** An empty path clears the inbox. */
   setInbox: (id: number, path: string) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { inbox_path: path }),

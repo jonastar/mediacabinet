@@ -22,44 +22,40 @@ pub fn join(top: &str, file: &str) -> String {
     }
 }
 
-/// A root's stored layout, and what it takes from its library.
+/// A root's stored layout: each part its own, or NULL for the library's.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct StoredLayout {
-    pub layout_template: String,
+    pub layout_top: Option<String>,
+    pub layout_file: Option<String>,
     /// The library's; NULL is the default of its kind.
     pub library_template: Option<String>,
-    pub inherit_top: bool,
-    pub inherit_file: bool,
 }
 
 /// The columns of [`StoredLayout`], from `library_root r JOIN library l`.
 pub const STORED_LAYOUT: &str =
-    "r.layout_template, l.layout_template AS library_template, r.inherit_top, r.inherit_file";
+    "r.layout_top, r.layout_file, l.layout_template AS library_template";
 
 impl StoredLayout {
+    pub fn inherits_top(&self) -> bool {
+        self.layout_top.is_none()
+    }
+
+    pub fn inherits_file(&self) -> bool {
+        self.layout_file.is_none()
+    }
+
     /// The layout that applies.
     pub fn effective(&self, kind: LibraryKind) -> String {
-        if !self.inherit_top && !self.inherit_file {
-            return self.layout_template.clone();
-        }
-        let own = split(&self.layout_template, kind);
         let library = split(
             self.library_template
                 .as_deref()
                 .unwrap_or(kind.default_template()),
             kind,
         );
-        let top = if self.inherit_top {
-            &library.0
-        } else {
-            &own.0
-        };
-        let file = if self.inherit_file {
-            &library.1
-        } else {
-            &own.1
-        };
-        join(top, file)
+        join(
+            self.layout_top.as_deref().unwrap_or(&library.0),
+            self.layout_file.as_deref().unwrap_or(&library.1),
+        )
     }
 }
 
@@ -70,19 +66,21 @@ mod tests {
     #[test]
     fn each_part_comes_from_where_it_says() {
         let mut stored = StoredLayout {
-            layout_template: "{genre}/{movie}/{movie}.{ext}".into(),
+            layout_top: Some("{genre}/{movie}".into()),
+            layout_file: Some("{movie}.{ext}".into()),
             library_template: Some("{movie} ({year})/{filename}".into()),
-            inherit_top: false,
-            inherit_file: false,
         };
         let kind = LibraryKind::Movies;
         assert_eq!(stored.effective(kind), "{genre}/{movie}/{movie}.{ext}");
-        stored.inherit_file = true;
+        stored.layout_file = None;
         assert_eq!(stored.effective(kind), "{genre}/{movie}/{filename}");
-        stored.inherit_top = true;
+        stored.layout_top = None;
         assert_eq!(stored.effective(kind), "{movie} ({year})/{filename}");
         stored.library_template = None;
         assert_eq!(stored.effective(kind), kind.default_template());
+        // An empty file part is a layout without levels below the item folder.
+        stored.layout_file = Some(String::new());
+        assert_eq!(stored.effective(kind), "{movie} ({year})");
     }
 
     #[test]

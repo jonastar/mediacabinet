@@ -32,10 +32,9 @@ fn folder(base: &Path, name: &str, files: &[&str]) -> String {
 fn new_root(path: &str) -> NewRoot<'_> {
     NewRoot {
         path,
-        write_policy: "adaptive",
-        read_only: None,
+        read_only: false,
         layout_template: "{series}/Season {season:00}/{filename}",
-        is_import_target: false,
+        new_items: false,
     }
 }
 
@@ -98,8 +97,8 @@ async fn templates_and_policies_are_validated() {
         &pool,
         tv.id,
         NewRoot {
-            write_policy: "read_only",
-            is_import_target: true,
+            read_only: true,
+            new_items: true,
             ..new_root(&path)
         },
     )
@@ -117,15 +116,13 @@ async fn roots_are_switched_between_writable_and_read_only() {
         &pool,
         tv.id,
         NewRoot {
-            write_policy: "managed",
-            read_only: Some(true),
+            read_only: true,
             ..new_root(&path)
         },
     )
     .await
     .unwrap();
     assert!(root.read_only);
-    assert_eq!(root.write_policy, "read_only", "read_only wins");
 
     let writable = |read_only| RootChanges {
         read_only: Some(read_only),
@@ -135,27 +132,36 @@ async fn roots_are_switched_between_writable_and_read_only() {
         .await
         .unwrap();
     assert!(!root.read_only);
-    assert_eq!(root.write_policy, "adaptive");
 
-    // New items can't go to a read-only folder, in either order.
-    let root = library::update_root(
-        &pool,
-        root.id,
-        RootChanges {
-            is_import_target: Some(true),
-            ..Default::default()
-        },
-    )
-    .await
-    .unwrap();
+    // New items can't go to a read-only folder, in either order: with another
+    // writable folder, they move there first.
+    library::set_new_items_root(&pool, tv.id, root.id)
+        .await
+        .unwrap();
+    let other = folder(dir.path(), "other", &[]);
+    let other = library::add_root(&pool, tv.id, new_root(&other))
+        .await
+        .unwrap();
     let err = library::update_root(&pool, root.id, writable(true))
         .await
         .unwrap_err();
     assert!(message(err).contains("Choose another folder for new items"));
+
+    // The last writable folder made read-only stops new items.
+    library::update_root(&pool, other.id, writable(true))
+        .await
+        .unwrap();
+    library::update_root(&pool, root.id, writable(true))
+        .await
+        .unwrap();
+    assert_eq!(
+        library::get(&pool, tv.id).await.unwrap().new_items_root_id,
+        None
+    );
 }
 
 #[tokio::test]
-async fn one_import_target_per_library() {
+async fn one_folder_for_new_items_per_library() {
     let (dir, pool) = db().await;
     let tv = library::create(&pool, "TV", "tv").await.unwrap();
     let a = folder(dir.path(), "a", &[]);
@@ -164,7 +170,7 @@ async fn one_import_target_per_library() {
         &pool,
         tv.id,
         NewRoot {
-            is_import_target: true,
+            new_items: true,
             ..new_root(&a)
         },
     )
@@ -172,25 +178,16 @@ async fn one_import_target_per_library() {
     .unwrap();
     let b = library::add_root(&pool, tv.id, new_root(&b)).await.unwrap();
 
-    library::update_root(
-        &pool,
-        b.id,
-        RootChanges {
-            is_import_target: Some(true),
-            ..Default::default()
-        },
-    )
-    .await
-    .unwrap();
-
-    let roots = library::get(&pool, tv.id).await.unwrap().roots;
-    let target: Vec<i64> = roots
-        .iter()
-        .filter(|r| r.is_import_target)
-        .map(|r| r.id)
-        .collect();
-    assert_eq!(target, [b.id]);
-    assert!(roots.iter().any(|r| r.id == a.id && !r.is_import_target));
+    assert_eq!(
+        library::get(&pool, tv.id).await.unwrap().new_items_root_id,
+        Some(a.id)
+    );
+    let library = library::set_new_items_root(&pool, tv.id, b.id)
+        .await
+        .unwrap();
+    assert_eq!(library.new_items_root_id, Some(b.id));
+    // The folder new items go to is listed first.
+    assert_eq!(library.roots[0].id, b.id);
 }
 
 #[tokio::test]
@@ -510,7 +507,7 @@ async fn folders_follow_the_librarys_layout_or_override_it() {
         &pool,
         tv.id,
         NewRoot {
-            read_only: Some(true),
+            read_only: true,
             ..new_root(&nas)
         },
     )

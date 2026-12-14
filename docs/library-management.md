@@ -23,7 +23,7 @@ Folder libraries keep their rule: their roots are always read-only (see `folder-
 
 A library stores a layout template. It has two parts: the **top** (up to and including the series or movie folder) and the **file** part below it. Each folder takes each part from the library, or overrides it.
 
-- **Inherit** is a flag per part on the root (`inherit_top`, `inherit_file`); what the root stores for an inherited part is ignored. The layout that applies is computed (`layout::inherit`), so a change to the library reaches its folders at once. No file is renamed until Organise is run.
+- **Inherit**: the root stores each part (`layout_top`, `layout_file`) only when it has its own; NULL means it uses the library's. A read-only root always stores both. The layout that applies is computed (`layout::inherit`), so a change to the library reaches its folders at once. No file is renamed until Organise is run.
 - **Override** starts from the library's current value, and **Reset** goes back to it.
 - **Read-only folders never inherit.** Their files can't follow a changed layout, and matching reads it. Making a folder read-only keeps the layout it had; made writable again, it follows the library wherever the two still agree.
 - **Adding a folder:** the first writable one sets the library's layout. Later ones follow it in each part that's the same and override the rest.
@@ -83,12 +83,12 @@ The setup instructions recommend letting the client hand files over when they're
 
 ## Changing over
 
-Stored data mostly stays as it is, which keeps the API additive (`releasing.md`):
+Since nothing is published yet, the old fields were dropped rather than kept beside the new ones (migration `0041_roots.sql`, `media-states.md`):
 
-- **Read-only** is `write_policy = 'read_only'`. `managed` and `adaptive` both mean writable. The API keeps accepting and returning `write_policy`. A new `read_only` boolean is added beside it, and once the old field is no longer needed, clients use only the boolean.
-- **The managed/adaptive difference** moves from the root to the import request (Naming). An API import that doesn't say how to name files keeps following its destination root's stored policy, so existing integrations behave the same.
+- **Read-only** is `library_root.read_only`. The old `managed` and `adaptive` policies both became writable.
+- **The managed/adaptive difference** moves from the root to the import request (Naming). An API import that doesn't say how to name files renames them to the layout.
 - **Organise** stops checking for `managed`: it runs on any writable root.
-- **"New items go to"** is stored as today's `is_import_target`, with its one-per-library index. Only the UI changes.
+- **"New items go to"** is `library.new_items_root_id`, a writable root of the library. Making the last writable root read-only clears it; with another writable root, choose that first.
 - **New:** migration `0024_inbox.sql` adds the library's `inbox_path` and `inbox_file`, the videos an inbox has dealt with (path, device, inode, size, mtime, imported or needing attention, and why).
 - **Fixing a folder's IDs** no longer takes `force`: the field is still accepted and ignored, and read-only roots are refused.
 

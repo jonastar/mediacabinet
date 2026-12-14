@@ -45,10 +45,9 @@ impl Lib {
             library,
             NewRoot {
                 path: videos.to_str().unwrap(),
-                write_policy: "read_only",
-                read_only: None,
+                read_only: true,
                 layout_template: "{video}",
-                is_import_target: false,
+                new_items: false,
             },
         )
         .await
@@ -301,15 +300,11 @@ async fn folders_stay_read_only_with_no_layout() {
     let lib = Lib::new(&[]).await;
     for changes in [
         RootChanges {
-            write_policy: Some("managed"),
+            read_only: Some(false),
             ..Default::default()
         },
         RootChanges {
             layout_template: Some("{video}/{filename}"),
-            ..Default::default()
-        },
-        RootChanges {
-            is_import_target: Some(true),
             ..Default::default()
         },
     ] {
@@ -319,18 +314,25 @@ async fn folders_stay_read_only_with_no_layout() {
                 .is_err()
         );
     }
+    assert!(
+        library::set_new_items_root(&lib.pool, lib.library, lib.root)
+            .await
+            .is_err(),
+        "new items never go to a folder library"
+    );
     let other = lib.dir.path().join("other");
     fs::create_dir_all(&other).unwrap();
-    let adaptive = NewRoot {
+    let writable = NewRoot {
         path: other.to_str().unwrap(),
-        write_policy: "adaptive",
-        read_only: None,
+        read_only: false,
         layout_template: "{video}",
-        is_import_target: false,
+        new_items: false,
     };
+    let added = library::add_root(&lib.pool, lib.library, writable)
+        .await
+        .unwrap();
     assert!(
-        library::add_root(&lib.pool, lib.library, adaptive)
-            .await
-            .is_err()
+        added.read_only,
+        "a folder library's folders are always read-only"
     );
 }

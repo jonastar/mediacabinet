@@ -24,7 +24,7 @@ export function LocationActions({
     .filter((l) => l.kind === 'tv')
     .flatMap((l) => l.roots)
     .filter((r) => !r.read_only && r.online && !current.has(r.id))
-  const writable = series.locations.some((l) => l.write_policy !== 'read_only' && l.online)
+  const writable = series.locations.some((l) => !l.read_only && l.online)
 
   const run = (a: Action, dryRun: boolean) =>
     a.kind === 'organize'

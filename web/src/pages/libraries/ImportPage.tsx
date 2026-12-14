@@ -431,7 +431,7 @@ export function ImportPage({ libraryId }: { libraryId: number }) {
   if (!library || library.kind === 'folders') {
     return <NotFoundPage />
   }
-  const target = library.roots.find((r) => r.is_import_target)
+  const target = library.roots.find((r) => r.id === library.new_items_root_id)
 
   return (
     <ManageFrame

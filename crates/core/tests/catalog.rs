@@ -306,8 +306,8 @@ async fn series_stay_in_their_library() {
     assert!(all.iter().all(|s| s.library_id == Some(1)));
     sqlx::raw_sql(
         "INSERT INTO library (id, name, kind) VALUES (2, 'Anime', 'tv');
-         INSERT INTO library_root (id, library_id, path, write_policy, layout_template)
-         VALUES (99, 2, '/anime', 'read_only', '{series}/{filename}');",
+         INSERT INTO library_root (id, library_id, path, read_only, layout_top, layout_file)
+         VALUES (99, 2, '/anime', 1, '{series}', '{filename}');",
     )
     .execute(&pool)
     .await

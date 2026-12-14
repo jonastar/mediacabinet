@@ -191,7 +191,8 @@ pub struct Location {
     /// Relative to the root.
     pub path: String,
     pub is_primary: bool,
-    pub write_policy: String,
+    /// Its root is read-only: Cabinet never writes there.
+    pub read_only: bool,
     /// Whether the root folder is reachable right now.
     pub online: bool,
     pub file_count: i64,
@@ -977,8 +978,8 @@ pub async fn series_detail(
         sqlx::query_as("SELECT id, name FROM quality_profile ORDER BY id")
             .fetch_all(&mut *conn)
             .await?;
-    let location_rows: Vec<(i64, String, String, bool, String, i64)> = sqlx::query_as(
-        "SELECT sl.root_id, r.path, sl.path, sl.is_primary, r.write_policy,
+    let location_rows: Vec<(i64, String, String, bool, bool, i64)> = sqlx::query_as(
+        "SELECT sl.root_id, r.path, sl.path, sl.is_primary, r.read_only,
                 (SELECT count(DISTINCT f.id) FROM media_file f
                  JOIN file_link l ON l.file_id = f.id
                  JOIN item e ON e.id = l.item_id
@@ -996,7 +997,7 @@ pub async fn series_detail(
         .map(|id| (id.provider.clone(), id.value.clone()))
         .collect();
     let mut locations = Vec::new();
-    for (root_id, root_path, path, is_primary, write_policy, file_count) in location_rows {
+    for (root_id, root_path, path, is_primary, read_only, file_count) in location_rows {
         let online = tokio::fs::metadata(&root_path)
             .await
             .is_ok_and(|m| m.is_dir());
@@ -1006,7 +1007,7 @@ pub async fn series_detail(
             root_path,
             path,
             is_primary,
-            write_policy,
+            read_only,
             online,
             file_count,
         });

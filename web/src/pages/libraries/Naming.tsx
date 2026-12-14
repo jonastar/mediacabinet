@@ -342,7 +342,8 @@ export function NamingTab({
                   {[
                     r.read_only ? 'Read-only' : 'Writable',
                     count(r.files.present, 'file'),
-                    r.is_import_target && `new ${kind === 'movies' ? 'movies' : 'series'} go here`,
+                    r.id === library.new_items_root_id &&
+                      `new ${kind === 'movies' ? 'movies' : 'series'} go here`,
                   ]
                     .filter(Boolean)
                     .join(' · ')}

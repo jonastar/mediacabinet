@@ -150,6 +150,7 @@ export function RootSettings({
   const [busy, setBusy] = useState(false)
   const named = library.kind !== 'folders'
   const hasOtherWritable = library.roots.some((r) => r.id !== root.id && !r.read_only)
+  const takesNewItems = library.new_items_root_id === root.id
 
   const act = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -212,18 +213,15 @@ export function RootSettings({
             <AccessPicker
               name={`access-${root.id}`}
               readOnly={root.read_only}
-              disabled={busy || (root.is_import_target && hasOtherWritable)}
+              disabled={busy || (takesNewItems && hasOtherWritable)}
               onChange={(readOnly) =>
                 act(() =>
-                  api.updateRoot(root.id, {
-                    read_only: readOnly,
-                    // With nowhere else to send them, new items stop until a folder is writable.
-                    ...(readOnly && root.is_import_target ? { is_import_target: false } : {}),
-                  }),
+                  // With nowhere else to send them, new items stop until a folder is writable.
+                  api.updateRoot(root.id, { read_only: readOnly }),
                 )
               }
             />
-            {root.is_import_target && hasOtherWritable && (
+            {takesNewItems && hasOtherWritable && (
               <p className={ui.hint}>
                 New {library.kind === 'movies' ? 'movies' : 'series'} go here. To make it read-only,
                 choose another folder on{' '}

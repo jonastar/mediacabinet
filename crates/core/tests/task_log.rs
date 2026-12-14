@@ -66,10 +66,9 @@ async fn what_a_task_logs_ends_up_in_its_log() {
         library,
         NewRoot {
             path: media.to_str().unwrap(),
-            write_policy: "read_only",
-            read_only: None,
+            read_only: true,
             layout_template: "{video}",
-            is_import_target: false,
+            new_items: false,
         },
     )
     .await

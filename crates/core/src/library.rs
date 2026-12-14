@@ -38,6 +38,8 @@ pub struct Library {
     pub kind: String,
     /// The layout its folders follow, unless they override it.
     pub layout_template: String,
+    /// The writable folder new series and movies go to.
+    pub new_items_root_id: Option<i64>,
     pub roots: Vec<Root>,
     /// A folder whose finished videos are imported on their own.
     pub inbox_path: Option<String>,
@@ -74,9 +76,6 @@ pub struct Root {
     pub id: i64,
     pub library_id: i64,
     pub path: String,
-    /// `managed`, `adaptive` or `read_only`. Superseded by `read_only`: apart from
-    /// it, the policy only decides how an API import names files when it doesn't say.
-    pub write_policy: String,
     /// Media Cabinet never writes here.
     pub read_only: bool,
     /// The layout that applies, whether its own or inherited.
@@ -87,8 +86,6 @@ pub struct Root {
     pub inherits_file: bool,
     /// The template split for display.
     pub template_pieces: Vec<TemplatePiece>,
-    /// New series and movies of the library go to this root.
-    pub is_import_target: bool,
     /// Whether the folder is reachable right now.
     pub online: bool,
     /// When a scan last found it unreachable; cleared by a successful scan.
@@ -104,10 +101,9 @@ struct RootRow {
     id: i64,
     library_id: i64,
     path: String,
-    write_policy: String,
+    read_only: bool,
     #[sqlx(flatten)]
     layout: StoredLayout,
-    is_import_target: bool,
     offline_since: Option<i64>,
 }
 
@@ -148,38 +144,35 @@ fn kind_of(kind: &str) -> LibraryKind {
 const NEW_ITEMS_READ_ONLY: &str =
     "New items can't go to a read-only folder. Choose another folder for new items first.";
 
-/// Applies a read-only switch to a stored policy. Turning read-only off makes a
-/// root `adaptive`: how imports name files is chosen per import now.
-fn with_read_only(policy: WritePolicy, read_only: Option<bool>) -> WritePolicy {
-    match read_only {
-        Some(true) => WritePolicy::ReadOnly,
-        Some(false) if policy == WritePolicy::ReadOnly => WritePolicy::Adaptive,
-        _ => policy,
-    }
-}
-
 /// A folder library only ever reads its folders: nothing is imported, renamed or moved.
-fn check_policy(kind: LibraryKind, policy: WritePolicy) -> Result<(), LibraryError> {
-    if kind == LibraryKind::Folders && policy != WritePolicy::ReadOnly {
+fn check_read_only(kind: LibraryKind, read_only: bool) -> Result<(), LibraryError> {
+    if kind == LibraryKind::Folders && !read_only {
         return invalid("A folder library's folders are always read-only.");
     }
     Ok(())
 }
 
-/// Id, name, kind, inbox and layout.
-type LibraryRow = (i64, String, String, Option<String>, Option<String>);
+/// Id, name, kind, inbox, layout and the root new items go to.
+type LibraryRow = (
+    i64,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+);
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
     let libraries: Vec<LibraryRow> = sqlx::query_as(
-        "SELECT id, name, kind, inbox_path, layout_template FROM library ORDER BY name COLLATE NOCASE, id",
+        "SELECT id, name, kind, inbox_path, layout_template, new_items_root_id FROM library
+         ORDER BY name COLLATE NOCASE, id",
     )
     .fetch_all(pool)
     .await?;
     let roots: Vec<RootRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT r.id, r.library_id, r.path, r.write_policy, {STORED_LAYOUT},
-                r.is_import_target, r.offline_since
+        "SELECT r.id, r.library_id, r.path, r.read_only, {STORED_LAYOUT}, r.offline_since
          FROM library_root r JOIN library l ON l.id = r.library_id
-         ORDER BY r.is_import_target DESC, r.path"
+         ORDER BY r.id IS l.new_items_root_id DESC, r.path"
     )))
     .fetch_all(pool)
     .await?;
@@ -246,28 +239,29 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
             last_scan: last_scan.remove(&r.id),
             scanning: None,
             path: r.path,
-            read_only: r.write_policy == WritePolicy::ReadOnly.as_str(),
-            write_policy: r.write_policy,
+            read_only: r.read_only,
             layout_template: template,
-            inherits_top: r.layout.inherit_top,
-            inherits_file: r.layout.inherit_file,
-            is_import_target: r.is_import_target,
+            inherits_top: r.layout.inherits_top(),
+            inherits_file: r.layout.inherits_file(),
             offline_since: r.offline_since,
         });
     }
     Ok(libraries
         .into_iter()
-        .map(|(id, name, kind, inbox_path, layout)| Library {
-            id,
-            name,
-            layout_template: layout
-                .unwrap_or_else(|| kind_of(&kind).default_template().to_string()),
-            kind,
-            inbox_path,
-            roots: by_library.remove(&id).unwrap_or_default(),
-            last_refresh: last_refresh.remove(&id),
-            refreshing: None,
-        })
+        .map(
+            |(id, name, kind, inbox_path, layout, new_items_root_id)| Library {
+                id,
+                name,
+                new_items_root_id,
+                layout_template: layout
+                    .unwrap_or_else(|| kind_of(&kind).default_template().to_string()),
+                kind,
+                inbox_path,
+                roots: by_library.remove(&id).unwrap_or_default(),
+                last_refresh: last_refresh.remove(&id),
+                refreshing: None,
+            },
+        )
         .collect())
 }
 
@@ -503,11 +497,11 @@ pub async fn check_folder(
 
 pub struct NewRoot<'a> {
     pub path: &'a str,
-    pub write_policy: &'a str,
-    /// Overrides `write_policy` when given: true is `read_only`, false is writable.
-    pub read_only: Option<bool>,
+    /// Always true in a folder library.
+    pub read_only: bool,
     pub layout_template: &'a str,
-    pub is_import_target: bool,
+    /// Makes it the folder new series and movies go to.
+    pub new_items: bool,
 }
 
 pub async fn add_root(
@@ -524,16 +518,12 @@ pub async fn add_root(
     let kind = kind_of(&kind);
     let template =
         Template::parse(new.layout_template, kind).map_err(|e| LibraryError::Invalid(e.0))?;
-    let policy = WritePolicy::parse(new.write_policy).ok_or_else(|| {
-        LibraryError::Invalid("Write policy is managed, adaptive or read_only.".into())
-    })?;
-    let policy = with_read_only(policy, new.read_only);
-    check_policy(kind, policy)?;
-    if new.is_import_target && policy == WritePolicy::ReadOnly {
+    let read_only = new.read_only || kind == LibraryKind::Folders;
+    if new.new_items && read_only {
         return invalid(NEW_ITEMS_READ_ONLY);
     }
     let path = check_folder(pool, new.path, None).await?;
-    let follows = kind != LibraryKind::Folders && policy != WritePolicy::ReadOnly;
+    let follows = !read_only;
     // The first folder that can be renamed sets the library's layout.
     let adopt = follows && library_template.is_none();
     let own = inherit::split(&template.source(), kind);
@@ -550,26 +540,26 @@ pub async fn add_root(
             .execute(&mut *tx)
             .await?;
     }
-    if new.is_import_target {
-        sqlx::query("UPDATE library_root SET is_import_target = 0 WHERE library_id = ?")
+    // A part that matches the library's is inherited (NULL).
+    let own_part = |own: &str, library: &str| (!follows || own != library).then(|| own.to_string());
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO library_root (library_id, path, read_only, layout_top, layout_file)
+         VALUES (?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(library_id)
+    .bind(path.to_string_lossy().into_owned())
+    .bind(read_only)
+    .bind(own_part(&own.0, &library_layout.0))
+    .bind(own_part(&own.1, &library_layout.1))
+    .fetch_one(&mut *tx)
+    .await?;
+    if new.new_items {
+        sqlx::query("UPDATE library SET new_items_root_id = ? WHERE id = ?")
+            .bind(id)
             .bind(library_id)
             .execute(&mut *tx)
             .await?;
     }
-    let id: i64 = sqlx::query_scalar(
-        "INSERT INTO library_root
-             (library_id, path, write_policy, layout_template, inherit_top, inherit_file, is_import_target)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
-    )
-    .bind(library_id)
-    .bind(path.to_string_lossy().into_owned())
-    .bind(policy.as_str())
-    .bind(template.source())
-    .bind(follows && own.0 == library_layout.0)
-    .bind(follows && own.1 == library_layout.1)
-    .bind(new.is_import_target)
-    .fetch_one(&mut *tx)
-    .await?;
     events::emit(
         &mut tx,
         events::ROOT_ADDED,
@@ -578,6 +568,27 @@ pub async fn add_root(
     .await?;
     tx.commit().await?;
     root(pool, id).await
+}
+
+/// Chooses the writable folder of the library new series and movies go to.
+pub async fn set_new_items_root(
+    pool: &SqlitePool,
+    library_id: i64,
+    root_id: i64,
+) -> Result<Library, LibraryError> {
+    let library = get(pool, library_id).await?;
+    let Some(root) = library.roots.iter().find(|r| r.id == root_id) else {
+        return invalid("That folder isn't in this library.");
+    };
+    if root.read_only {
+        return invalid("New items can't go to a read-only folder.");
+    }
+    sqlx::query("UPDATE library SET new_items_root_id = ? WHERE id = ?")
+        .bind(root_id)
+        .bind(library_id)
+        .execute(pool)
+        .await?;
+    get(pool, library_id).await
 }
 
 pub async fn root(pool: &SqlitePool, id: i64) -> Result<Root, LibraryError> {
@@ -591,8 +602,6 @@ pub async fn root(pool: &SqlitePool, id: i64) -> Result<Root, LibraryError> {
 
 #[derive(Default)]
 pub struct RootChanges<'a> {
-    pub write_policy: Option<&'a str>,
-    /// Applied after `write_policy`: true makes it read-only, false writable.
     pub read_only: Option<bool>,
     /// Its own layout: a part that differs from the library's becomes an override.
     pub layout_template: Option<&'a str>,
@@ -601,7 +610,6 @@ pub struct RootChanges<'a> {
     pub inherit_top: Option<bool>,
     /// The same for the part below the item folder.
     pub inherit_file: Option<bool>,
-    pub is_import_target: Option<bool>,
 }
 
 pub async fn update_root(
@@ -618,15 +626,14 @@ pub async fn update_root(
             .source(),
         None => current.layout_template.clone(),
     };
-    let policy = match changes.write_policy {
-        Some(p) => WritePolicy::parse(p).ok_or_else(|| {
-            LibraryError::Invalid("Write policy is managed, adaptive or read_only.".into())
-        })?,
-        None => WritePolicy::parse(&current.write_policy).unwrap_or(WritePolicy::Adaptive),
-    };
-    let policy = with_read_only(policy, changes.read_only);
-    check_policy(kind, policy)?;
-    let read_only = policy == WritePolicy::ReadOnly;
+    let read_only = changes.read_only.unwrap_or(current.read_only);
+    check_read_only(kind, read_only)?;
+    // With another writable folder, new items move there first. Without one, they
+    // stop until a folder is writable again.
+    let stops_new_items = read_only && library.new_items_root_id == Some(id);
+    if stops_new_items && library.roots.iter().any(|r| r.id != id && !r.read_only) {
+        return invalid(NEW_ITEMS_READ_ONLY);
+    }
     if read_only && (changes.inherit_top == Some(true) || changes.inherit_file == Some(true)) {
         return invalid("A read-only folder keeps its own layout, since its files can't change.");
     }
@@ -654,30 +661,22 @@ pub async fn update_root(
         &after.1,
         &from_library.1,
     );
-    let import_target = changes.is_import_target.unwrap_or(current.is_import_target);
-    if import_target && read_only {
-        return invalid(NEW_ITEMS_READ_ONLY);
-    }
-
     let mut tx = crate::db::begin_write(pool).await?;
-    if import_target && !current.is_import_target {
-        sqlx::query("UPDATE library_root SET is_import_target = 0 WHERE library_id = ?")
-            .bind(current.library_id)
-            .execute(&mut *tx)
-            .await?;
-    }
     sqlx::query(
-        "UPDATE library_root SET write_policy = ?, layout_template = ?, inherit_top = ?, inherit_file = ?,
-             is_import_target = ? WHERE id = ?",
+        "UPDATE library_root SET read_only = ?, layout_top = ?, layout_file = ? WHERE id = ?",
     )
-    .bind(policy.as_str())
-    .bind(&template)
-    .bind(inherit_top)
-    .bind(inherit_file)
-    .bind(import_target)
+    .bind(read_only)
+    .bind((!inherit_top).then_some(&after.0))
+    .bind((!inherit_file).then_some(&after.1))
     .bind(id)
     .execute(&mut *tx)
     .await?;
+    if stops_new_items {
+        sqlx::query("UPDATE library SET new_items_root_id = NULL WHERE id = ?")
+            .bind(library.id)
+            .execute(&mut *tx)
+            .await?;
+    }
     events::emit(&mut tx, events::ROOT_CHANGED, json!({ "root_id": id })).await?;
     tx.commit().await?;
     root(pool, id).await

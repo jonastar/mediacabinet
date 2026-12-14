@@ -51,7 +51,7 @@ pub(crate) async fn resolve(state: &AppState, r: &str, q: &PositionQuery) -> Res
 }
 
 /// An item by reference: `item:<id>`, or `<provider>:<id>` with an optional
-/// position (`?ordering=aired&episode=S02E05`). Availability, wanted state, its
+/// position (`?ordering=aired&episode=S02E05`). Presence, release, wanted state, its
 /// number in every ordering, files and statuses.
 #[utoipa::path(
     get,

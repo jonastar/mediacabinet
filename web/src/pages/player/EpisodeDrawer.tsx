@@ -18,7 +18,7 @@ function stateLine(e: Episode, current: boolean, position: number, upNext: boole
     return length > position ? `Playing · ${minutesLeft(length - position)}` : 'Playing'
   }
   const at = e.watch?.position_seconds ?? 0
-  if (e.availability === 'available' && !e.watch?.played && at > 0 && length > at) {
+  if (e.presence === 'present' && !e.watch?.played && at > 0 && length > at) {
     return minutesLeft(length - at)
   }
   return episodeBadge(e, 'watch', upNext).label
@@ -124,13 +124,13 @@ export function EpisodeDrawer({
               </div>
             </>
           )
-          if (e.availability !== 'available' || isCurrent) {
+          if (e.presence !== 'present' || isCurrent) {
             return (
               <div
                 key={e.item_id}
                 className={styles.episode}
                 data-current={isCurrent || undefined}
-                data-unavailable={e.availability !== 'available' || undefined}
+                data-unavailable={e.presence !== 'present' || undefined}
                 aria-current={isCurrent || undefined}
               >
                 {body}

@@ -9,7 +9,7 @@ use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::catalog::{Availability, EpisodeNumber, ExternalStatus};
+use crate::catalog::{EpisodeNumber, ExternalStatus, Presence, ReleaseState, State};
 use crate::events;
 
 #[derive(Debug, thiserror::Error)]
@@ -96,7 +96,7 @@ pub struct WantedFilter {
     pub library_id: Option<i64>,
     /// Only this series (its episodes).
     pub series_id: Option<i64>,
-    /// `missing`, `not_acquired` or `upgrade`.
+    /// `absent`, `offline` or `upgrade`.
     pub reason: Option<String>,
     /// `episode` or `movie`.
     pub kind: Option<String>,
@@ -116,8 +116,9 @@ pub struct WantedItem {
     pub number: Option<EpisodeNumber>,
     pub airs_at: Option<i64>,
     pub airs_time_known: bool,
-    pub availability: Availability,
-    /// `missing`, `not_acquired` or `upgrade`.
+    pub presence: Presence,
+    pub release: ReleaseState,
+    /// `absent`, `offline` or `upgrade`.
     pub reason: String,
     pub quality_profile: Option<String>,
     /// Height of the best present file (upgrades), and the cutoff it must reach.
@@ -146,7 +147,8 @@ struct WantedRow {
     number: Option<i64>,
     airs_at: Option<i64>,
     airs_tz: Option<String>,
-    availability: String,
+    presence: String,
+    release: String,
     reason: String,
     quality_profile: Option<String>,
     best_height: Option<i64>,
@@ -162,10 +164,10 @@ pub async fn list(
     let limit = filter.limit.unwrap_or(100).clamp(1, 1000);
     let offset = filter.offset.unwrap_or(0).max(0);
     if let Some(r) = &filter.reason
-        && !["missing", "not_acquired", "upgrade"].contains(&r.as_str())
+        && !["absent", "offline", "upgrade"].contains(&r.as_str())
     {
         return Err(WantedError::Invalid(
-            "reason is missing, not_acquired or upgrade".into(),
+            "reason is absent, offline or upgrade".into(),
         ));
     }
     const WHERE: &str = "
@@ -185,7 +187,7 @@ pub async fn list(
     let rows: Vec<WantedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT w.item_id, w.kind, i.title, s.id AS series_id, s.title AS series_title,
                 os.number AS season, oe.episode_number AS number, i.airs_at, i.airs_tz,
-                w.availability, w.reason, qp.name AS quality_profile, w.best_height, w.cutoff_height
+                w.presence, w.release, w.reason, qp.name AS quality_profile, w.best_height, w.cutoff_height
          FROM item_wanted w
          JOIN item i ON i.id = w.item_id
          LEFT JOIN item s ON s.id = w.parent_id
@@ -225,7 +227,8 @@ pub async fn list(
             number: EpisodeNumber::from_parts(r.season, r.number),
             airs_at: r.airs_at,
             airs_time_known: r.airs_tz.is_some(),
-            availability: Availability::parse(&r.availability),
+            presence: State::parse(&r.presence, &r.release).presence,
+            release: State::parse(&r.presence, &r.release).release,
             reason: r.reason,
             quality_profile: r.quality_profile,
             best_height: r.best_height,
@@ -248,7 +251,8 @@ pub struct CalendarEntry {
     pub number: Option<EpisodeNumber>,
     pub airs_at: i64,
     pub airs_time_known: bool,
-    pub availability: Availability,
+    pub presence: Presence,
+    pub release: ReleaseState,
     pub monitored: bool,
     pub wanted: bool,
 }
@@ -264,7 +268,8 @@ struct CalendarRow {
     number: Option<i64>,
     airs_at: i64,
     airs_tz: Option<String>,
-    availability: String,
+    presence: String,
+    release: String,
     monitored: bool,
     wanted: bool,
 }
@@ -283,7 +288,7 @@ pub async fn calendar(
     let rows: Vec<CalendarRow> = sqlx::query_as(
         "SELECT i.id AS item_id, i.kind, i.title, s.id AS series_id, s.title AS series_title,
                 os.number AS season, oe.episode_number AS number, i.airs_at, i.airs_tz,
-                st.availability, st.monitored,
+                st.presence, st.release, st.monitored,
                 EXISTS (SELECT 1 FROM item_wanted w WHERE w.item_id = i.id) AS wanted
              FROM item i
              JOIN item_state st ON st.item_id = i.id
@@ -310,7 +315,8 @@ pub async fn calendar(
             number: EpisodeNumber::from_parts(r.season, r.number),
             airs_at: r.airs_at,
             airs_time_known: r.airs_tz.is_some(),
-            availability: Availability::parse(&r.availability),
+            presence: State::parse(&r.presence, &r.release).presence,
+            release: State::parse(&r.presence, &r.release).release,
             monitored: r.monitored,
             wanted: r.wanted,
         })

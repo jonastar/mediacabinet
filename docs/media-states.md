@@ -89,11 +89,11 @@ The `item_wanted` view keeps its shape. Reasons become:
 | Reason | When |
 | --- | --- |
 | `absent` | monitored, released, no files |
-| `offline` | monitored, released, its files are missing |
+| `offline` | monitored, its files are missing, whatever the date (having had a file, it's out) |
 | `replace` | monitored, every present file is rejected |
 | `upgrade` | monitored, present, best file below the profile's cutoff |
 
-Upcoming and unannounced items are never wanted. The playlist filter (`wanted_playlist_id`) still applies. The \*arr lists (`/wanted/sonarr`, `/wanted/radarr`) list items, not reasons, so they shouldn't change; to be checked when built.
+Absent items that aren't out yet are never wanted. The playlist filter (`wanted_playlist_id`) still applies. The \*arr lists (`/wanted/sonarr`, `/wanted/radarr`) list items, not reasons, so they didn't change.
 
 ## Requests
 
@@ -184,7 +184,7 @@ Ordered so the small, contained steps go first and the ones that touch every app
 
 - [x] **A1. Quality profile cutoff column.** `cutoff_height`; `item_wanted` drops the `CASE` (migration 0038). The API only shows profile names, so nothing else changed.
 - [x] **A2. Monitoring per item.** Migration 0039: `monitor.mode` on series rows, a row for every episode with its inherited value, episode profiles dropped; metadata import gives new episodes a row from the mode (`wanted::monitor_new_episodes`); the mode endpoint sets every episode when it changes; the series Manage panel has a Monitor choice.
-- [ ] **A3. Presence and release.** `item_state` and `item_wanted` with `presence` and `release`; `Availability` splits in Rust; wanted reasons `absent`, `offline`, `upgrade`; API; web `wording.ts` and the pages using availability; Android `Wording.kt` and screens; the TV app. The step with the most client changes, so it goes before more player work.
+- [x] **A3. Presence and release.** Migration 0040: `item_state` and `item_wanted` with `presence` and `release`; wanted reasons `absent`, `offline`, `upgrade`; series counts `present`, `offline`, `absent`, `upcoming`, `unannounced`. The release enum is `ReleaseState` in the API (`Release` was taken by app updates), and a movie's release date became `released_at`. Web (`stateOf` in `wording.ts`) and Android follow; the TV app reads none of it.
 - [ ] **A4. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.
 - [ ] **A5. Users and settings.** `app_user.role`; `auth_setting` merged into `server_setting`; `ignored_folder` made `STRICT`. Auth checks, users API and pages, and whatever the players read from the signed-in user.
 - [ ] **A6. Acquisition phase.** `item_status.phase`; shown in Wanted; failed counted in Overview. Additive.

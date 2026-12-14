@@ -4,7 +4,7 @@ use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
-use super::rules::Availability;
+use super::rules::{Presence, ReleaseState, State};
 use super::{
     CatalogError, EpisodeNumber, EpisodeRef, ExternalId, FILE_ROWS, LinkedFile, SeriesSummary,
     WatchState,
@@ -18,9 +18,10 @@ pub struct MovieSummary {
     pub title: String,
     pub year: Option<i64>,
     pub runtime_seconds: Option<i64>,
-    /// Release, Unix seconds.
-    pub release: Option<i64>,
-    pub availability: Availability,
+    /// ReleaseState date, Unix seconds.
+    pub released_at: Option<i64>,
+    pub presence: Presence,
+    pub release: ReleaseState,
     pub monitored: bool,
     pub wanted: bool,
     /// Present files: versions and editions.
@@ -79,7 +80,8 @@ pub(super) struct MovieRow {
     runtime_seconds: Option<i64>,
     airs_at: Option<i64>,
     present: i64,
-    availability: String,
+    presence: String,
+    release: String,
     monitored: bool,
     wanted_reason: Option<String>,
     position_seconds: Option<f64>,
@@ -91,7 +93,7 @@ pub(super) const MOVIE_SELECT: &str =
     "SELECT i.id, i.library_id, i.title, i.year, i.runtime_seconds, i.airs_at,
         (SELECT count(*) FROM file_link l JOIN media_file f ON f.id = l.file_id
          WHERE l.item_id = i.id AND f.status = 'present') AS present,
-        st.availability, st.monitored, w.reason AS wanted_reason,
+        st.presence, st.release, st.monitored, w.reason AS wanted_reason,
         s.position_seconds, s.played, s.last_played_at
      FROM item i
      JOIN item_state st ON st.item_id = i.id
@@ -104,7 +106,7 @@ pub(super) async fn summary(
     row: MovieRow,
 ) -> Result<MovieSummary, sqlx::Error> {
     let (genres, artwork) = super::genres_and_artwork(conn, row.id).await?;
-    let availability = Availability::parse(&row.availability);
+    let state = State::parse(&row.presence, &row.release);
     let monitored = row.monitored;
     Ok(MovieSummary {
         id: row.id,
@@ -112,8 +114,9 @@ pub(super) async fn summary(
         title: row.title,
         year: row.year,
         runtime_seconds: row.runtime_seconds,
-        release: row.airs_at,
-        availability,
+        released_at: row.airs_at,
+        presence: state.presence,
+        release: state.release,
         monitored,
         wanted: row.wanted_reason.is_some(),
         versions: row.present,

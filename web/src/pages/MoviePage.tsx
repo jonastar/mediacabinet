@@ -123,7 +123,10 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
         { label: 'Director', value: crewNames(about.data, ['Director']) },
         { label: 'Writer', value: crewNames(about.data, ['Screenplay', 'Writer']) },
         { label: 'Studio', value: about.data?.studios[0] },
-        { label: 'Released', value: m.release != null ? airDate(m.release, false) : m.year },
+        {
+          label: 'Released',
+          value: m.released_at != null ? airDate(m.released_at, false) : m.year,
+        },
       )
   const location = m.files[0]
   const editorFacts = facts(
@@ -321,7 +324,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
             </>
           ) : (
             <span className={detail.notice}>
-              {m.availability === 'missing' ? 'File offline' : 'Not in library'}
+              {m.presence === 'offline' ? 'File offline' : 'Not in library'}
             </span>
           )}
           {!folderVideo && (

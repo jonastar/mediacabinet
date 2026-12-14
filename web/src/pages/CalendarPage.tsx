@@ -27,7 +27,7 @@ import {
 import { episodeLabel, seriesTone, time } from '../lib/format'
 import { useMode } from '../lib/prefs'
 import { navigate, useQueryParam } from '../lib/router'
-import type { Badge as BadgeValue } from '../lib/wording'
+import { stateOf, type Badge as BadgeValue } from '../lib/wording'
 import agenda from './Agenda.module.css'
 import styles from './CalendarPage.module.css'
 
@@ -69,12 +69,12 @@ function badge(e: CalendarEntry, manage: boolean): BadgeValue {
       ? { label: 'monitored', tone: 'available' }
       : { label: 'unmonitored', tone: 'neutral' }
   }
-  switch (e.availability) {
-    case 'available':
+  switch (stateOf(e)) {
+    case 'present':
       return { label: 'Ready', tone: 'ready' }
-    case 'missing':
+    case 'offline':
       return { label: 'File offline', tone: 'missing' }
-    case 'not_acquired':
+    case 'absent':
       return { label: 'Not in library', tone: 'neutral' }
     default:
       return { label: 'Upcoming', tone: 'upcoming' }

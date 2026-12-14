@@ -1,4 +1,4 @@
-//! The derived views (availability, monitoring, wanted), wanted events, the
+//! The derived views (presence, release, monitoring, wanted), wanted events, the
 //! wanted list, the calendar and custom status.
 
 use cabinet_core::catalog;
@@ -18,9 +18,10 @@ async fn exec(pool: &SqlitePool, sql: &'static str) {
     sqlx::raw_sql(sql).execute(pool).await.unwrap();
 }
 
+/// Presence, monitored and the wanted reason.
 async fn state(pool: &SqlitePool, item: i64) -> (String, bool, Option<String>) {
     sqlx::query_as(
-        "SELECT st.availability, st.monitored, w.reason FROM item_state st
+        "SELECT st.presence, st.monitored, w.reason FROM item_state st
          LEFT JOIN item_wanted w ON w.item_id = st.item_id WHERE st.item_id = ?",
     )
     .bind(item)
@@ -72,21 +73,54 @@ async fn library(pool: &SqlitePool) {
 }
 
 #[tokio::test]
-async fn availability_follows_the_spec() {
+async fn presence_and_release_follow_the_spec() {
     let (_dir, pool) = db().await;
     library(&pool).await;
     let expected = [
-        (2, "available"),
-        (3, "missing"),
-        (4, "not_acquired"),
-        (5, "upcoming"),
-        (6, "unknown"),
-        // Deleted on purpose through the app: not acquired, not missing.
-        (7, "not_acquired"),
+        (2, "present", "released"),
+        (3, "offline", "released"),
+        (4, "absent", "released"),
+        (5, "absent", "upcoming"),
+        (6, "absent", "unannounced"),
+        // Deleted on purpose through the app: absent, not offline.
+        (7, "absent", "released"),
     ];
-    for (item, availability) in expected {
-        assert_eq!(state(&pool, item).await.0, availability, "item {item}");
+    for (item, presence, release) in expected {
+        let got: (String, String) =
+            sqlx::query_as("SELECT presence, release FROM item_state WHERE item_id = ?")
+                .bind(item)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(got, (presence.into(), release.into()), "item {item}");
     }
+
+    // An early release: a file for an episode that hasn't aired is both.
+    exec(
+        &pool,
+        "INSERT INTO file_link (file_id, item_id, library_id, confidence, source) VALUES (1, 5, 1, 1, 'user')",
+    )
+    .await;
+    let early: (String, String) =
+        sqlx::query_as("SELECT presence, release FROM item_state WHERE item_id = 5")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(early, ("present".into(), "upcoming".into()));
+}
+
+#[tokio::test]
+async fn offline_is_wanted_whatever_the_date() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    mode(&pool, 1, MonitorMode::All).await;
+    // Had a file before its date (an early release), and lost it.
+    exec(
+        &pool,
+        "UPDATE item SET airs_at = unixepoch() + 86400 WHERE id = 3",
+    )
+    .await;
+    assert_eq!(state(&pool, 3).await.2.as_deref(), Some("offline"));
 }
 
 #[tokio::test]
@@ -95,7 +129,7 @@ async fn monitoring_is_per_episode_and_wanted_needs_it() {
     library(&pool).await;
     assert_eq!(
         state(&pool, 4).await,
-        ("not_acquired".into(), false, None),
+        ("absent".into(), false, None),
         "unmonitored by default"
     );
 
@@ -103,12 +137,12 @@ async fn monitoring_is_per_episode_and_wanted_needs_it() {
     catalog::set_monitored(&pool, 3, false).await.unwrap();
     assert_eq!(
         state(&pool, 4).await.2.as_deref(),
-        Some("not_acquired"),
+        Some("absent"),
         "set by the series' mode"
     );
     assert_eq!(
         state(&pool, 3).await,
-        ("missing".into(), false, None),
+        ("offline".into(), false, None),
         "changed on its own"
     );
     assert_eq!(state(&pool, 5).await.2, None, "upcoming isn't wanted yet");
@@ -330,7 +364,7 @@ async fn the_wanted_list_filters_and_pages() {
         .unwrap();
     assert_eq!(all.total, 3);
     let missing = WantedFilter {
-        reason: Some("missing".into()),
+        reason: Some("offline".into()),
         ..Default::default()
     };
     assert_eq!(wanted::list(&pool, &missing, now).await.unwrap().total, 1);

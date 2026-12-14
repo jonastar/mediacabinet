@@ -3,6 +3,7 @@ import { CoverImage } from './Artwork'
 import { airWeekday, runtime, seriesTone } from '../lib/format'
 import type { Mode } from '../lib/prefs'
 import { itemPath } from '../lib/router'
+import { stateOf } from '../lib/wording'
 import { Link } from './Link'
 import styles from './Poster.module.css'
 
@@ -27,10 +28,10 @@ export function Poster({ series: s, mode }: { series: SeriesSummary; mode: Mode 
   const badge = posterBadge(s)
   const line =
     mode === 'manage'
-      ? `${c.available} of ${c.total}${c.missing ? ` · ${c.missing} missing` : ''}`
-      : c.available === c.total
+      ? `${c.present} of ${c.total}${c.offline ? ` · ${c.offline} offline` : ''}`
+      : c.present === c.total
         ? `${c.total} episodes`
-        : `${c.available} episodes ready`
+        : `${c.present} episodes ready`
   const width = (n: number) => `${c.total ? (n / c.total) * 100 : 0}%`
   return (
     <Link to={itemPath('series', s.id, s.library_id)} className={styles.poster}>
@@ -41,8 +42,8 @@ export function Poster({ series: s, mode }: { series: SeriesSummary; mode: Mode 
       </div>
       {mode === 'manage' && (
         <div className={styles.bar} aria-hidden="true">
-          <div style={{ width: width(c.available), background: 'var(--state-available)' }} />
-          <div style={{ width: width(c.missing), background: 'var(--state-missing)' }} />
+          <div style={{ width: width(c.present), background: 'var(--state-available)' }} />
+          <div style={{ width: width(c.offline), background: 'var(--state-missing)' }} />
         </div>
       )}
       <span className={styles.line}>{line}</span>
@@ -53,11 +54,9 @@ export function Poster({ series: s, mode }: { series: SeriesSummary; mode: Mode 
 export function MoviePoster({ movie: m, mode }: { movie: MovieSummary; mode: Mode }) {
   const line =
     mode === 'manage'
-      ? [m.availability.replace('_', ' '), m.versions > 1 ? `${m.versions} versions` : null]
-          .filter(Boolean)
-          .join(' · ')
+      ? [stateOf(m), m.versions > 1 ? `${m.versions} versions` : null].filter(Boolean).join(' · ')
       : [m.year, runtime(m.runtime_seconds)].filter(Boolean).join(' · ')
-  const available = m.availability === 'available'
+  const available = m.presence === 'present'
   return (
     <Link to={itemPath('movie', m.id, m.library_id)} className={styles.poster}>
       <div className={styles.art} style={{ background: seriesTone(m.title) }}>
@@ -72,7 +71,7 @@ export function MoviePoster({ movie: m, mode }: { movie: MovieSummary; mode: Mod
               width: '100%',
               background: available
                 ? 'var(--state-available)'
-                : m.availability === 'missing'
+                : m.presence === 'offline'
                   ? 'var(--state-missing)'
                   : 'transparent',
             }}

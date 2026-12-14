@@ -16,8 +16,8 @@ type Reason = 'all' | 'requested' | NonNullable<WantedQuery['reason']>
 const PAGE = 100
 
 const REASON_BADGE: Record<string, BadgeValue> = {
-  missing: { label: 'missing', tone: 'missing' },
-  not_acquired: { label: 'not acquired', tone: 'neutral' },
+  offline: { label: 'offline', tone: 'missing' },
+  absent: { label: 'absent', tone: 'neutral' },
   upgrade: { label: 'upgrade', tone: 'upcoming' },
 }
 
@@ -92,8 +92,8 @@ export function WantedPage() {
           }}
           options={[
             { value: 'all', label: 'All' },
-            { value: 'missing', label: 'Missing' },
-            { value: 'not_acquired', label: 'Not acquired' },
+            { value: 'absent', label: 'Absent' },
+            { value: 'offline', label: 'Offline' },
             { value: 'upgrade', label: 'Upgrades' },
             // TODO: filter by it once requests are built.
             {

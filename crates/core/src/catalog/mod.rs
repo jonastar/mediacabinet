@@ -14,7 +14,7 @@ use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
-pub use rules::Availability;
+pub use rules::{Presence, ReleaseState, State};
 
 /// Episodes airing within this window count as "coming up".
 const COMING_UP_SECONDS: i64 = 7 * 24 * 3600;
@@ -104,11 +104,16 @@ impl EpisodeNumber {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
 pub struct StateCounts {
-    pub available: i64,
-    pub missing: i64,
-    pub not_acquired: i64,
+    /// Have a present file.
+    pub present: i64,
+    /// Had a file, now missing.
+    pub offline: i64,
+    /// Out, with no file.
+    pub absent: i64,
+    /// Not out yet, with no file.
     pub upcoming: i64,
-    pub unknown: i64,
+    /// No date yet, with no file.
+    pub unannounced: i64,
     pub wanted: i64,
     pub total: i64,
 }
@@ -326,10 +331,11 @@ pub struct WatchState {
 pub struct Episode {
     #[serde(flatten)]
     pub episode: EpisodeRef,
-    pub availability: Availability,
+    pub presence: Presence,
+    pub release: ReleaseState,
     pub monitored: bool,
     pub wanted: bool,
-    /// Why it's wanted: `missing`, `not_acquired` or `upgrade` (below the quality cutoff).
+    /// Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff).
     pub wanted_reason: Option<String>,
     pub overview: Option<String>,
     pub is_filler: bool,
@@ -461,7 +467,8 @@ struct EpisodeRow {
     airs_tz: Option<String>,
     runtime_seconds: Option<i64>,
     /// From the `item_state` and `item_wanted` views.
-    availability: String,
+    presence: String,
+    release: String,
     monitored: bool,
     wanted_reason: Option<String>,
     position_seconds: Option<f64>,
@@ -474,8 +481,8 @@ struct EpisodeRow {
 }
 
 impl EpisodeRow {
-    fn availability(&self) -> Availability {
-        Availability::parse(&self.availability)
+    fn state(&self) -> State {
+        State::parse(&self.presence, &self.release)
     }
 
     fn played(&self) -> bool {
@@ -515,7 +522,7 @@ impl Loaded {
 
         let episodes: Vec<EpisodeRow> = sqlx::query_as(
             "SELECT e.id, e.title, e.overview, e.airs_at, e.airs_tz, e.runtime_seconds,
-                    st.availability, st.monitored, w.reason AS wanted_reason,
+                    st.presence, st.release, st.monitored, w.reason AS wanted_reason,
                     s.position_seconds, s.played, s.last_played_at,
                     EXISTS (SELECT 1 FROM item_tag t WHERE t.item_id = e.id AND t.tag = 'filler')
                         AS is_filler,
@@ -563,12 +570,13 @@ impl Loaded {
     fn counts<'a>(&self, episodes: impl Iterator<Item = &'a EpisodeRow>) -> StateCounts {
         let mut c = StateCounts::default();
         for e in episodes {
-            match e.availability() {
-                Availability::Available => c.available += 1,
-                Availability::Missing => c.missing += 1,
-                Availability::NotAcquired => c.not_acquired += 1,
-                Availability::Upcoming => c.upcoming += 1,
-                Availability::Unknown => c.unknown += 1,
+            let state = e.state();
+            match (state.presence, state.release) {
+                (Presence::Present, _) => c.present += 1,
+                (Presence::Offline, _) => c.offline += 1,
+                (Presence::Absent, ReleaseState::Released) => c.absent += 1,
+                (Presence::Absent, ReleaseState::Upcoming) => c.upcoming += 1,
+                (Presence::Absent, ReleaseState::Unannounced) => c.unannounced += 1,
             }
             if e.wanted_reason.is_some() {
                 c.wanted += 1;
@@ -592,12 +600,12 @@ impl Loaded {
 
     /// For each of `resolved`'s entries, whether it's a gap.
     fn gaps(&self, resolved: &Resolved) -> Vec<bool> {
-        let availability: Vec<Availability> = resolved
+        let states: Vec<State> = resolved
             .entries
             .iter()
-            .map(|(id, _)| self.episodes[id].availability())
+            .map(|(id, _)| self.episodes[id].state())
             .collect();
-        rules::gaps(&availability, &counts_for_gaps(&resolved.entries))
+        rules::gaps(&states, &counts_for_gaps(&resolved.entries))
     }
 
     /// The earliest upcoming episode, numbered as in `numbers`.
@@ -614,7 +622,7 @@ impl Loaded {
             .episodes
             .values()
             .filter(|e| {
-                e.availability() == Availability::Available
+                e.state().is_present()
                     && !e.played()
                     && e.newest_file.is_some_and(|t| t >= self.now - NEW_SECONDS)
             })
@@ -1092,10 +1100,7 @@ pub async fn episodes(
         .map(|(id, _)| &loaded.episodes[id])
         .collect();
     let gaps = loaded.gaps(&resolved);
-    let played: Vec<(Availability, bool)> = rows
-        .iter()
-        .map(|e| (e.availability(), e.played()))
-        .collect();
+    let played: Vec<(State, bool)> = rows.iter().map(|e| (e.state(), e.played())).collect();
     let up_next = rules::up_next(&played);
 
     // A view may list an episode twice; each entry gets its files and statuses.
@@ -1105,7 +1110,8 @@ pub async fn episodes(
         .zip(rows.iter().zip(&gaps))
         .map(|((_, number), (e, gap))| Episode {
             episode: loaded.episode_ref(e, number.clone()),
-            availability: e.availability(),
+            presence: e.state().presence,
+            release: e.state().release,
             monitored: e.monitored,
             wanted: e.wanted_reason.is_some(),
             wanted_reason: e.wanted_reason.clone(),
@@ -1265,10 +1271,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
             .iter()
             .map(|(id, _)| &loaded.episodes[id])
             .collect();
-        let played: Vec<(Availability, bool)> = rows
-            .iter()
-            .map(|e| (e.availability(), e.played()))
-            .collect();
+        let played: Vec<(State, bool)> = rows.iter().map(|e| (e.state(), e.played())).collect();
         let last_played = loaded
             .episodes
             .values()
@@ -1491,7 +1494,7 @@ pub async fn play_context(
         context.number = list.entries[at].episode.number.clone();
         context.next = list.entries[at + 1..]
             .iter()
-            .find(|e| e.availability == Availability::Available)
+            .find(|e| e.presence == Presence::Present)
             .map(|e| e.episode.clone());
     }
     Ok(context)

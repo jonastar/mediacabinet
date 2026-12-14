@@ -66,7 +66,7 @@ export function episodeView(
       .filter(Boolean)
       .join('  ·  ') || 'no file linked'
 
-  const hasArt = e.availability === 'available'
+  const hasArt = e.presence === 'present'
   return {
     key: `${index}:${e.item_id}`,
     episode: e,

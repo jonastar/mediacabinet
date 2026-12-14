@@ -1,4 +1,4 @@
-import type { Episode } from '../api/client'
+import type { Episode, Presence, ReleaseState } from '../api/client'
 import type { Mode } from './prefs'
 import { airShortDay } from './format'
 
@@ -21,33 +21,51 @@ export function liveStatus(e: Episode): string | null {
   return typeof p === 'number' ? `${name} ${Math.round(p * 100)}%` : name
 }
 
+/**
+ * One state from presence and release, as the counts group them: anything with a
+ * file is `present` or `offline`; without one, it's `absent` once it's out, else
+ * `upcoming` or `unannounced`.
+ */
+export type ItemState = 'present' | 'offline' | 'absent' | 'upcoming' | 'unannounced'
+
+export function stateOf(i: { presence: Presence; release: ReleaseState }): ItemState {
+  if (i.presence !== 'absent') {
+    return i.presence
+  }
+  if (i.release === 'released') {
+    return 'absent'
+  }
+  return i.release
+}
+
 /** The design's wording per state: friendly in Watch mode, system states in Manage. */
 export function episodeBadge(e: Episode, mode: Mode, isUpNext: boolean): Badge {
+  const state = stateOf(e)
   if (mode === 'manage') {
-    switch (e.availability) {
-      case 'available':
-        return { label: 'available', tone: 'available' }
-      case 'missing':
-        return { label: 'missing', tone: 'missing' }
-      case 'not_acquired':
-        return { label: 'not acquired', tone: 'neutral' }
+    switch (state) {
+      case 'present':
+        return { label: 'present', tone: 'available' }
+      case 'offline':
+        return { label: 'offline', tone: 'missing' }
+      case 'absent':
+        return { label: 'absent', tone: 'neutral' }
       case 'upcoming':
         return { label: 'upcoming', tone: 'upcoming' }
-      case 'unknown':
-        return { label: 'unknown', tone: 'neutral' }
+      case 'unannounced':
+        return { label: 'no date', tone: 'neutral' }
     }
   }
   if (isUpNext) {
     return { label: 'Up next', tone: 'next' }
   }
-  switch (e.availability) {
-    case 'available':
+  switch (state) {
+    case 'present':
       return e.watch?.played
         ? { label: 'Watched', tone: 'watched' }
         : { label: 'Ready', tone: 'ready' }
-    case 'missing':
+    case 'offline':
       return { label: 'File offline', tone: 'missing' }
-    case 'not_acquired': {
+    case 'absent': {
       const status = liveStatus(e)
       return status
         ? { label: status, tone: 'upcoming' }
@@ -55,7 +73,7 @@ export function episodeBadge(e: Episode, mode: Mode, isUpNext: boolean): Badge {
     }
     case 'upcoming':
       return { label: `Airs ${airShortDay(e.airs_at ?? 0, e.airs_time_known)}`, tone: 'upcoming' }
-    case 'unknown':
+    case 'unannounced':
       return { label: 'Date TBA', tone: 'neutral' }
   }
 }

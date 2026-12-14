@@ -20,7 +20,7 @@ function count(n: number, noun: string) {
 }
 
 function videoState(v: FolderVideo) {
-  if (v.availability !== 'available') {
+  if (v.presence !== 'present') {
     return 'File missing'
   }
   if (v.watch?.played) {
@@ -70,7 +70,7 @@ export function FolderLibraryPage({ library }: { library: Library }) {
     .filter((f) => manage || f.videos > 0)
     .sort((a, b) => byName.compare(a.name, b.name))
   const videos = page.data.videos
-    .filter((v) => manage || v.availability === 'available')
+    .filter((v) => manage || v.presence === 'present')
     .sort((a, b) => byName.compare(a.title, b.title))
 
   return (
@@ -106,7 +106,7 @@ export function FolderLibraryPage({ library }: { library: Library }) {
           </li>
         ))}
         {videos.map((v) => {
-          const available = v.availability === 'available'
+          const available = v.presence === 'present'
           return (
             <li key={v.id} className={`${styles.row} ${styles.video}`}>
               {available ? (

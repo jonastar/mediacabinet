@@ -25,11 +25,12 @@ import {
   type EpisodeView,
   type SeasonGroup,
 } from './episodeView'
+import { stateOf } from '../../lib/wording'
 import styles from './Episodes.module.css'
 
 const played = (e: Episode) => e.watch?.played ?? false
-const playable = (e: Episode) => e.availability === 'available'
-const isUpcoming = (e: Episode) => e.availability === 'upcoming'
+const playable = (e: Episode) => e.presence === 'present'
+const isUpcoming = (e: Episode) => stateOf(e) === 'upcoming'
 
 /** The next episode to air in a season, for its badge. */
 const nextToAir = (episodes: Episode[]) =>

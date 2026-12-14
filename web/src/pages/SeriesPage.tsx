@@ -263,7 +263,7 @@ export function SeriesPage({ id }: { id: number }) {
   const before = list?.up_next != null ? list.entries[list.up_next - 1] : undefined
   const after = list?.up_next != null ? list.entries[list.up_next + 1] : undefined
   const resuming = (upNext?.watch?.position_seconds ?? 0) > 0
-  const first = list?.entries.find((e) => e.availability === 'available') ?? null
+  const first = list?.entries.find((e) => e.presence === 'present') ?? null
   const next = s.next_airing
   const network = about.data?.networks[0]
   const status = seriesStatus(s.series_status)
@@ -289,7 +289,7 @@ export function SeriesPage({ id }: { id: number }) {
     { label: 'Seasons', value: seasonCount > 0 && seasonCount },
     {
       label: 'In library',
-      value: `${counts.available} ${counts.available === 1 ? 'episode' : 'episodes'}`,
+      value: `${counts.present} ${counts.present === 1 ? 'episode' : 'episodes'}`,
     },
   )
   const editorFacts = facts(
@@ -569,9 +569,9 @@ export function SeriesPage({ id }: { id: number }) {
         <HealthTiles
           title="Library health"
           tiles={[
-            { label: 'Episodes', value: `${counts.available} / ${counts.total}` },
-            { label: 'Missing', value: counts.missing, warn: counts.missing > 0 },
-            { label: 'Not acquired', value: counts.not_acquired },
+            { label: 'Episodes', value: `${counts.present} / ${counts.total}` },
+            { label: 'Offline', value: counts.offline, warn: counts.offline > 0 },
+            { label: 'Absent', value: counts.absent },
             { label: 'Wanted', value: counts.wanted },
             {
               label: 'On disk',

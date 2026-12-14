@@ -159,27 +159,16 @@ data class AuthStatus(
 )
 
 @Serializable
-@JvmInline
-value class Availability(val value: String) {
-    companion object {
-        val Available = Availability("available")
-        val Missing = Availability("missing")
-        val NotAcquired = Availability("not_acquired")
-        val Upcoming = Availability("upcoming")
-        val Unknown = Availability("unknown")
-    }
-}
-
-@Serializable
 data class CalendarEntry(
     @SerialName("airs_at") val airsAt: Long,
     @SerialName("airs_time_known") val airsTimeKnown: Boolean = false,
-    val availability: Availability,
     @SerialName("item_id") val itemId: Long,
     /** `episode` or `movie`. */
     val kind: String,
     val monitored: Boolean = false,
     val number: EpisodeNumber? = null,
+    val presence: Presence,
+    val release: ReleaseState,
     @SerialName("series_id") val seriesId: Long? = null,
     @SerialName("series_title") val seriesTitle: String? = null,
     val title: String,
@@ -431,15 +420,16 @@ data class Episode(
     val number: EpisodeNumber? = null,
     @SerialName("runtime_seconds") val runtimeSeconds: Long? = null,
     val title: String,
-    val availability: Availability,
     val files: List<LinkedFile> = emptyList(),
     @SerialName("is_filler") val isFiller: Boolean = false,
     @SerialName("is_gap") val isGap: Boolean = false,
     val monitored: Boolean = false,
     val overview: String? = null,
+    val presence: Presence,
+    val release: ReleaseState,
     val statuses: List<ExternalStatus> = emptyList(),
     val wanted: Boolean = false,
-    /** Why it's wanted: `missing`, `not_acquired` or `upgrade` (below the quality cutoff). */
+    /** Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff). */
     @SerialName("wanted_reason") val wantedReason: String? = null,
     val watch: WatchState? = null,
 )
@@ -672,14 +662,15 @@ data class FolderVideo(
      * and `thumbnail`, a frame from the video.
      */
     val artwork: List<String> = emptyList(),
-    val availability: Availability,
     val genres: List<String> = emptyList(),
     val id: Long,
     /** The library it belongs to; null only if it predates having one. */
     @SerialName("library_id") val libraryId: Long? = null,
     val monitored: Boolean = false,
-    /** Release, Unix seconds. */
-    val release: Long? = null,
+    val presence: Presence,
+    val release: ReleaseState,
+    /** ReleaseState date, Unix seconds. */
+    @SerialName("released_at") val releasedAt: Long? = null,
     @SerialName("runtime_seconds") val runtimeSeconds: Long? = null,
     val title: String,
     /** Present files: versions and editions. */
@@ -952,8 +943,6 @@ data class ItemRef(
 @Serializable
 data class ItemView(
     @SerialName("airs_at") val airsAt: Long? = null,
-    /** Episodes and movies only. */
-    val availability: Availability? = null,
     @SerialName("external_ids") val externalIds: List<ExternalId> = emptyList(),
     val files: List<LinkedFile> = emptyList(),
     val id: Long,
@@ -964,6 +953,10 @@ data class ItemView(
     val numbers: List<OrderingNumber> = emptyList(),
     @SerialName("parent_id") val parentId: Long? = null,
     @SerialName("parent_title") val parentTitle: String? = null,
+    /** Episodes and movies only. */
+    val presence: Presence? = null,
+    /** Episodes and movies only. */
+    val release: ReleaseState? = null,
     val statuses: List<ExternalStatus> = emptyList(),
     val title: String,
     @SerialName("wanted_reason") val wantedReason: String? = null,
@@ -1316,14 +1309,15 @@ data class MovieDetail(
      * and `thumbnail`, a frame from the video.
      */
     val artwork: List<String> = emptyList(),
-    val availability: Availability,
     val genres: List<String> = emptyList(),
     val id: Long,
     /** The library it belongs to; null only if it predates having one. */
     @SerialName("library_id") val libraryId: Long? = null,
     val monitored: Boolean = false,
-    /** Release, Unix seconds. */
-    val release: Long? = null,
+    val presence: Presence,
+    val release: ReleaseState,
+    /** ReleaseState date, Unix seconds. */
+    @SerialName("released_at") val releasedAt: Long? = null,
     @SerialName("runtime_seconds") val runtimeSeconds: Long? = null,
     val title: String,
     /** Present files: versions and editions. */
@@ -1348,14 +1342,15 @@ data class MovieSummary(
      * and `thumbnail`, a frame from the video.
      */
     val artwork: List<String> = emptyList(),
-    val availability: Availability,
     val genres: List<String> = emptyList(),
     val id: Long,
     /** The library it belongs to; null only if it predates having one. */
     @SerialName("library_id") val libraryId: Long? = null,
     val monitored: Boolean = false,
-    /** Release, Unix seconds. */
-    val release: Long? = null,
+    val presence: Presence,
+    val release: ReleaseState,
+    /** ReleaseState date, Unix seconds. */
+    @SerialName("released_at") val releasedAt: Long? = null,
     @SerialName("runtime_seconds") val runtimeSeconds: Long? = null,
     val title: String,
     /** Present files: versions and editions. */
@@ -1842,6 +1837,17 @@ data class PostedCallback(
     val user: String? = null,
 )
 
+/** Whether we have an episode or movie, from its linked files. */
+@Serializable
+@JvmInline
+value class Presence(val value: String) {
+    companion object {
+        val Present = Presence("present")
+        val Offline = Presence("offline")
+        val Absent = Presence("absent")
+    }
+}
+
 @Serializable
 data class PreviewOrganize(
     /** One series or movie. */
@@ -2042,6 +2048,17 @@ data class Release(
     val url: String,
     val version: String,
 )
+
+/** Whether an episode or movie can exist yet, from its air or release date. */
+@Serializable
+@JvmInline
+value class ReleaseState(val value: String) {
+    companion object {
+        val Released = ReleaseState("released")
+        val Upcoming = ReleaseState("upcoming")
+        val Unannounced = ReleaseState("unannounced")
+    }
+}
 
 @Serializable
 data class Rematch(
@@ -2411,11 +2428,16 @@ data class Source(
 
 @Serializable
 data class StateCounts(
-    val available: Long,
-    val missing: Long,
-    @SerialName("not_acquired") val notAcquired: Long,
+    /** Out, with no file. */
+    val absent: Long,
+    /** Had a file, now missing. */
+    val offline: Long,
+    /** Have a present file. */
+    val present: Long,
     val total: Long,
-    val unknown: Long,
+    /** No date yet, with no file. */
+    val unannounced: Long,
+    /** Not out yet, with no file. */
     val upcoming: Long,
     val wanted: Long,
 )
@@ -3054,7 +3076,6 @@ data class View(
 data class WantedItem(
     @SerialName("airs_at") val airsAt: Long? = null,
     @SerialName("airs_time_known") val airsTimeKnown: Boolean = false,
-    val availability: Availability,
     /** Height of the best present file (upgrades), and the cutoff it must reach. */
     @SerialName("best_height") val bestHeight: Long? = null,
     @SerialName("cutoff_height") val cutoffHeight: Long? = null,
@@ -3065,9 +3086,11 @@ data class WantedItem(
     val kind: String,
     /** Number in the series' default ordering. */
     val number: EpisodeNumber? = null,
+    val presence: Presence,
     @SerialName("quality_profile") val qualityProfile: String? = null,
-    /** `missing`, `not_acquired` or `upgrade`. */
+    /** `absent`, `offline` or `upgrade`. */
     val reason: String,
+    val release: ReleaseState,
     @SerialName("series_id") val seriesId: Long? = null,
     @SerialName("series_title") val seriesTitle: String? = null,
     /** Current external statuses (stale ones included, flagged). */

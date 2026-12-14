@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Episodes and movies are now present, offline or absent, and separately released, upcoming or unannounced, so an early release counts as both present and upcoming. Wanted shows Absent and Offline instead of Not acquired and Missing.
+- API: `availability` is replaced by `presence` and `release` on episodes, movies, wanted and calendar entries and item views; wanted reasons (also in `item.wanted` events) are `absent`, `offline` and `upgrade`; series counts are `present`, `offline`, `absent`, `upcoming` and `unannounced`; a movie's release date is `released_at`.
 - A series monitors all episodes, only those yet to air, or nothing (Monitor in the series' Manage panel). Changing it resets the episodes' own choices; specials are left out. Existing series keep what they monitored.
 - API: a series' monitoring is `mode` in `PUT /items/{id}/monitoring` and `monitor_mode` on the series; `PUT /items/{id}/monitor` is for episodes and movies only and no longer takes null. Episodes have no quality profile of their own.
 

@@ -65,7 +65,7 @@ class LiveServerTest {
             println("decoded ${movies.size} movies, ${shows.size} shows, $episodeCount episodes")
 
             val items = (home.keepWatching.map { it.episode.itemId } +
-                movies.filter { it.availability == Availability.Available }.map { it.id }).distinct().take(2)
+                movies.filter { it.presence == Presence.Present }.map { it.id }).distinct().take(2)
             for (itemId in items) {
                 for ((profile, caps) in profiles) {
                     stream(api, itemId, profile, caps)

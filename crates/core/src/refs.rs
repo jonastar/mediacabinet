@@ -10,7 +10,9 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
-use crate::catalog::{Availability, ExternalId, ExternalStatus, FILE_ROWS, FileRow, LinkedFile};
+use crate::catalog::{
+    ExternalId, ExternalStatus, FILE_ROWS, FileRow, LinkedFile, Presence, ReleaseState, State,
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RefError {
@@ -155,7 +157,9 @@ pub struct ItemView {
     pub parent_id: Option<i64>,
     pub parent_title: Option<String>,
     /// Episodes and movies only.
-    pub availability: Option<Availability>,
+    pub presence: Option<Presence>,
+    /// Episodes and movies only.
+    pub release: Option<ReleaseState>,
     pub monitored: Option<bool>,
     pub wanted_reason: Option<String>,
     pub airs_at: Option<i64>,
@@ -183,8 +187,8 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
     .fetch_optional(pool)
     .await?
     .ok_or(RefError::NotFound)?;
-    let state: Option<(String, bool)> =
-        sqlx::query_as("SELECT availability, monitored FROM item_state WHERE item_id = ?")
+    let state: Option<(String, String, bool)> =
+        sqlx::query_as("SELECT presence, release, monitored FROM item_state WHERE item_id = ?")
             .bind(id)
             .fetch_optional(pool)
             .await?;
@@ -217,8 +221,9 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
         year,
         parent_id,
         parent_title,
-        availability: state.as_ref().map(|(a, _)| Availability::parse(a)),
-        monitored: state.map(|(_, m)| m),
+        presence: state.as_ref().map(|(p, r, _)| State::parse(p, r).presence),
+        release: state.as_ref().map(|(p, r, _)| State::parse(p, r).release),
+        monitored: state.map(|(_, _, m)| m),
         wanted_reason,
         airs_at,
         external_ids,

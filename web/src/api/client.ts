@@ -19,7 +19,8 @@ export type ComingUp = Schemas['ComingUp']
 export type LinkedFile = Schemas['LinkedFile']
 export type ExternalStatus = Schemas['ExternalStatus']
 export type View = Schemas['View']
-export type Availability = Schemas['Availability']
+export type Presence = Schemas['Presence']
+export type ReleaseState = Schemas['ReleaseState']
 export type Library = Schemas['Library']
 export type Root = Schemas['Root']
 export type TemplatePiece = Schemas['TemplatePiece']
@@ -179,7 +180,7 @@ function query(q: object) {
 }
 
 export interface WantedQuery {
-  reason?: 'missing' | 'not_acquired' | 'upgrade'
+  reason?: 'absent' | 'offline' | 'upgrade'
   series_id?: number
   library_id?: number
   limit?: number

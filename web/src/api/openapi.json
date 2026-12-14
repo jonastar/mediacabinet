@@ -2203,7 +2203,7 @@
         "tags": [
           "integration"
         ],
-        "summary": "An item by reference: `item:<id>`, or `<provider>:<id>` with an optional\nposition (`?ordering=aired&episode=S02E05`). Availability, wanted state, its\nnumber in every ordering, files and statuses.",
+        "summary": "An item by reference: `item:<id>`, or `<provider>:<id>` with an optional\nposition (`?ordering=aired&episode=S02E05`). Presence, release, wanted state, its\nnumber in every ordering, files and statuses.",
         "operationId": "item",
         "parameters": [
           {
@@ -5082,7 +5082,7 @@
         "tags": [
           "catalog"
         ],
-        "summary": "A series' episodes in one ordering or playlist, with availability, files,\nwatch state, gaps and up next.",
+        "summary": "A series' episodes in one ordering or playlist, with presence, release, files,\nwatch state, gaps and up next.",
         "operationId": "series_episodes",
         "parameters": [
           {
@@ -6570,7 +6570,7 @@
           {
             "name": "reason",
             "in": "query",
-            "description": "`missing`, `not_acquired` or `upgrade`.",
+            "description": "`absent`, `offline` or `upgrade`.",
             "required": false,
             "schema": {
               "type": [
@@ -7263,16 +7263,6 @@
           }
         }
       },
-      "Availability": {
-        "type": "string",
-        "enum": [
-          "available",
-          "missing",
-          "not_acquired",
-          "upcoming",
-          "unknown"
-        ]
-      },
       "CalendarEntry": {
         "type": "object",
         "required": [
@@ -7281,7 +7271,8 @@
           "title",
           "airs_at",
           "airs_time_known",
-          "availability",
+          "presence",
+          "release",
           "monitored",
           "wanted"
         ],
@@ -7292,9 +7283,6 @@
           },
           "airs_time_known": {
             "type": "boolean"
-          },
-          "availability": {
-            "$ref": "#/components/schemas/Availability"
           },
           "item_id": {
             "type": "integer",
@@ -7316,6 +7304,12 @@
                 "type": "null"
               }
             ]
+          },
+          "presence": {
+            "$ref": "#/components/schemas/Presence"
+          },
+          "release": {
+            "$ref": "#/components/schemas/ReleaseState"
           },
           "series_id": {
             "type": [
@@ -7904,7 +7898,8 @@
           {
             "type": "object",
             "required": [
-              "availability",
+              "presence",
+              "release",
               "monitored",
               "wanted",
               "is_filler",
@@ -7913,9 +7908,6 @@
               "statuses"
             ],
             "properties": {
-              "availability": {
-                "$ref": "#/components/schemas/Availability"
-              },
               "files": {
                 "type": "array",
                 "items": {
@@ -7937,6 +7929,12 @@
                   "null"
                 ]
               },
+              "presence": {
+                "$ref": "#/components/schemas/Presence"
+              },
+              "release": {
+                "$ref": "#/components/schemas/ReleaseState"
+              },
               "statuses": {
                 "type": "array",
                 "items": {
@@ -7951,7 +7949,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Why it's wanted: `missing`, `not_acquired` or `upgrade` (below the quality cutoff)."
+                "description": "Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff)."
               },
               "watch": {
                 "oneOf": [
@@ -9348,17 +9346,6 @@
             ],
             "format": "int64"
           },
-          "availability": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Availability",
-                "description": "Episodes and movies only."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "external_ids": {
             "type": "array",
             "items": {
@@ -9403,6 +9390,28 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "presence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Presence",
+                "description": "Episodes and movies only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "release": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseState",
+                "description": "Episodes and movies only."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "statuses": {
@@ -10342,7 +10351,8 @@
         "required": [
           "id",
           "title",
-          "availability",
+          "presence",
+          "release",
           "monitored",
           "wanted",
           "versions",
@@ -10356,9 +10366,6 @@
               "type": "string"
             },
             "description": "Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop,\nand `thumbnail`, a frame from the video."
-          },
-          "availability": {
-            "$ref": "#/components/schemas/Availability"
           },
           "genres": {
             "type": "array",
@@ -10381,13 +10388,19 @@
           "monitored": {
             "type": "boolean"
           },
+          "presence": {
+            "$ref": "#/components/schemas/Presence"
+          },
           "release": {
+            "$ref": "#/components/schemas/ReleaseState"
+          },
+          "released_at": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "Release, Unix seconds."
+            "description": "ReleaseState date, Unix seconds."
           },
           "runtime_seconds": {
             "type": [
@@ -11686,6 +11699,15 @@
           }
         }
       },
+      "Presence": {
+        "type": "string",
+        "description": "Whether we have an episode or movie, from its linked files.",
+        "enum": [
+          "present",
+          "offline",
+          "absent"
+        ]
+      },
       "PreviewOrganize": {
         "type": "object",
         "properties": {
@@ -12302,6 +12324,15 @@
             "type": "string"
           }
         }
+      },
+      "ReleaseState": {
+        "type": "string",
+        "description": "Whether an episode or movie can exist yet, from its air or release date.",
+        "enum": [
+          "released",
+          "upcoming",
+          "unannounced"
+        ]
       },
       "Rematch": {
         "type": "object",
@@ -13336,38 +13367,43 @@
       "StateCounts": {
         "type": "object",
         "required": [
-          "available",
-          "missing",
-          "not_acquired",
+          "present",
+          "offline",
+          "absent",
           "upcoming",
-          "unknown",
+          "unannounced",
           "wanted",
           "total"
         ],
         "properties": {
-          "available": {
+          "absent": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Out, with no file."
           },
-          "missing": {
+          "offline": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Had a file, now missing."
           },
-          "not_acquired": {
+          "present": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Have a present file."
           },
           "total": {
             "type": "integer",
             "format": "int64"
           },
-          "unknown": {
+          "unannounced": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "No date yet, with no file."
           },
           "upcoming": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Not out yet, with no file."
           },
           "wanted": {
             "type": "integer",
@@ -15096,7 +15132,8 @@
           "kind",
           "title",
           "airs_time_known",
-          "availability",
+          "presence",
+          "release",
           "reason",
           "statuses",
           "external_ids"
@@ -15111,9 +15148,6 @@
           },
           "airs_time_known": {
             "type": "boolean"
-          },
-          "availability": {
-            "$ref": "#/components/schemas/Availability"
           },
           "best_height": {
             "type": [
@@ -15165,6 +15199,9 @@
               }
             ]
           },
+          "presence": {
+            "$ref": "#/components/schemas/Presence"
+          },
           "quality_profile": {
             "type": [
               "string",
@@ -15173,7 +15210,10 @@
           },
           "reason": {
             "type": "string",
-            "description": "`missing`, `not_acquired` or `upgrade`."
+            "description": "`absent`, `offline` or `upgrade`."
+          },
+          "release": {
+            "$ref": "#/components/schemas/ReleaseState"
           },
           "series_id": {
             "type": [

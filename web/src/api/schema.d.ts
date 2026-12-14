@@ -891,7 +891,7 @@ export interface paths {
         };
         /**
          * An item by reference: `item:<id>`, or `<provider>:<id>` with an optional
-         *     position (`?ordering=aired&episode=S02E05`). Availability, wanted state, its
+         *     position (`?ordering=aired&episode=S02E05`). Presence, release, wanted state, its
          *     number in every ordering, files and statuses.
          */
         get: operations["item"];
@@ -1876,7 +1876,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A series' episodes in one ordering or playlist, with availability, files,
+         * A series' episodes in one ordering or playlist, with presence, release, files,
          *     watch state, gaps and up next.
          */
         get: operations["series_episodes"];
@@ -2627,19 +2627,18 @@ export interface components {
             setup_needed: boolean;
             user?: components["schemas"]["User"] | null;
         };
-        /** @enum {string} */
-        Availability: "available" | "missing" | "not_acquired" | "upcoming" | "unknown";
         CalendarEntry: {
             /** Format: int64 */
             airs_at: number;
             airs_time_known: boolean;
-            availability: components["schemas"]["Availability"];
             /** Format: int64 */
             item_id: number;
             /** @description `episode` or `movie`. */
             kind: string;
             monitored: boolean;
             number?: components["schemas"]["EpisodeNumber"] | null;
+            presence: components["schemas"]["Presence"];
+            release: components["schemas"]["ReleaseState"];
             /** Format: int64 */
             series_id?: number | null;
             series_title?: string | null;
@@ -2871,15 +2870,16 @@ export interface components {
             prefix: string;
         };
         Episode: components["schemas"]["EpisodeRef"] & {
-            availability: components["schemas"]["Availability"];
             files: components["schemas"]["LinkedFile"][];
             is_filler: boolean;
             is_gap: boolean;
             monitored: boolean;
             overview?: string | null;
+            presence: components["schemas"]["Presence"];
+            release: components["schemas"]["ReleaseState"];
             statuses: components["schemas"]["ExternalStatus"][];
             wanted: boolean;
-            /** @description Why it's wanted: `missing`, `not_acquired` or `upgrade` (below the quality cutoff). */
+            /** @description Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff). */
             wanted_reason?: string | null;
             watch?: components["schemas"]["WatchState"] | null;
         };
@@ -3316,7 +3316,6 @@ export interface components {
         ItemView: {
             /** Format: int64 */
             airs_at?: number | null;
-            availability?: components["schemas"]["Availability"] | null;
             external_ids: components["schemas"]["ExternalId"][];
             files: components["schemas"]["LinkedFile"][];
             /** Format: int64 */
@@ -3329,6 +3328,8 @@ export interface components {
             /** Format: int64 */
             parent_id?: number | null;
             parent_title?: string | null;
+            presence?: components["schemas"]["Presence"] | null;
+            release?: components["schemas"]["ReleaseState"] | null;
             statuses: components["schemas"]["ExternalStatus"][];
             title: string;
             wanted_reason?: string | null;
@@ -3636,7 +3637,6 @@ export interface components {
              *     and `thumbnail`, a frame from the video.
              */
             artwork: string[];
-            availability: components["schemas"]["Availability"];
             genres: string[];
             /** Format: int64 */
             id: number;
@@ -3646,11 +3646,13 @@ export interface components {
              */
             library_id?: number | null;
             monitored: boolean;
+            presence: components["schemas"]["Presence"];
+            release: components["schemas"]["ReleaseState"];
             /**
              * Format: int64
-             * @description Release, Unix seconds.
+             * @description ReleaseState date, Unix seconds.
              */
-            release?: number | null;
+            released_at?: number | null;
             /** Format: int64 */
             runtime_seconds?: number | null;
             title: string;
@@ -4043,6 +4045,11 @@ export interface components {
             /** @description Apple's, on someone's first sign-in: their name and email as JSON. */
             user?: string | null;
         };
+        /**
+         * @description Whether we have an episode or movie, from its linked files.
+         * @enum {string}
+         */
+        Presence: "present" | "offline" | "absent";
         PreviewOrganize: {
             /**
              * Format: int64
@@ -4241,6 +4248,11 @@ export interface components {
             url: string;
             version: string;
         };
+        /**
+         * @description Whether an episode or movie can exist yet, from its air or release date.
+         * @enum {string}
+         */
+        ReleaseState: "released" | "upcoming" | "unannounced";
         Rematch: {
             /** @description The provider's ID for the right series. */
             provider_id: string;
@@ -4600,17 +4612,32 @@ export interface components {
             width?: number | null;
         };
         StateCounts: {
-            /** Format: int64 */
-            available: number;
-            /** Format: int64 */
-            missing: number;
-            /** Format: int64 */
-            not_acquired: number;
+            /**
+             * Format: int64
+             * @description Out, with no file.
+             */
+            absent: number;
+            /**
+             * Format: int64
+             * @description Had a file, now missing.
+             */
+            offline: number;
+            /**
+             * Format: int64
+             * @description Have a present file.
+             */
+            present: number;
             /** Format: int64 */
             total: number;
-            /** Format: int64 */
-            unknown: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description No date yet, with no file.
+             */
+            unannounced: number;
+            /**
+             * Format: int64
+             * @description Not out yet, with no file.
+             */
             upcoming: number;
             /** Format: int64 */
             wanted: number;
@@ -5188,7 +5215,6 @@ export interface components {
             /** Format: int64 */
             airs_at?: number | null;
             airs_time_known: boolean;
-            availability: components["schemas"]["Availability"];
             /**
              * Format: int64
              * @description Height of the best present file (upgrades), and the cutoff it must reach.
@@ -5206,9 +5232,11 @@ export interface components {
             /** @description `episode` or `movie`. */
             kind: string;
             number?: components["schemas"]["EpisodeNumber"] | null;
+            presence: components["schemas"]["Presence"];
             quality_profile?: string | null;
-            /** @description `missing`, `not_acquired` or `upgrade`. */
+            /** @description `absent`, `offline` or `upgrade`. */
             reason: string;
+            release: components["schemas"]["ReleaseState"];
             /** Format: int64 */
             series_id?: number | null;
             series_title?: string | null;
@@ -10182,7 +10210,7 @@ export interface operations {
                 library_id?: number | null;
                 /** @description Only this series (its episodes). */
                 series_id?: number | null;
-                /** @description `missing`, `not_acquired` or `upgrade`. */
+                /** @description `absent`, `offline` or `upgrade`. */
                 reason?: string | null;
                 /** @description `episode` or `movie`. */
                 kind?: string | null;

@@ -36,6 +36,7 @@ import { facts, orderingCode } from './detail/metadata'
 import { Neighbour, NoNeighbour } from './detail/Neighbour'
 import { Inspector } from './episode/Inspector'
 import { episodeView } from './series/episodeView'
+import { stateOf } from '../lib/wording'
 import styles from './EpisodePage.module.css'
 
 /** How many episodes "More from Season N" shows, starting around this one. */
@@ -112,7 +113,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const link = (other: Episode) => episodePath(seriesId, other.item_id, show.library_id)
   const played = e.watch?.played ?? false
   const resuming = (e.watch?.position_seconds ?? 0) > 0 && !played
-  const available = e.availability === 'available'
+  const available = e.presence === 'present'
   const presentFiles = e.files.filter((f) => f.status === 'present')
   const setPlayed = async () => {
     await api.setPlayed(e.item_id, !played)
@@ -129,9 +130,9 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const windowStart = Math.max(0, Math.min(here - 1, siblings.length - MORE_COUNT))
   const more = siblings.slice(windowStart, windowStart + MORE_COUNT)
   const watched = siblings.filter(
-    (other) => other.watch?.played && other.availability !== 'upcoming',
+    (other) => other.watch?.played && stateOf(other) !== 'upcoming',
   ).length
-  const airedCount = siblings.filter((other) => other.availability !== 'upcoming').length
+  const airedCount = siblings.filter((other) => stateOf(other) !== 'upcoming').length
   const moreTitle =
     season == null ? 'More episodes' : season === 0 ? 'More specials' : `More from Season ${season}`
 

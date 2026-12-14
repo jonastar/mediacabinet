@@ -1,6 +1,6 @@
 //! The catalog against the demo data: the behaviour the design mockups show.
 
-use cabinet_core::catalog::{self, Availability, EpisodeList, NumberStyle, ViewRef};
+use cabinet_core::catalog::{self, EpisodeList, NumberStyle, Presence, ReleaseState, ViewRef};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -55,9 +55,12 @@ async fn aired_order_matches_the_mockup() {
         (NumberStyle::Season, Some(1), Some(3))
     );
     assert!(third.is_filler && third.is_gap);
-    assert_eq!(list.entries[4].availability, Availability::Missing);
-    assert_eq!(list.entries[10].availability, Availability::Upcoming);
-    assert_eq!(list.entries[11].availability, Availability::Unknown);
+    assert_eq!(list.entries[4].presence, Presence::Offline);
+    assert_eq!(
+        (list.entries[10].presence, list.entries[10].release),
+        (Presence::Absent, ReleaseState::Upcoming)
+    );
+    assert_eq!(list.entries[11].release, ReleaseState::Unannounced);
     assert_eq!(list.entries[7].files.len(), 2, "two versions of Foxfire");
     assert_eq!(list.entries[9].statuses[0].status, "downloading");
 
@@ -65,9 +68,9 @@ async fn aired_order_matches_the_mockup() {
     assert_eq!(list.up_next, Some(5));
     assert_eq!(
         (
-            list.counts.available,
-            list.counts.missing,
-            list.counts.not_acquired,
+            list.counts.present,
+            list.counts.offline,
+            list.counts.absent,
             list.counts.wanted
         ),
         (7, 1, 2, 4)

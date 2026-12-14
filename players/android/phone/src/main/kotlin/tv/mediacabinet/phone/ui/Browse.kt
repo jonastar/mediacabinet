@@ -38,9 +38,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import tv.mediacabinet.core.Tokens
-import tv.mediacabinet.core.api.Availability
 import tv.mediacabinet.core.api.Episode
 import tv.mediacabinet.core.api.EpisodeList
+import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.SeriesDetail
 import tv.mediacabinet.core.episodeBadge
 import tv.mediacabinet.core.episodeLabel
@@ -230,7 +230,7 @@ fun SeriesScreen(model: AppModel, seriesId: Long, title: String) {
 private fun EpisodeRow(model: AppModel, episode: Episode, upNext: Boolean, seriesTitle: String) {
     val api = remember(model.account.server) { model.api() }
     // Missing files can't play; the rest aren't there to play yet.
-    val playable = episode.availability == Availability.Available
+    val playable = episode.presence == Presence.Present
     val watch = episode.watch
     Row(
         Modifier

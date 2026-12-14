@@ -1,7 +1,8 @@
 package tv.mediacabinet.core
 
-import tv.mediacabinet.core.api.Availability
 import tv.mediacabinet.core.api.Episode
+import tv.mediacabinet.core.api.Presence
+import tv.mediacabinet.core.api.ReleaseState
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
@@ -36,18 +37,21 @@ fun episodeBadge(episode: Episode, isUpNext: Boolean): Badge {
     if (isUpNext) {
         return Badge("Up next", Tone.Next)
     }
-    return when (episode.availability) {
-        Availability.Available -> when (episode.watch?.played) {
+    return when (episode.presence) {
+        Presence.Present -> when (episode.watch?.played) {
             true -> Badge("Watched", Tone.Watched)
             else -> Badge("Ready", Tone.Ready)
         }
-        Availability.Missing -> Badge("File offline", Tone.Missing)
-        Availability.NotAcquired -> when (val status = liveStatus(episode)) {
-            null -> Badge("Not in library", Tone.Neutral)
-            else -> Badge(status, Tone.Upcoming)
+        Presence.Offline -> Badge("File offline", Tone.Missing)
+        else -> when (episode.release) {
+            ReleaseState.Released -> when (val status = liveStatus(episode)) {
+                null -> Badge("Not in library", Tone.Neutral)
+                else -> Badge(status, Tone.Upcoming)
+            }
+            ReleaseState.Upcoming ->
+                Badge("Airs ${airShortDay(episode.airsAt ?: 0, episode.airsTimeKnown)}", Tone.Upcoming)
+            else -> Badge("Date TBA", Tone.Neutral)
         }
-        Availability.Upcoming -> Badge("Airs ${airShortDay(episode.airsAt ?: 0, episode.airsTimeKnown)}", Tone.Upcoming)
-        else -> Badge("Date TBA", Tone.Neutral)
     }
 }
 

@@ -78,7 +78,7 @@ pub struct EpisodesQuery {
     view: Option<String>,
 }
 
-/// A series' episodes in one ordering or playlist, with availability, files,
+/// A series' episodes in one ordering or playlist, with presence, release, files,
 /// watch state, gaps and up next.
 #[utoipa::path(
     get,

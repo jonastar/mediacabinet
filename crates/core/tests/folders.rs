@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use cabinet_core::catalog::{self, Availability, CatalogError, folders, movies};
+use cabinet_core::catalog::{self, CatalogError, Presence, folders, movies};
 use cabinet_core::library::{self, NewRoot, RootChanges};
 use cabinet_core::matcher::{MatchSettings, match_root};
 use cabinet_core::metadata::Provider;
@@ -135,7 +135,7 @@ async fn every_video_becomes_an_item_named_after_its_file() {
     assert_eq!(holiday.folders[0].path, "Holiday/2021");
     let year = lib.browse("/Holiday/2021/").await;
     assert_eq!(titles(&year), ["Beach day", "The.Matrix.1999.1080p"]);
-    assert_eq!(year.videos[0].summary.availability, Availability::Available);
+    assert_eq!(year.videos[0].summary.presence, Presence::Present);
 }
 
 #[tokio::test]
@@ -186,14 +186,14 @@ async fn a_deleted_file_is_counted_as_missing_and_comes_back() {
     assert_eq!(top.folders[0].missing, 1);
     let show = lib.browse("show").await;
     let missing = show.videos.iter().find(|v| v.summary.title == "a").unwrap();
-    assert_eq!(missing.summary.availability, Availability::Missing);
+    assert_eq!(missing.summary.presence, Presence::Offline);
     let id = missing.summary.id;
 
     fs::write(&gone, bytes).unwrap();
     lib.scan().await;
     let show = lib.browse("show").await;
     let back = show.videos.iter().find(|v| v.summary.id == id).unwrap();
-    assert_eq!(back.summary.availability, Availability::Available);
+    assert_eq!(back.summary.presence, Presence::Present);
     assert_eq!(show.videos.len(), 2);
 }
 

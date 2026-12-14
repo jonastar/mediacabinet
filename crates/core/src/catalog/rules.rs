@@ -1,101 +1,154 @@
-//! Derived state that depends on an ordering: gaps and up next. Availability,
-//! monitoring and wanted are SQL views (migration 0004), so every screen and the
-//! API share one definition.
+//! Derived state that depends on an ordering: gaps and up next. Presence,
+//! release and wanted are SQL views (`item_state`, `item_wanted`), so every
+//! screen and the API share one definition (docs/media-states.md).
 
 use serde::Serialize;
 use utoipa::ToSchema;
 
+/// Whether we have an episode or movie, from its linked files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum Availability {
+pub enum Presence {
     /// At least one linked file is present.
-    Available,
+    Present,
     /// Had a linked file; none present, and at least one is missing.
-    Missing,
-    /// No present or missing files, and it has aired.
-    NotAcquired,
-    /// Airs in the future.
-    Upcoming,
-    /// No air date.
-    Unknown,
+    Offline,
+    /// No present or missing linked files.
+    Absent,
 }
 
-impl Availability {
+/// Whether an episode or movie can exist yet, from its air or release date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReleaseState {
+    /// Aired or released.
+    Released,
+    /// Airs or comes out in the future.
+    Upcoming,
+    /// No date yet.
+    Unannounced,
+}
+
+impl Presence {
     /// From the `item_state` view's text.
-    pub fn parse(s: &str) -> Availability {
+    pub fn parse(s: &str) -> Presence {
         match s {
-            "available" => Availability::Available,
-            "missing" => Availability::Missing,
-            "not_acquired" => Availability::NotAcquired,
-            "upcoming" => Availability::Upcoming,
-            _ => Availability::Unknown,
+            "present" => Presence::Present,
+            "offline" => Presence::Offline,
+            _ => Presence::Absent,
+        }
+    }
+}
+
+impl ReleaseState {
+    /// From the `item_state` view's text.
+    pub fn parse(s: &str) -> ReleaseState {
+        match s {
+            "released" => ReleaseState::Released,
+            "upcoming" => ReleaseState::Upcoming,
+            _ => ReleaseState::Unannounced,
+        }
+    }
+}
+
+/// An episode's or movie's presence and release together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct State {
+    pub presence: Presence,
+    pub release: ReleaseState,
+}
+
+impl State {
+    pub fn parse(presence: &str, release: &str) -> State {
+        State {
+            presence: Presence::parse(presence),
+            release: ReleaseState::parse(release),
         }
     }
 
+    pub fn is_present(self) -> bool {
+        self.presence == Presence::Present
+    }
+
+    /// Should be here and isn't: offline, or absent though it's out.
     pub fn is_unavailable(self) -> bool {
-        matches!(self, Availability::Missing | Availability::NotAcquired)
+        match self.presence {
+            Presence::Present => false,
+            Presence::Offline => true,
+            Presence::Absent => self.release == ReleaseState::Released,
+        }
     }
 }
 
-/// For each entry, whether it's a gap: unavailable, with an available entry after
+/// For each entry, whether it's a gap: unavailable, with a present entry after
 /// it. Entries with `counts` false (specials) are never gaps and don't make
 /// earlier entries gaps either.
-pub fn gaps(entries: &[Availability], counts: &[bool]) -> Vec<bool> {
-    let mut later_available = false;
+pub fn gaps(entries: &[State], counts: &[bool]) -> Vec<bool> {
+    let mut later_present = false;
     let mut gaps = vec![false; entries.len()];
-    for (i, a) in entries.iter().enumerate().rev() {
+    for (i, s) in entries.iter().enumerate().rev() {
         if !counts.get(i).copied().unwrap_or(true) {
             continue;
         }
-        gaps[i] = a.is_unavailable() && later_available;
-        later_available |= *a == Availability::Available;
+        gaps[i] = s.is_unavailable() && later_present;
+        later_present |= s.is_present();
     }
     gaps
 }
 
-/// The first available entry the user hasn't finished.
-pub fn up_next(entries: &[(Availability, bool)]) -> Option<usize> {
+/// The first present entry the user hasn't finished.
+pub fn up_next(entries: &[(State, bool)]) -> Option<usize> {
     entries
         .iter()
-        .position(|(a, played)| *a == Availability::Available && !played)
+        .position(|(s, played)| s.is_present() && !played)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Availability::*;
     use super::*;
 
+    const HAVE: State = State {
+        presence: Presence::Present,
+        release: ReleaseState::Released,
+    };
+    const GONE: State = State {
+        presence: Presence::Offline,
+        release: ReleaseState::Released,
+    };
+    const NEVER: State = State {
+        presence: Presence::Absent,
+        release: ReleaseState::Released,
+    };
+    const SOON: State = State {
+        presence: Presence::Absent,
+        release: ReleaseState::Upcoming,
+    };
+
     #[test]
-    fn gaps_need_an_available_entry_after_them() {
-        let entries = [
-            Available,
-            NotAcquired,
-            Missing,
-            Available,
-            NotAcquired,
-            Upcoming,
-        ];
+    fn gaps_need_a_present_entry_after_them() {
+        let entries = [HAVE, NEVER, GONE, HAVE, NEVER, SOON];
         assert_eq!(
             gaps(&entries, &[true; 6]),
             [false, true, true, false, false, false]
         );
-        // An available special at the end doesn't turn missing episodes into gaps.
-        let with_special = [Available, NotAcquired, Available];
+        // A present special at the end doesn't turn absent episodes into gaps.
+        let with_special = [HAVE, NEVER, HAVE];
         assert_eq!(
             gaps(&with_special, &[true, true, false]),
             [false, false, false]
         );
+        // An early release (present, not aired yet) still counts as present.
+        let early = State {
+            presence: Presence::Present,
+            release: ReleaseState::Upcoming,
+        };
+        assert_eq!(gaps(&[NEVER, early], &[true; 2]), [true, false]);
     }
 
     #[test]
-    fn up_next_is_the_first_unplayed_available_entry() {
-        let entries = [
-            (Available, true),
-            (NotAcquired, false),
-            (Available, false),
-            (Available, false),
-        ];
+    fn up_next_is_the_first_unplayed_present_entry() {
+        let entries = [(HAVE, true), (NEVER, false), (HAVE, false), (HAVE, false)];
         assert_eq!(up_next(&entries), Some(2));
-        assert_eq!(up_next(&[(Available, true)]), None);
+        assert_eq!(up_next(&[(HAVE, true)]), None);
     }
 }

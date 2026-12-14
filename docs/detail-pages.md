@@ -19,7 +19,7 @@ The series, movie and episode pages share one header: `web/src/pages/detail/`. T
 - Colours are the app's tokens rather than the design's near-identical values, so these pages match the rest of the app and the brand.
 - Dates, numbers and language names are English like the wording (`core/locale.ts`), not a fixed `nb-NO`: the browser's English locale if it has one, otherwise `en-GB`.
 - Edit mode uses the Manage wording from `lib/wording.ts` for status chips.
-- "Unmatched" in Library health is "Not acquired", and "Wanted" is added: the API has no per-series count of unmatched files.
+- "Unmatched" in Library health is "Absent", and "Wanted" is added: the API has no per-series count of unmatched files.
 - "Added" isn't in the facts cards: the API doesn't expose it.
 - Add to playlist starts a new playlist from the selection, as playlists have no add-to-existing action yet.
 - The editor table has a Monitored column, and edit mode keeps the Monitoring, Metadata, Orderings and Location panels and Rescan files, none of which the design draws.

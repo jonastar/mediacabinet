@@ -136,6 +136,25 @@ async fn files_below_the_cutoff_are_wanted_as_upgrades() {
 }
 
 #[tokio::test]
+async fn profiles_have_their_cutoff_heights() {
+    let (_dir, pool) = db().await;
+    let profiles: Vec<(String, Option<i64>)> =
+        sqlx::query_as("SELECT name, cutoff_height FROM quality_profile ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        profiles,
+        vec![
+            ("Any".into(), None),
+            ("HD 720p".into(), Some(720)),
+            ("HD 1080p".into(), Some(1080)),
+            ("UHD 2160p".into(), Some(2160)),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_wanted_playlist_limits_wanted_episodes() {
     let dir = tempfile::tempdir().unwrap();
     let pool = cabinet_core::db::open(&dir.path().join("cabinet.db"))

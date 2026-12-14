@@ -32,7 +32,7 @@ Settles the stack and the build-blocking open questions in `media-cabinet-handof
 ## Wanted and quality
 
 - Availability, resolved monitoring and wanted are SQL views (`item_state`, `item_wanted`, migration 0004): one definition for every screen and the API. Gaps and up next depend on an ordering and stay in Rust (`catalog::rules`).
-- Quality profiles are ours but deliberately small: a resolution cutoff (`{"cutoff": "1080p"}`). Available files below it are wanted as upgrades; heights are compared with a 0.7 allowance so wide films (1920×800) count as 1080p. The \*arrs keep their own detailed profiles for choosing releases; `/wanted` reports our cutoff so they can map it.
+- Quality profiles are ours but deliberately small: a resolution cutoff (`quality_profile.cutoff_height`, null for none). Available files below it are wanted as upgrades; heights are compared with a 0.7 allowance so wide films (1920×800) count as 1080p. The \*arrs keep their own detailed profiles for choosing releases; `/wanted` reports our cutoff so they can map it.
 - Wanted can follow a playlist (e.g. no filler): a series' `wanted_playlist_id` limits wanted to that playlist's episodes. Monitoring stays per item.
 - `item.wanted` / `item.unwanted` events come from diffing `item_wanted` against `wanted_snapshot`, right after changes that affect it and every minute for changes time makes (episodes airing).
 

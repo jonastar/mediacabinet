@@ -182,7 +182,7 @@ Every step:
 
 Ordered so the small, contained steps go first and the ones that touch every app go together in the middle.
 
-- [ ] **A1. Quality profile cutoff column.** `cutoff_height`; `item_wanted` drops the `CASE`; profile API and Manage form. Small.
+- [x] **A1. Quality profile cutoff column.** `cutoff_height`; `item_wanted` drops the `CASE` (migration 0038). The API only shows profile names, so nothing else changed.
 - [ ] **A2. Monitoring per item.** `monitor.mode` on series rows, a row for every episode and movie, episode profiles dropped; adding a series and metadata refresh write rows for new episodes; the series endpoint takes a mode and rewrites episodes; `item_state` reads rows directly. Series Manage panel gets the mode. Tests: future mode on refresh, mode switches, single-episode changes, migration keeps today's resolved values. Updates `decisions.md` and `CLAUDE.md`.
 - [ ] **A3. Presence and release.** `item_state` and `item_wanted` with `presence` and `release`; `Availability` splits in Rust; wanted reasons `absent`, `offline`, `upgrade`; API; web `wording.ts` and the pages using availability; Android `Wording.kt` and screens; the TV app. The step with the most client changes, so it goes before more player work.
 - [ ] **A4. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.

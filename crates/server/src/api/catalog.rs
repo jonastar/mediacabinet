@@ -134,19 +134,19 @@ pub async fn set_series_view(
 
 #[derive(Deserialize, ToSchema)]
 pub struct SetMonitor {
-    /// `null` inherits from the parent (an episode from its series).
-    monitored: Option<bool>,
+    monitored: bool,
 }
 
-/// Sets whether a series or episode is monitored. Emits `item.wanted` and
-/// `item.unwanted` for episodes whose wanted state changes.
+/// Sets whether an episode or movie is monitored; a series has a mode instead
+/// (`PUT /items/{id}/monitoring`). Emits `item.wanted` or `item.unwanted` if its
+/// wanted state changes.
 #[utoipa::path(
     put,
     path = "/items/{id}/monitor",
     tag = "catalog",
     params(("id" = i64, Path)),
     request_body = SetMonitor,
-    responses((status = 204), (status = 404, body = ErrorBody))
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
 )]
 pub async fn set_item_monitor(
     State(state): State<AppState>,

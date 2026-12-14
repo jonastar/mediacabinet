@@ -113,7 +113,7 @@ Real API, seeded data. Seeing and testing the design early.
 ## Phase 5 — Derived state
 
 - [x] Availability per item (available, missing, not acquired, upcoming, unknown)
-- [x] Monitor inheritance (series → episode) and quality profiles
+- [x] Monitor inheritance (series → episode) and quality profiles; since replaced by per-episode monitoring and a series mode (`docs/media-states.md`)
 - [x] Wanted: monitored and not available, or below cutoff; `item.wanted` and `item.unwanted` events
 - [x] Gaps within an ordering or playlist
 - [x] Next airing, in the user's time zone

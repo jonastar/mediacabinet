@@ -65,6 +65,13 @@ pub async fn seed(pool: &SqlitePool, media_dir: &Path, now: i64) -> Result<(), D
         other_show(&mut s, tv, show).await?;
     }
     people(&mut tx).await?;
+    // Every series monitors all its episodes but specials.
+    let series: Vec<i64> = sqlx::query_scalar("SELECT item_id FROM series")
+        .fetch_all(&mut *tx)
+        .await?;
+    for id in series {
+        crate::wanted::monitor_new_episodes(&mut tx, id).await?;
+    }
     // Start the wanted snapshot from the seeded state, as a real library would be
     // after its first scans.
     crate::wanted::sync_events(&mut tx).await?;
@@ -326,8 +333,8 @@ impl Seeder<'_> {
             .await?;
         self.external_id(id, "tmdb", tmdb, true).await?;
         sqlx::query(
-            "INSERT INTO monitor (item_id, monitored, quality_profile_id)
-             VALUES (?, 1, (SELECT id FROM quality_profile WHERE name = 'HD 1080p'))",
+            "INSERT INTO monitor (item_id, mode, quality_profile_id)
+             VALUES (?, 'all', (SELECT id FROM quality_profile WHERE name = 'HD 1080p'))",
         )
         .bind(id)
         .execute(&mut *self.conn)

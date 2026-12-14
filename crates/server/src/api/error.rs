@@ -58,7 +58,9 @@ impl From<CatalogError> for ApiError {
     fn from(err: CatalogError) -> Self {
         match err {
             CatalogError::NotFound => ApiError::NotFound,
-            CatalogError::InvalidView(_) => ApiError::BadRequest(err.to_string()),
+            CatalogError::InvalidView(_) | CatalogError::Invalid(_) => {
+                ApiError::BadRequest(err.to_string())
+            }
             CatalogError::Db(e) => ApiError::Internal(e.to_string()),
         }
     }

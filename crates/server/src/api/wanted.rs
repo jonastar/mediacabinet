@@ -109,7 +109,10 @@ pub async fn clear_status(
 /// Monitoring settings. Leave a field out to keep it; send null to clear it.
 #[derive(Deserialize, ToSchema)]
 pub struct Monitoring {
-    /// A quality profile ID, or null for none.
+    /// Series only: which episodes it monitors. Changing it sets every episode
+    /// again, replacing changes made to single episodes.
+    mode: Option<wanted::MonitorMode>,
+    /// Series and movies: a quality profile ID, or null for none.
     #[schema(value_type = Option<i64>)]
     #[serde(default, deserialize_with = "present")]
     quality_profile_id: Option<Option<i64>>,
@@ -128,7 +131,8 @@ where
     Option::<T>::deserialize(d).map(Some)
 }
 
-/// Sets a series' or movie's quality profile, and what a series' wanted follows.
+/// Sets a series' mode, a series' or movie's quality profile, and what a series'
+/// wanted follows.
 #[utoipa::path(
     put,
     path = "/items/{id}/monitoring",
@@ -154,7 +158,7 @@ pub async fn set_monitoring(
             }
         },
     };
-    wanted::set_monitoring(&state.db, id, body.quality_profile_id, playlist).await?;
+    wanted::set_monitoring(&state.db, id, body.mode, body.quality_profile_id, playlist).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

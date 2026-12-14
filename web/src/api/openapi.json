@@ -2462,7 +2462,7 @@
         "tags": [
           "catalog"
         ],
-        "summary": "Sets whether a series or episode is monitored. Emits `item.wanted` and\n`item.unwanted` for episodes whose wanted state changes.",
+        "summary": "Sets whether an episode or movie is monitored; a series has a mode instead\n(`PUT /items/{id}/monitoring`). Emits `item.wanted` or `item.unwanted` if its\nwanted state changes.",
         "operationId": "set_item_monitor",
         "parameters": [
           {
@@ -2487,6 +2487,15 @@
         },
         "responses": {
           "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "content": {
               "application/json": {
@@ -2504,7 +2513,7 @@
         "tags": [
           "wanted"
         ],
-        "summary": "Sets a series' or movie's quality profile, and what a series' wanted follows.",
+        "summary": "Sets a series' mode, a series' or movie's quality profile, and what a series'\nwanted follows.",
         "operationId": "set_monitoring",
         "parameters": [
           {
@@ -10082,6 +10091,15 @@
           "transcode"
         ]
       },
+      "MonitorMode": {
+        "type": "string",
+        "description": "What a series monitors: the rule for its episodes (docs/media-states.md).",
+        "enum": [
+          "none",
+          "all",
+          "future"
+        ]
+      },
       "MonitorPage": {
         "type": "object",
         "required": [
@@ -10118,13 +10136,24 @@
         "type": "object",
         "description": "Monitoring settings. Leave a field out to keep it; send null to clear it.",
         "properties": {
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MonitorMode",
+                "description": "Series only: which episodes it monitors. Changing it sets every episode\nagain, replacing changes made to single episodes."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "quality_profile_id": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "A quality profile ID, or null for none."
+            "description": "Series and movies: a quality profile ID, or null for none."
           },
           "wanted_follows": {
             "type": [
@@ -12747,7 +12776,7 @@
             "type": "object",
             "required": [
               "external_ids",
-              "monitored",
+              "monitor_mode",
               "quality_profiles",
               "views",
               "locations",
@@ -12780,9 +12809,9 @@
                 ],
                 "description": "The view filenames are numbered in, if set; otherwise the default first."
               },
-              "monitored": {
-                "type": "boolean",
-                "description": "The series' own setting; episodes inherit it unless set themselves."
+              "monitor_mode": {
+                "$ref": "#/components/schemas/MonitorMode",
+                "description": "Which episodes it monitors; changing it sets every episode again."
               },
               "overview": {
                 "type": [
@@ -13104,13 +13133,12 @@
       },
       "SetMonitor": {
         "type": "object",
+        "required": [
+          "monitored"
+        ],
         "properties": {
           "monitored": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "`null` inherits from the parent (an episode from its series)."
+            "type": "boolean"
           }
         }
       },

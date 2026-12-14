@@ -138,7 +138,6 @@ export function SeriesPage({ id }: { id: number }) {
   // The view the user picked on this page; until then, their saved one.
   const [pickedView, setPickedView] = useState<string | null>(null)
   const [pendingMonitor, setPendingMonitor] = useState(new Map<number, boolean>())
-  const [seriesMonitorPending, setSeriesMonitorPending] = useState(false)
   const [editing, setEditing] = useState(false)
   const [fixingMatch, setFixingMatch] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -213,18 +212,6 @@ export function SeriesPage({ id }: { id: number }) {
         next.delete(itemId)
         return next
       })
-    }
-  }
-
-  const toggleSeriesMonitor = async () => {
-    setSeriesMonitorPending(true)
-    try {
-      await api.setMonitored(id, !s.monitored)
-      await Promise.all([series.reload(), episodes.reload()])
-    } catch (err) {
-      setNotice(`Couldn't change monitoring: ${(err as Error).message}`)
-    } finally {
-      setSeriesMonitorPending(false)
     }
   }
 
@@ -463,13 +450,7 @@ export function SeriesPage({ id }: { id: number }) {
             </section>
           )}
           {manage && (
-            <ManagePanels
-              series={s}
-              monitorPending={seriesMonitorPending}
-              onToggleMonitor={toggleSeriesMonitor}
-              onChanged={reloadAll}
-              onNewPlaylist={() => setEditor({})}
-            />
+            <ManagePanels series={s} onChanged={reloadAll} onNewPlaylist={() => setEditor({})} />
           )}
           {editor && (
             <PlaylistEditor

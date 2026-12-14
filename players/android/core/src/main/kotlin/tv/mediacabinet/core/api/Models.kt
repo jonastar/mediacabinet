@@ -1222,6 +1222,17 @@ value class Mode(val value: String) {
     }
 }
 
+/** What a series monitors: the rule for its episodes (docs/media-states.md). */
+@Serializable
+@JvmInline
+value class MonitorMode(val value: String) {
+    companion object {
+        val None = MonitorMode("none")
+        val All = MonitorMode("all")
+        val Future = MonitorMode("future")
+    }
+}
+
 @Serializable
 data class MonitorPage(
     val cpus: Long,
@@ -1234,7 +1245,12 @@ data class MonitorPage(
 /** Monitoring settings. Leave a field out to keep it; send null to clear it. */
 @Serializable
 data class Monitoring(
-    /** A quality profile ID, or null for none. */
+    /**
+     * Series only: which episodes it monitors. Changing it sets every episode
+     * again, replacing changes made to single episodes.
+     */
+    val mode: MonitorMode? = null,
+    /** Series and movies: a quality profile ID, or null for none. */
     @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
     /** Series only: `playlist:<id>` that wanted follows, or null for all episodes. */
     @SerialName("wanted_follows") val wantedFollows: String? = null,
@@ -2215,8 +2231,8 @@ data class SeriesDetail(
     @SerialName("locked_fields") val lockedFields: List<String> = emptyList(),
     /** The view filenames are numbered in, if set; otherwise the default first. */
     @SerialName("match_view") val matchView: String? = null,
-    /** The series' own setting; episodes inherit it unless set themselves. */
-    val monitored: Boolean = false,
+    /** Which episodes it monitors; changing it sets every episode again. */
+    @SerialName("monitor_mode") val monitorMode: MonitorMode,
     val overview: String? = null,
     @SerialName("primary_provider") val primaryProvider: String? = null,
     @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
@@ -2330,8 +2346,7 @@ data class ServerSettingsChanges(
 
 @Serializable
 data class SetMonitor(
-    /** `null` inherits from the parent (an episode from its series). */
-    val monitored: Boolean? = null,
+    val monitored: Boolean = false,
 )
 
 @Serializable

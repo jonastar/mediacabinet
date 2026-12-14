@@ -147,7 +147,7 @@ async fn shared_playlists_need_an_admin() {
     ));
 
     // Wanted follows the playlist, so changing its rules changes what's wanted.
-    cabinet_core::wanted::set_monitoring(&pool, kitsune, None, Some(Some(no_filler.id)))
+    cabinet_core::wanted::set_monitoring(&pool, kitsune, None, None, Some(Some(no_filler.id)))
         .await
         .unwrap();
     let wanted = || async {

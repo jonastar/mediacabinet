@@ -622,6 +622,8 @@ async fn sync_series(
     }
 
     sync_orderings(tx, series, data, &item_of).await?;
+    // After orderings, so specials are known.
+    crate::wanted::monitor_new_episodes(tx, series).await?;
 
     sqlx::query("UPDATE item SET refreshed_at = unixepoch(), refresh_error = NULL WHERE id = ?")
         .bind(series)

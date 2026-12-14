@@ -140,7 +140,7 @@ async fn unmonitoring_an_episode_lowers_wanted_and_emits_an_event() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    catalog::set_monitored(&pool, mountain_road, Some(false))
+    catalog::set_monitored(&pool, mountain_road, false)
         .await
         .unwrap();
 

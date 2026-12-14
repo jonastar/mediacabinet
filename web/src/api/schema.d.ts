@@ -966,8 +966,9 @@ export interface paths {
         };
         get?: never;
         /**
-         * Sets whether a series or episode is monitored. Emits `item.wanted` and
-         *     `item.unwanted` for episodes whose wanted state changes.
+         * Sets whether an episode or movie is monitored; a series has a mode instead
+         *     (`PUT /items/{id}/monitoring`). Emits `item.wanted` or `item.unwanted` if its
+         *     wanted state changes.
          */
         put: operations["set_item_monitor"];
         post?: never;
@@ -985,7 +986,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sets a series' or movie's quality profile, and what a series' wanted follows. */
+        /**
+         * Sets a series' mode, a series' or movie's quality profile, and what a series'
+         *     wanted follows.
+         */
         put: operations["set_monitoring"];
         post?: never;
         delete?: never;
@@ -3549,6 +3553,11 @@ export interface components {
         };
         /** @enum {string} */
         Mode: "direct" | "remux" | "transcode";
+        /**
+         * @description What a series monitors: the rule for its episodes (docs/media-states.md).
+         * @enum {string}
+         */
+        MonitorMode: "none" | "all" | "future";
         MonitorPage: {
             cpus: number;
             /** Format: int64 */
@@ -3560,9 +3569,10 @@ export interface components {
         };
         /** @description Monitoring settings. Leave a field out to keep it; send null to clear it. */
         Monitoring: {
+            mode?: components["schemas"]["MonitorMode"] | null;
             /**
              * Format: int64
-             * @description A quality profile ID, or null for none.
+             * @description Series and movies: a quality profile ID, or null for none.
              */
             quality_profile_id?: number | null;
             /** @description Series only: `playlist:<id>` that wanted follows, or null for all episodes. */
@@ -4409,8 +4419,8 @@ export interface components {
             locked_fields: string[];
             /** @description The view filenames are numbered in, if set; otherwise the default first. */
             match_view?: string | null;
-            /** @description The series' own setting; episodes inherit it unless set themselves. */
-            monitored: boolean;
+            /** @description Which episodes it monitors; changing it sets every episode again. */
+            monitor_mode: components["schemas"]["MonitorMode"];
             overview?: string | null;
             primary_provider?: string | null;
             /** Format: int64 */
@@ -4528,8 +4538,7 @@ export interface components {
             trickplay?: boolean | null;
         };
         SetMonitor: {
-            /** @description `null` inherits from the parent (an episode from its series). */
-            monitored?: boolean | null;
+            monitored: boolean;
         };
         SetPlayed: {
             /** @description For a series: only these of its episodes. */
@@ -7101,6 +7110,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
             404: {
                 headers: {

@@ -288,31 +288,32 @@ pub async fn add(
         _ => return Err(ItemError::Invalid("kind is series or movie".into())),
     };
     let mut tx = crate::db::begin_write(pool).await?;
+    // A movie's flag is its own; a series' is its mode, `all` or `none`.
+    let own = (kind == "movie").then_some(monitored);
     sqlx::query(
         "INSERT INTO monitor (item_id, monitored, quality_profile_id) VALUES (?1, ?2, ?3)
-         ON CONFLICT (item_id) DO UPDATE SET monitored = ?2, quality_profile_id = coalesce(?3, quality_profile_id)",
+         ON CONFLICT (item_id) DO UPDATE SET
+             monitored = ?2, quality_profile_id = coalesce(?3, quality_profile_id)",
     )
     .bind(report.item_id)
-    .bind(monitored)
+    .bind(own)
     .bind(quality_profile_id)
     .execute(&mut *tx)
     .await
     .map_err(|e| match &e {
-        sqlx::Error::Database(d) if d.is_foreign_key_violation() => ItemError::Invalid("No such quality profile.".into()),
+        sqlx::Error::Database(d) if d.is_foreign_key_violation() => {
+            ItemError::Invalid("No such quality profile.".into())
+        }
         _ => e.into(),
     })?;
-    // Like the *arrs, specials aren't monitored unless someone asks: many are
-    // minisodes and extras. Only on first add, so later choices stay.
-    if kind == "series" && report.created && monitored {
-        sqlx::query(
-            "INSERT OR IGNORE INTO monitor (item_id, monitored)
-             SELECT oe.item_id, 0 FROM ordering_entry oe
-             JOIN ordering o ON o.id = oe.ordering_id AND o.is_default AND o.series_id = ?
-             JOIN ordering_season os ON os.id = oe.ordering_season_id AND os.number = 0",
-        )
-        .bind(report.item_id)
-        .execute(&mut *tx)
-        .await?;
+    if kind == "series" {
+        // Episodes are set again only when the mode changes, so choices made for
+        // single episodes survive adding the series a second time.
+        let mut mode = crate::wanted::MonitorMode::None;
+        if monitored {
+            mode = crate::wanted::MonitorMode::All;
+        }
+        crate::wanted::set_series_mode(&mut tx, report.item_id, mode).await?;
     }
     crate::wanted::sync_events(&mut tx).await?;
     tx.commit().await?;

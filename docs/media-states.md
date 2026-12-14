@@ -51,7 +51,7 @@ What uses phase: Wanted shows it per row and can hide items in progress; Manage 
 
 ### Monitoring
 
-Monitoring is stored per episode and movie, not inherited: `monitor` has a row for every episode and movie, with `monitored` 0 or 1. What's monitored is a plain read of that table. Even the largest series is about a thousand rows.
+Monitoring is stored per episode and movie, not inherited: `monitor` has a row for every episode, with `monitored` 0 or 1, and for movies that were ever monitored (no row is not monitored). What's monitored is a plain read of that table. Even the largest series is about a thousand rows.
 
 - **Movie**: its own row, monitored or not, plus its quality profile.
 - **Episode**: its own row, monitored or not. No quality profile; it uses its series'.
@@ -151,7 +151,7 @@ Kept as they are, on purpose:
 ## What changes
 
 - **Migrations** (one per step of the plan, converting existing databases, not resetting them): `monitor.mode` (series rows); a row for every episode, filled from today's inherited value, and episode rows' `quality_profile_id` cleared; `media_file.rejected_at`, `rejected_reason`; `item_status.phase`; the cleanups above; new tables for requests (and the people on them) and flags (and their reports). `item_state` and `item_wanted` are recreated with `presence` and `release` in place of `availability`.
-- **Docs**: `decisions.md` (resolved monitoring stops being a view), `library-management.md` (Changing over), and the derived-state line in `CLAUDE.md`.
+- **Docs**: `decisions.md` (resolved monitoring stops being a view; done in A2) and `library-management.md` (Changing over).
 - **Rust**: `catalog::rules::Availability` splits into `Presence` and `Release`; gaps use presence and release. Metadata refresh and adding a series write monitor rows for new episodes; the series monitoring endpoint applies the mode.
 - **API** (breaking, allowed before the stable release): `availability` is replaced by `presence` and `release` on episodes, movies and wanted rows; wanted reasons are renamed and gain `replace`; the series monitoring endpoint takes a mode. Web, Android (`Wording.kt`, models through `pnpm api:types`) and the TV app change in the same commit.
 - **API, cleanup**: roots take `read_only` and libraries `new_items_root_id` (`write_policy`, `is_import_target` and `force` go); layouts are two nullable parts; users have `role`; quality profiles have `cutoff`. Matcher, scan, organise, import and auth code follow the new columns.
@@ -183,7 +183,7 @@ Every step:
 Ordered so the small, contained steps go first and the ones that touch every app go together in the middle.
 
 - [x] **A1. Quality profile cutoff column.** `cutoff_height`; `item_wanted` drops the `CASE` (migration 0038). The API only shows profile names, so nothing else changed.
-- [ ] **A2. Monitoring per item.** `monitor.mode` on series rows, a row for every episode and movie, episode profiles dropped; adding a series and metadata refresh write rows for new episodes; the series endpoint takes a mode and rewrites episodes; `item_state` reads rows directly. Series Manage panel gets the mode. Tests: future mode on refresh, mode switches, single-episode changes, migration keeps today's resolved values. Updates `decisions.md` and `CLAUDE.md`.
+- [x] **A2. Monitoring per item.** Migration 0039: `monitor.mode` on series rows, a row for every episode with its inherited value, episode profiles dropped; metadata import gives new episodes a row from the mode (`wanted::monitor_new_episodes`); the mode endpoint sets every episode when it changes; the series Manage panel has a Monitor choice.
 - [ ] **A3. Presence and release.** `item_state` and `item_wanted` with `presence` and `release`; `Availability` splits in Rust; wanted reasons `absent`, `offline`, `upgrade`; API; web `wording.ts` and the pages using availability; Android `Wording.kt` and screens; the TV app. The step with the most client changes, so it goes before more player work.
 - [ ] **A4. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.
 - [ ] **A5. Users and settings.** `app_user.role`; `auth_setting` merged into `server_setting`; `ignored_folder` made `STRICT`. Auth checks, users API and pages, and whatever the players read from the signed-in user.

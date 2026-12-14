@@ -10,6 +10,9 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- A series monitors all episodes, only those yet to air, or nothing (Monitor in the series' Manage panel). Changing it resets the episodes' own choices; specials are left out. Existing series keep what they monitored.
+- API: a series' monitoring is `mode` in `PUT /items/{id}/monitoring` and `monitor_mode` on the series; `PUT /items/{id}/monitor` is for episodes and movies only and no longer takes null. Episodes have no quality profile of their own.
+
 ## 2026.2.0 (2026-12-13)
 
 - Preview frames while scrubbing: hovering or dragging the timeline shows a picture of that point. A new Preview frames task makes them, about 2 to 3 MB per hour of video; turn it off in Manage → General.

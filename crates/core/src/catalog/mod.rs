@@ -32,6 +32,8 @@ pub enum CatalogError {
     NotFound,
     #[error("invalid view {0:?}; expected ordering:<id> or playlist:<id> of this series")]
     InvalidView(String),
+    #[error("{0}")]
+    Invalid(String),
     #[error(transparent)]
     Db(#[from] sqlx::Error),
 }
@@ -200,8 +202,8 @@ pub struct SeriesDetail {
     pub overview: Option<String>,
     pub primary_provider: Option<String>,
     pub external_ids: Vec<ExternalId>,
-    /// The series' own setting; episodes inherit it unless set themselves.
-    pub monitored: bool,
+    /// Which episodes it monitors; changing it sets every episode again.
+    pub monitor_mode: crate::wanted::MonitorMode,
     pub quality_profile_id: Option<i64>,
     pub quality_profiles: Vec<QualityProfile>,
     pub views: Vec<View>,
@@ -442,7 +444,7 @@ struct SeriesRow {
     overview: Option<String>,
     series_status: Option<String>,
     primary_provider: Option<String>,
-    monitored: Option<bool>,
+    monitor_mode: Option<String>,
     quality_profile_id: Option<i64>,
     metadata_locked: String,
     match_ordering_id: Option<i64>,
@@ -500,7 +502,7 @@ impl Loaded {
     ) -> Result<Loaded, CatalogError> {
         let series: SeriesRow = sqlx::query_as(
             "SELECT i.id, i.library_id, i.title, i.year, i.overview, s.status AS series_status,
-                    i.primary_provider, m.monitored, m.quality_profile_id, i.metadata_locked,
+                    i.primary_provider, m.mode AS monitor_mode, m.quality_profile_id, i.metadata_locked,
                     s.match_ordering_id, s.wanted_playlist_id, i.refreshed_at, i.refresh_error
              FROM series s JOIN item i ON i.id = s.item_id
              LEFT JOIN monitor m ON m.item_id = i.id
@@ -1007,7 +1009,12 @@ pub async fn series_detail(
         overview: loaded.series.overview.clone(),
         primary_provider: loaded.series.primary_provider.clone(),
         external_ids,
-        monitored: loaded.series.monitored.unwrap_or(false),
+        monitor_mode: loaded
+            .series
+            .monitor_mode
+            .as_deref()
+            .and_then(crate::wanted::MonitorMode::parse)
+            .unwrap_or(crate::wanted::MonitorMode::None),
         quality_profile_id: loaded.series.quality_profile_id,
         quality_profiles: quality_profiles
             .into_iter()
@@ -1402,20 +1409,24 @@ pub async fn set_view(
     Ok(())
 }
 
-/// Sets an item's own monitored flag (`None` inherits from the parent), and emits
-/// `item.wanted` / `item.unwanted` for every item whose wanted state changes.
+/// Sets whether an episode or movie is monitored, and emits `item.wanted` /
+/// `item.unwanted` if its wanted state changes. A series has a mode instead
+/// (`wanted::set_monitoring`).
 pub async fn set_monitored(
     pool: &SqlitePool,
     item_id: i64,
-    monitored: Option<bool>,
+    monitored: bool,
 ) -> Result<(), CatalogError> {
     let mut tx = crate::db::begin_write(pool).await?;
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM item WHERE id = ?)")
+    let kind: String = sqlx::query_scalar("SELECT kind FROM item WHERE id = ?")
         .bind(item_id)
-        .fetch_one(&mut *tx)
-        .await?;
-    if !exists {
-        return Err(CatalogError::NotFound);
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(CatalogError::NotFound)?;
+    if kind == "series" {
+        return Err(CatalogError::Invalid(
+            "A series is monitored by its mode.".into(),
+        ));
     }
     sqlx::query(
         "INSERT INTO monitor (item_id, monitored) VALUES (?, ?)

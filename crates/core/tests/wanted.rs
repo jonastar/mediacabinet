@@ -2,7 +2,7 @@
 //! wanted list, the calendar and custom status.
 
 use cabinet_core::catalog;
-use cabinet_core::wanted::{self, StatusUpdate, WantedFilter};
+use cabinet_core::wanted::{self, MonitorMode, StatusUpdate, WantedFilter};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -27,6 +27,22 @@ async fn state(pool: &SqlitePool, item: i64) -> (String, bool, Option<String>) {
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+/// Sets the series' mode, which sets its episodes, without wanted events.
+async fn mode(pool: &SqlitePool, series: i64, mode: MonitorMode) {
+    let mut conn = pool.acquire().await.unwrap();
+    wanted::set_series_mode(&mut conn, series, mode)
+        .await
+        .unwrap();
+}
+
+async fn monitored(pool: &SqlitePool, item: i64) -> bool {
+    sqlx::query_scalar("SELECT monitored FROM item_state WHERE item_id = ?")
+        .bind(item)
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 /// A series (1) with episodes 2–7, one root, and files for some of them.
@@ -74,7 +90,7 @@ async fn availability_follows_the_spec() {
 }
 
 #[tokio::test]
-async fn monitoring_inherits_and_wanted_needs_it() {
+async fn monitoring_is_per_episode_and_wanted_needs_it() {
     let (_dir, pool) = db().await;
     library(&pool).await;
     assert_eq!(
@@ -83,20 +99,17 @@ async fn monitoring_inherits_and_wanted_needs_it() {
         "unmonitored by default"
     );
 
-    exec(
-        &pool,
-        "INSERT INTO monitor (item_id, monitored) VALUES (1, 1), (3, 0)",
-    )
-    .await;
+    mode(&pool, 1, MonitorMode::All).await;
+    catalog::set_monitored(&pool, 3, false).await.unwrap();
     assert_eq!(
         state(&pool, 4).await.2.as_deref(),
         Some("not_acquired"),
-        "inherits the series'"
+        "set by the series' mode"
     );
     assert_eq!(
         state(&pool, 3).await,
         ("missing".into(), false, None),
-        "its own setting wins"
+        "changed on its own"
     );
     assert_eq!(state(&pool, 5).await.2, None, "upcoming isn't wanted yet");
     assert_eq!(state(&pool, 6).await.2, None, "nor is an unknown date");
@@ -105,16 +118,87 @@ async fn monitoring_inherits_and_wanted_needs_it() {
         None,
         "no profile: any file will do"
     );
+    assert!(
+        catalog::set_monitored(&pool, 1, true).await.is_err(),
+        "a series has a mode"
+    );
+}
+
+#[tokio::test]
+async fn series_modes_set_their_episodes() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    let all = [2, 3, 4, 5, 6, 7];
+    let states = |pool: SqlitePool| async move {
+        let mut out = Vec::new();
+        for item in all {
+            out.push(monitored(&pool, item).await);
+        }
+        out
+    };
+
+    mode(&pool, 1, MonitorMode::Future).await;
+    assert_eq!(
+        states(pool.clone()).await,
+        [false, false, false, true, true, false],
+        "next year's and the undated one"
+    );
+
+    mode(&pool, 1, MonitorMode::All).await;
+    catalog::set_monitored(&pool, 4, false).await.unwrap();
+    mode(&pool, 1, MonitorMode::All).await;
+    assert!(
+        !monitored(&pool, 4).await,
+        "the same mode again changes nothing"
+    );
+
+    mode(&pool, 1, MonitorMode::None).await;
+    assert_eq!(states(pool.clone()).await, [false; 6]);
+    mode(&pool, 1, MonitorMode::All).await;
+    assert_eq!(
+        states(pool.clone()).await,
+        [true; 6],
+        "a new mode replaces single changes"
+    );
+}
+
+#[tokio::test]
+async fn new_episodes_follow_the_mode_and_specials_never_do() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    mode(&pool, 1, MonitorMode::Future).await;
+    exec(
+        &pool,
+        "INSERT INTO item (id, parent_id, library_id, kind, title, airs_at) VALUES
+             (8, 1, 1, 'episode', 'aired, added late', 1000),
+             (9, 1, 1, 'episode', 'announced', unixepoch() + 86400),
+             (10, 1, 1, 'episode', 'special', unixepoch() + 86400);
+         INSERT INTO ordering (id, series_id, name, kind, source, is_default)
+             VALUES (1, 1, 'Aired', 'aired', 'tmdb', 1);
+         INSERT INTO ordering_season (id, ordering_id, number) VALUES (1, 1, 0);
+         INSERT INTO ordering_entry (ordering_id, position, item_id, ordering_season_id, episode_number)
+             VALUES (1, 0, 10, 1, 1);
+         UPDATE monitor SET monitored = 1 WHERE item_id = 2;",
+    )
+    .await;
+    let mut conn = pool.acquire().await.unwrap();
+    wanted::monitor_new_episodes(&mut conn, 1).await.unwrap();
+    drop(conn);
+    assert!(!monitored(&pool, 8).await, "aired before it was added");
+    assert!(monitored(&pool, 9).await);
+    assert!(!monitored(&pool, 10).await, "a special");
+    assert!(monitored(&pool, 2).await, "existing rows are left alone");
 }
 
 #[tokio::test]
 async fn files_below_the_cutoff_are_wanted_as_upgrades() {
     let (_dir, pool) = db().await;
     library(&pool).await;
+    mode(&pool, 1, MonitorMode::All).await;
     exec(
         &pool,
-        "INSERT INTO monitor (item_id, monitored, quality_profile_id)
-         VALUES (1, 1, (SELECT id FROM quality_profile WHERE name = 'HD 1080p'))",
+        "UPDATE monitor SET quality_profile_id = (SELECT id FROM quality_profile WHERE name = 'HD 1080p')
+         WHERE item_id = 1",
     )
     .await;
     assert_eq!(
@@ -131,7 +215,7 @@ async fn files_below_the_cutoff_are_wanted_as_upgrades() {
     .await;
     assert_eq!(state(&pool, 2).await.2, None);
 
-    exec(&pool, "UPDATE monitor SET quality_profile_id = (SELECT id FROM quality_profile WHERE name = 'UHD 2160p')").await;
+    exec(&pool, "UPDATE monitor SET quality_profile_id = (SELECT id FROM quality_profile WHERE name = 'UHD 2160p') WHERE item_id = 1").await;
     assert_eq!(state(&pool, 2).await.2.as_deref(), Some("upgrade"));
 }
 
@@ -189,7 +273,7 @@ async fn a_wanted_playlist_limits_wanted_episodes() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    wanted::set_monitoring(&pool, kitsune, None, Some(Some(no_filler)))
+    wanted::set_monitoring(&pool, kitsune, None, None, Some(Some(no_filler)))
         .await
         .unwrap();
     assert_eq!(
@@ -209,11 +293,7 @@ async fn a_wanted_playlist_limits_wanted_episodes() {
 async fn events_follow_changes_including_time() {
     let (_dir, pool) = db().await;
     library(&pool).await;
-    exec(
-        &pool,
-        "INSERT INTO monitor (item_id, monitored) VALUES (1, 1)",
-    )
-    .await;
+    mode(&pool, 1, MonitorMode::All).await;
     assert_eq!(wanted::sync(&pool).await.unwrap(), (3, 0), "3, 4 and 7");
     assert_eq!(
         wanted::sync(&pool).await.unwrap(),
@@ -243,11 +323,7 @@ async fn events_follow_changes_including_time() {
 async fn the_wanted_list_filters_and_pages() {
     let (_dir, pool) = db().await;
     library(&pool).await;
-    exec(
-        &pool,
-        "INSERT INTO monitor (item_id, monitored) VALUES (1, 1)",
-    )
-    .await;
+    mode(&pool, 1, MonitorMode::All).await;
     let now = catalog::now();
     let all = wanted::list(&pool, &WantedFilter::default(), now)
         .await
@@ -307,11 +383,7 @@ async fn calendar_and_status() {
     wanted::set_status(&pool, 4, "sonarr", &update)
         .await
         .unwrap();
-    exec(
-        &pool,
-        "INSERT INTO monitor (item_id, monitored) VALUES (1, 1)",
-    )
-    .await;
+    mode(&pool, 1, MonitorMode::All).await;
     let list = wanted::list(&pool, &WantedFilter::default(), now)
         .await
         .unwrap();

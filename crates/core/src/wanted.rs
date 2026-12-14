@@ -400,11 +400,118 @@ pub async fn clear_status(pool: &SqlitePool, item: i64, source: &str) -> Result<
     Ok(())
 }
 
-/// Sets a series' or movie's quality profile, and for a series which playlist
-/// wanted follows (None: all episodes).
+/// What a series monitors: the rule for its episodes (docs/media-states.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MonitorMode {
+    /// No episodes.
+    None,
+    /// Every episode but specials.
+    All,
+    /// Episodes that haven't aired yet, or have no air date.
+    Future,
+}
+
+impl MonitorMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MonitorMode::None => "none",
+            MonitorMode::All => "all",
+            MonitorMode::Future => "future",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<MonitorMode> {
+        match s {
+            "none" => Some(MonitorMode::None),
+            "all" => Some(MonitorMode::All),
+            "future" => Some(MonitorMode::Future),
+            _ => None,
+        }
+    }
+}
+
+/// Whether episode `e` is monitored under its series' mode (`s.mode`, null for
+/// none). Like the *arrs, specials (season 0 of the default ordering) never are:
+/// many are minisodes and extras.
+macro_rules! mode_monitors {
+    () => {
+        "CASE WHEN NOT EXISTS (
+         SELECT 1 FROM ordering_entry oe
+         JOIN ordering o ON o.id = oe.ordering_id AND o.is_default
+         JOIN ordering_season os ON os.id = oe.ordering_season_id AND os.number = 0
+         WHERE oe.item_id = e.id)
+     THEN CASE s.mode
+         WHEN 'all' THEN 1
+         WHEN 'future' THEN e.airs_at IS NULL OR e.airs_at > unixepoch()
+         ELSE 0
+     END
+     ELSE 0 END"
+    };
+}
+
+/// Gives the series' episodes that have no monitor row one, from the series' mode.
+/// Run after anything that adds episodes; existing rows are left alone.
+pub async fn monitor_new_episodes(
+    conn: &mut SqliteConnection,
+    series: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(concat!(
+        "INSERT INTO monitor (item_id, monitored) SELECT e.id, ",
+        mode_monitors!(),
+        " FROM item e LEFT JOIN monitor s ON s.item_id = e.parent_id
+         WHERE e.parent_id = ?
+           AND NOT EXISTS (SELECT 1 FROM monitor m WHERE m.item_id = e.id)"
+    ))
+    .bind(series)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Sets a series' mode. When it changes, every episode is set from it again,
+/// replacing changes made to single episodes. Doesn't sync wanted events.
+pub async fn set_series_mode(
+    conn: &mut SqliteConnection,
+    series: i64,
+    mode: MonitorMode,
+) -> Result<(), sqlx::Error> {
+    let current: Option<String> = sqlx::query_scalar("SELECT mode FROM monitor WHERE item_id = ?")
+        .bind(series)
+        .fetch_optional(&mut *conn)
+        .await?
+        .flatten();
+    let current = current.as_deref().and_then(MonitorMode::parse);
+    if current == Some(mode) {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO monitor (item_id, mode) VALUES (?1, ?2)
+         ON CONFLICT (item_id) DO UPDATE SET mode = ?2",
+    )
+    .bind(series)
+    .bind(mode.as_str())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(concat!(
+        "INSERT INTO monitor (item_id, monitored) SELECT e.id, ",
+        mode_monitors!(),
+        " FROM item e JOIN monitor s ON s.item_id = e.parent_id
+         WHERE e.parent_id = ?
+         ON CONFLICT (item_id) DO UPDATE SET monitored = excluded.monitored"
+    ))
+    .bind(series)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// Sets a series' mode, or a series' or movie's quality profile, and for a series
+/// which playlist wanted follows (None: all episodes).
 pub async fn set_monitoring(
     pool: &SqlitePool,
     item: i64,
+    mode: Option<MonitorMode>,
     quality_profile_id: Option<Option<i64>>,
     wanted_playlist: Option<Option<i64>>,
 ) -> Result<(), WantedError> {
@@ -413,7 +520,18 @@ pub async fn set_monitoring(
         .fetch_optional(pool)
         .await?
         .ok_or(WantedError::NotFound)?;
+    if mode.is_some() && kind != "series" {
+        return Err(WantedError::Invalid("Only a series has a mode.".into()));
+    }
+    if quality_profile_id.is_some() && kind == "episode" {
+        return Err(WantedError::Invalid(
+            "An episode uses its series' quality profile.".into(),
+        ));
+    }
     let mut tx = crate::db::begin_write(pool).await?;
+    if let Some(mode) = mode {
+        set_series_mode(&mut tx, item, mode).await?;
+    }
     if let Some(profile) = quality_profile_id {
         sqlx::query(
             "INSERT INTO monitor (item_id, quality_profile_id) VALUES (?1, ?2)

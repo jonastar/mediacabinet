@@ -20,21 +20,6 @@
   font-weight: 800;
 }
 
-.check {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  font-size: 14px;
-}
-
-.check input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
 .field {
   display: flex;
   flex-direction: column;

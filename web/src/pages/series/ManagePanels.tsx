@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type SeriesDetail } from '../../api/client'
+import { api, type MonitorMode, type SeriesDetail } from '../../api/client'
 import { ago } from '../../lib/format'
 import { provider } from '../detail/metadata'
 import { LocationActions } from './LocationActions'
@@ -7,21 +7,13 @@ import styles from './ManagePanels.module.css'
 
 interface Props {
   series: SeriesDetail
-  monitorPending: boolean
-  onToggleMonitor: () => void
   /** Reload after a change here. */
   onChanged: () => Promise<unknown>
   onNewPlaylist: () => void
 }
 
 /** Monitoring, Metadata, Orderings and Location: Manage mode only. */
-export function ManagePanels({
-  series,
-  monitorPending,
-  onToggleMonitor,
-  onChanged,
-  onNewPlaylist,
-}: Props) {
+export function ManagePanels({ series, onChanged, onNewPlaylist }: Props) {
   const [error, setError] = useState<string | null>(null)
   const primary = series.external_ids.find((x) => x.is_primary)
   const others = [
@@ -42,13 +34,21 @@ export function ManagePanels({
     <div className={styles.panels}>
       <section aria-labelledby="p-mon" className={styles.panel}>
         <h2 id="p-mon">Monitoring</h2>
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={monitorPending ? !series.monitored : series.monitored}
-            onChange={onToggleMonitor}
-          />
-          Monitor new episodes
+        <label className={styles.field}>
+          Monitor
+          <select
+            value={series.monitor_mode}
+            onChange={(e) =>
+              act(() => api.setMonitoring(series.id, { mode: e.target.value as MonitorMode }))
+            }
+          >
+            <option value="none">Nothing</option>
+            <option value="all">All episodes</option>
+            <option value="future">Episodes yet to air</option>
+          </select>
+          <span className={styles.note}>
+            Changing this resets every episode's checkbox. Specials are left out.
+          </span>
         </label>
         <label className={styles.field}>
           Quality profile

@@ -46,6 +46,7 @@ export type WantedPage = Schemas['WantedPage']
 export type WantedItem = Schemas['WantedItem']
 export type CalendarEntry = Schemas['CalendarEntry']
 export type QualityProfile = Schemas['QualityProfile']
+export type MonitorMode = Schemas['MonitorMode']
 export type ApiKey = Schemas['ApiKey']
 export type NewApiKey = Schemas['NewApiKey']
 export type Webhook = Schemas['Webhook']
@@ -269,7 +270,7 @@ export const api = {
       `/api/series/${id}/episodes${view ? `?view=${encodeURIComponent(view)}` : ''}`,
     ),
   setView: (id: number, view: string) => request<void>('PUT', `/api/series/${id}/view`, { view }),
-  setMonitored: (itemId: number, monitored: boolean | null) =>
+  setMonitored: (itemId: number, monitored: boolean) =>
     request<void>('PUT', `/api/items/${itemId}/monitor`, { monitored }),
 
   libraries: () => request<Library[]>('GET', '/api/libraries'),
@@ -374,7 +375,11 @@ export const api = {
   qualityProfiles: () => request<QualityProfile[]>('GET', '/api/quality-profiles'),
   setMonitoring: (
     itemId: number,
-    settings: { quality_profile_id?: number | null; wanted_follows?: string | null },
+    settings: {
+      mode?: MonitorMode
+      quality_profile_id?: number | null
+      wanted_follows?: string | null
+    },
   ) => request<void>('PUT', `/api/items/${itemId}/monitoring`, settings),
   apiKeys: () => request<ApiKey[]>('GET', '/api/api-keys'),
   createApiKey: (name: string) => request<NewApiKey>('POST', '/api/api-keys', { name }),

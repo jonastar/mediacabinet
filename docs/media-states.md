@@ -1,0 +1,199 @@
+# Media states
+
+Dec 14, 2026 · Jonas
+
+How we describe where a movie or episode stands: whether we have it, whether it can exist yet, whether something is fetching it, whether we want it, and how requests and problem reports fit in. Status: design, not built. It replaces the single `availability` value and fills in Requests and Flagged, which are placeholders today (`web/src/lib/reports.ts`). It also carries a few schema cleanups found while reviewing (see "Schema cleanup"), and ends with the plan for building it all.
+
+## The short version
+
+Four independent things, only one of them a setting:
+
+| Axis | Values | Kind |
+| --- | --- | --- |
+| **Presence**: do we have it? | `present`, `offline`, `absent` | derived from files |
+| **Release**: can it exist yet? | `released`, `upcoming`, `unannounced` | derived from `airs_at` |
+| **Acquisition**: is something fetching it? | a phase reported by a tool, or none | reported, expires |
+| **Intent**: do we want it, and how good? | monitoring and quality profile | stored |
+
+**Wanted** is derived from all four, as it is today. **Requests** and **flags** aren't states of an item. They are records that change intent (a request) or point at a problem (a flag), and some of them end up as a wanted reason.
+
+## Presence
+
+Per episode and movie, from its linked files:
+
+- `present`: at least one linked file is present. A rejected file (below) still counts: it plays until it's replaced.
+- `offline`: it had a file, none is present, and at least one is `missing` (a disk or share that's gone, or a file deleted outside Cabinet).
+- `absent`: no present or missing linked files.
+
+This is today's `available` / `missing` / `not_acquired`, with names that don't clash with the file status `missing`. The Watch mode wording ("Ready", "File offline", "Not in library") stays.
+
+`media_file.status` is unchanged: it's what the scanner saw on disk (`present`, `missing`, `removed`, `ignored`).
+
+## Release
+
+- `released`: `airs_at` is in the past.
+- `upcoming`: `airs_at` is in the future.
+- `unannounced`: no `airs_at`.
+
+Today `upcoming` and `unknown` are values of availability, so an upcoming episode with a file (an early release) or a file with no air date had to pick one. With two axes it's both: `present` and `upcoming`. The badge picks the wording from the pair.
+
+## Acquisition
+
+Cabinet doesn't download or rip; other tools do, and report through `item_status` (`PUT /items/{ref}/status/{source}`). That stays. What's added is a fixed **phase** next to the free-text status, so the server can reason about it, not only show it:
+
+- `queued`, `downloading`, `importing`, `failed`
+
+The free text stays the label ("Downloading 40%", "Ripping disc 2"). Phase is optional; a status without one is shown and otherwise ignored. Statuses still expire, so a crashed tool can't leave "downloading" forever.
+
+What uses phase: Wanted shows it per row and can hide items in progress; Manage → Overview counts `failed`; gaps don't count episodes in progress as missing. Cabinet's own inbox and import tool may report the `importing` phase through the same table later.
+
+## Intent
+
+### Monitoring
+
+Monitoring is stored per episode and movie, not inherited: `monitor` has a row for every episode and movie, with `monitored` 0 or 1. What's monitored is a plain read of that table. Even the largest series is about a thousand rows.
+
+- **Movie**: its own row, monitored or not, plus its quality profile.
+- **Episode**: its own row, monitored or not. No quality profile; it uses its series'.
+- **Series**: a **mode**, `none`, `all` or `future`, plus the quality profile. The mode is the rule for episodes that get a row later.
+
+The mode is applied at two moments:
+
+- **When the mode changes**, it rewrites the series' episodes once: `all` monitors every episode; `future` monitors episodes that haven't aired yet (or have no air date) and unmonitors the rest; `none` unmonitors every episode. This overwrites per-episode changes, which keeps it predictable.
+- **When episodes are added** (adding the series, a metadata refresh), each new episode gets a row: monitored if the mode is `all` or `future`, not if it's `none`.
+
+Changing a single episode only changes its row; the series keeps its mode. Season actions ("monitor season 3") are bulk writes of that season's episodes in an ordering, as today. Future is per series only; per-season rules would need seasons to be items (`decisions.md`), and we'll revisit that if it's missed.
+
+### Quality
+
+Unchanged: a profile with an optional resolution cutoff. A profile with a cutoff wants upgrades until a file reaches it; `Any` (no cutoff) never wants an upgrade. Monitored with `Any` is the "fixes only" setup: Cabinet asks for a file when there's none, or when the one we have is rejected, and never for a better one.
+
+## Rejected files
+
+A file someone has confirmed is broken (won't play, wrong audio, burned-in foreign subtitles). New columns on `media_file`:
+
+- `rejected_at`, `rejected_reason`: set by an admin from Manage or when resolving a flag; cleared by un-rejecting.
+
+They're kept apart from `status` because status is the scanner's view of the disk and gets overwritten by scans, and a rejected file can also go offline. A rejected file:
+
+- still plays and still counts as `present`, so nobody loses an episode while waiting;
+- makes its item wanted with reason `replace` if the item is monitored, and as long as the item has no present file that isn't rejected (the reject dialog offers to turn monitoring on);
+- isn't deleted by Cabinet. An import with `replace` marks it `removed` as today; otherwise it shows as "replaced" in Manage, next to a delete action.
+
+This also covers "delete to allow re-fetching" from `work/todo/better_episode_management.md`: reject instead of deleting.
+
+## Wanted
+
+The `item_wanted` view keeps its shape. Reasons become:
+
+| Reason | When |
+| --- | --- |
+| `absent` | monitored, released, no files |
+| `offline` | monitored, released, its files are missing |
+| `replace` | monitored, every present file is rejected |
+| `upgrade` | monitored, present, best file below the profile's cutoff |
+
+Upcoming and unannounced items are never wanted. The playlist filter (`wanted_playlist_id`) still applies. The \*arr lists (`/wanted/sonarr`, `/wanted/radarr`) list items, not reasons, so they shouldn't change; to be checked when built.
+
+## Requests
+
+A request is someone asking for a movie or series, and an admin's decision. It's a record that drives monitoring, not a state of the item.
+
+- **What**: a movie or series, by provider ID; linked to the item once it's in a library (it may not be when asked).
+- **Scope** (series): `all`, `future`, or a list of episodes. "Season 2" is turned into that season's episodes in the series' default ordering when it's approved.
+- **People**: one request per title and scope; more people asking join it, each with their own note.
+- **State**: `pending`, `approved`, `declined` (with a reason). "Available" isn't stored: it's an approved request whose scope is all present.
+
+Approving adds the item if needed and sets monitoring for the scope:
+
+- movie: monitored;
+- `all`: series mode all;
+- `future`: series mode future, unless it's already all (switching would unmonitor episodes someone wanted);
+- episodes: each episode set to monitored.
+
+So approved requests appear in Wanted through normal monitoring, with no separate path. The request remembers what it asked for, so My requests and the notification ("Season 2 is ready") can work it out from presence.
+
+Unmonitoring later doesn't touch the request. Whether the requester sees that is an open question.
+
+## Flags
+
+A flag is someone reporting a problem with a title, usually while watching. It records the item, and the file being played when there was one, plus reason, note, app, position, who and when. One flagged entry per item collects all its reports, as the placeholder shows.
+
+The reason decides where it leads:
+
+| Reason | Fix actions |
+| --- | --- |
+| `wont_play`, `audio_subs` | reject the file (→ wanted `replace`), re-probe, try another version if there is one |
+| `wrong_match` | open the item's files in the review queue to relink |
+| `wrong_details` | refresh metadata, edit and lock fields, choose artwork |
+| `other` | any of the above |
+
+States: `open`, `resolved`, `dismissed`. A flag resolved by rejecting a file stays "waiting for a replacement" until a present, non-rejected file is linked, and only then tells the reporters. Flags don't add a state to the item; they feed wanted, matching or metadata.
+
+## Schema cleanup
+
+A review of the whole schema (Dec 14, 2026) found more places where a simpler model fits. They're built alongside the state changes (see Plan).
+
+1. **File status is only about the disk.** `media_file.status` becomes `present`, `missing`, `removed`. `ignored` moves to an `ignored_at` column, beside `rejected_at` and `rejected_reason`. This fixes a bug: today a scan marks a vanished `ignored` file `missing` (`scan/mod.rs`, every row that isn't `removed` is checked), so a deleted sample shows under Files missing, and if it returns it comes back `present` and is matched again.
+2. **Monitoring per item**, as above. Episode rows lose `quality_profile_id`.
+3. **Quality profiles get a column.** `quality_profile.rules` (JSON with one key) becomes `cutoff_height INTEGER`, null for no cutoff. `item_wanted` stops decoding `'1080p'` strings with a `CASE`.
+4. **Roots: read-only and where new items go.** `library_root.write_policy` and `is_import_target` become `read_only` (boolean) and `library.new_items_root_id`. That drops the CHECK and the one-import-target index. `library-management.md` kept the old columns to keep the API additive; nothing is published yet, so that isn't needed. An API import that doesn't say how to name files renames to the layout.
+5. **Layouts: null means inherit.** `library_root.layout_template`, `inherit_top` and `inherit_file` become `layout_top` and `layout_file`, each null when the root uses the library's part. Today a root stores a template that's ignored while its inherit flag is set. A read-only root always stores both parts (it never inherits). `library.layout_template` splits the same way.
+6. **Users have one role.** `app_user.is_admin` and `is_guest` become `role` (`admin`, `user`, `guest`); today nothing stops a user being both admin and guest.
+7. **Small cleanups.** `auth_setting` (a second single-row settings table) merges into `server_setting`; `ignored_folder` becomes `STRICT` like every other table.
+
+Kept as they are, on purpose:
+
+- The `library_id` and `kind` columns repeated on `file_link`, `external_id`, `series_location`, `match_candidate` and `media_file`, with their composite keys. They let the database guarantee that a file only links to items in its own library, and that a parent is a series. Checking that in code would be shorter and easier to break.
+- `wanted_snapshot`: stored derived state, but only to tell what changed for events.
+- `item_status` with expiry, `series` as an extension of `item`, `link_rejection`.
+
+## What changes
+
+- **Migrations** (one per step of the plan, converting existing databases, not resetting them): `monitor.mode` (series rows); a row for every episode, filled from today's inherited value, and episode rows' `quality_profile_id` cleared; `media_file.ignored_at`, `rejected_at`, `rejected_reason`, with `ignored` rows becoming `present` with `ignored_at` set (files the bug already turned `missing` can't be told apart and stay as they are); `item_status.phase`; the cleanups above; new tables for requests (and the people on them) and flags (and their reports). `item_state` and `item_wanted` are recreated with `presence` and `release` in place of `availability`.
+- **Docs**: `decisions.md` (resolved monitoring stops being a view), `library-management.md` (Changing over), and the derived-state line in `CLAUDE.md`.
+- **Rust**: `catalog::rules::Availability` splits into `Presence` and `Release`; gaps use presence and release. Metadata refresh and adding a series write monitor rows for new episodes; the series monitoring endpoint applies the mode.
+- **API** (breaking, allowed before the stable release): `availability` is replaced by `presence` and `release` on episodes, movies and wanted rows; wanted reasons are renamed and gain `replace`; the series monitoring endpoint takes a mode. Web, Android (`Wording.kt`, models through `pnpm api:types`) and the TV app change in the same commit.
+- **API, cleanup**: roots take `read_only` and libraries `new_items_root_id` (`write_policy`, `is_import_target` and `force` go); layouts are two nullable parts; users have `role`; quality profiles have `cutoff`. Matcher, scan, organise, import and auth code follow the new columns.
+- **Auth**: making a request and reporting a flag are a user's own changes (`is_own_change`); deciding requests and handling flags are admin-only.
+- **Events**: `request.created`, `request.decided`, `flag.created`, `flag.resolved`, for webhooks and notifications.
+
+## Not decided yet
+
+- Should a requester see that the request's title was unmonitored or removed later?
+- Request rules per server and user (auto-approve, limits): a separate design when requests are built.
+- Can someone other than an admin reject a file directly, or only through a flag?
+- Should the inbox and import tool report their own `importing` phase, or is the task list enough?
+
+## Plan
+
+Two parts. Part A changes what already exists: the schema, the state names and the API. It goes before the test release, because once testers have databases and apps, every breaking change needs raised minimum versions (`releasing.md`), and the players are being brought to parity now, so they should be ported to the new names once. Part B adds requests and flags. Those are new features, so they wait until after the test release, as the roadmap says.
+
+Each step is one commit with its own migration, and changes the server, web, `pnpm api:types` (Android models) and the players together, so every commit leaves everything working. Several small migrations are easier to review and to bisect than one large one, and breaking the API more than once costs nothing before the release.
+
+Every step:
+
+- Tests first for the behaviour it changes, in `crates/core/tests` (and `pnpm test` where the web changes).
+- Runs the migration on a copy of a real database (`data/cabinet.db`) and checks that counts, wanted and monitored items come out the same where they should.
+- `cargo test`, `cargo clippy --all-targets`, `pnpm lint`, `pnpm test`, `./gradlew :core:testDebugUnitTest`; a look in the UI with the test server or demo data.
+- Updates the docs it makes wrong, and a changelog line if anyone would notice.
+
+### Part A: before the test release
+
+Ordered so the small, contained steps go first and the ones that touch every app go together in the middle.
+
+- [ ] **A1. File status only about the disk.** `ignored_at`; `ignored` leaves `status`; scan and matcher use the column. Fixes the vanished-sample bug (test: an ignored file that disappears and comes back stays ignored and out of Files missing). No API change expected. Then clear any former samples the bug left in Files missing by hand.
+- [ ] **A2. Quality profile cutoff column.** `cutoff_height`; `item_wanted` drops the `CASE`; profile API and Manage form. Small.
+- [ ] **A3. Monitoring per item.** `monitor.mode` on series rows, a row for every episode and movie, episode profiles dropped; adding a series and metadata refresh write rows for new episodes; the series endpoint takes a mode and rewrites episodes; `item_state` reads rows directly. Series Manage panel gets the mode. Tests: future mode on refresh, mode switches, single-episode changes, migration keeps today's resolved values. Updates `decisions.md` and `CLAUDE.md`.
+- [ ] **A4. Presence and release.** `item_state` and `item_wanted` with `presence` and `release`; `Availability` splits in Rust; wanted reasons `absent`, `offline`, `upgrade`; API; web `wording.ts` and the pages using availability; Android `Wording.kt` and screens; the TV app. The step with the most client changes, so it goes before more player work.
+- [ ] **A5. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.
+- [ ] **A6. Users and settings.** `app_user.role`; `auth_setting` merged into `server_setting`; `ignored_folder` made `STRICT`. Auth checks, users API and pages, and whatever the players read from the signed-in user.
+- [ ] **A7. Acquisition phase.** `item_status.phase`; shown in Wanted; failed counted in Overview. Additive.
+
+### Part B: after the test release
+
+- [ ] **B1. Rejected files.** `rejected_at`, `rejected_reason`; reject and un-reject in Manage; wanted reason `replace`; "replaced" files listed for deletion. Useful alone (`work/todo/better_episode_management.md`), and flags need it.
+- [ ] **B2. Flags.** Tables, reporting from the player and title pages (web and players), Manage → Flagged with the fix actions per reason, events.
+- [ ] **B3. Requests.** Tables, making and joining requests, approving into monitoring, Manage → Requests, My requests, events. Request rules per server and user need their own short design first.
+- [ ] **B4. Telling people.** When a request is available or a flag resolved; depends on how notifications are delivered, which isn't designed yet.
+

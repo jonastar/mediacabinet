@@ -21,6 +21,7 @@ UI first, then the players, so the players are ported once.
 - [ ] A pass over the other screens
 - [ ] Hide unfinished features behind one feature flag (on in dev, off in builds) instead of showing them disabled; update the rule in `CLAUDE.md`. Hide the Requests and Flagged placeholders first
 - [ ] A short wording guide in `CLAUDE.md` from real examples, then a pass over the UI text (`lib/wording.ts` and the screens), changelogs and docs to drop text that sounds machine-written
+- [ ] Media states and schema cleanup, part A (`docs/media-states.md`): before the players are ported further, since it renames what they read
 - [ ] Players at parity with the web UI's Watch mode (Manage stays web-only): Android phone, then the TV app (`players/web`, packaged for Tizen and webOS). See Device players below
 - [ ] Start Samsung and LG seller registration now; review is slow
 
@@ -364,6 +365,8 @@ Design: `docs/people.md`.
 - [ ] Choose artwork in Edit mode: pick a poster or backdrop from all of TMDB's images for a movie or series, kept across refreshes like a locked field (TMDB's top backdrop for many movies is the poster's key art laid out wide)
 
 ## Manage redesign, requests and flags
+
+States, monitoring, requests and flags: `docs/media-states.md`.
 
 - [x] Manage as its own mode: grouped sidebar, library pages with tabs, jobs as header buttons
 - [x] Library layouts that folders inherit or override, part by part (`docs/library-management.md`)

@@ -9,8 +9,7 @@ pub mod rules;
 
 use std::collections::{HashMap, HashSet};
 
-use serde::Serialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
@@ -23,8 +22,6 @@ const COMING_UP_SECONDS: i64 = 7 * 24 * 3600;
 const RECENTLY_AIRED_SECONDS: i64 = 2 * 24 * 3600;
 /// Files first seen within this window make an episode "new".
 const NEW_SECONDS: i64 = 7 * 24 * 3600;
-/// Custom statuses that mean an external tool is working on an item.
-const IN_PROGRESS_STATUSES: &[&str] = &["searching", "queued", "downloading", "importing"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogError {
@@ -249,10 +246,49 @@ pub struct LinkedFile {
     pub pinned: bool,
 }
 
+/// Where an external tool is with fetching an item, next to its free-text status.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(rename_all = "snake_case")]
+pub enum AcquisitionPhase {
+    Queued,
+    Downloading,
+    Importing,
+    /// The tool gave up; the item is still wanted.
+    Failed,
+}
+
+impl AcquisitionPhase {
+    /// The phase a status names in one of the well-known words, for tools
+    /// that don't send one. "searching" counts as queued.
+    pub fn from_status(status: &str) -> Option<AcquisitionPhase> {
+        match status.trim().to_lowercase().as_str() {
+            "searching" | "queued" => Some(AcquisitionPhase::Queued),
+            "downloading" => Some(AcquisitionPhase::Downloading),
+            "importing" => Some(AcquisitionPhase::Importing),
+            "failed" => Some(AcquisitionPhase::Failed),
+            _ => None,
+        }
+    }
+}
+
+/// SQL for "a tool is fetching item `{item}` now", given `?` = now.
+macro_rules! in_progress_sql {
+    ($item:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM item_status x WHERE x.item_id = ",
+            $item,
+            " AND x.expires_at > ? AND x.phase IN ('queued', 'downloading', 'importing'))"
+        )
+    };
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ExternalStatus {
     pub source: String,
     pub status: String,
+    /// Set when the tool reports one, or its status is one of the well-known words.
+    pub phase: Option<AcquisitionPhase>,
     #[schema(value_type = Option<Object>)]
     pub detail: Option<serde_json::Value>,
     pub updated_at: i64,
@@ -261,17 +297,35 @@ pub struct ExternalStatus {
     pub stale: bool,
 }
 
-/// An `item_status` row: source, status, detail, updated_at, expires_at.
-type StatusRow = (String, String, Option<String>, i64, i64);
+/// An `item_status` row: source, status, phase, detail, updated_at, expires_at.
+type StatusRow = (
+    String,
+    String,
+    Option<AcquisitionPhase>,
+    Option<String>,
+    i64,
+    i64,
+);
+/// A [`StatusRow`] after its item's ID.
+type ItemStatusRow = (
+    i64,
+    String,
+    String,
+    Option<AcquisitionPhase>,
+    Option<String>,
+    i64,
+    i64,
+);
 
 impl ExternalStatus {
     fn from_row(
-        (source, status, detail, updated_at, expires_at): StatusRow,
+        (source, status, phase, detail, updated_at, expires_at): StatusRow,
         now: i64,
     ) -> ExternalStatus {
         ExternalStatus {
             source,
             status,
+            phase,
             detail: detail.and_then(|d| serde_json::from_str(&d).ok()),
             updated_at,
             expires_at,
@@ -287,7 +341,7 @@ pub(crate) async fn item_statuses(
     now: i64,
 ) -> Result<Vec<ExternalStatus>, sqlx::Error> {
     let rows: Vec<StatusRow> = sqlx::query_as(
-        "SELECT source, status, detail, updated_at, expires_at FROM item_status
+        "SELECT source, status, phase, detail, updated_at, expires_at FROM item_status
          WHERE item_id = ? ORDER BY updated_at DESC",
     )
     .bind(item)
@@ -420,9 +474,12 @@ pub struct Attention {
     pub missing_files: i64,
     pub offline_roots: Vec<String>,
     pub wanted: i64,
-    /// Wanted items an external tool is working on.
+    /// Items an external tool is fetching (queued, downloading or importing).
     pub in_progress: i64,
+    /// The tools fetching them.
     pub status_sources: Vec<String>,
+    /// Items an external tool failed to fetch, while its status lasts.
+    pub failed: i64,
     pub gaps: i64,
     pub gap_series: i64,
 }
@@ -479,6 +536,8 @@ struct EpisodeRow {
     newest_file: Option<i64>,
     overview: Option<String>,
     has_still: bool,
+    /// An external tool is fetching it, so it isn't a gap.
+    in_progress: bool,
 }
 
 impl EpisodeRow {
@@ -521,8 +580,8 @@ impl Loaded {
         .await?
         .ok_or(CatalogError::NotFound)?;
 
-        let episodes: Vec<EpisodeRow> = sqlx::query_as(
-            "SELECT e.id, e.title, e.overview, e.airs_at, e.airs_tz, e.runtime_seconds,
+        let episodes: Vec<EpisodeRow> = sqlx::query_as(concat!(
+            r#"SELECT e.id, e.title, e.overview, e.airs_at, e.airs_tz, e.runtime_seconds,
                     st.presence, st.release, st.monitored, w.reason AS wanted_reason,
                     s.position_seconds, s.played, s.last_played_at,
                     EXISTS (SELECT 1 FROM item_tag t WHERE t.item_id = e.id AND t.tag = 'filler')
@@ -533,13 +592,16 @@ impl Loaded {
                      OR EXISTS (SELECT 1 FROM file_link l
                                 JOIN file_thumbnail t ON t.file_id = l.file_id
                                 WHERE l.item_id = e.id AND t.error IS NULL))
-                        AS has_still
+                        AS has_still, "#,
+            in_progress_sql!("e.id"),
+            r#" AS in_progress
              FROM item e
              JOIN item_state st ON st.item_id = e.id
              LEFT JOIN item_wanted w ON w.item_id = e.id
              LEFT JOIN user_item_state s ON s.item_id = e.id AND s.user_id = ?
-             WHERE e.parent_id = ?",
-        )
+             WHERE e.parent_id = ?"#
+        ))
+        .bind(now)
         .bind(user)
         .bind(series_id)
         .fetch_all(&mut *conn)
@@ -606,7 +668,13 @@ impl Loaded {
             .iter()
             .map(|(id, _)| self.episodes[id].state())
             .collect();
-        rules::gaps(&states, &counts_for_gaps(&resolved.entries))
+        let mut gaps = rules::gaps(&states, &counts_for_gaps(&resolved.entries));
+        for ((id, _), gap) in resolved.entries.iter().zip(gaps.iter_mut()) {
+            if self.episodes[id].in_progress {
+                *gap = false;
+            }
+        }
+        gaps
     }
 
     /// The earliest upcoming episode, numbered as in `numbers`.
@@ -1076,8 +1144,8 @@ pub async fn episodes(
         files.entry(r.item_id).or_default().push(r.into());
     }
 
-    let status_rows: Vec<(i64, String, String, Option<String>, i64, i64)> = sqlx::query_as(
-        "SELECT st.item_id, st.source, st.status, st.detail, st.updated_at, st.expires_at
+    let status_rows: Vec<ItemStatusRow> = sqlx::query_as(
+        "SELECT st.item_id, st.source, st.status, st.phase, st.detail, st.updated_at, st.expires_at
          FROM item_status st JOIN item e ON e.id = st.item_id
          WHERE e.parent_id = ? ORDER BY st.updated_at DESC",
     )
@@ -1085,12 +1153,12 @@ pub async fn episodes(
     .fetch_all(&mut *conn)
     .await?;
     let mut statuses: HashMap<i64, Vec<ExternalStatus>> = HashMap::new();
-    for (item, source, status, detail, updated_at, expires_at) in status_rows {
+    for (item, source, status, phase, detail, updated_at, expires_at) in status_rows {
         statuses
             .entry(item)
             .or_default()
             .push(ExternalStatus::from_row(
-                (source, status, detail, updated_at, expires_at),
+                (source, status, phase, detail, updated_at, expires_at),
                 now,
             ));
     }
@@ -1346,11 +1414,16 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
     }
     let query = sqlx::query_as::<_, (i64, Option<String>)>(
         "SELECT count(DISTINCT item_id), group_concat(DISTINCT source) FROM item_status
-         WHERE expires_at > ? AND status IN (SELECT value FROM json_each(?))",
+         WHERE expires_at > ? AND phase IN ('queued', 'downloading', 'importing')",
+    )
+    .bind(now);
+    let (in_progress, sources) = query.fetch_one(&mut *conn).await?;
+    attention.failed = sqlx::query_scalar(
+        "SELECT count(DISTINCT item_id) FROM item_status WHERE expires_at > ? AND phase = 'failed'",
     )
     .bind(now)
-    .bind(json!(IN_PROGRESS_STATUSES).to_string());
-    let (in_progress, sources) = query.fetch_one(&mut *conn).await?;
+    .fetch_one(&mut *conn)
+    .await?;
     attention.in_progress = in_progress;
     attention.status_sources = sources
         .map(|s| s.split(',').map(String::from).collect())

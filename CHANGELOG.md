@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Wanted can hide what's already being downloaded; failed downloads are counted in Manage → Overview and marked on the episode; an episode being downloaded no longer counts as a gap.
+- API: a status (`PUT /items/{ref}/status/{source}`) takes an optional `phase` (`queued`, `downloading`, `importing`, `failed`), taken from the status when it's one of those words; statuses show it, `GET /wanted` takes `in_progress`, and Overview's attention has `failed`.
 - API: users have a `role` (`admin`, `user` or `guest`) instead of `is_admin` and `is_guest`; `POST /users` and `PATCH /users/{id}` take `role` (`admin` or `user`).
 - An import through the API that doesn’t say how to name files now renames them to the layout, whatever folder it goes to.
 - API: roots have `read_only` only (`write_policy` and `is_import_target` are gone); the folder new items go to is the library's `new_items_root_id`, set with `PATCH /libraries/{id}`; a new root takes `new_items`; series locations have `read_only`. In the settings file, a root's `write_policy` is now `read_only: true`.

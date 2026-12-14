@@ -6592,6 +6592,18 @@
             }
           },
           {
+            "name": "in_progress",
+            "in": "query",
+            "description": "False to leave out items a tool is fetching; true for only those.",
+            "required": false,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -6903,6 +6915,16 @@
           }
         }
       },
+      "AcquisitionPhase": {
+        "type": "string",
+        "description": "Where an external tool is with fetching an item, next to its free-text status.",
+        "enum": [
+          "queued",
+          "downloading",
+          "importing",
+          "failed"
+        ]
+      },
       "ActivityEntry": {
         "type": "object",
         "required": [
@@ -7102,10 +7124,16 @@
           "wanted",
           "in_progress",
           "status_sources",
+          "failed",
           "gaps",
           "gap_series"
         ],
         "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items an external tool failed to fetch, while its status lasts."
+          },
           "gap_series": {
             "type": "integer",
             "format": "int64"
@@ -7117,7 +7145,7 @@
           "in_progress": {
             "type": "integer",
             "format": "int64",
-            "description": "Wanted items an external tool is working on."
+            "description": "Items an external tool is fetching (queued, downloading or importing)."
           },
           "missing_files": {
             "type": "integer",
@@ -7137,7 +7165,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The tools fetching them."
           },
           "wanted": {
             "type": "integer",
@@ -8195,6 +8224,17 @@
           "expires_at": {
             "type": "integer",
             "format": "int64"
+          },
+          "phase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AcquisitionPhase",
+                "description": "Set when the tool reports one, or its status is one of the well-known words."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "source": {
             "type": "string"
@@ -13453,9 +13493,20 @@
             "format": "int64",
             "description": "Seconds until the status counts as stale. Default one hour, at most a week."
           },
+          "phase": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AcquisitionPhase",
+                "description": "Where the tool is: `queued`, `downloading`, `importing` or `failed`. Left\nout, a status that is one of those words (or \"searching\", for queued)\nsets it; any other leaves the phase empty, and the status is only shown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "status": {
             "type": "string",
-            "description": "Free text. Well-known values the UI styles: searching, queued, downloading,\nimporting, failed."
+            "description": "Free text shown as the label, like \"Downloading 40%\" or \"Ripping disc 2\"."
           }
         }
       },

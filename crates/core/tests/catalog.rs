@@ -1,6 +1,9 @@
 //! The catalog against the demo data: the behaviour the design mockups show.
 
-use cabinet_core::catalog::{self, EpisodeList, NumberStyle, Presence, ReleaseState, ViewRef};
+use cabinet_core::catalog::{
+    self, AcquisitionPhase, EpisodeList, NumberStyle, Presence, ReleaseState, ViewRef,
+};
+use cabinet_core::wanted::{self, StatusUpdate};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -78,6 +81,43 @@ async fn aired_order_matches_the_mockup() {
     // Bathhouse Detour is 720p under an HD 1080p profile: wanted as an upgrade.
     assert_eq!(list.entries[5].wanted_reason.as_deref(), Some("upgrade"));
     assert_eq!(list.gaps, 2);
+}
+
+#[tokio::test]
+async fn an_episode_being_fetched_is_no_gap() {
+    let (_dir, pool, kitsune) = demo().await;
+    let aired = view_id(&pool, kitsune, "Aired").await;
+    let market_day = episodes(&pool, kitsune, aired).await.entries[2]
+        .episode
+        .item_id;
+    let report = |phase| StatusUpdate {
+        status: "working on it".into(),
+        phase: Some(phase),
+        detail: None,
+        expires_in_seconds: None,
+    };
+    wanted::set_status(
+        &pool,
+        market_day,
+        "sonarr",
+        &report(AcquisitionPhase::Downloading),
+    )
+    .await
+    .unwrap();
+    let list = episodes(&pool, kitsune, aired).await;
+    assert!(!list.entries[2].is_gap);
+    assert_eq!(list.gaps, 1);
+
+    // A failed fetch is a gap again.
+    wanted::set_status(
+        &pool,
+        market_day,
+        "sonarr",
+        &report(AcquisitionPhase::Failed),
+    )
+    .await
+    .unwrap();
+    assert_eq!(episodes(&pool, kitsune, aired).await.gaps, 2);
 }
 
 #[tokio::test]

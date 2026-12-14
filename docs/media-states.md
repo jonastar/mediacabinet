@@ -45,6 +45,8 @@ Cabinet doesn't download or rip; other tools do, and report through `item_status
 
 The free text stays the label ("Downloading 40%", "Ripping disc 2"). Phase is optional; a status without one is shown and otherwise ignored. Statuses still expire, so a crashed tool can't leave "downloading" forever.
 
+Left out, a status that is one of those words sets the phase ("searching" counts as queued), so tools that already report "downloading" keep working.
+
 What uses phase: Wanted shows it per row and can hide items in progress; Manage → Overview counts `failed`; gaps don't count episodes in progress as missing. Cabinet's own inbox and import tool may report the `importing` phase through the same table later.
 
 ## Intent
@@ -187,7 +189,7 @@ Ordered so the small, contained steps go first and the ones that touch every app
 - [x] **A3. Presence and release.** Migration 0040: `item_state` and `item_wanted` with `presence` and `release`; wanted reasons `absent`, `offline`, `upgrade`; series counts `present`, `offline`, `absent`, `upcoming`, `unannounced`. The release enum is `ReleaseState` in the API (`Release` was taken by app updates), and a movie's release date became `released_at`. Web (`stateOf` in `wording.ts`) and Android follow; the TV app reads none of it.
 - [x] **A4. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.
 - [x] **A5. Users and settings.** Migration 0042: `app_user.role` (a user who was both admin and guest became a guest); `auth_setting` merged into `server_setting`; `ignored_folder` made `STRICT`, and a test checks every table is. The users API takes `role`; activity entries already recorded keep `is_admin` in their details, so new ones do too. The players read nothing of it.
-- [ ] **A6. Acquisition phase.** `item_status.phase`; shown in Wanted; failed counted in Overview. Additive.
+- [x] **A6. Acquisition phase.** Migration 0043: `item_status.phase`, filled from statuses already in the well-known words. `AcquisitionPhase` in the API (`Phase` was taken by scans). Wanted colours failed rows, counts and can hide items in progress (`in_progress` filter); Overview counts failed; gaps skip episodes in progress. Additive.
 
 ### Part B: after the test release
 

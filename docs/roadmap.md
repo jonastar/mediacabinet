@@ -128,7 +128,7 @@ Real API, seeded data. Seeing and testing the design early.
 
 - [x] Item addressing: `item:<id>` and provider position (`tvdb:123`, ordering, S02E05)
 - [x] `GET /wanted`, `GET /items/{ref}`, `GET /series/{ref}/gaps`, `GET /calendar`
-- [x] `PUT /items/{ref}/status/{source}`
+- [x] `PUT /items/{ref}/status/{source}`, with an optional `phase` (`docs/media-states.md`)
 - [x] `POST /series` (add by provider ID) and the movie equivalent
 - [x] `GET /events` stream (SSE) from a cursor
 - [x] Webhooks: subscribe, deliver with retries, resume from cursor, signed payloads

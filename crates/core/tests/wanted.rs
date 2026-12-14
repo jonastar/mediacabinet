@@ -1,7 +1,7 @@
 //! The derived views (presence, release, monitoring, wanted), wanted events, the
 //! wanted list, the calendar and custom status.
 
-use cabinet_core::catalog;
+use cabinet_core::catalog::{self, AcquisitionPhase};
 use cabinet_core::wanted::{self, MonitorMode, StatusUpdate, WantedFilter};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
@@ -411,6 +411,7 @@ async fn calendar_and_status() {
 
     let update = StatusUpdate {
         status: "downloading".into(),
+        phase: None,
         detail: Some(serde_json::json!({ "progress": 0.4 })),
         expires_in_seconds: Some(60),
     };
@@ -426,6 +427,8 @@ async fn calendar_and_status() {
         (item.statuses[0].status.as_str(), item.statuses[0].stale),
         ("downloading", false)
     );
+    // The well-known word sets the phase when the tool sends none.
+    assert_eq!(item.statuses[0].phase, Some(AcquisitionPhase::Downloading));
     let later = wanted::list(&pool, &WantedFilter::default(), now + 120)
         .await
         .unwrap();
@@ -447,4 +450,77 @@ async fn calendar_and_status() {
             .await
             .unwrap();
     assert_eq!(events, 2);
+}
+
+#[tokio::test]
+async fn phases_drive_in_progress_and_failed() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    mode(&pool, 1, MonitorMode::All).await;
+    let now = catalog::now();
+    let set = |status: &str, phase: Option<AcquisitionPhase>| StatusUpdate {
+        status: status.into(),
+        phase,
+        detail: None,
+        expires_in_seconds: None,
+    };
+    // Free text with a phase, the phase from a word, and free text alone.
+    wanted::set_status(
+        &pool,
+        3,
+        "ripper",
+        &set("Ripping disc 2", Some(AcquisitionPhase::Downloading)),
+    )
+    .await
+    .unwrap();
+    wanted::set_status(&pool, 4, "sonarr", &set("Failed", None))
+        .await
+        .unwrap();
+    wanted::set_status(&pool, 7, "notes", &set("Ask Sam for the disc", None))
+        .await
+        .unwrap();
+
+    let phase = |list: &wanted::WantedPage, item: i64| {
+        list.items
+            .iter()
+            .find(|i| i.item_id == item)
+            .map(|i| i.statuses[0].phase)
+    };
+    let all = wanted::list(&pool, &WantedFilter::default(), now)
+        .await
+        .unwrap();
+    assert_eq!(phase(&all, 3), Some(Some(AcquisitionPhase::Downloading)));
+    assert_eq!(phase(&all, 4), Some(Some(AcquisitionPhase::Failed)));
+    assert_eq!(phase(&all, 7), Some(None));
+
+    let waiting = WantedFilter {
+        in_progress: Some(false),
+        ..WantedFilter::default()
+    };
+    let waiting = wanted::list(&pool, &waiting, now).await.unwrap();
+    assert!(waiting.items.iter().all(|i| i.item_id != 3));
+    assert_eq!(
+        waiting.total,
+        all.total - 1,
+        "failed and free text still listed"
+    );
+    let fetching = WantedFilter {
+        in_progress: Some(true),
+        ..WantedFilter::default()
+    };
+    let fetching = wanted::list(&pool, &fetching, now).await.unwrap();
+    assert_eq!(
+        fetching.items.iter().map(|i| i.item_id).collect::<Vec<_>>(),
+        [3]
+    );
+
+    let home = catalog::home(&pool, None, now).await.unwrap();
+    assert_eq!((home.attention.in_progress, home.attention.failed), (1, 1));
+    assert_eq!(home.attention.status_sources, ["ripper"]);
+    // Expired statuses count for nothing.
+    let later = catalog::home(&pool, None, now + 7200).await.unwrap();
+    assert_eq!(
+        (later.attention.in_progress, later.attention.failed),
+        (0, 0)
+    );
 }

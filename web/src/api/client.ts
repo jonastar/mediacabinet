@@ -184,6 +184,8 @@ export interface WantedQuery {
   reason?: 'absent' | 'offline' | 'upgrade'
   series_id?: number
   library_id?: number
+  /** False to leave out items a tool is fetching; true for only those. */
+  in_progress?: boolean
   limit?: number
   offset?: number
 }

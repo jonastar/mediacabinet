@@ -100,6 +100,8 @@ pub struct WantedFilter {
     pub reason: Option<String>,
     /// `episode` or `movie`.
     pub kind: Option<String>,
+    /// False to leave out items a tool is fetching; true for only those.
+    pub in_progress: Option<bool>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }
@@ -174,7 +176,9 @@ pub async fn list(
         WHERE (?1 IS NULL OR w.parent_id = ?1)
           AND (?2 IS NULL OR w.reason = ?2)
           AND (?3 IS NULL OR w.kind = ?3)
-          AND (?4 IS NULL OR (SELECT library_id FROM item WHERE id = w.item_id) = ?4)";
+          AND (?4 IS NULL OR (SELECT library_id FROM item WHERE id = w.item_id) = ?4)
+          AND (?5 IS NULL OR ?5 = EXISTS (SELECT 1 FROM item_status x WHERE x.item_id = w.item_id
+               AND x.expires_at > ?6 AND x.phase IN ('queued', 'downloading', 'importing')))";
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM item_wanted w {WHERE}"
     )))
@@ -182,6 +186,8 @@ pub async fn list(
     .bind(&filter.reason)
     .bind(&filter.kind)
     .bind(filter.library_id)
+    .bind(filter.in_progress)
+    .bind(now)
     .fetch_one(pool)
     .await?;
     let rows: Vec<WantedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -198,12 +204,14 @@ pub async fn list(
          {WHERE}
          GROUP BY w.item_id
          ORDER BY coalesce(s.title, i.title) COLLATE NOCASE, w.parent_id, oe.position, i.airs_at
-         LIMIT ?5 OFFSET ?6"
+         LIMIT ?7 OFFSET ?8"
     )))
     .bind(filter.series_id)
     .bind(&filter.reason)
     .bind(&filter.kind)
     .bind(filter.library_id)
+    .bind(filter.in_progress)
+    .bind(now)
     .bind(limit)
     .bind(offset)
     .fetch_all(pool)
@@ -327,9 +335,12 @@ pub async fn calendar(
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct StatusUpdate {
-    /// Free text. Well-known values the UI styles: searching, queued, downloading,
-    /// importing, failed.
+    /// Free text shown as the label, like "Downloading 40%" or "Ripping disc 2".
     pub status: String,
+    /// Where the tool is: `queued`, `downloading`, `importing` or `failed`. Left
+    /// out, a status that is one of those words (or "searching", for queued)
+    /// sets it; any other leaves the phase empty, and the status is only shown.
+    pub phase: Option<crate::catalog::AcquisitionPhase>,
     /// JSON detail, e.g. `{"progress": 0.4, "eta_seconds": 540}`.
     #[schema(value_type = Option<Object>)]
     pub detail: Option<serde_json::Value>,
@@ -350,6 +361,9 @@ pub async fn set_status(
             "Source and status are required.".into(),
         ));
     }
+    let phase = update
+        .phase
+        .or_else(|| crate::catalog::AcquisitionPhase::from_status(&update.status));
     let ttl = update
         .expires_in_seconds
         .unwrap_or(3600)
@@ -363,10 +377,10 @@ pub async fn set_status(
     }
     let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query(
-        "INSERT INTO item_status (item_id, source, status, detail, updated_at, expires_at)
-         VALUES (?1, ?2, ?3, ?4, unixepoch(), unixepoch() + ?5)
+        "INSERT INTO item_status (item_id, source, status, detail, updated_at, expires_at, phase)
+         VALUES (?1, ?2, ?3, ?4, unixepoch(), unixepoch() + ?5, ?6)
          ON CONFLICT (item_id, source) DO UPDATE SET
-             status = excluded.status, detail = excluded.detail,
+             status = excluded.status, detail = excluded.detail, phase = excluded.phase,
              updated_at = excluded.updated_at, expires_at = excluded.expires_at",
     )
     .bind(item)
@@ -374,12 +388,13 @@ pub async fn set_status(
     .bind(update.status.trim())
     .bind(update.detail.as_ref().map(|d| d.to_string()))
     .bind(ttl)
+    .bind(phase)
     .execute(&mut *tx)
     .await?;
     events::emit(
         &mut tx,
         events::STATUS_CHANGED,
-        json!({ "item_id": item, "source": source, "status": update.status, "detail": update.detail }),
+        json!({ "item_id": item, "source": source, "status": update.status, "phase": phase, "detail": update.detail }),
     )
     .await?;
     tx.commit().await?;

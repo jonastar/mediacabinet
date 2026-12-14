@@ -30,6 +30,18 @@ data class Accept(
     val pin: Boolean? = null,
 )
 
+/** Where an external tool is with fetching an item, next to its free-text status. */
+@Serializable
+@JvmInline
+value class AcquisitionPhase(val value: String) {
+    companion object {
+        val Queued = AcquisitionPhase("queued")
+        val Downloading = AcquisitionPhase("downloading")
+        val Importing = AcquisitionPhase("importing")
+        val Failed = AcquisitionPhase("failed")
+    }
+}
+
 @Serializable
 data class ActivityEntry(
     val actor: UserRef? = null,
@@ -98,13 +110,16 @@ data class ApplyOrganize(
 
 @Serializable
 data class Attention(
+    /** Items an external tool failed to fetch, while its status lasts. */
+    val failed: Long,
     @SerialName("gap_series") val gapSeries: Long,
     val gaps: Long,
-    /** Wanted items an external tool is working on. */
+    /** Items an external tool is fetching (queued, downloading or importing). */
     @SerialName("in_progress") val inProgress: Long,
     @SerialName("missing_files") val missingFiles: Long,
     @SerialName("offline_roots") val offlineRoots: List<String> = emptyList(),
     val review: Long,
+    /** The tools fetching them. */
     @SerialName("status_sources") val statusSources: List<String> = emptyList(),
     val wanted: Long,
 )
@@ -522,6 +537,8 @@ data class ExternalId(
 data class ExternalStatus(
     val detail: JsonObject? = null,
     @SerialName("expires_at") val expiresAt: Long,
+    /** Set when the tool reports one, or its status is one of the well-known words. */
+    val phase: AcquisitionPhase? = null,
     val source: String,
     /** Past its expiry: the tool stopped reporting. */
     val stale: Boolean = false,
@@ -2460,9 +2477,12 @@ data class StatusUpdate(
     /** Seconds until the status counts as stale. Default one hour, at most a week. */
     @SerialName("expires_in_seconds") val expiresInSeconds: Long? = null,
     /**
-     * Free text. Well-known values the UI styles: searching, queued, downloading,
-     * importing, failed.
+     * Where the tool is: `queued`, `downloading`, `importing` or `failed`. Left
+     * out, a status that is one of those words (or "searching", for queued)
+     * sets it; any other leaves the phase empty, and the status is only shown.
      */
+    val phase: AcquisitionPhase? = null,
+    /** Free text shown as the label, like "Downloading 40%" or "Ripping disc 2". */
     val status: String,
 )
 

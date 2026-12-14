@@ -103,9 +103,13 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
       to: '/manage/wanted',
       value: counts.wanted,
       label: 'Wanted',
-      note: a?.in_progress
-        ? `${a.in_progress} in progress via ${a.status_sources.join(', ')}`
-        : 'Monitored and not in the library',
+      note:
+        [
+          a?.in_progress ? `${a.in_progress} in progress via ${a.status_sources.join(', ')}` : '',
+          a?.failed ? `${a.failed} failed` : '',
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'Monitored and not in the library',
       none: 'Nothing monitored is missing',
       go: 'Open wanted',
     },

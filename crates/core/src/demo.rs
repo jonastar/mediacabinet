@@ -749,8 +749,8 @@ async fn kitsune_road(s: &mut Seeder<'_>, tv: i64, old: i64) -> Result<(), sqlx:
     .await?;
 
     sqlx::query(
-        "INSERT INTO item_status (item_id, source, status, detail, updated_at, expires_at)
-         VALUES (?, 'sonarr', 'downloading', ?, ?, ?)",
+        "INSERT INTO item_status (item_id, source, status, phase, detail, updated_at, expires_at)
+         VALUES (?, 'sonarr', 'downloading', 'downloading', ?, ?, ?)",
     )
     .bind(ids[9])
     .bind(json!({ "progress": 0.4, "eta_seconds": 540 }).to_string())

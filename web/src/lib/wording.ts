@@ -11,14 +11,15 @@ export interface Badge {
 }
 
 /** An external tool's live status, e.g. "Downloading 40%". Stale statuses are hidden. */
-export function liveStatus(e: Episode): string | null {
+export function liveStatus(e: Episode): { text: string; failed: boolean } | null {
   const s = e.statuses.find((x) => !x.stale)
   if (!s) {
     return null
   }
   const name = s.status.charAt(0).toUpperCase() + s.status.slice(1)
   const p = (s.detail as { progress?: number } | null)?.progress
-  return typeof p === 'number' ? `${name} ${Math.round(p * 100)}%` : name
+  const text = typeof p === 'number' ? `${name} ${Math.round(p * 100)}%` : name
+  return { text, failed: s.phase === 'failed' }
 }
 
 /**
@@ -68,7 +69,7 @@ export function episodeBadge(e: Episode, mode: Mode, isUpNext: boolean): Badge {
     case 'absent': {
       const status = liveStatus(e)
       return status
-        ? { label: status, tone: 'upcoming' }
+        ? { label: status.text, tone: status.failed ? 'missing' : 'upcoming' }
         : { label: 'Not in library', tone: 'neutral' }
     }
     case 'upcoming':

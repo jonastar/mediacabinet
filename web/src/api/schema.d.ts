@@ -2508,6 +2508,11 @@ export interface components {
             /** @description Pin the resulting link so rescans never change it. */
             pin?: boolean;
         };
+        /**
+         * @description Where an external tool is with fetching an item, next to its free-text status.
+         * @enum {string}
+         */
+        AcquisitionPhase: "queued" | "downloading" | "importing" | "failed";
         ActivityEntry: {
             actor?: components["schemas"]["UserRef"] | null;
             /** Format: int64 */
@@ -2571,13 +2576,18 @@ export interface components {
             moves: components["schemas"]["PlannedMove"][];
         };
         Attention: {
+            /**
+             * Format: int64
+             * @description Items an external tool failed to fetch, while its status lasts.
+             */
+            failed: number;
             /** Format: int64 */
             gap_series: number;
             /** Format: int64 */
             gaps: number;
             /**
              * Format: int64
-             * @description Wanted items an external tool is working on.
+             * @description Items an external tool is fetching (queued, downloading or importing).
              */
             in_progress: number;
             /** Format: int64 */
@@ -2585,6 +2595,7 @@ export interface components {
             offline_roots: string[];
             /** Format: int64 */
             review: number;
+            /** @description The tools fetching them. */
             status_sources: string[];
             /** Format: int64 */
             wanted: number;
@@ -2957,6 +2968,7 @@ export interface components {
             detail?: Record<string, never> | null;
             /** Format: int64 */
             expires_at: number;
+            phase?: components["schemas"]["AcquisitionPhase"] | null;
             source: string;
             /** @description Past its expiry: the tool stopped reporting. */
             stale: boolean;
@@ -4661,10 +4673,8 @@ export interface components {
              * @description Seconds until the status counts as stale. Default one hour, at most a week.
              */
             expires_in_seconds?: number | null;
-            /**
-             * @description Free text. Well-known values the UI styles: searching, queued, downloading,
-             *     importing, failed.
-             */
+            phase?: components["schemas"]["AcquisitionPhase"] | null;
+            /** @description Free text shown as the label, like "Downloading 40%" or "Ripping disc 2". */
             status: string;
         };
         /** @description What the last probe found in a file, as stored, with the sidecars next to it. */
@@ -10217,6 +10227,8 @@ export interface operations {
                 reason?: string | null;
                 /** @description `episode` or `movie`. */
                 kind?: string | null;
+                /** @description False to leave out items a tool is fetching; true for only those. */
+                in_progress?: boolean | null;
                 limit?: number | null;
                 offset?: number | null;
             };

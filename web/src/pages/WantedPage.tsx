@@ -28,7 +28,12 @@ function statusBadge(i: WantedItem): BadgeValue | null {
   }
   const p = (s.detail as { progress?: number } | null)?.progress
   const label = `${s.source} · ${s.status}${typeof p === 'number' ? ` ${Math.round(p * 100)}%` : ''}`
-  return { label, tone: s.status === 'failed' ? 'missing' : 'upcoming' }
+  return { label, tone: s.phase === 'failed' ? 'missing' : 'upcoming' }
+}
+
+/** A tool is fetching it: queued, downloading or importing, and not stale. */
+function fetching(i: WantedItem) {
+  return i.statuses.some((s) => !s.stale && s.phase !== null && s.phase !== 'failed')
 }
 
 function quality(i: WantedItem) {
@@ -61,18 +66,20 @@ function groups(items: WantedItem[]) {
 export function WantedPage() {
   const [reason, setReason] = useState<Reason>('all')
   const [shown, setShown] = useState(PAGE)
+  const [hideFetching, setHideFetching] = useState(false)
   const query = {
     reason: reason === 'all' || reason === 'requested' ? undefined : reason,
+    in_progress: hideFetching ? false : undefined,
     limit: shown,
   }
-  const page = useApi(`wanted:${reason}:${shown}`, () => api.wanted(query))
+  const page = useApi(`wanted:${reason}:${hideFetching}:${shown}`, () => api.wanted(query))
   useLiveEvents(['item.wanted', 'item.unwanted', 'status.changed'], page.reload)
 
   if (page.error) {
     return <Failed error={page.error} onRetry={page.reload} />
   }
   const data = page.data
-  const inProgress = data?.items.filter((i) => statusBadge(i)).length ?? 0
+  const inProgress = data?.items.filter(fetching).length ?? 0
 
   return (
     <ManageFrame
@@ -82,28 +89,41 @@ export function WantedPage() {
         `${data.total} ${data.total === 1 ? 'item' : 'items'}${inProgress ? ` · ${inProgress} in progress` : ''}`
       }
       actions={
-        <Segmented
-          label="Reason"
-          variant="pills"
-          value={reason}
-          onChange={(r) => {
-            setReason(r)
-            setShown(PAGE)
-          }}
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'absent', label: 'Absent' },
-            { value: 'offline', label: 'Offline' },
-            { value: 'upgrade', label: 'Upgrades' },
-            // TODO: filter by it once requests are built.
-            {
-              value: 'requested',
-              label: 'Requested',
-              disabled: true,
-              title: 'Requests aren’t built yet',
-            },
-          ]}
-        />
+        <>
+          <label className={styles.toggle}>
+            <input
+              type="checkbox"
+              checked={hideFetching}
+              onChange={(e) => {
+                setHideFetching(e.target.checked)
+                setShown(PAGE)
+              }}
+            />
+            Hide in progress
+          </label>
+          <Segmented
+            label="Reason"
+            variant="pills"
+            value={reason}
+            onChange={(r) => {
+              setReason(r)
+              setShown(PAGE)
+            }}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'absent', label: 'Absent' },
+              { value: 'offline', label: 'Offline' },
+              { value: 'upgrade', label: 'Upgrades' },
+              // TODO: filter by it once requests are built.
+              {
+                value: 'requested',
+                label: 'Requested',
+                disabled: true,
+                title: 'Requests aren’t built yet',
+              },
+            ]}
+          />
+        </>
       }
     >
       {!data && <Loading />}

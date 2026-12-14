@@ -924,6 +924,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/items/{id}/acquisition/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets an external tool's report on getting an item, e.g. Sonarr downloading it.
+         *     Reports expire (an hour unless set), and finished ones are cleared after a day.
+         */
+        put: operations["set_acquisition"];
+        post?: never;
+        /** Clears an external tool's report on an item. */
+        delete: operations["clear_acquisition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items/{id}/events": {
         parameters: {
             query?: never;
@@ -1065,24 +1086,6 @@ export interface paths {
         /** Fetches a series' or movie's metadata from its provider now. */
         post: operations["refresh_item"];
         delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/items/{id}/status/{source}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Sets an external tool's status for an item, e.g. Sonarr reporting a download. */
-        put: operations["set_status"];
-        post?: never;
-        /** Clears an external tool's status for an item. */
-        delete: operations["clear_status"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2423,7 +2426,7 @@ export interface paths {
         };
         /**
          * Wanted episodes and movies with why they're wanted, their quality target and
-         *     any external status. Filterable by library, series, reason and kind.
+         *     what external tools report about getting them. Filterable by library, series, reason and kind.
          */
         get: operations["list"];
         put?: never;
@@ -2508,11 +2511,37 @@ export interface components {
             /** @description Pin the resulting link so rescans never change it. */
             pin?: boolean;
         };
+        /** @description One tool's report on an item. */
+        Acquisition: {
+            detail?: Record<string, never> | null;
+            /** Format: int64 */
+            expires_at: number;
+            /** @description The tool's own words, shown in place of the state's name. */
+            message?: string | null;
+            source: string;
+            /** @description Past its expiry: the tool stopped reporting. */
+            stale: boolean;
+            state: components["schemas"]["AcquisitionState"];
+            /** Format: int64 */
+            updated_at: number;
+        };
         /**
-         * @description Where an external tool is with fetching an item, next to its free-text status.
+         * @description Where a tool is with an item.
          * @enum {string}
          */
-        AcquisitionPhase: "queued" | "downloading" | "importing" | "failed";
+        AcquisitionState: "queued" | "active" | "importing" | "complete" | "failed";
+        AcquisitionUpdate: {
+            /** @description JSON detail, e.g. `{"progress": 0.4, "eta_seconds": 540}`. */
+            detail?: Record<string, never> | null;
+            /**
+             * Format: int64
+             * @description Seconds until it counts as stale. Default one hour, at most a week.
+             */
+            expires_in_seconds?: number | null;
+            /** @description The tool's own words, like "Ripping disc 2"; without it the state's name is shown. */
+            message?: string | null;
+            state: components["schemas"]["AcquisitionState"];
+        };
         ActivityEntry: {
             actor?: components["schemas"]["UserRef"] | null;
             /** Format: int64 */
@@ -2578,7 +2607,7 @@ export interface components {
         Attention: {
             /**
              * Format: int64
-             * @description Items an external tool failed to fetch, while its status lasts.
+             * @description Items an external tool failed to get, until its report goes stale.
              */
             failed: number;
             /** Format: int64 */
@@ -2587,16 +2616,16 @@ export interface components {
             gaps: number;
             /**
              * Format: int64
-             * @description Items an external tool is fetching (queued, downloading or importing).
+             * @description Items an external tool is working on (queued, active or importing).
              */
             in_progress: number;
+            /** @description The tools working on them. */
+            in_progress_sources: string[];
             /** Format: int64 */
             missing_files: number;
             offline_roots: string[];
             /** Format: int64 */
             review: number;
-            /** @description The tools fetching them. */
-            status_sources: string[];
             /** Format: int64 */
             wanted: number;
         };
@@ -2879,6 +2908,8 @@ export interface components {
             prefix: string;
         };
         Episode: components["schemas"]["EpisodeRef"] & {
+            /** @description What external tools report about getting it, newest first. */
+            acquisitions: components["schemas"]["Acquisition"][];
             files: components["schemas"]["LinkedFile"][];
             is_filler: boolean;
             is_gap: boolean;
@@ -2886,7 +2917,6 @@ export interface components {
             overview?: string | null;
             presence: components["schemas"]["Presence"];
             release: components["schemas"]["ReleaseState"];
-            statuses: components["schemas"]["ExternalStatus"][];
             wanted: boolean;
             /** @description Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff). */
             wanted_reason?: string | null;
@@ -2963,18 +2993,6 @@ export interface components {
             is_primary: boolean;
             provider: string;
             value: string;
-        };
-        ExternalStatus: {
-            detail?: Record<string, never> | null;
-            /** Format: int64 */
-            expires_at: number;
-            phase?: components["schemas"]["AcquisitionPhase"] | null;
-            source: string;
-            /** @description Past its expiry: the tool stopped reporting. */
-            stale: boolean;
-            status: string;
-            /** Format: int64 */
-            updated_at: number;
         };
         /** @enum {string} */
         Extra: "sample" | "trailer" | "featurette" | "behind_the_scenes" | "deleted_scene" | "interview" | "short" | "other";
@@ -3324,6 +3342,8 @@ export interface components {
             title: string;
         };
         ItemView: {
+            /** @description What external tools report about getting it, newest first. */
+            acquisitions: components["schemas"]["Acquisition"][];
             /** Format: int64 */
             airs_at?: number | null;
             external_ids: components["schemas"]["ExternalId"][];
@@ -3340,7 +3360,6 @@ export interface components {
             parent_title?: string | null;
             presence?: components["schemas"]["Presence"] | null;
             release?: components["schemas"]["ReleaseState"] | null;
-            statuses: components["schemas"]["ExternalStatus"][];
             title: string;
             wanted_reason?: string | null;
             /** Format: int64 */
@@ -4665,18 +4684,6 @@ export interface components {
         StatusChange: {
             status: components["schemas"]["UserStatus"];
         };
-        StatusUpdate: {
-            /** @description JSON detail, e.g. `{"progress": 0.4, "eta_seconds": 540}`. */
-            detail?: Record<string, never> | null;
-            /**
-             * Format: int64
-             * @description Seconds until the status counts as stale. Default one hour, at most a week.
-             */
-            expires_in_seconds?: number | null;
-            phase?: components["schemas"]["AcquisitionPhase"] | null;
-            /** @description Free text shown as the label, like "Downloading 40%" or "Ripping disc 2". */
-            status: string;
-        };
         /** @description What the last probe found in a file, as stored, with the sidecars next to it. */
         StoredProbe: {
             /** @description ffprobe's format name, e.g. `matroska,webm`. */
@@ -5225,6 +5232,8 @@ export interface components {
             source: string;
         };
         WantedItem: {
+            /** @description What external tools report about getting it (stale ones included, flagged). */
+            acquisitions: components["schemas"]["Acquisition"][];
             /** Format: int64 */
             airs_at?: number | null;
             airs_time_known: boolean;
@@ -5253,8 +5262,6 @@ export interface components {
             /** Format: int64 */
             series_id?: number | null;
             series_title?: string | null;
-            /** @description Current external statuses (stale ones included, flagged). */
-            statuses: components["schemas"]["ExternalStatus"][];
             title: string;
         };
         WantedPage: {
@@ -7068,6 +7075,94 @@ export interface operations {
             };
         };
     };
+    set_acquisition: {
+        parameters: {
+            query?: {
+                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
+                ordering?: string | null;
+                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
+                episode?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcquisitionUpdate"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    clear_acquisition: {
+        parameters: {
+            query?: {
+                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
+                ordering?: string | null;
+                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
+                episode?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     item_events: {
         parameters: {
             query?: {
@@ -7384,94 +7479,6 @@ export interface operations {
                 };
             };
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    set_status: {
-        parameters: {
-            query?: {
-                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
-                ordering?: string | null;
-                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
-                episode?: string | null;
-            };
-            header?: never;
-            path: {
-                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
-                id: string;
-                source: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StatusUpdate"];
-            };
-        };
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    clear_status: {
-        parameters: {
-            query?: {
-                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
-                ordering?: string | null;
-                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
-                episode?: string | null;
-            };
-            header?: never;
-            path: {
-                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
-                id: string;
-                source: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10227,7 +10234,7 @@ export interface operations {
                 reason?: string | null;
                 /** @description `episode` or `movie`. */
                 kind?: string | null;
-                /** @description False to leave out items a tool is fetching; true for only those. */
+                /** @description False to leave out items a tool is working on; true for only those. */
                 in_progress?: boolean | null;
                 limit?: number | null;
                 offset?: number | null;

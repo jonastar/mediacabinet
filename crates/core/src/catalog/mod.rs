@@ -9,7 +9,8 @@ pub mod rules;
 
 use std::collections::{HashMap, HashSet};
 
-use serde::{Deserialize, Serialize};
+use crate::acquisition::{self, Acquisition};
+use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
@@ -246,113 +247,6 @@ pub struct LinkedFile {
     pub pinned: bool,
 }
 
-/// Where an external tool is with fetching an item, next to its free-text status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
-#[serde(rename_all = "snake_case")]
-#[sqlx(rename_all = "snake_case")]
-pub enum AcquisitionPhase {
-    Queued,
-    Downloading,
-    Importing,
-    /// The tool gave up; the item is still wanted.
-    Failed,
-}
-
-impl AcquisitionPhase {
-    /// The phase a status names in one of the well-known words, for tools
-    /// that don't send one. "searching" counts as queued.
-    pub fn from_status(status: &str) -> Option<AcquisitionPhase> {
-        match status.trim().to_lowercase().as_str() {
-            "searching" | "queued" => Some(AcquisitionPhase::Queued),
-            "downloading" => Some(AcquisitionPhase::Downloading),
-            "importing" => Some(AcquisitionPhase::Importing),
-            "failed" => Some(AcquisitionPhase::Failed),
-            _ => None,
-        }
-    }
-}
-
-/// SQL for "a tool is fetching item `{item}` now", given `?` = now.
-macro_rules! in_progress_sql {
-    ($item:literal) => {
-        concat!(
-            "EXISTS (SELECT 1 FROM item_status x WHERE x.item_id = ",
-            $item,
-            " AND x.expires_at > ? AND x.phase IN ('queued', 'downloading', 'importing'))"
-        )
-    };
-}
-
-#[derive(Debug, Clone, Serialize, ToSchema)]
-pub struct ExternalStatus {
-    pub source: String,
-    pub status: String,
-    /// Set when the tool reports one, or its status is one of the well-known words.
-    pub phase: Option<AcquisitionPhase>,
-    #[schema(value_type = Option<Object>)]
-    pub detail: Option<serde_json::Value>,
-    pub updated_at: i64,
-    pub expires_at: i64,
-    /// Past its expiry: the tool stopped reporting.
-    pub stale: bool,
-}
-
-/// An `item_status` row: source, status, phase, detail, updated_at, expires_at.
-type StatusRow = (
-    String,
-    String,
-    Option<AcquisitionPhase>,
-    Option<String>,
-    i64,
-    i64,
-);
-/// A [`StatusRow`] after its item's ID.
-type ItemStatusRow = (
-    i64,
-    String,
-    String,
-    Option<AcquisitionPhase>,
-    Option<String>,
-    i64,
-    i64,
-);
-
-impl ExternalStatus {
-    fn from_row(
-        (source, status, phase, detail, updated_at, expires_at): StatusRow,
-        now: i64,
-    ) -> ExternalStatus {
-        ExternalStatus {
-            source,
-            status,
-            phase,
-            detail: detail.and_then(|d| serde_json::from_str(&d).ok()),
-            updated_at,
-            expires_at,
-            stale: expires_at <= now,
-        }
-    }
-}
-
-/// An item's external statuses, newest first.
-pub(crate) async fn item_statuses(
-    executor: impl sqlx::SqliteExecutor<'_>,
-    item: i64,
-    now: i64,
-) -> Result<Vec<ExternalStatus>, sqlx::Error> {
-    let rows: Vec<StatusRow> = sqlx::query_as(
-        "SELECT source, status, phase, detail, updated_at, expires_at FROM item_status
-         WHERE item_id = ? ORDER BY updated_at DESC",
-    )
-    .bind(item)
-    .fetch_all(executor)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|row| ExternalStatus::from_row(row, now))
-        .collect())
-}
-
 /// An item's provider IDs, the primary one first.
 pub(crate) async fn external_ids(
     executor: impl sqlx::SqliteExecutor<'_>,
@@ -397,7 +291,8 @@ pub struct Episode {
     pub is_gap: bool,
     pub watch: Option<WatchState>,
     pub files: Vec<LinkedFile>,
-    pub statuses: Vec<ExternalStatus>,
+    /// What external tools report about getting it, newest first.
+    pub acquisitions: Vec<Acquisition>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -474,11 +369,11 @@ pub struct Attention {
     pub missing_files: i64,
     pub offline_roots: Vec<String>,
     pub wanted: i64,
-    /// Items an external tool is fetching (queued, downloading or importing).
+    /// Items an external tool is working on (queued, active or importing).
     pub in_progress: i64,
-    /// The tools fetching them.
-    pub status_sources: Vec<String>,
-    /// Items an external tool failed to fetch, while its status lasts.
+    /// The tools working on them.
+    pub in_progress_sources: Vec<String>,
+    /// Items an external tool failed to get, until its report goes stale.
     pub failed: i64,
     pub gaps: i64,
     pub gap_series: i64,
@@ -593,7 +488,7 @@ impl Loaded {
                                 JOIN file_thumbnail t ON t.file_id = l.file_id
                                 WHERE l.item_id = e.id AND t.error IS NULL))
                         AS has_still, "#,
-            in_progress_sql!("e.id"),
+            acquisition::in_progress_sql!("e.id"),
             r#" AS in_progress
              FROM item e
              JOIN item_state st ON st.item_id = e.id
@@ -1144,24 +1039,7 @@ pub async fn episodes(
         files.entry(r.item_id).or_default().push(r.into());
     }
 
-    let status_rows: Vec<ItemStatusRow> = sqlx::query_as(
-        "SELECT st.item_id, st.source, st.status, st.phase, st.detail, st.updated_at, st.expires_at
-         FROM item_status st JOIN item e ON e.id = st.item_id
-         WHERE e.parent_id = ? ORDER BY st.updated_at DESC",
-    )
-    .bind(series_id)
-    .fetch_all(&mut *conn)
-    .await?;
-    let mut statuses: HashMap<i64, Vec<ExternalStatus>> = HashMap::new();
-    for (item, source, status, phase, detail, updated_at, expires_at) in status_rows {
-        statuses
-            .entry(item)
-            .or_default()
-            .push(ExternalStatus::from_row(
-                (source, status, phase, detail, updated_at, expires_at),
-                now,
-            ));
-    }
+    let acquisitions = acquisition::for_episodes(&mut conn, series_id, now).await?;
 
     let rows: Vec<&EpisodeRow> = resolved
         .entries
@@ -1172,7 +1050,7 @@ pub async fn episodes(
     let played: Vec<(State, bool)> = rows.iter().map(|e| (e.state(), e.played())).collect();
     let up_next = rules::up_next(&played);
 
-    // A view may list an episode twice; each entry gets its files and statuses.
+    // A view may list an episode twice; each entry gets its files and acquisitions.
     let entries = resolved
         .entries
         .iter()
@@ -1193,7 +1071,7 @@ pub async fn episodes(
                 last_played_at: e.last_played_at,
             }),
             files: files.get(&e.id).cloned().unwrap_or_default(),
-            statuses: statuses.get(&e.id).cloned().unwrap_or_default(),
+            acquisitions: acquisitions.get(&e.id).cloned().unwrap_or_default(),
         })
         .collect();
 
@@ -1413,22 +1291,22 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
         }
     }
     let query = sqlx::query_as::<_, (i64, Option<String>)>(
-        "SELECT count(DISTINCT item_id), group_concat(DISTINCT source) FROM item_status
-         WHERE expires_at > ? AND phase IN ('queued', 'downloading', 'importing')",
+        "SELECT count(DISTINCT item_id), group_concat(DISTINCT source) FROM acquisition
+         WHERE expires_at > ? AND state IN ('queued', 'active', 'importing')",
     )
     .bind(now);
     let (in_progress, sources) = query.fetch_one(&mut *conn).await?;
     attention.failed = sqlx::query_scalar(
-        "SELECT count(DISTINCT item_id) FROM item_status WHERE expires_at > ? AND phase = 'failed'",
+        "SELECT count(DISTINCT item_id) FROM acquisition WHERE expires_at > ? AND state = 'failed'",
     )
     .bind(now)
     .fetch_one(&mut *conn)
     .await?;
     attention.in_progress = in_progress;
-    attention.status_sources = sources
+    attention.in_progress_sources = sources
         .map(|s| s.split(',').map(String::from).collect())
         .unwrap_or_default();
-    attention.status_sources.sort();
+    attention.in_progress_sources.sort();
 
     drop(conn);
     let movies = movies::list_movies(pool, user, None).await?;

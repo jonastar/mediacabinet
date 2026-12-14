@@ -105,7 +105,9 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
       label: 'Wanted',
       note:
         [
-          a?.in_progress ? `${a.in_progress} in progress via ${a.status_sources.join(', ')}` : '',
+          a?.in_progress
+            ? `${a.in_progress} in progress via ${a.in_progress_sources.join(', ')}`
+            : '',
           a?.failed ? `${a.failed} failed` : '',
         ]
           .filter(Boolean)

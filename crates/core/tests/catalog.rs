@@ -1,9 +1,7 @@
 //! The catalog against the demo data: the behaviour the design mockups show.
 
-use cabinet_core::catalog::{
-    self, AcquisitionPhase, EpisodeList, NumberStyle, Presence, ReleaseState, ViewRef,
-};
-use cabinet_core::wanted::{self, StatusUpdate};
+use cabinet_core::acquisition::{self, AcquisitionState, AcquisitionUpdate};
+use cabinet_core::catalog::{self, EpisodeList, NumberStyle, Presence, ReleaseState, ViewRef};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -65,7 +63,10 @@ async fn aired_order_matches_the_mockup() {
     );
     assert_eq!(list.entries[11].release, ReleaseState::Unannounced);
     assert_eq!(list.entries[7].files.len(), 2, "two versions of Foxfire");
-    assert_eq!(list.entries[9].statuses[0].status, "downloading");
+    assert_eq!(
+        list.entries[9].acquisitions[0].state,
+        AcquisitionState::Active
+    );
 
     // Up next is Bathhouse Detour (a filler), the first available unwatched episode.
     assert_eq!(list.up_next, Some(5));
@@ -90,17 +91,17 @@ async fn an_episode_being_fetched_is_no_gap() {
     let market_day = episodes(&pool, kitsune, aired).await.entries[2]
         .episode
         .item_id;
-    let report = |phase| StatusUpdate {
-        status: "working on it".into(),
-        phase: Some(phase),
+    let report = |state| AcquisitionUpdate {
+        state,
+        message: None,
         detail: None,
         expires_in_seconds: None,
     };
-    wanted::set_status(
+    acquisition::set(
         &pool,
         market_day,
         "sonarr",
-        &report(AcquisitionPhase::Downloading),
+        &report(AcquisitionState::Active),
     )
     .await
     .unwrap();
@@ -109,11 +110,11 @@ async fn an_episode_being_fetched_is_no_gap() {
     assert_eq!(list.gaps, 1);
 
     // A failed fetch is a gap again.
-    wanted::set_status(
+    acquisition::set(
         &pool,
         market_day,
         "sonarr",
-        &report(AcquisitionPhase::Failed),
+        &report(AcquisitionState::Failed),
     )
     .await
     .unwrap();
@@ -243,7 +244,7 @@ async fn home_matches_the_mockup() {
     let a = home.attention;
     assert_eq!((a.missing_files, a.wanted, a.in_progress), (7, 21, 1));
     assert_eq!(a.offline_roots.len(), 1);
-    assert_eq!(a.status_sources, ["sonarr"]);
+    assert_eq!(a.in_progress_sources, ["sonarr"]);
 }
 
 #[tokio::test]

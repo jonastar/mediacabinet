@@ -150,7 +150,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(items::rescan_series))
         .routes(routes!(wanted::list))
         .routes(routes!(wanted::calendar))
-        .routes(routes!(wanted::set_status, wanted::clear_status))
+        .routes(routes!(wanted::set_acquisition, wanted::clear_acquisition))
         .routes(routes!(wanted::set_monitoring))
         .routes(routes!(wanted::quality_profiles))
         .routes(routes!(integration::item))

@@ -149,7 +149,7 @@ export function SeriesPage({ id }: { id: number }) {
   const episodes = useApi(series.data ? `episodes:${id}:${view ?? ''}` : null, () =>
     api.episodes(id, view),
   )
-  // Files, links, wanted state and statuses change while you look.
+  // Files, links, wanted state and acquisitions change while you look.
   useLiveEvents(
     [
       'file.added',
@@ -163,7 +163,7 @@ export function SeriesPage({ id }: { id: number }) {
       'item.edited',
       'series.refreshed',
       'series.moved',
-      'status.changed',
+      'acquisition.changed',
     ],
     () => Promise.all([series.reload(), episodes.reload()]),
   )

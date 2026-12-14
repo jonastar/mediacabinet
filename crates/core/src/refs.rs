@@ -10,9 +10,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
 
-use crate::catalog::{
-    ExternalId, ExternalStatus, FILE_ROWS, FileRow, LinkedFile, Presence, ReleaseState, State,
-};
+use crate::catalog::{ExternalId, FILE_ROWS, FileRow, LinkedFile, Presence, ReleaseState, State};
 
 #[derive(Debug, thiserror::Error)]
 pub enum RefError {
@@ -167,7 +165,8 @@ pub struct ItemView {
     /// Its number in every ordering it appears in.
     pub numbers: Vec<OrderingNumber>,
     pub files: Vec<LinkedFile>,
-    pub statuses: Vec<ExternalStatus>,
+    /// What external tools report about getting it, newest first.
+    pub acquisitions: Vec<crate::acquisition::Acquisition>,
 }
 
 /// Everything an external tool needs to know about one item.
@@ -213,7 +212,7 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
     .bind(id)
     .fetch_all(pool)
     .await?;
-    let statuses = crate::catalog::item_statuses(pool, id, now).await?;
+    let acquisitions = crate::acquisition::for_item(pool, id, now).await?;
     Ok(ItemView {
         id,
         kind,
@@ -237,7 +236,7 @@ pub async fn item_view(pool: &SqlitePool, id: i64, now: i64) -> Result<ItemView,
             })
             .collect(),
         files: files.into_iter().map(Into::into).collect(),
-        statuses,
+        acquisitions,
     })
 }
 

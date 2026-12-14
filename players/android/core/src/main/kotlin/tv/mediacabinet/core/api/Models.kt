@@ -30,17 +30,43 @@ data class Accept(
     val pin: Boolean? = null,
 )
 
-/** Where an external tool is with fetching an item, next to its free-text status. */
+/** One tool's report on an item. */
+@Serializable
+data class Acquisition(
+    val detail: JsonObject? = null,
+    @SerialName("expires_at") val expiresAt: Long,
+    /** The tool's own words, shown in place of the state's name. */
+    val message: String? = null,
+    val source: String,
+    /** Past its expiry: the tool stopped reporting. */
+    val stale: Boolean = false,
+    val state: AcquisitionState,
+    @SerialName("updated_at") val updatedAt: Long,
+)
+
+/** Where a tool is with an item. */
 @Serializable
 @JvmInline
-value class AcquisitionPhase(val value: String) {
+value class AcquisitionState(val value: String) {
     companion object {
-        val Queued = AcquisitionPhase("queued")
-        val Downloading = AcquisitionPhase("downloading")
-        val Importing = AcquisitionPhase("importing")
-        val Failed = AcquisitionPhase("failed")
+        val Queued = AcquisitionState("queued")
+        val Active = AcquisitionState("active")
+        val Importing = AcquisitionState("importing")
+        val Complete = AcquisitionState("complete")
+        val Failed = AcquisitionState("failed")
     }
 }
+
+@Serializable
+data class AcquisitionUpdate(
+    /** JSON detail, e.g. `{"progress": 0.4, "eta_seconds": 540}`. */
+    val detail: JsonObject? = null,
+    /** Seconds until it counts as stale. Default one hour, at most a week. */
+    @SerialName("expires_in_seconds") val expiresInSeconds: Long? = null,
+    /** The tool's own words, like "Ripping disc 2"; without it the state's name is shown. */
+    val message: String? = null,
+    val state: AcquisitionState,
+)
 
 @Serializable
 data class ActivityEntry(
@@ -110,17 +136,17 @@ data class ApplyOrganize(
 
 @Serializable
 data class Attention(
-    /** Items an external tool failed to fetch, while its status lasts. */
+    /** Items an external tool failed to get, until its report goes stale. */
     val failed: Long,
     @SerialName("gap_series") val gapSeries: Long,
     val gaps: Long,
-    /** Items an external tool is fetching (queued, downloading or importing). */
+    /** Items an external tool is working on (queued, active or importing). */
     @SerialName("in_progress") val inProgress: Long,
+    /** The tools working on them. */
+    @SerialName("in_progress_sources") val inProgressSources: List<String> = emptyList(),
     @SerialName("missing_files") val missingFiles: Long,
     @SerialName("offline_roots") val offlineRoots: List<String> = emptyList(),
     val review: Long,
-    /** The tools fetching them. */
-    @SerialName("status_sources") val statusSources: List<String> = emptyList(),
     val wanted: Long,
 )
 
@@ -433,6 +459,8 @@ data class Episode(
     val number: EpisodeNumber? = null,
     @SerialName("runtime_seconds") val runtimeSeconds: Long? = null,
     val title: String,
+    /** What external tools report about getting it, newest first. */
+    val acquisitions: List<Acquisition> = emptyList(),
     val files: List<LinkedFile> = emptyList(),
     @SerialName("is_filler") val isFiller: Boolean = false,
     @SerialName("is_gap") val isGap: Boolean = false,
@@ -440,7 +468,6 @@ data class Episode(
     val overview: String? = null,
     val presence: Presence,
     val release: ReleaseState,
-    val statuses: List<ExternalStatus> = emptyList(),
     val wanted: Boolean = false,
     /** Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff). */
     @SerialName("wanted_reason") val wantedReason: String? = null,
@@ -531,19 +558,6 @@ data class ExternalId(
     @SerialName("is_primary") val isPrimary: Boolean = false,
     val provider: String,
     val value: String,
-)
-
-@Serializable
-data class ExternalStatus(
-    val detail: JsonObject? = null,
-    @SerialName("expires_at") val expiresAt: Long,
-    /** Set when the tool reports one, or its status is one of the well-known words. */
-    val phase: AcquisitionPhase? = null,
-    val source: String,
-    /** Past its expiry: the tool stopped reporting. */
-    val stale: Boolean = false,
-    val status: String,
-    @SerialName("updated_at") val updatedAt: Long,
 )
 
 @Serializable
@@ -957,6 +971,8 @@ data class ItemRef(
 
 @Serializable
 data class ItemView(
+    /** What external tools report about getting it, newest first. */
+    val acquisitions: List<Acquisition> = emptyList(),
     @SerialName("airs_at") val airsAt: Long? = null,
     @SerialName("external_ids") val externalIds: List<ExternalId> = emptyList(),
     val files: List<LinkedFile> = emptyList(),
@@ -972,7 +988,6 @@ data class ItemView(
     val presence: Presence? = null,
     /** Episodes and movies only. */
     val release: ReleaseState? = null,
-    val statuses: List<ExternalStatus> = emptyList(),
     val title: String,
     @SerialName("wanted_reason") val wantedReason: String? = null,
     val year: Long? = null,
@@ -2470,22 +2485,6 @@ data class StatusChange(
     val status: UserStatus,
 )
 
-@Serializable
-data class StatusUpdate(
-    /** JSON detail, e.g. `{"progress": 0.4, "eta_seconds": 540}`. */
-    val detail: JsonObject? = null,
-    /** Seconds until the status counts as stale. Default one hour, at most a week. */
-    @SerialName("expires_in_seconds") val expiresInSeconds: Long? = null,
-    /**
-     * Where the tool is: `queued`, `downloading`, `importing` or `failed`. Left
-     * out, a status that is one of those words (or "searching", for queued)
-     * sets it; any other leaves the phase empty, and the status is only shown.
-     */
-    val phase: AcquisitionPhase? = null,
-    /** Free text shown as the label, like "Downloading 40%" or "Ripping disc 2". */
-    val status: String,
-)
-
 /** What the last probe found in a file, as stored, with the sidecars next to it. */
 @Serializable
 data class StoredProbe(
@@ -3096,6 +3095,8 @@ data class View(
 
 @Serializable
 data class WantedItem(
+    /** What external tools report about getting it (stale ones included, flagged). */
+    val acquisitions: List<Acquisition> = emptyList(),
     @SerialName("airs_at") val airsAt: Long? = null,
     @SerialName("airs_time_known") val airsTimeKnown: Boolean = false,
     /** Height of the best present file (upgrades), and the cutoff it must reach. */
@@ -3115,8 +3116,6 @@ data class WantedItem(
     val release: ReleaseState,
     @SerialName("series_id") val seriesId: Long? = null,
     @SerialName("series_title") val seriesTitle: String? = null,
-    /** Current external statuses (stale ones included, flagged). */
-    val statuses: List<ExternalStatus> = emptyList(),
     val title: String,
 )
 

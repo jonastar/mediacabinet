@@ -41,8 +41,8 @@ function describe(e: EventRecord, paths: Map<number, string>) {
         ]
       case 'item.wanted':
         return [p.reason]
-      case 'status.changed':
-        return [p.source, p.status ?? 'cleared']
+      case 'acquisition.changed':
+        return [p.source, p.message ?? p.state ?? 'cleared']
       default:
         return [typeof p.path === 'string' ? p.path : file]
     }
@@ -162,7 +162,7 @@ export function Inspector({
       'item.edited',
       'item.wanted',
       'item.unwanted',
-      'status.changed',
+      'acquisition.changed',
       'series.refreshed',
     ],
     () => Promise.all([item.reload(), events.reload()]),

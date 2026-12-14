@@ -33,7 +33,8 @@ pub const SERIES_MOVED: &str = "series.moved";
 pub const SERIES_REFRESHED: &str = "series.refreshed";
 /// The server's name, address or banner changed (Manage → General).
 pub const SERVER_CHANGED: &str = "server.changed";
-pub const STATUS_CHANGED: &str = "status.changed";
+/// An external tool's report on getting an item changed (`acquisition`).
+pub const ACQUISITION_CHANGED: &str = "acquisition.changed";
 /// A server release newer than this one came out; `version` is the newest.
 pub const UPDATE_AVAILABLE: &str = "update.available";
 

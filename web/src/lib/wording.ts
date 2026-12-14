@@ -1,4 +1,4 @@
-import type { Episode, Presence, ReleaseState } from '../api/client'
+import type { Acquisition, AcquisitionState, Episode, Presence, ReleaseState } from '../api/client'
 import type { Mode } from './prefs'
 import { airShortDay } from './format'
 
@@ -10,16 +10,24 @@ export interface Badge {
   tone: Tone
 }
 
-/** An external tool's live status, e.g. "Downloading 40%". Stale statuses are hidden. */
-export function liveStatus(e: Episode): { text: string; failed: boolean } | null {
-  const s = e.statuses.find((x) => !x.stale)
-  if (!s) {
-    return null
-  }
-  const name = s.status.charAt(0).toUpperCase() + s.status.slice(1)
-  const p = (s.detail as { progress?: number } | null)?.progress
-  const text = typeof p === 'number' ? `${name} ${Math.round(p * 100)}%` : name
-  return { text, failed: s.phase === 'failed' }
+const ACQUISITION_STATE: Record<AcquisitionState, string> = {
+  queued: 'Queued',
+  active: 'Downloading',
+  importing: 'Importing',
+  complete: 'Done',
+  failed: 'Failed',
+}
+
+/** A tool's report in a few words: its own message, or the state, and the progress. */
+export function acquisitionLabel(a: Acquisition): string {
+  const p = (a.detail as { progress?: number } | null)?.progress
+  const name = a.message ?? ACQUISITION_STATE[a.state]
+  return typeof p === 'number' && a.state === 'active' ? `${name} ${Math.round(p * 100)}%` : name
+}
+
+/** The newest report that isn't stale, e.g. "Downloading 40%". */
+export function liveAcquisition(e: { acquisitions: Acquisition[] }): Acquisition | null {
+  return e.acquisitions.find((a) => !a.stale) ?? null
 }
 
 /**
@@ -67,9 +75,9 @@ export function episodeBadge(e: Episode, mode: Mode, isUpNext: boolean): Badge {
     case 'offline':
       return { label: 'File offline', tone: 'missing' }
     case 'absent': {
-      const status = liveStatus(e)
-      return status
-        ? { label: status.text, tone: status.failed ? 'missing' : 'upcoming' }
+      const live = liveAcquisition(e)
+      return live
+        ? { label: acquisitionLabel(live), tone: live.state === 'failed' ? 'missing' : 'upcoming' }
         : { label: 'Not in library', tone: 'neutral' }
     }
     case 'upcoming':

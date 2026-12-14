@@ -2360,6 +2360,160 @@
         }
       }
     },
+    "/api/items/{id}/acquisition/{source}": {
+      "put": {
+        "tags": [
+          "wanted"
+        ],
+        "summary": "Sets an external tool's report on getting an item, e.g. Sonarr downloading it.\nReports expire (an hour unless set), and finished ones are cleared after a day.",
+        "operationId": "set_acquisition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcquisitionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "wanted"
+        ],
+        "summary": "Clears an external tool's report on an item.",
+        "operationId": "clear_acquisition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/items/{id}/events": {
       "get": {
         "tags": [
@@ -2801,160 +2955,6 @@
             }
           },
           "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/items/{id}/status/{source}": {
-      "put": {
-        "tags": [
-          "wanted"
-        ],
-        "summary": "Sets an external tool's status for an item, e.g. Sonarr reporting a download.",
-        "operationId": "set_status",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "source",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "ordering",
-            "in": "query",
-            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "episode",
-            "in": "query",
-            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StatusUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {},
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "wanted"
-        ],
-        "summary": "Clears an external tool's status for an item.",
-        "operationId": "clear_status",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "source",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "ordering",
-            "in": "query",
-            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          },
-          {
-            "name": "episode",
-            "in": "query",
-            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
-            "required": false,
-            "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "204": {},
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
             "content": {
               "application/json": {
                 "schema": {
@@ -6538,7 +6538,7 @@
         "tags": [
           "wanted"
         ],
-        "summary": "Wanted episodes and movies with why they're wanted, their quality target and\nany external status. Filterable by library, series, reason and kind.",
+        "summary": "Wanted episodes and movies with why they're wanted, their quality target and\nwhat external tools report about getting them. Filterable by library, series, reason and kind.",
         "operationId": "list",
         "parameters": [
           {
@@ -6594,7 +6594,7 @@
           {
             "name": "in_progress",
             "in": "query",
-            "description": "False to leave out items a tool is fetching; true for only those.",
+            "description": "False to leave out items a tool is working on; true for only those.",
             "required": false,
             "schema": {
               "type": [
@@ -6915,15 +6915,93 @@
           }
         }
       },
-      "AcquisitionPhase": {
+      "Acquisition": {
+        "type": "object",
+        "description": "One tool's report on an item.",
+        "required": [
+          "source",
+          "state",
+          "updated_at",
+          "expires_at",
+          "stale"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tool's own words, shown in place of the state's name."
+          },
+          "source": {
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Past its expiry: the tool stopped reporting."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AcquisitionState"
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AcquisitionState": {
         "type": "string",
-        "description": "Where an external tool is with fetching an item, next to its free-text status.",
+        "description": "Where a tool is with an item.",
         "enum": [
           "queued",
-          "downloading",
+          "active",
           "importing",
+          "complete",
           "failed"
         ]
+      },
+      "AcquisitionUpdate": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "JSON detail, e.g. `{\"progress\": 0.4, \"eta_seconds\": 540}`."
+          },
+          "expires_in_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds until it counts as stale. Default one hour, at most a week."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tool's own words, like \"Ripping disc 2\"; without it the state's name is shown."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AcquisitionState"
+          }
+        }
       },
       "ActivityEntry": {
         "type": "object",
@@ -7123,7 +7201,7 @@
           "offline_roots",
           "wanted",
           "in_progress",
-          "status_sources",
+          "in_progress_sources",
           "failed",
           "gaps",
           "gap_series"
@@ -7132,7 +7210,7 @@
           "failed": {
             "type": "integer",
             "format": "int64",
-            "description": "Items an external tool failed to fetch, while its status lasts."
+            "description": "Items an external tool failed to get, until its report goes stale."
           },
           "gap_series": {
             "type": "integer",
@@ -7145,7 +7223,14 @@
           "in_progress": {
             "type": "integer",
             "format": "int64",
-            "description": "Items an external tool is fetching (queued, downloading or importing)."
+            "description": "Items an external tool is working on (queued, active or importing)."
+          },
+          "in_progress_sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tools working on them."
           },
           "missing_files": {
             "type": "integer",
@@ -7160,13 +7245,6 @@
           "review": {
             "type": "integer",
             "format": "int64"
-          },
-          "status_sources": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The tools fetching them."
           },
           "wanted": {
             "type": "integer",
@@ -7927,9 +8005,16 @@
               "is_filler",
               "is_gap",
               "files",
-              "statuses"
+              "acquisitions"
             ],
             "properties": {
+              "acquisitions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Acquisition"
+                },
+                "description": "What external tools report about getting it, newest first."
+              },
               "files": {
                 "type": "array",
                 "items": {
@@ -7956,12 +8041,6 @@
               },
               "release": {
                 "$ref": "#/components/schemas/ReleaseState"
-              },
-              "statuses": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ExternalStatus"
-                }
               },
               "wanted": {
                 "type": "boolean"
@@ -8202,53 +8281,6 @@
           },
           "value": {
             "type": "string"
-          }
-        }
-      },
-      "ExternalStatus": {
-        "type": "object",
-        "required": [
-          "source",
-          "status",
-          "updated_at",
-          "expires_at",
-          "stale"
-        ],
-        "properties": {
-          "detail": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "expires_at": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "phase": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AcquisitionPhase",
-                "description": "Set when the tool reports one, or its status is one of the well-known words."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "source": {
-            "type": "string"
-          },
-          "stale": {
-            "type": "boolean",
-            "description": "Past its expiry: the tool stopped reporting."
-          },
-          "status": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "integer",
-            "format": "int64"
           }
         }
       },
@@ -9369,9 +9401,16 @@
           "external_ids",
           "numbers",
           "files",
-          "statuses"
+          "acquisitions"
         ],
         "properties": {
+          "acquisitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Acquisition"
+            },
+            "description": "What external tools report about getting it, newest first."
+          },
           "airs_at": {
             "type": [
               "integer",
@@ -9446,12 +9485,6 @@
                 "type": "null"
               }
             ]
-          },
-          "statuses": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExternalStatus"
-            }
           },
           "title": {
             "type": "string"
@@ -13472,44 +13505,6 @@
           }
         }
       },
-      "StatusUpdate": {
-        "type": "object",
-        "required": [
-          "status"
-        ],
-        "properties": {
-          "detail": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "JSON detail, e.g. `{\"progress\": 0.4, \"eta_seconds\": 540}`."
-          },
-          "expires_in_seconds": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Seconds until the status counts as stale. Default one hour, at most a week."
-          },
-          "phase": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/AcquisitionPhase",
-                "description": "Where the tool is: `queued`, `downloading`, `importing` or `failed`. Left\nout, a status that is one of those words (or \"searching\", for queued)\nsets it; any other leaves the phase empty, and the status is only shown."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "status": {
-            "type": "string",
-            "description": "Free text shown as the label, like \"Downloading 40%\" or \"Ripping disc 2\"."
-          }
-        }
-      },
       "StoredProbe": {
         "type": "object",
         "description": "What the last probe found in a file, as stored, with the sidecars next to it.",
@@ -15183,10 +15178,17 @@
           "presence",
           "release",
           "reason",
-          "statuses",
+          "acquisitions",
           "external_ids"
         ],
         "properties": {
+          "acquisitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Acquisition"
+            },
+            "description": "What external tools report about getting it (stale ones included, flagged)."
+          },
           "airs_at": {
             "type": [
               "integer",
@@ -15275,13 +15277,6 @@
               "string",
               "null"
             ]
-          },
-          "statuses": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ExternalStatus"
-            },
-            "description": "Current external statuses (stale ones included, flagged)."
           },
           "title": {
             "type": "string"

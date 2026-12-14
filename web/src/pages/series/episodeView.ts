@@ -13,7 +13,7 @@ import {
   runtime,
 } from '../../lib/format'
 import type { Mode } from '../../lib/prefs'
-import { episodeBadge, type Badge } from '../../lib/wording'
+import { acquisitionLabel, episodeBadge, liveAcquisition, type Badge } from '../../lib/wording'
 
 /** What a row or card shows for one episode, in one mode. */
 export interface EpisodeView {
@@ -48,13 +48,9 @@ export function episodeView(
     .filter(Boolean)
     .join(' · ')
 
-  const status = e.statuses.find((s) => !s.stale)
-  const statusText = status
-    ? [
-        status.source,
-        [status.status, percent(status.detail)].filter(Boolean).join(' '),
-        ago(status.updated_at),
-      ].join(' · ')
+  const live = liveAcquisition(e)
+  const statusText = live
+    ? [live.source, acquisitionLabel(live), ago(live.updated_at)].join(' · ')
     : null
   const tech =
     [
@@ -79,11 +75,6 @@ export function episodeView(
     progress: progress(e.runtime_seconds, watch?.position_seconds ?? 0, played),
     isUpNext,
   }
-}
-
-function percent(detail: unknown): string | null {
-  const p = (detail as { progress?: number } | null)?.progress
-  return typeof p === 'number' ? `${Math.round(p * 100)}%` : null
 }
 
 /** One season's episodes; `season` is null when the ordering has no seasons. */

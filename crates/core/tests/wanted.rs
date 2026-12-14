@@ -1,8 +1,9 @@
 //! The derived views (presence, release, monitoring, wanted), wanted events, the
 //! wanted list, the calendar and custom status.
 
-use cabinet_core::catalog::{self, AcquisitionPhase};
-use cabinet_core::wanted::{self, MonitorMode, StatusUpdate, WantedFilter};
+use cabinet_core::acquisition::{self, AcquisitionState, AcquisitionUpdate};
+use cabinet_core::catalog;
+use cabinet_core::wanted::{self, MonitorMode, WantedFilter};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -396,7 +397,7 @@ async fn the_wanted_list_filters_and_pages() {
 }
 
 #[tokio::test]
-async fn calendar_and_status() {
+async fn calendar_lists_a_time_range() {
     let (_dir, pool) = db().await;
     library(&pool).await;
     let now = catalog::now();
@@ -408,27 +409,43 @@ async fn calendar_and_status() {
         ["airs next year"]
     );
     assert!(wanted::calendar(&pool, now, now - 1).await.is_err());
+}
 
-    let update = StatusUpdate {
-        status: "downloading".into(),
-        phase: None,
+fn report(state: AcquisitionState, message: Option<&str>) -> AcquisitionUpdate {
+    AcquisitionUpdate {
+        state,
+        message: message.map(String::from),
+        detail: None,
+        expires_in_seconds: None,
+    }
+}
+
+#[tokio::test]
+async fn tools_report_and_clear_acquisitions() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    mode(&pool, 1, MonitorMode::All).await;
+    let now = catalog::now();
+    let update = AcquisitionUpdate {
         detail: Some(serde_json::json!({ "progress": 0.4 })),
         expires_in_seconds: Some(60),
+        ..report(AcquisitionState::Active, Some("  "))
     };
-    wanted::set_status(&pool, 4, "sonarr", &update)
-        .await
-        .unwrap();
-    mode(&pool, 1, MonitorMode::All).await;
+    acquisition::set(&pool, 4, "sonarr", &update).await.unwrap();
     let list = wanted::list(&pool, &WantedFilter::default(), now)
         .await
         .unwrap();
-    let item = list.items.iter().find(|i| i.item_id == 4).unwrap();
+    let got = &list
+        .items
+        .iter()
+        .find(|i| i.item_id == 4)
+        .unwrap()
+        .acquisitions[0];
     assert_eq!(
-        (item.statuses[0].status.as_str(), item.statuses[0].stale),
-        ("downloading", false)
+        (got.state, got.message.as_deref(), got.stale),
+        (AcquisitionState::Active, None, false),
+        "a blank message is none"
     );
-    // The well-known word sets the phase when the tool sends none.
-    assert_eq!(item.statuses[0].phase, Some(AcquisitionPhase::Downloading));
     let later = wanted::list(&pool, &WantedFilter::default(), now + 120)
         .await
         .unwrap();
@@ -438,14 +455,19 @@ async fn calendar_and_status() {
             .iter()
             .find(|i| i.item_id == 4)
             .unwrap()
-            .statuses[0]
+            .acquisitions[0]
             .stale
     );
 
-    wanted::clear_status(&pool, 4, "sonarr").await.unwrap();
-    assert!(wanted::clear_status(&pool, 4, "sonarr").await.is_err());
+    acquisition::clear(&pool, 4, "sonarr").await.unwrap();
+    assert!(acquisition::clear(&pool, 4, "sonarr").await.is_err());
+    assert!(
+        acquisition::set(&pool, 999, "sonarr", &update)
+            .await
+            .is_err()
+    );
     let events: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM event WHERE type = 'status.changed'")
+        sqlx::query_scalar("SELECT count(*) FROM event WHERE type = 'acquisition.changed'")
             .fetch_one(&pool)
             .await
             .unwrap();
@@ -453,46 +475,32 @@ async fn calendar_and_status() {
 }
 
 #[tokio::test]
-async fn phases_drive_in_progress_and_failed() {
+async fn states_drive_in_progress_and_failed() {
     let (_dir, pool) = db().await;
     library(&pool).await;
     mode(&pool, 1, MonitorMode::All).await;
     let now = catalog::now();
-    let set = |status: &str, phase: Option<AcquisitionPhase>| StatusUpdate {
-        status: status.into(),
-        phase,
-        detail: None,
-        expires_in_seconds: None,
+    let set = |item, source: &'static str, state, message| {
+        let pool = pool.clone();
+        async move {
+            acquisition::set(&pool, item, source, &report(state, message))
+                .await
+                .unwrap();
+        }
     };
-    // Free text with a phase, the phase from a word, and free text alone.
-    wanted::set_status(
-        &pool,
+    set(
         3,
         "ripper",
-        &set("Ripping disc 2", Some(AcquisitionPhase::Downloading)),
+        AcquisitionState::Active,
+        Some("Ripping disc 2"),
     )
-    .await
-    .unwrap();
-    wanted::set_status(&pool, 4, "sonarr", &set("Failed", None))
-        .await
-        .unwrap();
-    wanted::set_status(&pool, 7, "notes", &set("Ask Sam for the disc", None))
-        .await
-        .unwrap();
+    .await;
+    set(4, "sonarr", AcquisitionState::Failed, None).await;
+    set(7, "sonarr", AcquisitionState::Complete, None).await;
 
-    let phase = |list: &wanted::WantedPage, item: i64| {
-        list.items
-            .iter()
-            .find(|i| i.item_id == item)
-            .map(|i| i.statuses[0].phase)
-    };
     let all = wanted::list(&pool, &WantedFilter::default(), now)
         .await
         .unwrap();
-    assert_eq!(phase(&all, 3), Some(Some(AcquisitionPhase::Downloading)));
-    assert_eq!(phase(&all, 4), Some(Some(AcquisitionPhase::Failed)));
-    assert_eq!(phase(&all, 7), Some(None));
-
     let waiting = WantedFilter {
         in_progress: Some(false),
         ..WantedFilter::default()
@@ -502,7 +510,7 @@ async fn phases_drive_in_progress_and_failed() {
     assert_eq!(
         waiting.total,
         all.total - 1,
-        "failed and free text still listed"
+        "failed and complete aren't in progress"
     );
     let fetching = WantedFilter {
         in_progress: Some(true),
@@ -516,11 +524,48 @@ async fn phases_drive_in_progress_and_failed() {
 
     let home = catalog::home(&pool, None, now).await.unwrap();
     assert_eq!((home.attention.in_progress, home.attention.failed), (1, 1));
-    assert_eq!(home.attention.status_sources, ["ripper"]);
-    // Expired statuses count for nothing.
+    assert_eq!(home.attention.in_progress_sources, ["ripper"]);
+    // Stale reports count for nothing.
     let later = catalog::home(&pool, None, now + 7200).await.unwrap();
     assert_eq!(
         (later.attention.in_progress, later.attention.failed),
         (0, 0)
+    );
+}
+
+#[tokio::test]
+async fn finished_rows_go_after_a_day_and_stale_ones_after_a_week() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    let now = catalog::now();
+    for (item, state) in [
+        (2, AcquisitionState::Complete),
+        (3, AcquisitionState::Failed),
+        (4, AcquisitionState::Active),
+    ] {
+        acquisition::set(&pool, item, "sonarr", &report(state, None))
+            .await
+            .unwrap();
+    }
+    let left = |pool: SqlitePool| async move {
+        sqlx::query_scalar::<_, i64>("SELECT item_id FROM acquisition ORDER BY item_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(acquisition::prune(&pool, now + 3600).await.unwrap(), 0);
+    acquisition::prune(&pool, now + 86400 + 60).await.unwrap();
+    assert_eq!(
+        left(pool.clone()).await,
+        [3, 4],
+        "complete goes after a day"
+    );
+    acquisition::prune(&pool, now + 8 * 86400 + 60)
+        .await
+        .unwrap();
+    assert_eq!(
+        left(pool.clone()).await,
+        Vec::<i64>::new(),
+        "stale goes after a week"
     );
 }

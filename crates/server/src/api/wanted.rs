@@ -3,10 +3,9 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use cabinet_core::acquisition::{self, AcquisitionUpdate};
 use cabinet_core::catalog::{self, QualityProfile, ViewRef};
-use cabinet_core::wanted::{
-    self, CalendarEntry, StatusUpdate, WantedError, WantedFilter, WantedPage,
-};
+use cabinet_core::wanted::{self, CalendarEntry, WantedError, WantedFilter, WantedPage};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -25,7 +24,7 @@ impl From<WantedError> for ApiError {
 }
 
 /// Wanted episodes and movies with why they're wanted, their quality target and
-/// any external status. Filterable by library, series, reason and kind.
+/// what external tools report about getting them. Filterable by library, series, reason and kind.
 #[utoipa::path(
     get,
     path = "/wanted",
@@ -68,41 +67,42 @@ pub async fn calendar(
     Ok(Json(wanted::calendar(&state.db, from, to).await?))
 }
 
-/// Sets an external tool's status for an item, e.g. Sonarr reporting a download.
+/// Sets an external tool's report on getting an item, e.g. Sonarr downloading it.
+/// Reports expire (an hour unless set), and finished ones are cleared after a day.
 #[utoipa::path(
     put,
-    path = "/items/{id}/status/{source}",
+    path = "/items/{id}/acquisition/{source}",
     tag = "wanted",
     params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("source" = String, Path), super::integration::PositionQuery),
-    request_body = StatusUpdate,
+    request_body = AcquisitionUpdate,
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
 )]
-pub async fn set_status(
+pub async fn set_acquisition(
     State(state): State<AppState>,
     Path((r, source)): Path<(String, String)>,
     Query(position): Query<super::integration::PositionQuery>,
-    Json(body): Json<StatusUpdate>,
+    Json(body): Json<AcquisitionUpdate>,
 ) -> Result<StatusCode, ApiError> {
     let id = super::integration::resolve(&state, &r, &position).await?;
-    wanted::set_status(&state.db, id, &source, &body).await?;
+    acquisition::set(&state.db, id, &source, &body).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Clears an external tool's status for an item.
+/// Clears an external tool's report on an item.
 #[utoipa::path(
     delete,
-    path = "/items/{id}/status/{source}",
+    path = "/items/{id}/acquisition/{source}",
     tag = "wanted",
     params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("source" = String, Path), super::integration::PositionQuery),
     responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
 )]
-pub async fn clear_status(
+pub async fn clear_acquisition(
     State(state): State<AppState>,
     Path((r, source)): Path<(String, String)>,
     Query(position): Query<super::integration::PositionQuery>,
 ) -> Result<StatusCode, ApiError> {
     let id = super::integration::resolve(&state, &r, &position).await?;
-    wanted::clear_status(&state.db, id, &source).await?;
+    acquisition::clear(&state.db, id, &source).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

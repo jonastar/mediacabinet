@@ -1,5 +1,7 @@
 package tv.mediacabinet.core
 
+import tv.mediacabinet.core.api.Acquisition
+import tv.mediacabinet.core.api.AcquisitionState
 import tv.mediacabinet.core.api.Episode
 import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.ReleaseState
@@ -21,16 +23,27 @@ enum class Tone { Ready, Watched, Next, Missing, Upcoming, Neutral }
 
 data class Badge(val label: String, val tone: Tone)
 
-/** An external tool's live status, e.g. "Downloading 40%". Stale statuses are hidden. */
-fun liveStatus(episode: Episode): String? {
-    val status = episode.statuses.firstOrNull { !it.stale } ?: return null
-    val name = status.status.replaceFirstChar { it.uppercase() }
-    val progress = status.detail?.get("progress")?.jsonPrimitive?.doubleOrNull
-    return when (progress) {
-        null -> name
-        else -> "$name ${(progress * 100).roundToInt()}%"
+/** A tool's report in a few words: its own message, or the state, and the progress. */
+fun acquisitionLabel(acquisition: Acquisition): String {
+    val name = acquisition.message ?: when (acquisition.state) {
+        AcquisitionState.Queued -> "Queued"
+        AcquisitionState.Active -> "Downloading"
+        AcquisitionState.Importing -> "Importing"
+        AcquisitionState.Complete -> "Done"
+        AcquisitionState.Failed -> "Failed"
+        else -> acquisition.state.value
+    }
+    val progress = acquisition.detail?.get("progress")?.jsonPrimitive?.doubleOrNull
+    return when {
+        progress != null && acquisition.state == AcquisitionState.Active ->
+            "$name ${(progress * 100).roundToInt()}%"
+        else -> name
     }
 }
+
+/** The newest report that isn't stale. */
+fun liveAcquisition(episode: Episode): Acquisition? =
+    episode.acquisitions.firstOrNull { !it.stale }
 
 /** What an episode's badge says to a viewer. */
 fun episodeBadge(episode: Episode, isUpNext: Boolean): Badge {
@@ -44,9 +57,12 @@ fun episodeBadge(episode: Episode, isUpNext: Boolean): Badge {
         }
         Presence.Offline -> Badge("File offline", Tone.Missing)
         else -> when (episode.release) {
-            ReleaseState.Released -> when (val status = liveStatus(episode)) {
+            ReleaseState.Released -> when (val live = liveAcquisition(episode)) {
                 null -> Badge("Not in library", Tone.Neutral)
-                else -> Badge(status, Tone.Upcoming)
+                else -> when (live.state) {
+                    AcquisitionState.Failed -> Badge(acquisitionLabel(live), Tone.Missing)
+                    else -> Badge(acquisitionLabel(live), Tone.Upcoming)
+                }
             }
             ReleaseState.Upcoming ->
                 Badge("Airs ${airShortDay(episode.airsAt ?: 0, episode.airsTimeKnown)}", Tone.Upcoming)

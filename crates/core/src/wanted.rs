@@ -9,7 +9,8 @@ use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::catalog::{EpisodeNumber, ExternalStatus, Presence, ReleaseState, State};
+use crate::acquisition::{self, Acquisition};
+use crate::catalog::{EpisodeNumber, Presence, ReleaseState, State};
 use crate::events;
 
 #[derive(Debug, thiserror::Error)]
@@ -100,7 +101,7 @@ pub struct WantedFilter {
     pub reason: Option<String>,
     /// `episode` or `movie`.
     pub kind: Option<String>,
-    /// False to leave out items a tool is fetching; true for only those.
+    /// False to leave out items a tool is working on; true for only those.
     pub in_progress: Option<bool>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
@@ -126,8 +127,8 @@ pub struct WantedItem {
     /// Height of the best present file (upgrades), and the cutoff it must reach.
     pub best_height: Option<i64>,
     pub cutoff_height: Option<i64>,
-    /// Current external statuses (stale ones included, flagged).
-    pub statuses: Vec<ExternalStatus>,
+    /// What external tools report about getting it (stale ones included, flagged).
+    pub acquisitions: Vec<Acquisition>,
     /// Provider IDs, so acquisition tools can look the item up.
     pub external_ids: Vec<(String, String)>,
 }
@@ -177,8 +178,8 @@ pub async fn list(
           AND (?2 IS NULL OR w.reason = ?2)
           AND (?3 IS NULL OR w.kind = ?3)
           AND (?4 IS NULL OR (SELECT library_id FROM item WHERE id = w.item_id) = ?4)
-          AND (?5 IS NULL OR ?5 = EXISTS (SELECT 1 FROM item_status x WHERE x.item_id = w.item_id
-               AND x.expires_at > ?6 AND x.phase IN ('queued', 'downloading', 'importing')))";
+          AND (?5 IS NULL OR ?5 = EXISTS (SELECT 1 FROM acquisition x WHERE x.item_id = w.item_id
+               AND x.expires_at > ?6 AND x.state IN ('queued', 'active', 'importing')))";
     let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM item_wanted w {WHERE}"
     )))
@@ -220,7 +221,7 @@ pub async fn list(
     let mut items = Vec::with_capacity(rows.len());
     for r in rows {
         items.push(WantedItem {
-            statuses: crate::catalog::item_statuses(pool, r.item_id, now).await?,
+            acquisitions: acquisition::for_item(pool, r.item_id, now).await?,
             external_ids: sqlx::query_as(
                 "SELECT provider, value FROM external_id WHERE item_id = ? ORDER BY is_primary DESC, provider",
             )
@@ -329,96 +330,6 @@ pub async fn calendar(
             wanted: r.wanted,
         })
         .collect())
-}
-
-// ── Custom status ──────────────────────────────────────────────────────────
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct StatusUpdate {
-    /// Free text shown as the label, like "Downloading 40%" or "Ripping disc 2".
-    pub status: String,
-    /// Where the tool is: `queued`, `downloading`, `importing` or `failed`. Left
-    /// out, a status that is one of those words (or "searching", for queued)
-    /// sets it; any other leaves the phase empty, and the status is only shown.
-    pub phase: Option<crate::catalog::AcquisitionPhase>,
-    /// JSON detail, e.g. `{"progress": 0.4, "eta_seconds": 540}`.
-    #[schema(value_type = Option<Object>)]
-    pub detail: Option<serde_json::Value>,
-    /// Seconds until the status counts as stale. Default one hour, at most a week.
-    pub expires_in_seconds: Option<i64>,
-}
-
-/// Sets an external tool's status for an item. Statuses expire so a crashed tool
-/// can't leave "downloading" forever.
-pub async fn set_status(
-    pool: &SqlitePool,
-    item: i64,
-    source: &str,
-    update: &StatusUpdate,
-) -> Result<(), WantedError> {
-    if source.trim().is_empty() || update.status.trim().is_empty() {
-        return Err(WantedError::Invalid(
-            "Source and status are required.".into(),
-        ));
-    }
-    let phase = update
-        .phase
-        .or_else(|| crate::catalog::AcquisitionPhase::from_status(&update.status));
-    let ttl = update
-        .expires_in_seconds
-        .unwrap_or(3600)
-        .clamp(60, 7 * 86400);
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM item WHERE id = ?)")
-        .bind(item)
-        .fetch_one(pool)
-        .await?;
-    if !exists {
-        return Err(WantedError::NotFound);
-    }
-    let mut tx = crate::db::begin_write(pool).await?;
-    sqlx::query(
-        "INSERT INTO item_status (item_id, source, status, detail, updated_at, expires_at, phase)
-         VALUES (?1, ?2, ?3, ?4, unixepoch(), unixepoch() + ?5, ?6)
-         ON CONFLICT (item_id, source) DO UPDATE SET
-             status = excluded.status, detail = excluded.detail, phase = excluded.phase,
-             updated_at = excluded.updated_at, expires_at = excluded.expires_at",
-    )
-    .bind(item)
-    .bind(source.trim())
-    .bind(update.status.trim())
-    .bind(update.detail.as_ref().map(|d| d.to_string()))
-    .bind(ttl)
-    .bind(phase)
-    .execute(&mut *tx)
-    .await?;
-    events::emit(
-        &mut tx,
-        events::STATUS_CHANGED,
-        json!({ "item_id": item, "source": source, "status": update.status, "phase": phase, "detail": update.detail }),
-    )
-    .await?;
-    tx.commit().await?;
-    Ok(())
-}
-
-pub async fn clear_status(pool: &SqlitePool, item: i64, source: &str) -> Result<(), WantedError> {
-    let mut tx = crate::db::begin_write(pool).await?;
-    let done = sqlx::query("DELETE FROM item_status WHERE item_id = ? AND source = ?")
-        .bind(item)
-        .bind(source)
-        .execute(&mut *tx)
-        .await?;
-    if done.rows_affected() == 0 {
-        return Err(WantedError::NotFound);
-    }
-    events::emit(
-        &mut tx,
-        events::STATUS_CHANGED,
-        json!({ "item_id": item, "source": source, "status": null }),
-    )
-    .await?;
-    tx.commit().await?;
-    Ok(())
 }
 
 /// What a series monitors: the rule for its episodes (docs/media-states.md).

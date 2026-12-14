@@ -8,6 +8,8 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- A download that failed shows as failed on the episode, in the warning colour.
+
 ## 2026.1.1 (2026-12-13)
 
 - The app no longer crashes on opening when it isn't signed in yet.

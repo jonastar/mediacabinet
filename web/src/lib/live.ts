@@ -27,6 +27,7 @@ function setConnection(next: Connection) {
 
 /** Every event type the server emits (crates/core/src/events.rs). */
 const EVENT_TYPES = [
+  'acquisition.changed',
   'activity.added',
   'file.added',
   'file.changed',
@@ -54,7 +55,6 @@ const EVENT_TYPES = [
   'series.moved',
   'series.refreshed',
   'server.changed',
-  'status.changed',
   'update.available',
 ]
 

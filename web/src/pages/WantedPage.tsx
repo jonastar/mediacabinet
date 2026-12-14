@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { api, type WantedItem, type WantedQuery } from '../api/client'
+import { api, type AcquisitionState, type WantedItem, type WantedQuery } from '../api/client'
 import { useApi } from '../api/useApi'
 import { Badge } from '../components/Badge'
 import { Link } from '../components/Link'
 import { Segmented } from '../components/Segmented'
 import { Failed, Loading } from '../components/Status'
 import { airDate, ago, episodeLabel, resolution, seriesTone } from '../lib/format'
-import type { Badge as BadgeValue } from '../lib/wording'
+import { acquisitionLabel, liveAcquisition, type Badge as BadgeValue } from '../lib/wording'
 import { useLiveEvents } from '../lib/live'
 import { itemPath } from '../lib/router'
 import { ManageFrame } from './manage/ui'
@@ -22,18 +22,21 @@ const REASON_BADGE: Record<string, BadgeValue> = {
 }
 
 function statusBadge(i: WantedItem): BadgeValue | null {
-  const s = i.statuses.find((x) => !x.stale)
-  if (!s) {
+  const a = liveAcquisition(i)
+  if (!a) {
     return null
   }
-  const p = (s.detail as { progress?: number } | null)?.progress
-  const label = `${s.source} · ${s.status}${typeof p === 'number' ? ` ${Math.round(p * 100)}%` : ''}`
-  return { label, tone: s.phase === 'failed' ? 'missing' : 'upcoming' }
+  return {
+    label: `${a.source} · ${acquisitionLabel(a)}`,
+    tone: a.state === 'failed' ? 'missing' : 'upcoming',
+  }
 }
 
-/** A tool is fetching it: queued, downloading or importing, and not stale. */
+const IN_PROGRESS: AcquisitionState[] = ['queued', 'active', 'importing']
+
+/** A tool is working on it: queued, downloading or importing, and not stale. */
 function fetching(i: WantedItem) {
-  return i.statuses.some((s) => !s.stale && s.phase !== null && s.phase !== 'failed')
+  return i.acquisitions.some((a) => !a.stale && IN_PROGRESS.includes(a.state))
 }
 
 function quality(i: WantedItem) {
@@ -73,7 +76,7 @@ export function WantedPage() {
     limit: shown,
   }
   const page = useApi(`wanted:${reason}:${hideFetching}:${shown}`, () => api.wanted(query))
-  useLiveEvents(['item.wanted', 'item.unwanted', 'status.changed'], page.reload)
+  useLiveEvents(['item.wanted', 'item.unwanted', 'acquisition.changed'], page.reload)
 
   if (page.error) {
     return <Failed error={page.error} onRetry={page.reload} />
@@ -152,8 +155,8 @@ export function WantedPage() {
                         <span className={styles.meta}>{airDate(i.airs_at, i.airs_time_known)}</span>
                         <span className={styles.tech}>
                           {quality(i)}
-                          {i.statuses.some((s) => s.stale) && !status
-                            ? ` · last report ${ago(i.statuses[0].updated_at)} (stale)`
+                          {i.acquisitions.some((a) => a.stale) && !status
+                            ? ` · last report ${ago(i.acquisitions[0].updated_at)} (stale)`
                             : ''}
                         </span>
                       </span>

@@ -53,7 +53,7 @@ export function HomePage() {
       'item.wanted',
       'item.unwanted',
       'match.needs_review',
-      'status.changed',
+      'acquisition.changed',
       'scan.finished',
     ],
     home.reload,

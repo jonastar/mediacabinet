@@ -12,7 +12,7 @@ Four independent things, only one of them a setting:
 | --- | --- | --- |
 | **Presence**: do we have it? | `present`, `offline`, `absent` | derived from files |
 | **Release**: can it exist yet? | `released`, `upcoming`, `unannounced` | derived from `airs_at` |
-| **Acquisition**: is something fetching it? | a phase reported by a tool, or none | reported, expires |
+| **Acquisition**: is something fetching it? | a state reported by a tool, or none | reported, expires |
 | **Intent**: do we want it, and how good? | monitoring and quality profile | stored |
 
 **Wanted** is derived from all four, as it is today. **Requests** and **flags** aren't states of an item. They are records that change intent (a request) or point at a problem (a flag), and some of them end up as a wanted reason.
@@ -39,15 +39,17 @@ Today `upcoming` and `unknown` are values of availability, so an upcoming episod
 
 ## Acquisition
 
-Cabinet doesn't download or rip; other tools do, and report through `item_status` (`PUT /items/{ref}/status/{source}`). That stays. What's added is a fixed **phase** next to the free-text status, so the server can reason about it, not only show it:
+Cabinet doesn't download or rip; other tools do, and report through the `acquisition` table (`PUT /items/{ref}/acquisition/{source}`), one row per item and tool. Each report has a fixed **state**, so the server can reason about it, not only show it:
 
-- `queued`, `downloading`, `importing`, `failed`
+- `queued`, `active` (downloading, ripping, recording), `importing`, `complete`, `failed`
 
-The free text stays the label ("Downloading 40%", "Ripping disc 2"). Phase is optional; a status without one is shown and otherwise ignored. Statuses still expire, so a crashed tool can't leave "downloading" forever.
+An optional `message` is the tool's own words ("Ripping disc 2"), shown in place of the state's name, and `detail` holds things like progress. Reports expire (an hour unless the tool says otherwise), so a crashed tool can't leave "downloading" forever; a stale report counts for nothing.
 
-Left out, a status that is one of those words sets the phase ("searching" counts as queued), so tools that already report "downloading" keep working.
+What uses the state: `queued`, `active` and `importing` are in progress. Wanted shows the state per row and can hide items in progress; Manage → Overview counts in progress and `failed`; gaps don't count episodes in progress as missing. `complete` counts for neither.
 
-What uses phase: Wanted shows it per row and can hide items in progress; Manage → Overview counts `failed`; gaps don't count episodes in progress as missing. Cabinet's own inbox and import tool may report the `importing` phase through the same table later.
+Rows are cleared by an hourly job: `complete` ones a day after their last report, kept that long to see what a tool did, and any other a week after it went stale.
+
+Cabinet's own inbox and import tool may report `importing` through the same table later.
 
 ## Intent
 
@@ -148,11 +150,11 @@ Kept as they are, on purpose:
 - The `library_id` and `kind` columns repeated on `file_link`, `external_id`, `series_location`, `match_candidate` and `media_file`, with their composite keys. They let the database guarantee that a file only links to items in its own library, and that a parent is a series. Checking that in code would be shorter and easier to break.
 - `ignored` as a file status. It describes the file rather than the disk, but scans already leave ignored rows alone (they're never marked missing; `scan/plan.rs`), and an ignored file is never linked or played, so a column would add nothing.
 - `wanted_snapshot`: stored derived state, but only to tell what changed for events.
-- `item_status` with expiry, `series` as an extension of `item`, `link_rejection`.
+- `acquisition` (was `item_status`) with expiry, `series` as an extension of `item`, `link_rejection`.
 
 ## What changes
 
-- **Migrations** (one per step of the plan, converting existing databases, not resetting them): `monitor.mode` (series rows); a row for every episode, filled from today's inherited value, and episode rows' `quality_profile_id` cleared; `media_file.rejected_at`, `rejected_reason`; `item_status.phase`; the cleanups above; new tables for requests (and the people on them) and flags (and their reports). `item_state` and `item_wanted` are recreated with `presence` and `release` in place of `availability`.
+- **Migrations** (one per step of the plan, converting existing databases, not resetting them): `monitor.mode` (series rows); a row for every episode, filled from today's inherited value, and episode rows' `quality_profile_id` cleared; `media_file.rejected_at`, `rejected_reason`; `acquisition` with a state; the cleanups above; new tables for requests (and the people on them) and flags (and their reports). `item_state` and `item_wanted` are recreated with `presence` and `release` in place of `availability`.
 - **Docs**: `decisions.md` (resolved monitoring stops being a view; done in A2) and `library-management.md` (Changing over).
 - **Rust**: `catalog::rules::Availability` splits into `Presence` and `Release`; gaps use presence and release. Metadata refresh and adding a series write monitor rows for new episodes; the series monitoring endpoint applies the mode.
 - **API** (breaking, allowed before the stable release): `availability` is replaced by `presence` and `release` on episodes, movies and wanted rows; wanted reasons are renamed and gain `replace`; the series monitoring endpoint takes a mode. Web, Android (`Wording.kt`, models through `pnpm api:types`) and the TV app change in the same commit.
@@ -165,7 +167,7 @@ Kept as they are, on purpose:
 - Should a requester see that the request's title was unmonitored or removed later?
 - Request rules per server and user (auto-approve, limits): a separate design when requests are built.
 - Can someone other than an admin reject a file directly, or only through a flag?
-- Should the inbox and import tool report their own `importing` phase, or is the task list enough?
+- Should the inbox and import tool report their own `importing` state, or is the task list enough?
 
 ## Plan
 
@@ -189,7 +191,7 @@ Ordered so the small, contained steps go first and the ones that touch every app
 - [x] **A3. Presence and release.** Migration 0040: `item_state` and `item_wanted` with `presence` and `release`; wanted reasons `absent`, `offline`, `upgrade`; series counts `present`, `offline`, `absent`, `upcoming`, `unannounced`. The release enum is `ReleaseState` in the API (`Release` was taken by app updates), and a movie's release date became `released_at`. Web (`stateOf` in `wording.ts`) and Android follow; the TV app reads none of it.
 - [x] **A4. Roots, layouts and new items.** `read_only`, `library.new_items_root_id`, `layout_top` and `layout_file`; scan, organise, import, inbox and layout code; Manage library pages. The largest server change (about 25 files); updates `library-management.md`.
 - [x] **A5. Users and settings.** Migration 0042: `app_user.role` (a user who was both admin and guest became a guest); `auth_setting` merged into `server_setting`; `ignored_folder` made `STRICT`, and a test checks every table is. The users API takes `role`; activity entries already recorded keep `is_admin` in their details, so new ones do too. The players read nothing of it.
-- [x] **A6. Acquisition phase.** Migration 0043: `item_status.phase`, filled from statuses already in the well-known words. `AcquisitionPhase` in the API (`Phase` was taken by scans). Wanted colours failed rows, counts and can hide items in progress (`in_progress` filter); Overview counts failed; gaps skip episodes in progress. Additive.
+- [x] **A6. Acquisition.** Migrations 0043 and 0044: `item_status` became `acquisition`, with a required `state` (`queued`, `active`, `importing`, `complete`, `failed`) and an optional `message` in place of the free-text status; the endpoint is `/items/{ref}/acquisition/{source}` and the event `acquisition.changed`. Wanted colours failed rows, counts and can hide items in progress (`in_progress` filter); Overview counts failed; gaps skip episodes in progress; an hourly job clears old rows. No tool reported yet, so the API changed without keeping the old one.
 
 ### Part B: after the test release
 

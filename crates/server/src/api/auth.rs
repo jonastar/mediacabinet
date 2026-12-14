@@ -94,7 +94,7 @@ fn is_own_change(path: &str) -> bool {
     if path == "/api/activity/mine/watch" {
         return true;
     }
-    // Whole segments, so that `/api/items/4/status/progress` isn't one.
+    // Whole segments, so that `/api/items/4/acquisition/progress` isn't one.
     let parts: Vec<&str> = path.split('/').collect();
     matches!(
         parts.as_slice(),
@@ -377,9 +377,15 @@ mod tests {
         assert!(!needs_admin(&Method::PUT, "/api/sessions/abc/progress"));
         assert!(!needs_admin(&Method::PUT, "/api/sessions/abc/plan"));
         assert!(!needs_admin(&Method::POST, "/api/items/4/play"));
-        assert!(needs_admin(&Method::PUT, "/api/items/4/status/progress"));
-        assert!(needs_admin(&Method::DELETE, "/api/items/4/status/played"));
-        assert!(needs_admin(&Method::PUT, "/api/items/4/status/play"));
+        assert!(needs_admin(
+            &Method::PUT,
+            "/api/items/4/acquisition/progress"
+        ));
+        assert!(needs_admin(
+            &Method::DELETE,
+            "/api/items/4/acquisition/played"
+        ));
+        assert!(needs_admin(&Method::PUT, "/api/items/4/acquisition/play"));
         assert!(needs_admin(&Method::PUT, "/api/series/1/x/view"));
         assert!(!needs_admin(&Method::DELETE, "/api/sessions/abc"));
         assert!(!needs_admin(&Method::POST, "/api/playlists"));

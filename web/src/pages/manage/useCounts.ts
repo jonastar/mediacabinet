@@ -25,7 +25,7 @@ export function useCounts() {
       'link.created',
       'match.needs_review',
       'scan.finished',
-      'status.changed',
+      'acquisition.changed',
     ],
     reload,
     1000,

@@ -244,7 +244,7 @@ const COMMON_EVENTS = [
   'file.upgraded',
   'link.created',
   'match.needs_review',
-  'status.changed',
+  'acquisition.changed',
   'scan.finished',
 ]
 

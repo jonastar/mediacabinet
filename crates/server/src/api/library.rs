@@ -115,6 +115,11 @@ pub struct RenameLibrary {
     name: Option<String>,
     /// The library's inbox folder, outside every library folder; empty to have none.
     inbox_path: Option<String>,
+    /// How the inbox hands files over: `hardlink` (copies when it can't), `copy` or `move`.
+    inbox_transfer: Option<cabinet_core::organize::TransferMode>,
+    /// Whether the inbox adds a series or movie that isn't in the library yet,
+    /// when the metadata provider is sure of it.
+    inbox_adds: Option<bool>,
     /// The layout the library's folders follow. No file is renamed until Organise is run.
     layout_template: Option<String>,
     /// The writable folder of the library new series and movies go to.
@@ -144,6 +149,16 @@ pub async fn rename_library(
     if let Some(inbox) = &body.inbox_path {
         changed = library::set_inbox(&state.db, id, Some(inbox)).await?;
         fields.push("inbox_path");
+    }
+    if body.inbox_transfer.is_some() || body.inbox_adds.is_some() {
+        changed =
+            library::set_inbox_options(&state.db, id, body.inbox_transfer, body.inbox_adds).await?;
+        if body.inbox_transfer.is_some() {
+            fields.push("inbox_transfer");
+        }
+        if body.inbox_adds.is_some() {
+            fields.push("inbox_adds");
+        }
     }
     if let Some(template) = &body.layout_template {
         changed = library::set_layout(&state.db, id, template).await?;

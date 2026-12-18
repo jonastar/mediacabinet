@@ -2185,6 +2185,63 @@
         }
       }
     },
+    "/api/imports/add": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Says what a file to import is, once its series or movie is known: for a\nseries, the episodes its name says, if it says. A series or movie from the\nmetadata provider is added to the library first (or found, if it's there).",
+        "operationId": "add_for_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddForImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportGuess"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/imports/file": {
       "post": {
         "tags": [
@@ -2231,6 +2288,66 @@
             }
           },
           "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/imports/identify": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Searches the metadata provider for a file to import that nothing in the\nlibrary matched, by its name and its folder's: the closest results, best first.",
+        "operationId": "identify_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentifyImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TitleCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
             "content": {
               "application/json": {
                 "schema": {
@@ -4936,6 +5053,115 @@
         }
       }
     },
+    "/api/review/inbox/{id}/ignore": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Marks an inbox file that waits in the review queue as dealt with, without\nimporting it. It stays in the inbox, and isn't offered again.",
+        "operationId": "ignore_inbox_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/review/inbox/{id}/import": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Imports an inbox file that waits in the review queue, as the inbox would:\nby the library's transfer setting, renamed to the layout.",
+        "operationId": "import_inbox_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportWaiting"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/roots/{id}": {
       "delete": {
         "tags": [
@@ -7242,6 +7468,38 @@
           }
         }
       },
+      "AddForImport": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "relative_path"
+        ],
+        "properties": {
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Or a series or movie already in the library."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The series' or movie's ID at the metadata provider, to add it."
+          },
+          "relative_path": {
+            "type": "string",
+            "description": "The video's path below the folder looked at, to read its episodes from."
+          }
+        }
+      },
       "AddItem": {
         "type": "object",
         "required": [
@@ -9230,6 +9488,23 @@
           }
         }
       },
+      "IdentifyImport": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "relative_path"
+        ],
+        "properties": {
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "relative_path": {
+            "type": "string",
+            "description": "The video's path below the folder looked at: its name, and its folder's\nif it has one, are what it's searched by."
+          }
+        }
+      },
       "IgnoreFolder": {
         "type": "object",
         "required": [
@@ -9289,7 +9564,8 @@
           "relative_path",
           "size",
           "mtime",
-          "same_disk"
+          "same_disk",
+          "hints"
         ],
         "properties": {
           "guess": {
@@ -9301,6 +9577,10 @@
                 "type": "null"
               }
             ]
+          },
+          "hints": {
+            "$ref": "#/components/schemas/Hints",
+            "description": "What the path says about its title, for searching."
           },
           "mtime": {
             "type": "integer",
@@ -9376,7 +9656,8 @@
           "kind",
           "title",
           "episodes",
-          "confidence"
+          "confidence",
+          "has_file"
         ],
         "properties": {
           "confidence": {
@@ -9390,6 +9671,10 @@
               "$ref": "#/components/schemas/GuessedEpisode"
             },
             "description": "For a series: the episodes, if the name says which; empty otherwise."
+          },
+          "has_file": {
+            "type": "boolean",
+            "description": "The movie, or one of the episodes, already has a file: importing adds\nanother version, or replaces it."
           },
           "item_id": {
             "type": "integer",
@@ -9509,7 +9794,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Naming",
-                "description": "`layout` renames the file by the root's layout; `keep` keeps its name.\nLeft out, the destination root's write policy decides (`managed` renames)."
+                "description": "`layout` (default) renames the file by the root's layout; `keep` keeps its name."
               },
               {
                 "type": "null"
@@ -9542,9 +9827,18 @@
           "items",
           "note",
           "sidecars",
-          "replaced"
+          "replaced",
+          "existing",
+          "transfer"
         ],
         "properties": {
+          "existing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Files the items already have, kept next to this one as other versions\nbecause `replace` wasn't asked."
+          },
           "file_id": {
             "type": "integer",
             "format": "int64"
@@ -9578,6 +9872,30 @@
             "items": {
               "type": "string"
             }
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/TransferMode",
+            "description": "What was done to the file, or would be in a dry run: a hard link that\ncan't be made (another filesystem) is a copy."
+          }
+        }
+      },
+      "ImportWaiting": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The episodes of one series (several for a multi-episode file), or a movie."
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Remove the items' existing files. Off by default: the file is another version."
           }
         }
       },
@@ -9585,7 +9903,8 @@
         "type": "object",
         "required": [
           "online",
-          "attention"
+          "attention",
+          "recent"
         ],
         "properties": {
           "attention": {
@@ -9593,7 +9912,7 @@
             "items": {
               "$ref": "#/components/schemas/InboxFile"
             },
-            "description": "Videos it couldn't import alone."
+            "description": "Videos it couldn't import alone, waiting in the review queue."
           },
           "online": {
             "type": "boolean",
@@ -9604,6 +9923,13 @@
               "string",
               "null"
             ]
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxImport"
+            },
+            "description": "The last files it imported, newest first."
           }
         }
       },
@@ -9641,6 +9967,145 @@
           "seen_at": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "InboxImport": {
+        "type": "object",
+        "description": "A file the inbox imported, and what it did.",
+        "required": [
+          "relative_path",
+          "seen_at"
+        ],
+        "properties": {
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absolute path in the library."
+          },
+          "relative_path": {
+            "type": "string",
+            "description": "Relative to the inbox."
+          },
+          "seen_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transfer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransferMode",
+                "description": "`hardlink`, `copy` or `move`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "InboxReview": {
+        "type": "object",
+        "description": "A file in an inbox that waits for a person.",
+        "required": [
+          "id",
+          "library_id",
+          "library_name",
+          "kind",
+          "inbox_path",
+          "transfer",
+          "relative_path",
+          "issue",
+          "reason",
+          "hints",
+          "episodes",
+          "candidates",
+          "size",
+          "seen_at"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "description": "The metadata provider's closest results, when nothing in the library matched."
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GuessedEpisode"
+            },
+            "description": "Its episodes, if known."
+          },
+          "hints": {
+            "$ref": "#/components/schemas/Hints",
+            "description": "What the path says, for searching."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The inbox file's ID, for deciding."
+          },
+          "inbox_path": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "string",
+            "description": "`unknown`, `unsure`, `episode`, `has_file`, `unreadable`, `short` or `failed`."
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The series or movie it's thought to be."
+          },
+          "item_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`tv` or `movies`."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "library_name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "relative_path": {
+            "type": "string",
+            "description": "Relative to the inbox."
+          },
+          "seen_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transfer": {
+            "$ref": "#/components/schemas/TransferMode",
+            "description": "How importing it hands it over: the library's inbox setting."
           }
         }
       },
@@ -9972,12 +10437,18 @@
           "name",
           "kind",
           "layout_template",
-          "roots"
+          "roots",
+          "inbox_transfer",
+          "inbox_adds"
         ],
         "properties": {
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "inbox_adds": {
+            "type": "boolean",
+            "description": "Whether the inbox adds a series or movie that isn't in the library yet,\nwhen the metadata provider is sure of it."
           },
           "inbox_path": {
             "type": [
@@ -9985,6 +10456,10 @@
               "null"
             ],
             "description": "A folder whose finished videos are imported on their own."
+          },
+          "inbox_transfer": {
+            "$ref": "#/components/schemas/TransferMode",
+            "description": "How the inbox hands files over: `hardlink` (copies when it can't),\n`copy` or `move`."
           },
           "kind": {
             "type": "string",
@@ -12894,12 +13369,30 @@
       "RenameLibrary": {
         "type": "object",
         "properties": {
+          "inbox_adds": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the inbox adds a series or movie that isn't in the library yet,\nwhen the metadata provider is sure of it."
+          },
           "inbox_path": {
             "type": [
               "string",
               "null"
             ],
             "description": "The library's inbox folder, outside every library folder; empty to have none."
+          },
+          "inbox_transfer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransferMode",
+                "description": "How the inbox hands files over: `hardlink` (copies when it can't), `copy` or `move`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "layout_template": {
             "type": [
@@ -12929,7 +13422,8 @@
         "required": [
           "folders",
           "files",
-          "unmatched"
+          "unmatched",
+          "inbox"
         ],
         "properties": {
           "files": {
@@ -12944,6 +13438,13 @@
             "items": {
               "$ref": "#/components/schemas/FolderReview"
             }
+          },
+          "inbox": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxReview"
+            },
+            "description": "Inbox files the inbox couldn't import alone."
           },
           "unmatched": {
             "type": "array",
@@ -14884,6 +15385,47 @@
           "started": {
             "type": "boolean",
             "description": "False when it has to wait: another of this library's is running or queued."
+          }
+        }
+      },
+      "TitleCandidate": {
+        "type": "object",
+        "description": "A series or movie at the metadata provider a file might be.",
+        "required": [
+          "provider_id",
+          "title",
+          "confidence",
+          "reason"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "number",
+            "format": "double",
+            "description": "0–1."
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_id": {
+            "type": "string",
+            "description": "The provider's ID."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "With the year, if the provider has one."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its page at the provider."
           }
         }
       },

@@ -6,6 +6,7 @@ import { Failed, Loading } from '../components/Status'
 import { Detail } from './review/Detail'
 import { entries, type Entry } from './review/entries'
 import { GroupDetail } from './review/GroupDetail'
+import { InboxDetail } from './review/InboxDetail'
 import { Ignored } from './review/Ignored'
 import { useLiveEvents } from '../lib/live'
 import { announce, REVIEW_CHANGED_EVENT } from './manage/events'
@@ -62,6 +63,7 @@ export function ReviewPage() {
     folders: within(queue.data.folders),
     files: within(queue.data.files),
     unmatched: within(queue.data.unmatched),
+    inbox: queue.data.inbox.filter((f) => !library || f.library_id === library),
   })
   const current = list.find((e) => e.key === selected) ?? list[0]
   const refresh = () => {
@@ -159,6 +161,8 @@ export function ReviewPage() {
               onSelect={(id) => select(`file:${id}`)}
               onDone={done}
             />
+          ) : current.kind === 'inbox' ? (
+            <InboxDetail key={current.key} file={current.inbox} onDone={done} />
           ) : (
             <Detail key={current.key} entry={current} onDone={done} />
           )}

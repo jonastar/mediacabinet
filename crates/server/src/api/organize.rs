@@ -4,8 +4,10 @@ use std::path::PathBuf;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use cabinet_core::imports::{self, ImportListing, ImportsError};
-use cabinet_core::matcher::{episodes, load_index};
+use cabinet_core::imports::{self, ImportGuess, ImportListing, ImportsError};
+use cabinet_core::layout::LibraryKind;
+use cabinet_core::matcher::{add_title, episodes, identify_title, load_index};
+use cabinet_core::metadata::{PageKind, page_url};
 use cabinet_core::organize::{
     self, FolderRename, ImportOptions, ImportResult, MovePlan, Naming, OrganizeApplied,
     OrganizeError, OrganizePreview, OrganizeScope, PlannedMove, TransferMode,
@@ -13,7 +15,7 @@ use cabinet_core::organize::{
 use cabinet_core::parse::parse;
 use cabinet_core::refs::{self, ItemRef, Position};
 use cabinet_core::tasks::Trigger;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::ApiError;
@@ -152,8 +154,7 @@ pub struct ImportRequest {
     /// `hardlink` (default), `copy` or `move`.
     #[serde(default)]
     mode: TransferMode,
-    /// `layout` renames the file by the root's layout; `keep` keeps its name.
-    /// Left out, the destination root's write policy decides (`managed` renames).
+    /// `layout` (default) renames the file by the root's layout; `keep` keeps its name.
     naming: Option<Naming>,
     /// Remove the items' existing files (an upgrade). Off by default.
     #[serde(default)]
@@ -380,5 +381,152 @@ pub async fn fix_folder_ids(
 ) -> Result<Json<FolderRename>, ApiError> {
     Ok(Json(
         organize::fix_folder_ids(&state.db, id, body.root_id).await?,
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct IdentifyImport {
+    library_id: i64,
+    /// The video's path below the folder looked at: its name, and its folder's
+    /// if it has one, are what it's searched by.
+    relative_path: String,
+}
+
+/// A series or movie at the metadata provider a file might be.
+#[derive(Serialize, ToSchema)]
+pub struct TitleCandidate {
+    /// The provider's ID.
+    provider_id: String,
+    /// With the year, if the provider has one.
+    title: String,
+    /// 0–1.
+    confidence: f64,
+    reason: String,
+    overview: Option<String>,
+    /// Its page at the provider.
+    url: Option<String>,
+}
+
+/// Searches the metadata provider for a file to import that nothing in the
+/// library matched, by its name and its folder's: the closest results, best first.
+#[utoipa::path(
+    post,
+    path = "/imports/identify",
+    tag = "libraries",
+    request_body = IdentifyImport,
+    responses(
+        (status = 200, body = Vec<TitleCandidate>),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn identify_import(
+    State(state): State<AppState>,
+    Json(body): Json<IdentifyImport>,
+) -> Result<Json<Vec<TitleCandidate>>, ApiError> {
+    let kind = import_kind(&state, body.library_id).await?;
+    let hints = imports::hints(&body.relative_path);
+    let found = identify_title(&state.provider, kind, &hints).await?;
+    let page = if kind == LibraryKind::Movies {
+        PageKind::Movie
+    } else {
+        PageKind::Series
+    };
+    let provider = state.provider.name();
+    Ok(Json(
+        found
+            .into_iter()
+            .take(5)
+            .map(|c| TitleCandidate {
+                url: page_url(provider, &c.id, page),
+                provider_id: c.id,
+                title: c.title,
+                confidence: c.confidence,
+                reason: c.reason,
+                overview: c.overview,
+            })
+            .collect(),
+    ))
+}
+
+/// A movie or TV library's kind; folder libraries don't import.
+async fn import_kind(state: &AppState, library: i64) -> Result<LibraryKind, ApiError> {
+    let kind: String = sqlx::query_scalar("SELECT kind FROM library WHERE id = ?")
+        .bind(library)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    match LibraryKind::parse(&kind) {
+        Some(LibraryKind::Folders) | None => Err(ApiError::BadRequest(
+            "A folder library doesn't import: add the folder to it instead.".into(),
+        )),
+        Some(kind) => Ok(kind),
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AddForImport {
+    library_id: i64,
+    /// The series' or movie's ID at the metadata provider, to add it.
+    provider_id: Option<String>,
+    /// Or a series or movie already in the library.
+    item_id: Option<i64>,
+    /// The video's path below the folder looked at, to read its episodes from.
+    relative_path: String,
+}
+
+/// Says what a file to import is, once its series or movie is known: for a
+/// series, the episodes its name says, if it says. A series or movie from the
+/// metadata provider is added to the library first (or found, if it's there).
+#[utoipa::path(
+    post,
+    path = "/imports/add",
+    tag = "libraries",
+    request_body = AddForImport,
+    responses(
+        (status = 200, body = ImportGuess),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn add_for_import(
+    State(state): State<AppState>,
+    Json(body): Json<AddForImport>,
+) -> Result<Json<ImportGuess>, ApiError> {
+    let kind = import_kind(&state, body.library_id).await?;
+    let item = match (body.item_id, &body.provider_id) {
+        (Some(item), _) => {
+            let library: Option<i64> =
+                sqlx::query_scalar("SELECT library_id FROM item WHERE id = ?")
+                    .bind(item)
+                    .fetch_optional(&state.db)
+                    .await?
+                    .flatten();
+            if library != Some(body.library_id) {
+                return Err(ApiError::BadRequest(
+                    "That series or movie isn't in this library.".into(),
+                ));
+            }
+            item
+        }
+        (None, Some(provider_id)) => add_title(
+            &state.db,
+            &state.provider,
+            body.library_id,
+            kind,
+            provider_id,
+        )
+        .await
+        .map_err(ApiError::Unavailable)?,
+        (None, None) => {
+            return Err(ApiError::BadRequest(
+                "Say which series or movie: provider_id or item_id.".into(),
+            ));
+        }
+    };
+    Ok(Json(
+        imports::guess_as(&state.db, item, &body.relative_path).await?,
     ))
 }

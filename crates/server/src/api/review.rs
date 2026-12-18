@@ -3,8 +3,11 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use cabinet_core::inbox::{self, InboxError};
 use cabinet_core::matcher::review::{self, IgnoredFolder, ReviewError, ReviewQueue};
 use cabinet_core::metadata::{MetadataError, SearchResult};
+use cabinet_core::organize::ImportResult;
+use cabinet_core::tasks::Trigger;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -282,4 +285,67 @@ pub async fn search(
         _ => state.provider.search_series(&q.query, q.year).await?,
     };
     Ok(Json(results))
+}
+
+impl From<InboxError> for ApiError {
+    fn from(err: InboxError) -> Self {
+        match err {
+            InboxError::NotFound => ApiError::NotFound,
+            InboxError::Invalid(m) => ApiError::BadRequest(m),
+            InboxError::Organize(e) => e.into(),
+            InboxError::Db(e) => ApiError::Internal(e.to_string()),
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ImportWaiting {
+    /// The episodes of one series (several for a multi-episode file), or a movie.
+    items: Vec<i64>,
+    /// Remove the items' existing files. Off by default: the file is another version.
+    #[serde(default)]
+    replace: bool,
+}
+
+/// Imports an inbox file that waits in the review queue, as the inbox would:
+/// by the library's transfer setting, renamed to the layout.
+#[utoipa::path(
+    post,
+    path = "/review/inbox/{id}/import",
+    tag = "review",
+    params(("id" = i64, Path)),
+    request_body = ImportWaiting,
+    responses(
+        (status = 200, body = ImportResult),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody)
+    )
+)]
+pub async fn import_inbox_file(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<ImportWaiting>,
+) -> Result<Json<ImportResult>, ApiError> {
+    let done =
+        inbox::import_waiting(&state.db, &state.prober, id, &body.items, body.replace).await?;
+    cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
+    Ok(Json(done))
+}
+
+/// Marks an inbox file that waits in the review queue as dealt with, without
+/// importing it. It stays in the inbox, and isn't offered again.
+#[utoipa::path(
+    post,
+    path = "/review/inbox/{id}/ignore",
+    tag = "review",
+    params(("id" = i64, Path)),
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn ignore_inbox_file(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    inbox::ignore(&state.db, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -788,3 +788,152 @@ async fn the_inbox_imports_what_is_finished_and_recognised() {
         .unwrap();
     assert_eq!(files, 1);
 }
+
+#[tokio::test]
+async fn the_inbox_copies_adds_new_series_and_sends_the_rest_to_review() {
+    use cabinet_core::tasks::{Kind, Scope, Services, Tasks, Trigger};
+
+    let lib = Lib::new().await;
+    let library: i64 = sqlx::query_scalar("SELECT library_id FROM library_root WHERE id = ?")
+        .bind(lib.adaptive)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    let inbox = lib.path("inbox");
+    fs::create_dir_all(&inbox).unwrap();
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    let drop_in = |name: &str| {
+        let p = inbox.join(name);
+        fs::write(&p, format!("video {name}").repeat(30)).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&p)
+            .unwrap()
+            .set_modified(long_ago)
+            .unwrap();
+    };
+    for name in [
+        "Night.Harbor.S01E01.mkv",
+        "Glass.Orchard.S01E01.mkv",
+        "Some.Other.Show.S01E01.mkv",
+        "Night.Harbor.mkv",
+    ] {
+        drop_in(name);
+    }
+    library::set_inbox(&lib.pool, library, Some(inbox.to_str().unwrap()))
+        .await
+        .unwrap();
+    let set = library::set_inbox_options(&lib.pool, library, Some(TransferMode::Copy), None)
+        .await
+        .unwrap();
+    assert_eq!(set.inbox_transfer, TransferMode::Copy);
+    assert!(set.inbox_adds, "adds new titles by default");
+
+    let tasks = Tasks::new(
+        lib.pool.clone(),
+        Services {
+            prober: prober(),
+            provider: Provider::Fake(Arc::new(
+                Catalog::from_json(include_str!("data/catalog.json")).unwrap(),
+            )),
+            ..Services::default()
+        },
+    );
+    let run = |trigger| {
+        let tasks = tasks.clone();
+        async move {
+            tasks
+                .request(Kind::Inbox, Scope::Library(library), trigger)
+                .await
+                .unwrap();
+            tasks.wait_idle(Kind::Inbox, Scope::Library(library)).await;
+        }
+    };
+    run(Trigger::Scheduled).await;
+
+    // The series already there, and one the provider was sure of, added first.
+    let titles: Vec<String> = sqlx::query_scalar(
+        "SELECT i.title FROM file_link l JOIN item e ON e.id = l.item_id
+         JOIN item i ON i.id = e.parent_id ORDER BY i.title",
+    )
+    .fetch_all(&lib.pool)
+    .await
+    .unwrap();
+    assert_eq!(titles, ["Glass Orchard", "Night Harbor"]);
+    let state = cabinet_core::inbox::state(&lib.pool, library)
+        .await
+        .unwrap();
+    assert_eq!(state.recent.len(), 2);
+    assert!(
+        state
+            .recent
+            .iter()
+            .all(|r| r.transfer == Some(TransferMode::Copy) && r.destination.is_some())
+    );
+    assert!(
+        inbox.join("Night.Harbor.S01E01.mkv").exists(),
+        "copied: the original stays"
+    );
+
+    // The rest waits in the review queue, with what it's thought to be.
+    let waiting = cabinet_core::inbox::review(&lib.pool).await.unwrap();
+    let issues: Vec<(&str, &str)> = waiting
+        .iter()
+        .map(|w| (w.relative_path.as_str(), w.issue.as_str()))
+        .collect();
+    assert_eq!(
+        issues,
+        [
+            ("Night.Harbor.mkv", "episode"),
+            ("Some.Other.Show.S01E01.mkv", "unknown")
+        ]
+    );
+    assert_eq!(waiting[0].item_id, Some(lib.series));
+
+    // A copied file renamed in the inbox is the file already imported: its
+    // record moves to the new name, and nothing is imported again.
+    fs::rename(
+        inbox.join("Night.Harbor.S01E01.mkv"),
+        inbox.join("renamed.mkv"),
+    )
+    .unwrap();
+    run(Trigger::Scheduled).await;
+    assert!(
+        !cabinet_core::inbox::has_work(&lib.pool, library, 120)
+            .await
+            .unwrap()
+    );
+    run(Trigger::Manual).await;
+    let files = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM media_file")
+            .fetch_one(&lib.pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(files().await, 2);
+
+    // Deciding: one is imported as the episode chosen, the other ignored.
+    let second = lib.episode(1, 2).await;
+    let done =
+        cabinet_core::inbox::import_waiting(&lib.pool, &prober(), waiting[0].id, &[second], false)
+            .await
+            .unwrap();
+    assert_eq!(done.transfer, TransferMode::Copy);
+    cabinet_core::inbox::ignore(&lib.pool, waiting[1].id)
+        .await
+        .unwrap();
+    assert!(
+        cabinet_core::inbox::review(&lib.pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    run(Trigger::Manual).await;
+    assert_eq!(files().await, 3);
+    assert!(
+        cabinet_core::inbox::review(&lib.pool)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

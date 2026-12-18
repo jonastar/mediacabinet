@@ -76,10 +76,16 @@ export function SearchPicker({
 /** Pick episodes of a series (several for a multi-episode file). */
 export function EpisodePicker({
   seriesId,
+  action = 'Link and pin',
+  disabled,
   onPick,
 }: {
   seriesId: number
-  onPick: (ids: number[]) => void
+  /** What the button says. */
+  action?: string
+  disabled?: boolean
+  /** The episodes chosen, and how each reads (`S01E02 · Title`). */
+  onPick: (ids: number[], labels: string[]) => void
 }) {
   const list = useApi(`review-episodes:${seriesId}`, () => api.episodes(seriesId))
   const [chosen, setChosen] = useState<number[]>([])
@@ -109,10 +115,18 @@ export function EpisodePicker({
         <button
           type="button"
           className={`${styles.button} ${styles.primary}`}
-          disabled={chosen.length === 0}
-          onClick={() => onPick(chosen)}
+          disabled={disabled || chosen.length === 0}
+          onClick={() =>
+            onPick(
+              chosen,
+              chosen.map((id) => {
+                const e = list.data?.entries.find((x) => x.item_id === id)
+                return e ? episodeLine(e) : ''
+              }),
+            )
+          }
         >
-          Link and pin
+          {action}
         </button>
       </div>
     </div>

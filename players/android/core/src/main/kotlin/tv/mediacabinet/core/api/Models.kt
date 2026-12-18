@@ -95,6 +95,17 @@ data class ActivityPage(
 )
 
 @Serializable
+data class AddForImport(
+    /** Or a series or movie already in the library. */
+    @SerialName("item_id") val itemId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
+    /** The series' or movie's ID at the metadata provider, to add it. */
+    @SerialName("provider_id") val providerId: String? = null,
+    /** The video's path below the folder looked at, to read its episodes from. */
+    @SerialName("relative_path") val relativePath: String,
+)
+
+@Serializable
 data class AddItem(
     /**
      * The library to add it to. Defaults to the library of that kind with an
@@ -851,6 +862,16 @@ data class IdentifyFolder(
 )
 
 @Serializable
+data class IdentifyImport(
+    @SerialName("library_id") val libraryId: Long,
+    /**
+     * The video's path below the folder looked at: its name, and its folder's
+     * if it has one, are what it's searched by.
+     */
+    @SerialName("relative_path") val relativePath: String,
+)
+
+@Serializable
 data class IgnoreFolder(
     @SerialName("folder_path") val folderPath: String,
     @SerialName("root_id") val rootId: Long,
@@ -870,6 +891,8 @@ data class IgnoredFolder(
 @Serializable
 data class ImportCandidate(
     val guess: ImportGuess? = null,
+    /** What the path says about its title, for searching. */
+    val hints: Hints,
     val mtime: Long,
     /** Absolute. */
     val path: String,
@@ -907,6 +930,11 @@ data class ImportGuess(
     val confidence: Double,
     /** For a series: the episodes, if the name says which; empty otherwise. */
     val episodes: List<GuessedEpisode> = emptyList(),
+    /**
+     * The movie, or one of the episodes, already has a file: importing adds
+     * another version, or replaces it.
+     */
+    @SerialName("has_file") val hasFile: Boolean = false,
     /** The series or movie. */
     @SerialName("item_id") val itemId: Long,
     /** `series` or `movie`. */
@@ -950,10 +978,7 @@ data class ImportRequest(
     val item: String,
     /** `hardlink` (default), `copy` or `move`. */
     val mode: TransferMode? = null,
-    /**
-     * `layout` renames the file by the root's layout; `keep` keeps its name.
-     * Left out, the destination root's write policy decides (`managed` renames).
-     */
+    /** `layout` (default) renames the file by the root's layout; `keep` keeps its name. */
     val naming: Naming? = null,
     /** Ordering the episode numbers are in; default the series' default. */
     val ordering: String? = null,
@@ -965,6 +990,11 @@ data class ImportRequest(
 
 @Serializable
 data class ImportResult(
+    /**
+     * Files the items already have, kept next to this one as other versions
+     * because `replace` wasn't asked.
+     */
+    val existing: List<String> = emptyList(),
     @SerialName("file_id") val fileId: Long,
     val items: List<Long> = emptyList(),
     val note: String,
@@ -973,15 +1003,30 @@ data class ImportResult(
     val replaced: List<String> = emptyList(),
     @SerialName("root_id") val rootId: Long,
     val sidecars: List<String> = emptyList(),
+    /**
+     * What was done to the file, or would be in a dry run: a hard link that
+     * can't be made (another filesystem) is a copy.
+     */
+    val transfer: TransferMode,
+)
+
+@Serializable
+data class ImportWaiting(
+    /** The episodes of one series (several for a multi-episode file), or a movie. */
+    val items: List<Long> = emptyList(),
+    /** Remove the items' existing files. Off by default: the file is another version. */
+    val replace: Boolean? = null,
 )
 
 @Serializable
 data class Inbox(
-    /** Videos it couldn't import alone. */
+    /** Videos it couldn't import alone, waiting in the review queue. */
     val attention: List<InboxFile> = emptyList(),
     /** Whether the folder can be reached now. */
     val online: Boolean = false,
     val path: String? = null,
+    /** The last files it imported, newest first. */
+    val recent: List<InboxImport> = emptyList(),
 )
 
 @Serializable
@@ -997,6 +1042,49 @@ data class InboxFile(
     /** Relative to the inbox. */
     @SerialName("relative_path") val relativePath: String,
     @SerialName("seen_at") val seenAt: Long,
+)
+
+/** A file the inbox imported, and what it did. */
+@Serializable
+data class InboxImport(
+    /** Absolute path in the library. */
+    val destination: String? = null,
+    /** Relative to the inbox. */
+    @SerialName("relative_path") val relativePath: String,
+    @SerialName("seen_at") val seenAt: Long,
+    /** `hardlink`, `copy` or `move`. */
+    val transfer: TransferMode? = null,
+)
+
+/** A file in an inbox that waits for a person. */
+@Serializable
+data class InboxReview(
+    /** The metadata provider's closest results, when nothing in the library matched. */
+    val candidates: List<Candidate> = emptyList(),
+    /** Its episodes, if known. */
+    val episodes: List<GuessedEpisode> = emptyList(),
+    /** What the path says, for searching. */
+    val hints: Hints,
+    /** The inbox file's ID, for deciding. */
+    val id: Long,
+    @SerialName("inbox_path") val inboxPath: String,
+    /** `unknown`, `unsure`, `episode`, `has_file`, `unreadable`, `short` or `failed`. */
+    val issue: String,
+    /** The series or movie it's thought to be. */
+    @SerialName("item_id") val itemId: Long? = null,
+    @SerialName("item_title") val itemTitle: String? = null,
+    @SerialName("item_year") val itemYear: Long? = null,
+    /** `tv` or `movies`. */
+    val kind: String,
+    @SerialName("library_id") val libraryId: Long,
+    @SerialName("library_name") val libraryName: String,
+    val reason: String,
+    /** Relative to the inbox. */
+    @SerialName("relative_path") val relativePath: String,
+    @SerialName("seen_at") val seenAt: Long,
+    val size: Long,
+    /** How importing it hands it over: the library's inbox setting. */
+    val transfer: TransferMode,
 )
 
 /** How this server was installed, for the instructions to show. */
@@ -1118,8 +1206,18 @@ value class Level(val value: String) {
 @Serializable
 data class Library(
     val id: Long,
+    /**
+     * Whether the inbox adds a series or movie that isn't in the library yet,
+     * when the metadata provider is sure of it.
+     */
+    @SerialName("inbox_adds") val inboxAdds: Boolean = false,
     /** A folder whose finished videos are imported on their own. */
     @SerialName("inbox_path") val inboxPath: String? = null,
+    /**
+     * How the inbox hands files over: `hardlink` (copies when it can't),
+     * `copy` or `move`.
+     */
+    @SerialName("inbox_transfer") val inboxTransfer: TransferMode,
     /** `tv`, `movies` or `folders`. */
     val kind: String,
     /** The last metadata refresh of the whole library. */
@@ -2211,8 +2309,15 @@ data class Removed(
 
 @Serializable
 data class RenameLibrary(
+    /**
+     * Whether the inbox adds a series or movie that isn't in the library yet,
+     * when the metadata provider is sure of it.
+     */
+    @SerialName("inbox_adds") val inboxAdds: Boolean? = null,
     /** The library's inbox folder, outside every library folder; empty to have none. */
     @SerialName("inbox_path") val inboxPath: String? = null,
+    /** How the inbox hands files over: `hardlink` (copies when it can't), `copy` or `move`. */
+    @SerialName("inbox_transfer") val inboxTransfer: TransferMode? = null,
     /** The layout the library's folders follow. No file is renamed until Organise is run. */
     @SerialName("layout_template") val layoutTemplate: String? = null,
     val name: String? = null,
@@ -2225,6 +2330,8 @@ data class ReviewQueue(
     /** Files with pending candidates. */
     val files: List<FileReview> = emptyList(),
     val folders: List<FolderReview> = emptyList(),
+    /** Inbox files the inbox couldn't import alone. */
+    val inbox: List<InboxReview> = emptyList(),
     /** Files with nothing to propose: no numbers that fit, or no identified folder. */
     val unmatched: List<FileReview> = emptyList(),
 )
@@ -2908,6 +3015,21 @@ data class TestStarted(
 data class ThumbnailsStarted(
     /** False when it has to wait: another of this library's is running or queued. */
     val started: Boolean = false,
+)
+
+/** A series or movie at the metadata provider a file might be. */
+@Serializable
+data class TitleCandidate(
+    /** 0–1. */
+    val confidence: Double,
+    val overview: String? = null,
+    /** The provider's ID. */
+    @SerialName("provider_id") val providerId: String,
+    val reason: String,
+    /** With the year, if the provider has one. */
+    val title: String,
+    /** Its page at the provider. */
+    val url: String? = null,
 )
 
 @Serializable

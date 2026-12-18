@@ -96,6 +96,9 @@ pub struct ImportGuess {
     pub episodes: Vec<GuessedEpisode>,
     /// 0–1.
     pub confidence: f64,
+    /// The movie, or one of the episodes, already has a file: importing adds
+    /// another version, or replaces it.
+    pub has_file: bool,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -112,6 +115,8 @@ pub struct ImportCandidate {
     /// link can work.
     pub same_disk: bool,
     pub guess: Option<ImportGuess>,
+    /// What the path says about its title, for searching.
+    pub hints: crate::layout::Hints,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -218,6 +223,7 @@ pub async fn list(
             waiting: not_finished(&path, mtime, now, settle),
             same_disk: device(&path).is_some_and(|d| devices.contains(&d)),
             path: path.to_string_lossy().into_owned(),
+            hints: hints(&relative_path),
             relative_path,
             size,
             mtime,
@@ -353,13 +359,28 @@ async fn guess(
     let Some((item, score)) = best.filter(|(_, s)| *s >= 0.8) else {
         return Ok(None);
     };
+    with_episodes(pool, item, score.min(1.0), indexes, relative_path)
+        .await
+        .map(Some)
+}
+
+/// A guess at `item`, with the episodes the name says for a series.
+async fn with_episodes(
+    pool: &SqlitePool,
+    item: &LibraryItem,
+    confidence: f64,
+    indexes: &mut HashMap<i64, SeriesIndex>,
+    relative_path: &str,
+) -> Result<ImportGuess, sqlx::Error> {
+    let (file, folder) = parsed_with_folder(relative_path);
     let mut guess = ImportGuess {
         item_id: item.id,
         kind: item.kind.clone(),
         title: item.title.clone(),
         year: item.year,
         episodes: Vec::new(),
-        confidence: score.min(1.0),
+        confidence,
+        has_file: false,
     };
     if item.kind == "series" {
         if let std::collections::hash_map::Entry::Vacant(e) = indexes.entry(item.id) {
@@ -373,7 +394,75 @@ async fn guess(
             guess.confidence = guess.confidence.min(found.confidence);
         }
     }
-    Ok(Some(guess))
+    let items: Vec<i64> = if item.kind == "movie" {
+        vec![item.id]
+    } else {
+        guess.episodes.iter().map(|e| e.id).collect()
+    };
+    if !items.is_empty() {
+        guess.has_file = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM file_link l JOIN media_file f ON f.id = l.file_id
+                            WHERE l.item_id IN (SELECT value FROM json_each(?)) AND f.status = 'present')",
+        )
+        .bind(serde_json::to_string(&items).expect("ids serialise"))
+        .fetch_one(pool)
+        .await?;
+    }
+    Ok(guess)
+}
+
+/// A file taken to be `item`, a series or movie: for a series, the episodes
+/// its name says, if it says. Used once a person or the provider has said what
+/// the title is.
+pub async fn guess_as(
+    pool: &SqlitePool,
+    item: i64,
+    relative_path: &str,
+) -> Result<ImportGuess, ImportsError> {
+    let (id, kind, title, year): (i64, String, String, Option<i64>) = sqlx::query_as(
+        "SELECT id, kind, title, year FROM item WHERE id = ? AND kind IN ('series', 'movie')",
+    )
+    .bind(item)
+    .fetch_optional(pool)
+    .await?
+    .ok_or(ImportsError::NotFound)?;
+    let item = LibraryItem {
+        id,
+        kind,
+        title,
+        year,
+    };
+    Ok(with_episodes(pool, &item, 1.0, &mut HashMap::new(), relative_path).await?)
+}
+
+/// What a file's path says about its title, for searching the metadata
+/// provider: the file's name, or its folder's when the file's says less
+/// (`Movie (2020)/movie.mkv`), with IDs from both.
+pub fn hints(relative_path: &str) -> crate::layout::Hints {
+    let (file, folder) = parsed_with_folder(relative_path);
+    let folder = folder.unwrap_or_default();
+    let file_says_more = file.title.is_some()
+        && (file.year.is_some() || !file.episodes.is_empty() || folder.title.is_none());
+    let title = if file_says_more {
+        file.title.clone()
+    } else {
+        folder.title.clone().or(file.title.clone())
+    };
+    let mut ids = file.ids.clone();
+    ids.extend(
+        folder
+            .ids
+            .iter()
+            .filter(|id| !file.ids.contains(id))
+            .cloned(),
+    );
+    crate::layout::Hints {
+        title: title.unwrap_or_default(),
+        year: file.year.or(folder.year),
+        genre: None,
+        season: file.season.or(folder.season),
+        ids,
+    }
 }
 
 /// An episode with its label in the series' default ordering.

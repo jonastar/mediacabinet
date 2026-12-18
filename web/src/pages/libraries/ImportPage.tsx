@@ -3,6 +3,7 @@ import {
   api,
   type ImportCandidate,
   type ImportListing,
+  type ImportResult,
   type Library,
   type Naming,
   type TransferMode,
@@ -12,49 +13,35 @@ import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
 import { bytes } from '../../core/labels'
 import { LOCALE } from '../../core/locale'
-import { episodeLine } from '../../core/episode'
 import { useQueryParam } from '../../lib/router'
 import { ManageFrame } from '../manage/ui'
+import ui from '../manage/ui.module.css'
 import { NotFoundPage } from '../NotFoundPage'
+import { lastPart } from '../review/entries'
+import { FileMatch } from '../review/FileMatch'
+import { matchOf, type Match } from '../review/match'
+import { Facts, PathLine, type Fact } from '../review/parts'
+import review from '../review/Review.module.css'
 import { FolderBrowser } from './FolderBrowser'
+import local from './ImportPage.module.css'
 import { count, withYear } from './roots'
 import { useLibraries } from './useLibraries'
 import styles from './Libraries.module.css'
 import own from './OrganizePage.module.css'
-
-/** What a file is to be imported as: episodes of one series, or a movie. */
-interface Match {
-  items: number[]
-  label: string
-}
 
 /** One file's state on the page. */
 interface Row {
   file: ImportCandidate
   chosen: boolean
   match: Match | null
-  /** Where a dry run says it goes, relative to the library folder. */
-  destination?: string
-  note?: string
+  /** The series it's known to be, when the name doesn't say which episode. */
+  series: { id: number; title: string } | null
+  /** Remove the items' existing files instead of keeping both. */
+  replace: boolean
+  /** What a dry run or the import said. */
+  result?: ImportResult
   done?: boolean
   error?: string
-}
-
-function guessed(file: ImportCandidate): Match | null {
-  const g = file.guess
-  if (!g) {
-    return null
-  }
-  const name = withYear(g.title, g.year)
-  if (g.kind === 'movie') {
-    return { items: [g.item_id], label: name }
-  }
-  if (g.episodes.length === 0) {
-    return null
-  }
-  const eps = g.episodes.map((e) => e.label).join(' + ')
-  const title = g.episodes.length === 1 ? ` · ${g.episodes[0].title}` : ''
-  return { items: g.episodes.map((e) => e.id), label: `${name} · ${eps}${title}` }
 }
 
 const MODES: { mode: TransferMode; label: string; note: string }[] = [
@@ -75,6 +62,13 @@ const MODES: { mode: TransferMode; label: string; note: string }[] = [
   },
 ]
 
+/** What was done to a file, or would be. */
+const DONE: Record<TransferMode, [string, string]> = {
+  hardlink: ['Hard linked', 'Will be hard linked'],
+  copy: ['Copied', 'Will be copied'],
+  move: ['Moved', 'Will be moved'],
+}
+
 const NAMINGS: { naming: Naming; label: string; note?: string }[] = [
   {
     naming: 'layout',
@@ -87,160 +81,172 @@ const NAMINGS: { naming: Naming; label: string; note?: string }[] = [
   },
 ]
 
-/** Picking by hand what a file is: a movie, or a series and one of its episodes. */
-function MatchPicker({
-  library,
-  onPick,
-  onCancel,
-}: {
-  library: Library
-  onPick: (match: Match) => void
-  onCancel: () => void
-}) {
-  const isMovies = library.kind === 'movies'
-  const titles = useApi(`import-titles:${library.id}`, async () =>
-    isMovies
-      ? (await api.movies(library.id)).map((m) => ({ id: m.id, title: m.title, year: m.year }))
-      : (await api.series(library.id)).map((s) => ({ id: s.id, title: s.title, year: s.year })),
-  )
-  const [item, setItem] = useState<number | null>(null)
-  const episodes = useApi(isMovies || item == null ? null : `import-episodes:${item}`, () =>
-    api.episodes(item ?? 0),
-  )
-  const chosen = titles.data?.find((t) => t.id === item)
-  const name = chosen ? withYear(chosen.title, chosen.year) : ''
-
-  return (
-    <div className={own.picker}>
-      <select
-        className={styles.input}
-        aria-label={isMovies ? 'Movie' : 'Series'}
-        value={item ?? ''}
-        onChange={(e) => {
-          const id = Number(e.target.value)
-          setItem(id || null)
-          const t = titles.data?.find((x) => x.id === id)
-          if (isMovies && t) {
-            onPick({ items: [id], label: withYear(t.title, t.year) })
-          }
-        }}
-      >
-        <option value="">
-          {titles.data ? `Choose a ${isMovies ? 'movie' : 'series'}…` : 'Loading…'}
-        </option>
-        {titles.data?.map((t) => (
-          <option key={t.id} value={t.id}>
-            {withYear(t.title, t.year)}
-          </option>
-        ))}
-      </select>
-      {!isMovies && item != null && (
-        <select
-          className={styles.input}
-          aria-label="Episode"
-          value=""
-          onChange={(e) => {
-            const ep = episodes.data?.entries.find((x) => x.item_id === Number(e.target.value))
-            if (ep) {
-              onPick({ items: [ep.item_id], label: `${name} · ${episodeLine(ep)}` })
-            }
-          }}
-        >
-          <option value="">{episodes.data ? 'Choose an episode…' : 'Loading…'}</option>
-          {episodes.data?.entries
-            .filter((ep) => !ep.is_gap)
-            .map((ep) => (
-              <option key={ep.item_id} value={ep.item_id}>
-                {episodeLine(ep)}
-              </option>
-            ))}
-        </select>
-      )}
-      <button type="button" className={`${styles.button} ${styles.small}`} onClick={onCancel}>
-        Cancel
-      </button>
-    </div>
-  )
+/** How a row reads in the list. */
+function status(row: Row): { text: string; tone?: 'muted' | 'warn' | 'ok' } {
+  if (row.done) {
+    return { text: `✓ ${row.match?.label ?? 'Imported'}`, tone: 'ok' }
+  }
+  if (row.error) {
+    return { text: row.error, tone: 'warn' }
+  }
+  if (!row.match) {
+    return row.series
+      ? { text: `${row.series.title}: which episode?`, tone: 'warn' }
+      : { text: 'Not recognised: choose what it is', tone: 'warn' }
+  }
+  if (row.file.waiting) {
+    return { text: `Not finished yet? ${row.match.label}`, tone: 'warn' }
+  }
+  if (row.replace) {
+    return { text: `${row.match.label} · replaces its file` }
+  }
+  return row.match.hasFile
+    ? { text: `${row.match.label} · already has a file`, tone: 'warn' }
+    : { text: row.match.label }
 }
 
-function FileRow({
+/** The selected file: what it is, and where it goes. */
+function FileDetail({
   row,
   library,
   disabled,
   onChange,
+  onMatched,
 }: {
   row: Row
   library: Library
   disabled: boolean
   onChange: (change: Partial<Row>) => void
+  /** A match was chosen: on to the next file that needs one. */
+  onMatched: () => void
 }) {
-  const [picking, setPicking] = useState(false)
+  const [changing, setChanging] = useState(row.match == null)
   const f = row.file
+  const facts: Fact[] = [
+    { k: 'Title', v: f.hints.title || '—', src: 'from the name' },
+    {
+      k: 'Year hint',
+      v: f.hints.year ? String(f.hints.year) : 'none',
+      src: f.hints.year ? 'from the name' : '',
+    },
+    { k: 'Size', v: bytes(f.size), src: '' },
+    {
+      k: 'Disk',
+      v: f.same_disk ? 'Same as the library' : 'Another than the library',
+      src: f.same_disk ? 'a hard link works' : 'a hard link copies',
+    },
+  ]
+  const r = row.result
   return (
-    <li className={own.group}>
-      <label className={`${own.move} ${own.bare}`}>
-        <input
-          type="checkbox"
-          checked={row.chosen}
-          disabled={disabled || !row.match || row.done}
-          onChange={(e) => onChange({ chosen: e.target.checked })}
+    <section aria-labelledby="import-detail" className={review.detail}>
+      <div className={review.detailHead}>
+        <h2 id="import-detail" className={review.label}>
+          File
+        </h2>
+        <PathLine
+          pieces={f.relative_path.split('/').map((text, i, all) => ({
+            text,
+            role: i === all.length - 1 ? 'file' : 'below',
+          }))}
         />
-        <span className={own.paths}>
-          <span className={own.to}>{f.relative_path}</span>
-          <span className={own.from}>
-            {bytes(f.size)}
-            {!f.same_disk && ' · on another disk than the library'}
-          </span>
-        </span>
-      </label>
-      {f.waiting && <span className={own.skipped}>Not finished yet? {f.waiting}.</span>}
-      {picking ? (
-        <MatchPicker
-          library={library}
-          onCancel={() => setPicking(false)}
-          onPick={(match) => {
-            setPicking(false)
-            onChange({ match, chosen: true, destination: undefined, error: undefined })
+      </div>
+      <Facts facts={facts} />
+      {f.waiting && <div className={review.why}>Not finished yet? {f.waiting}.</div>}
+
+      {row.done ? (
+        <p>
+          <b>{row.match?.label}</b> is imported.
+        </p>
+      ) : changing || !row.match ? (
+        <FileMatch
+          key={row.match ? 'change' : 'choose'}
+          libraryId={library.id}
+          kind={library.kind === 'movies' ? 'movies' : 'tv'}
+          relativePath={f.relative_path}
+          hints={f.hints}
+          series={row.match ? null : row.series}
+          action="Use this"
+          busy={disabled}
+          onMatch={(match) => {
+            setChanging(false)
+            onChange({ match, chosen: true, replace: false, result: undefined, error: undefined })
+            onMatched()
           }}
         />
       ) : (
-        <div className={styles.row}>
-          <span className={row.match ? undefined : styles.muted}>
-            {row.match?.label ?? 'Not recognised: choose what it is.'}
-          </span>
-          {!row.done && (
+        <div className={review.picker}>
+          <div className={review.row}>
+            <span>
+              Imports as <b>{row.match.label}</b>
+            </span>
             <button
               type="button"
-              className={styles.link}
+              className={review.linkButton}
               disabled={disabled}
-              onClick={() => setPicking(true)}
+              onClick={() => setChanging(true)}
             >
-              {row.match ? 'Change' : 'Choose…'}
+              Change
             </button>
+          </div>
+          {(row.match.hasFile || (r?.existing.length ?? 0) > 0 || row.replace) && (
+            <label className={review.row}>
+              <input
+                type="checkbox"
+                checked={row.replace}
+                disabled={disabled}
+                onChange={(e) => onChange({ replace: e.target.checked, result: undefined })}
+              />
+              <span>
+                It already has a file: replace it (the old file is deleted). Otherwise both are
+                kept, as versions.
+              </span>
+            </label>
           )}
         </div>
       )}
-      {row.destination && (
-        <span className={own.paths}>
+
+      {r && (
+        <div className={own.paths}>
           <span className={own.to}>
             <span aria-hidden="true">{row.done ? '✓ ' : '→ '}</span>
-            {row.destination}
+            {r.path}
           </span>
-          {row.note && <span className={own.from}>{row.note}</span>}
-        </span>
+          <span className={own.from}>{DONE[r.transfer][row.done ? 0 : 1]}</span>
+          {r.note && <span className={own.from}>{r.note}</span>}
+          {r.existing.map((p) => (
+            <span key={p} className={own.from}>
+              Kept as another version: {p}
+            </span>
+          ))}
+          {r.replaced.map((p) => (
+            <span key={p} className={own.from}>
+              {row.done ? 'Replaced' : 'Replaces'}: {p}
+            </span>
+          ))}
+        </div>
       )}
-      {row.error && <span className={styles.error}>{row.error}</span>}
-    </li>
+      {row.error && (
+        <p className={review.error} role="alert">
+          {row.error}
+        </p>
+      )}
+    </section>
   )
 }
 
 function Files({ library, listing }: { library: Library; listing: ImportListing }) {
   const [rows, setRows] = useState<Row[]>(() =>
     listing.files.map((file) => {
-      const match = guessed(file)
-      return { file, match, chosen: match != null && !file.waiting }
+      const g = file.guess
+      const match = g ? matchOf(g) : null
+      const series =
+        g && !match && g.kind === 'series'
+          ? { id: g.item_id, title: withYear(g.title, g.year) }
+          : null
+      return { file, match, series, chosen: match != null && !file.waiting, replace: false }
     }),
   )
+  const [selected, setSelected] = useState(0)
   const [mode, setMode] = useState<TransferMode>('copy')
   const [naming, setNaming] = useState<Naming>('layout')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
@@ -251,15 +257,22 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
 
   const update = (i: number, change: Partial<Row>) => {
     setRows((current) => current.map((r, j) => (j === i ? { ...r, ...change } : r)))
-    if ('match' in change) {
+    if ('match' in change || 'replace' in change) {
       setPreviewed(false)
     }
   }
   const reset = () => {
     setPreviewed(false)
     setRows((current) =>
-      current.map((r) => (r.done ? r : { ...r, destination: undefined, error: undefined })),
+      current.map((r) => (r.done ? r : { ...r, result: undefined, error: undefined })),
     )
+  }
+  /** The next file after `i` that still needs a match, if any. */
+  const nextUnmatched = (i: number) => {
+    const after = rows.findIndex((r, j) => j > i && !r.match && !r.done)
+    if (after >= 0) {
+      setSelected(after)
+    }
   }
 
   /** Each chosen file in turn: a dry run to preview, or the import itself. */
@@ -274,17 +287,17 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
           items: r.match?.items ?? [],
           mode,
           naming,
+          replace: r.replace,
           dry_run: dryRun,
         })
         update(i, {
-          destination: result.path,
-          note: result.note,
+          result,
           error: undefined,
           ...(dryRun ? {} : { done: true, chosen: false }),
         })
       } catch (e) {
         failed = true
-        update(i, { error: (e as Error).message, destination: undefined })
+        update(i, { error: (e as Error).message, result: undefined })
       }
       setProgress({ done: n + 1, total: todo.length })
     }
@@ -293,13 +306,16 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
   }
 
   const imported = rows.filter((r) => r.done).length
-  const unknown = rows.filter((r) => !r.match).length
+  const unknown = rows.filter((r) => !r.match && !r.series).length
+  const episode = rows.filter((r) => !r.match && r.series).length
+  const current = rows[selected]
   return (
     <>
       <p className={styles.muted} role="status">
         {[
           count(listing.files.length, 'video'),
           unknown ? `${unknown.toLocaleString(LOCALE)} not recognised` : null,
+          episode ? `${count(episode, 'file')} without an episode number` : null,
           listing.unfinished ? `${count(listing.unfinished, 'unfinished file')} skipped` : null,
           imported ? `${imported.toLocaleString(LOCALE)} imported` : null,
         ]
@@ -385,29 +401,64 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
                   : `Preview ${count(chosen.length, 'file')}`}
               </button>
             )}
-            {previewed && (
-              <span className={styles.muted}>Sidecars come along. Nothing is overwritten.</span>
-            )}
+            <span className={styles.muted}>
+              {previewed
+                ? 'Sidecars come along. Nothing is overwritten.'
+                : 'Ticked files are imported. Select one to check or change what it is.'}
+            </span>
           </div>
 
-          <ul className={own.groups}>
-            {rows.map((row, i) => (
-              <FileRow
-                key={row.file.path}
-                row={row}
+          <div className={ui.split}>
+            <ul aria-label="Videos" className={`${ui.splitList} ${local.list}`}>
+              {rows.map((row, i) => {
+                const s = status(row)
+                return (
+                  <li key={row.file.path} className={local.item}>
+                    <input
+                      type="checkbox"
+                      className={local.check}
+                      aria-label={`Import ${row.file.relative_path}`}
+                      checked={row.chosen}
+                      disabled={busy || !row.match || row.done}
+                      onChange={(e) => update(i, { chosen: e.target.checked })}
+                    />
+                    <button
+                      type="button"
+                      className={ui.splitRow}
+                      aria-current={i === selected}
+                      onClick={() => setSelected(i)}
+                    >
+                      <span className={local.name}>{lastPart(row.file.relative_path)}</span>
+                      <span className={`${local.status} ${s.tone ? local[s.tone] : ''}`}>
+                        {s.text}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            {current && (
+              <FileDetail
+                key={current.file.path}
+                row={current}
                 library={library}
                 disabled={busy}
-                onChange={(change) => update(i, change)}
+                onChange={(change) => update(selected, change)}
+                onMatched={() => nextUnmatched(selected)}
               />
-            ))}
-          </ul>
+            )}
+          </div>
         </>
       )}
     </>
   )
 }
 
-/** The import tool: pick a folder, check what each video is, and bring them into the library. */
+/**
+ * The import tool: pick a folder, check what each video is, and bring them into
+ * the library. Laid out like the review queue, and choosing what a file is
+ * works the same way, adding a series or movie from the provider if need be.
+ */
 export function ImportPage({ libraryId }: { libraryId: number }) {
   const libraries = useLibraries()
   const given = useQueryParam('path')
@@ -465,8 +516,8 @@ export function ImportPage({ libraryId }: { libraryId: number }) {
           </p>
         )}
         <p className={styles.muted}>
-          Only what’s already in {library.name} is recognised: add a new series or movie first, then
-          import its files.
+          Videos are matched to what’s in {library.name} first. For anything else, select it to look
+          it up: choosing a series or movie adds it to {library.name}.
         </p>
       </section>
       {listing.data && !listing.loading && !listing.error && (

@@ -53,10 +53,12 @@ Two ways in, both matching the file, placing it as described above and linking i
 
 ### The import tool (by hand)
 
-Pick a folder the server can read, outside every library folder (`POST /api/imports/list`). Each video is matched against the series and movies already in the library, by title and episode numbers; anything not yet in the library has to be added first. Check or correct the match for each video, and choose:
+Pick a folder the server can read, outside every library folder (`POST /api/imports/list`). The page is laid out like the review queue: the videos on the left, and on the right what the selected one is, with the same panel the review queue uses for inbox files.
 
+- **What it is:** each video is first matched against the series and movies already in the library, by title and episode numbers. For one that isn't, opening it searches the metadata provider (`POST /api/imports/identify`), so a listing of many files doesn't make many searches. Choosing a result adds the series or movie to the library (`POST /api/imports/add`), as a scan or the review queue would, and its episode is read from the name; if the name doesn't say, pick the episodes, several for a multi-episode file. A series or movie already in the library can also be picked from a list.
 - **Copy, hardlink or move.** The default is **copy**, so the original is never touched (an import's source is always outside the library's folders). Hardlink is offered when the files are on the same filesystem as a writable folder of the library ("no extra space; the download client keeps seeding"); elsewhere it falls back to a copy. Move is always available.
 - **Naming:** **Rename to the layout** (default) or **Keep original filenames**. Keeping names is today's `adaptive` behaviour: a file goes next to the existing files of its season if there are any, or into the series' folder made by the layout.
+- **Replacing:** a video for episodes or a movie that already have a file says so, and can replace it (the old file is deleted) or sit next to it as another version.
 
 Then **Preview** runs each chosen file as a dry run and shows where it goes; **Import** does it, one file at a time (`POST /api/imports/file`).
 
@@ -67,9 +69,11 @@ Then **Preview** runs each chosen file as a dry run and shows where it goes; **I
 A movie or TV library can have an **inbox folder**. Cabinet owns it: anything that lands there is imported into the library by the layout. The usual setup is pointing a download client's "move completed downloads to" folder at the inbox.
 
 - The inbox must not be inside one of the library's roots, so scans never see it as library content.
-- **Transfer:** hardlink when the inbox and the destination are on the same filesystem, so a client that seeds from the inbox keeps working; move when they aren't. An imported file left behind in the inbox is remembered by device and inode, so it's never imported twice and disappears from the list once the client deletes it.
-- **What it imports alone:** a video it recognises as surely as a scan must to link a file without asking (the matcher's accept threshold), for episodes or a movie that have no file yet. Anything else stays in the inbox as **needs attention**, with the reason, on the library's page: not recognised, unsure, no episode in the name, already has a file (an upgrade is a decision for a person), or failed the probe. "Import by hand" opens the import tool on the inbox.
-- **Watching:** every minute, the server looks for finished videos it hasn't seen yet, and only then starts an `inbox` task, so a quiet inbox leaves no task history. "Look again now" runs one by hand, which also looks again at what needed attention, in case the library has changed since. Filesystem notifications aren't used yet; they're unreliable on network shares anyway.
+- **Transfer:** a setting on the library, with the import tool's three choices and wording. **Hard link** (default) leaves the original in the inbox, so a client that seeds from it keeps working, and copies when the inbox is on another filesystem than the destination. **Copy** always copies. **Move** takes the file out of the inbox. The inbox panel says what the setting does, and lists the last imports with what was actually done to each (linked, copied or moved) and where it went.
+- **Processed files:** every video the inbox has dealt with is a row in `inbox_file`: path, device, inode, size, mtime, and whether it was imported, ignored or needs a person. A file left behind (hard link or copy) is never imported twice, also when it's renamed or moved within the inbox (the same device and inode, size and mtime), and its row goes once the client deletes it.
+- **What it imports alone:** a video it recognises as surely as a scan must to link a file without asking (the matcher's accept threshold), for episodes or a movie that have no file yet. It looks in the library first; a title that isn't there is searched for at the metadata provider, by the file's or its folder's name, and a confident result is added to the library first, as a scan would. A library setting, **Add new series** (or movies), on by default, turns that off: then only what's already in the library is imported alone.
+- **The rest goes to the review queue**, as an inbox entry, with the reason: not recognised (with the provider's closest results, if any), unsure, no episode in the name, already has a file (an upgrade is a decision for a person: replace it or keep both), or failed the probe. Deciding imports it at once, with the library's transfer setting; **Ignore** marks it processed without importing it. The inbox panel shows how many wait there, linked to the queue.
+- **Watching:** every minute, the server looks for finished videos it hasn't seen yet, and only then starts an `inbox` task, so a quiet inbox leaves no task history. "Look again now" runs one by hand, which also looks again at what waits in the review queue, in case the library has changed since. Filesystem notifications aren't used yet; they're unreliable on network shares anyway.
 
 ### Is it finished downloading?
 
@@ -77,7 +81,7 @@ There's no single convention for marking an unfinished file, and some clients (D
 
 1. **Skip known markers.** Suffixes `.part`, `.partial`, `.!qB`, `.!ut`, `.!bt`, `.crdownload`, `.tmp`; hidden files, which also covers rsync's `.name.XXXXXX`; anything with an `.aria2` file next to it; and folders named `_UNPACK_*` or `_FAILED_*` (SABnzbd, NZBGet).
 2. **Settle time.** A file is taken only once its modification time is a while ago (2 minutes by default, `CABINET_IMPORT_SETTLE_SECONDS`). Pre-sized files still change their mtime as data is written, so this catches most of them; a stalled download can still get through.
-3. **Probe before filing.** The inbox runs ffprobe first: a file shorter than half the matched items' runtime, or one ffprobe can't read, is held as **needs attention** rather than filed. This catches a partial file that slipped past the first two checks. Without ffprobe on the server this check is skipped.
+3. **Probe before filing.** The inbox runs ffprobe first: a file shorter than half the matched items' runtime, or one ffprobe can't read, goes to the review queue rather than being filed. This catches a partial file that slipped past the first two checks. Without ffprobe on the server this check is skipped.
 
 The setup instructions recommend letting the client hand files over when they're complete, since then everything in the inbox is finished. Asking download clients' APIs directly, as Sonarr and Radarr do, can come later.
 
@@ -89,7 +93,7 @@ Since nothing is published yet, the old fields were dropped rather than kept bes
 - **The managed/adaptive difference** moves from the root to the import request (Naming). An API import that doesn't say how to name files renames them to the layout.
 - **Organise** stops checking for `managed`: it runs on any writable root.
 - **"New items go to"** is `library.new_items_root_id`, a writable root of the library. Making the last writable root read-only clears it; with another writable root, choose that first.
-- **New:** migration `0024_inbox.sql` adds the library's `inbox_path` and `inbox_file`, the videos an inbox has dealt with (path, device, inode, size, mtime, imported or needing attention, and why).
+- **New:** migration `0024_inbox.sql` adds the library's `inbox_path` and `inbox_file`, the videos an inbox has dealt with (path, device, inode, size, mtime, imported or needing attention, and why). `0046_inbox_review.sql` adds the library's `inbox_transfer` and `inbox_adds`, the `ignored` state, what an import did (`transfer`, `destination`), and what a waiting file is thought to be (`issue`, `item_id`, `items`, and `inbox_candidate` for the provider's results).
 - **Fixing a folder's IDs** no longer takes `force`: the field is still accepted and ignored, and read-only roots are refused.
 
 ## Not decided yet

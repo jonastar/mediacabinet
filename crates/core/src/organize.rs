@@ -78,8 +78,9 @@ fn copy_checked(from: &Path, to: &Path) -> io::Result<()> {
     result
 }
 
-/// Transfers one file. The destination must not exist.
-pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> io::Result<()> {
+/// Transfers one file, and says what was done: a hard link across filesystems
+/// is a copy. The destination must not exist.
+pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> io::Result<TransferMode> {
     if to.exists() {
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -91,20 +92,51 @@ pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> io::Result<()> {
     }
     match mode {
         TransferMode::Hardlink => match std::fs::hard_link(from, to) {
-            Ok(()) => Ok(()),
-            Err(e) if is_cross_device(&e) => copy_checked(from, to),
-            Err(e) => Err(e),
-        },
-        TransferMode::Copy => copy_checked(from, to),
-        TransferMode::Move => match std::fs::rename(from, to) {
-            Ok(()) => Ok(()),
+            Ok(()) => Ok(TransferMode::Hardlink),
             Err(e) if is_cross_device(&e) => {
                 copy_checked(from, to)?;
-                std::fs::remove_file(from)
+                Ok(TransferMode::Copy)
+            }
+            Err(e) => Err(e),
+        },
+        TransferMode::Copy => {
+            copy_checked(from, to)?;
+            Ok(TransferMode::Copy)
+        }
+        TransferMode::Move => match std::fs::rename(from, to) {
+            Ok(()) => Ok(TransferMode::Move),
+            Err(e) if is_cross_device(&e) => {
+                copy_checked(from, to)?;
+                std::fs::remove_file(from)?;
+                Ok(TransferMode::Move)
             }
             Err(e) => Err(e),
         },
     }
+}
+
+/// What `transfer` would do from `from` into the folder `root`: a hard link
+/// only within one filesystem.
+pub fn planned_transfer(from: &Path, root: &Path, mode: TransferMode) -> TransferMode {
+    if mode == TransferMode::Hardlink && !same_filesystem(from, root) {
+        return TransferMode::Copy;
+    }
+    mode
+}
+
+#[cfg(unix)]
+fn same_filesystem(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(a), Ok(b)) => a.dev() == b.dev(),
+        _ => false,
+    }
+}
+
+/// Elsewhere the attempt tells: a hard link that can't be made is a copy.
+#[cfg(not(unix))]
+fn same_filesystem(_: &Path, _: &Path) -> bool {
+    true
 }
 
 /// Removes now-empty folders from `dir` up to (not including) `stop`.
@@ -355,14 +387,19 @@ pub struct ImportResult {
     pub sidecars: Vec<String>,
     /// Files of the same items removed because `replace` was asked.
     pub replaced: Vec<String>,
+    /// Files the items already have, kept next to this one as other versions
+    /// because `replace` wasn't asked.
+    pub existing: Vec<String>,
+    /// What was done to the file, or would be in a dry run: a hard link that
+    /// can't be made (another filesystem) is a copy.
+    pub transfer: TransferMode,
 }
 
 /// What to import and how.
 #[derive(Debug, Clone, Copy)]
 pub struct ImportOptions {
     pub mode: TransferMode,
-    /// None follows the destination root's stored policy: `managed` renames,
-    /// `adaptive` keeps names. That keeps older API clients behaving the same.
+    /// None renames by the layout.
     pub naming: Option<Naming>,
     /// Remove the items' existing files (an upgrade).
     pub replace: bool,
@@ -527,19 +564,21 @@ pub async fn import_file(
         None => placement.note.clone(),
     };
 
-    // Older files of the same items, to replace if asked.
-    let old: Vec<(i64, String, String)> = if replace {
-        let list = serde_json::to_string(items).expect("ids serialise");
-        sqlx::query_as(
-            "SELECT DISTINCT f.id, r.path, f.relative_path FROM file_link l
-             JOIN media_file f ON f.id = l.file_id JOIN library_root r ON r.id = f.root_id
-             WHERE l.item_id IN (SELECT value FROM json_each(?)) AND f.status = 'present'",
-        )
-        .bind(list)
-        .fetch_all(pool)
-        .await?
+    // Older files of the same items: replaced if asked, otherwise kept as
+    // other versions.
+    let existing: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT DISTINCT f.id, r.path, f.relative_path FROM file_link l
+         JOIN media_file f ON f.id = l.file_id JOIN library_root r ON r.id = f.root_id
+         WHERE l.item_id IN (SELECT value FROM json_each(?)) AND f.status = 'present'",
+    )
+    .bind(serde_json::to_string(items).expect("ids serialise"))
+    .fetch_all(pool)
+    .await?;
+    let full = |(_, r, p): &(i64, String, String)| format!("{}/{p}", r.trim_end_matches('/'));
+    let (old, kept) = if replace {
+        (existing, Vec::new())
     } else {
-        Vec::new()
+        (Vec::new(), existing.iter().map(full).collect())
     };
 
     let sidecar_moves: Vec<(PathBuf, PathBuf)> = sidecars_of(source)
@@ -554,10 +593,9 @@ pub async fn import_file(
         items: items.to_vec(),
         note,
         sidecars: sidecar_moves.iter().map(|(_, d)| rel(d)).collect(),
-        replaced: old
-            .iter()
-            .map(|(_, r, p)| format!("{}/{p}", r.trim_end_matches('/')))
-            .collect(),
+        replaced: old.iter().map(full).collect(),
+        existing: kept,
+        transfer: planned_transfer(source, Path::new(&dest_root.path), mode),
     };
     if dry_run {
         return Ok(result);
@@ -565,14 +603,14 @@ pub async fn import_file(
 
     let (src, dst) = (source.to_path_buf(), destination.clone());
     let moves = sidecar_moves.clone();
-    tokio::task::spawn_blocking(move || -> io::Result<()> {
-        transfer(&src, &dst, mode)?;
+    result.transfer = tokio::task::spawn_blocking(move || -> io::Result<TransferMode> {
+        let done = transfer(&src, &dst, mode)?;
         for (s, d) in &moves {
             if !d.exists() {
                 transfer(s, d, mode)?;
             }
         }
-        Ok(())
+        Ok(done)
     })
     .await
     .map_err(|e| io::Error::other(e.to_string()))??;

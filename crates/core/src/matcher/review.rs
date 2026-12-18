@@ -96,6 +96,8 @@ pub struct ReviewQueue {
     pub files: Vec<FileReview>,
     /// Files with nothing to propose: no numbers that fit, or no identified folder.
     pub unmatched: Vec<FileReview>,
+    /// Inbox files the inbox couldn't import alone.
+    pub inbox: Vec<crate::inbox::InboxReview>,
 }
 
 /// A path split into its components, each with the template level it sits at.
@@ -434,6 +436,7 @@ pub async fn queue(pool: &SqlitePool) -> Result<ReviewQueue, ReviewError> {
         }
     }
     Ok(ReviewQueue {
+        inbox: crate::inbox::review(pool).await?,
         folders,
         files,
         unmatched,

@@ -1,4 +1,4 @@
-import type { FileReview, FolderReview, ReviewQueue } from '../../api/client'
+import type { FileReview, FolderReview, InboxReview, ReviewQueue } from '../../api/client'
 
 export type Entry =
   | { key: string; kind: 'folder'; chip: string; label: string; root: string; folder: FolderReview }
@@ -13,6 +13,18 @@ export type Entry =
       group?: string
     }
   | { key: string; kind: 'group'; chip: string; label: string; root: string; files: FileReview[] }
+  | { key: string; kind: 'inbox'; chip: string; label: string; root: string; inbox: InboxReview }
+
+/** Why an inbox file waits, for the list. */
+const INBOX_CHIPS: Record<string, string> = {
+  unknown: 'Not recognised',
+  unsure: 'Not sure',
+  episode: 'Which episode?',
+  has_file: 'Already has a file',
+  short: 'Shorter than expected',
+  unreadable: 'Can’t be read',
+  failed: 'Import failed',
+}
 
 /** A short reason for the list, from the top candidate's explanation. */
 function fileChip(f: FileReview): string {
@@ -61,7 +73,7 @@ function fileEntry(f: FileReview, group?: string): Entry {
 }
 
 /**
- * One list: folders first (they unblock their files), then files. Files of a
+ * One list: folders first (they unblock their files), then inbox files, then files. Files of a
  * series with more than one to review are listed under the series, to decide
  * together; the rest follow, files with candidates before unmatched ones.
  */
@@ -73,6 +85,14 @@ export function entries(q: ReviewQueue): Entry[] {
     label: f.folder_path,
     root: f.root_path,
     folder: f,
+  }))
+  const inbox = q.inbox.map((f): Entry => ({
+    key: `inbox:${f.id}`,
+    kind: 'inbox',
+    chip: `Inbox · ${INBOX_CHIPS[f.issue] ?? 'Waiting'}`,
+    label: lastPart(f.relative_path),
+    root: f.inbox_path,
+    inbox: f,
   }))
   const all = [...q.files, ...q.unmatched]
   const bySeries = new Map<number, FileReview[]>()
@@ -88,6 +108,7 @@ export function entries(q: ReviewQueue): Entry[] {
 
   return [
     ...folders,
+    ...inbox,
     ...groups.flatMap(([id, files]) => {
       const key = `group:${id}`
       const header: Entry = {

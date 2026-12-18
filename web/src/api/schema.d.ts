@@ -878,6 +878,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/imports/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Says what a file to import is, once its series or movie is known: for a
+         *     series, the episodes its name says, if it says. A series or movie from the
+         *     metadata provider is added to the library first (or found, if it's there).
+         */
+        post: operations["add_for_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/imports/file": {
         parameters: {
             query?: never;
@@ -892,6 +913,26 @@ export interface paths {
          *     or the library's folder for new items, with its sidecars.
          */
         post: operations["import_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/imports/identify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Searches the metadata provider for a file to import that nothing in the
+         *     library matched, by its name and its folder's: the closest results, best first.
+         */
+        post: operations["identify_import"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1836,6 +1877,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review/inbox/{id}/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks an inbox file that waits in the review queue as dealt with, without
+         *     importing it. It stays in the inbox, and isn't offered again.
+         */
+        post: operations["ignore_inbox_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/inbox/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Imports an inbox file that waits in the review queue, as the inbox would:
+         *     by the library's transfer setting, renamed to the layout.
+         */
+        post: operations["import_inbox_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/roots/{id}": {
         parameters: {
             query?: never;
@@ -2625,6 +2706,19 @@ export interface components {
             /** @description Pass as `before` for older entries; none when there are no more. */
             next?: string | null;
         };
+        AddForImport: {
+            /**
+             * Format: int64
+             * @description Or a series or movie already in the library.
+             */
+            item_id?: number | null;
+            /** Format: int64 */
+            library_id: number;
+            /** @description The series' or movie's ID at the metadata provider, to add it. */
+            provider_id?: string | null;
+            /** @description The video's path below the folder looked at, to read its episodes from. */
+            relative_path: string;
+        };
         AddItem: {
             /**
              * Format: int64
@@ -3286,6 +3380,15 @@ export interface components {
             /** Format: int64 */
             root_id: number;
         };
+        IdentifyImport: {
+            /** Format: int64 */
+            library_id: number;
+            /**
+             * @description The video's path below the folder looked at: its name, and its folder's
+             *     if it has one, are what it's searched by.
+             */
+            relative_path: string;
+        };
         IgnoreFolder: {
             folder_path: string;
             /** Format: int64 */
@@ -3308,6 +3411,8 @@ export interface components {
         };
         ImportCandidate: {
             guess?: components["schemas"]["ImportGuess"] | null;
+            /** @description What the path says about its title, for searching. */
+            hints: components["schemas"]["Hints"];
             /** Format: int64 */
             mtime: number;
             /** @description Absolute. */
@@ -3346,6 +3451,11 @@ export interface components {
             confidence: number;
             /** @description For a series: the episodes, if the name says which; empty otherwise. */
             episodes: components["schemas"]["GuessedEpisode"][];
+            /**
+             * @description The movie, or one of the episodes, already has a file: importing adds
+             *     another version, or replaces it.
+             */
+            has_file: boolean;
             /**
              * Format: int64
              * @description The series or movie.
@@ -3397,6 +3507,11 @@ export interface components {
             replace?: boolean;
         };
         ImportResult: {
+            /**
+             * @description Files the items already have, kept next to this one as other versions
+             *     because `replace` wasn't asked.
+             */
+            existing: string[];
             /** Format: int64 */
             file_id: number;
             items: number[];
@@ -3407,13 +3522,26 @@ export interface components {
             /** Format: int64 */
             root_id: number;
             sidecars: string[];
+            /**
+             * @description What was done to the file, or would be in a dry run: a hard link that
+             *     can't be made (another filesystem) is a copy.
+             */
+            transfer: components["schemas"]["TransferMode"];
+        };
+        ImportWaiting: {
+            /** @description The episodes of one series (several for a multi-episode file), or a movie. */
+            items: number[];
+            /** @description Remove the items' existing files. Off by default: the file is another version. */
+            replace?: boolean;
         };
         Inbox: {
-            /** @description Videos it couldn't import alone. */
+            /** @description Videos it couldn't import alone, waiting in the review queue. */
             attention: components["schemas"]["InboxFile"][];
             /** @description Whether the folder can be reached now. */
             online: boolean;
             path?: string | null;
+            /** @description The last files it imported, newest first. */
+            recent: components["schemas"]["InboxImport"][];
         };
         InboxCheckStarted: {
             /** @description False when a check was already running; one more runs after it. */
@@ -3426,6 +3554,55 @@ export interface components {
             relative_path: string;
             /** Format: int64 */
             seen_at: number;
+        };
+        /** @description A file the inbox imported, and what it did. */
+        InboxImport: {
+            /** @description Absolute path in the library. */
+            destination?: string | null;
+            /** @description Relative to the inbox. */
+            relative_path: string;
+            /** Format: int64 */
+            seen_at: number;
+            transfer?: components["schemas"]["TransferMode"] | null;
+        };
+        /** @description A file in an inbox that waits for a person. */
+        InboxReview: {
+            /** @description The metadata provider's closest results, when nothing in the library matched. */
+            candidates: components["schemas"]["Candidate"][];
+            /** @description Its episodes, if known. */
+            episodes: components["schemas"]["GuessedEpisode"][];
+            /** @description What the path says, for searching. */
+            hints: components["schemas"]["Hints"];
+            /**
+             * Format: int64
+             * @description The inbox file's ID, for deciding.
+             */
+            id: number;
+            inbox_path: string;
+            /** @description `unknown`, `unsure`, `episode`, `has_file`, `unreadable`, `short` or `failed`. */
+            issue: string;
+            /**
+             * Format: int64
+             * @description The series or movie it's thought to be.
+             */
+            item_id?: number | null;
+            item_title?: string | null;
+            /** Format: int64 */
+            item_year?: number | null;
+            /** @description `tv` or `movies`. */
+            kind: string;
+            /** Format: int64 */
+            library_id: number;
+            library_name: string;
+            reason: string;
+            /** @description Relative to the inbox. */
+            relative_path: string;
+            /** Format: int64 */
+            seen_at: number;
+            /** Format: int64 */
+            size: number;
+            /** @description How importing it hands it over: the library's inbox setting. */
+            transfer: components["schemas"]["TransferMode"];
         };
         /**
          * @description How this server was installed, for the instructions to show.
@@ -3522,8 +3699,18 @@ export interface components {
         Library: {
             /** Format: int64 */
             id: number;
+            /**
+             * @description Whether the inbox adds a series or movie that isn't in the library yet,
+             *     when the metadata provider is sure of it.
+             */
+            inbox_adds: boolean;
             /** @description A folder whose finished videos are imported on their own. */
             inbox_path?: string | null;
+            /**
+             * @description How the inbox hands files over: `hardlink` (copies when it can't),
+             *     `copy` or `move`.
+             */
+            inbox_transfer: components["schemas"]["TransferMode"];
             /** @description `tv`, `movies` or `folders`. */
             kind: string;
             last_refresh?: components["schemas"]["ScanRun"] | null;
@@ -4457,8 +4644,14 @@ export interface components {
             disabled_users: number;
         };
         RenameLibrary: {
+            /**
+             * @description Whether the inbox adds a series or movie that isn't in the library yet,
+             *     when the metadata provider is sure of it.
+             */
+            inbox_adds?: boolean | null;
             /** @description The library's inbox folder, outside every library folder; empty to have none. */
             inbox_path?: string | null;
+            inbox_transfer?: components["schemas"]["TransferMode"] | null;
             /** @description The layout the library's folders follow. No file is renamed until Organise is run. */
             layout_template?: string | null;
             name?: string | null;
@@ -4472,6 +4665,8 @@ export interface components {
             /** @description Files with pending candidates. */
             files: components["schemas"]["FileReview"][];
             folders: components["schemas"]["FolderReview"][];
+            /** @description Inbox files the inbox couldn't import alone. */
+            inbox: components["schemas"]["InboxReview"][];
             /** @description Files with nothing to propose: no numbers that fit, or no identified folder. */
             unmatched: components["schemas"]["FileReview"][];
         };
@@ -5142,6 +5337,22 @@ export interface components {
         ThumbnailsStarted: {
             /** @description False when it has to wait: another of this library's is running or queued. */
             started: boolean;
+        };
+        /** @description A series or movie at the metadata provider a file might be. */
+        TitleCandidate: {
+            /**
+             * Format: double
+             * @description 0–1.
+             */
+            confidence: number;
+            overview?: string | null;
+            /** @description The provider's ID. */
+            provider_id: string;
+            reason: string;
+            /** @description With the year, if the provider has one. */
+            title: string;
+            /** @description Its page at the provider. */
+            url?: string | null;
         };
         Transcoding: {
             /** @description The H.264 encoder: `libx264`, `h264_nvenc`, `h264_vaapi` or `h264_qsv`. */
@@ -7098,6 +7309,53 @@ export interface operations {
             };
         };
     };
+    add_for_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddForImport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportGuess"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     import_file: {
         parameters: {
             query?: never;
@@ -7136,6 +7394,53 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    identify_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentifyImport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleCandidate"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9150,6 +9455,90 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ignore_inbox_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    import_inbox_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportWaiting"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

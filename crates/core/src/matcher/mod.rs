@@ -91,14 +91,18 @@ struct Folder {
     files: Vec<(FileRow, Parsed, Option<i64>)>,
 }
 
-/// An identification: which provider item a folder is, and how sure.
-struct Identified {
-    id: String,
-    title: String,
-    confidence: f64,
-    source: &'static str,
-    reason: String,
-    overview: Option<String>,
+/// An identification: which provider item a folder or file is, and how sure.
+#[derive(Debug, Clone)]
+pub struct Identified {
+    /// The provider's ID.
+    pub id: String,
+    /// With the year, if the provider has one.
+    pub title: String,
+    pub confidence: f64,
+    /// `path_id`, `nfo` or `parser`.
+    pub source: &'static str,
+    pub reason: String,
+    pub overview: Option<String>,
 }
 
 pub async fn match_root(
@@ -435,6 +439,41 @@ async fn identify(
             .into_iter()
             .map(|id| (id, "nfo")),
     );
+    if let Some(found) = resolve_ids(provider, kind, explicit, &folder.hints.title).await? {
+        return Ok(vec![found]);
+    }
+    search_title(provider, kind, &folder.hints.title, folder.hints.year).await
+}
+
+/// Candidates for a title found outside the library, such as a file in an
+/// inbox, best first: an ID in its name, or a search by its title and year.
+pub async fn identify_title(
+    provider: &Provider,
+    kind: LibraryKind,
+    hints: &layout::Hints,
+) -> Result<Vec<Identified>, MetadataError> {
+    if !provider.is_configured() {
+        return Err(MetadataError::NotConfigured);
+    }
+    let explicit = hints
+        .ids
+        .iter()
+        .cloned()
+        .map(|id| (id, "path_id"))
+        .collect();
+    if let Some(found) = resolve_ids(provider, kind, explicit, &hints.title).await? {
+        return Ok(vec![found]);
+    }
+    search_title(provider, kind, &hints.title, hints.year).await
+}
+
+/// The first of `explicit` IDs the provider knows as the kind of item wanted.
+async fn resolve_ids(
+    provider: &Provider,
+    kind: LibraryKind,
+    explicit: Vec<((String, String), &'static str)>,
+    title: &str,
+) -> Result<Option<Identified>, MetadataError> {
     let want = match kind {
         LibraryKind::Tv => "series",
         LibraryKind::Movies | LibraryKind::Folders => "movie",
@@ -455,19 +494,26 @@ async fn identify(
             } else {
                 "the path"
             };
-            return Ok(vec![Identified {
+            return Ok(Some(Identified {
                 reason: format!("{p}:{written} in {place}"),
-                title: folder.hints.title.clone(),
+                title: title.to_string(),
                 id,
                 confidence: 1.0,
                 source,
                 overview: None,
-            }]);
+            }));
         }
     }
+    Ok(None)
+}
 
-    // Search by name and year.
-    let title = &folder.hints.title;
+/// A search by name and year, scored, best first.
+async fn search_title(
+    provider: &Provider,
+    kind: LibraryKind,
+    title: &str,
+    year: Option<i64>,
+) -> Result<Vec<Identified>, MetadataError> {
     if title.is_empty() {
         return Ok(Vec::new());
     }
@@ -475,7 +521,6 @@ async fn identify(
         LibraryKind::Tv => provider.search_series(title, year).await,
         LibraryKind::Movies | LibraryKind::Folders => provider.search_movies(title, year).await,
     };
-    let year = folder.hints.year;
     let mut results = search(year).await?;
     if results.is_empty() && year.is_some() {
         results = search(None).await?;
@@ -533,6 +578,18 @@ async fn import(
         .fetch_one(pool)
         .await
         .map_err(|e| e.to_string())?;
+    add_title(pool, provider, library, kind, id).await
+}
+
+/// Adds a provider's series or movie to a library, or brings the one already
+/// there up to date; returns its item.
+pub async fn add_title(
+    pool: &SqlitePool,
+    provider: &Provider,
+    library: i64,
+    kind: LibraryKind,
+    id: &str,
+) -> Result<i64, String> {
     match kind {
         LibraryKind::Tv => {
             let data = provider.series(id).await.map_err(|e| e.to_string())?;

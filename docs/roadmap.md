@@ -247,6 +247,10 @@ Design: `docs/library-management.md`.
 - [x] Organise on any writable root, scoped to a library, root, series or movie, with a per-change preview, applied in batches
 - [x] Import tool in the web UI: match, copy/hardlink/move (copy by default from outside the roots), rename or keep names
 - [x] Inbox folder per library: skip unfinished files, wait for files to settle, probe before filing, needs-attention list
+- [x] Inbox transfer setting (hard link, copy or move), and what each import did; files dealt with are remembered, also when renamed in the inbox
+- [x] Inbox adds new series and movies the metadata provider is sure of (a library setting, on by default); what it can't place waits in the review queue
+- [x] Import tool laid out like the review queue, sharing its "what is this file" panel: provider results, search, adding a series or movie, several episodes, replace or keep both
+- [ ] One file and folder picker for library folders, inboxes and the import tool
 
 ## Device players
 

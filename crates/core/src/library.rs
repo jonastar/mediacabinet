@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 use crate::events;
 use crate::layout::inherit::{self, STORED_LAYOUT, StoredLayout};
 use crate::layout::{self, Incoming, LibraryKind, Placement, Template, TemplatePiece, WritePolicy};
+use crate::organize::TransferMode;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LibraryError {
@@ -43,6 +44,12 @@ pub struct Library {
     pub roots: Vec<Root>,
     /// A folder whose finished videos are imported on their own.
     pub inbox_path: Option<String>,
+    /// How the inbox hands files over: `hardlink` (copies when it can't),
+    /// `copy` or `move`.
+    pub inbox_transfer: TransferMode,
+    /// Whether the inbox adds a series or movie that isn't in the library yet,
+    /// when the metadata provider is sure of it.
+    pub inbox_adds: bool,
     /// The last metadata refresh of the whole library.
     pub last_refresh: Option<ScanRun>,
     /// Set while the library's metadata is refreshed; filled in by whoever runs tasks.
@@ -152,7 +159,8 @@ fn check_read_only(kind: LibraryKind, read_only: bool) -> Result<(), LibraryErro
     Ok(())
 }
 
-/// Id, name, kind, inbox, layout and the root new items go to.
+/// Id, name, kind, inbox, layout, the root new items go to, and the inbox's
+/// transfer and whether it adds titles.
 type LibraryRow = (
     i64,
     String,
@@ -160,12 +168,15 @@ type LibraryRow = (
     Option<String>,
     Option<String>,
     Option<i64>,
+    String,
+    bool,
 );
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
     let libraries: Vec<LibraryRow> = sqlx::query_as(
-        "SELECT id, name, kind, inbox_path, layout_template, new_items_root_id FROM library
-         ORDER BY name COLLATE NOCASE, id",
+        "SELECT id, name, kind, inbox_path, layout_template, new_items_root_id, inbox_transfer,
+                inbox_adds
+         FROM library ORDER BY name COLLATE NOCASE, id",
     )
     .fetch_all(pool)
     .await?;
@@ -249,17 +260,25 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
     Ok(libraries
         .into_iter()
         .map(
-            |(id, name, kind, inbox_path, layout, new_items_root_id)| Library {
-                id,
-                name,
-                new_items_root_id,
-                layout_template: layout
-                    .unwrap_or_else(|| kind_of(&kind).default_template().to_string()),
-                kind,
-                inbox_path,
-                roots: by_library.remove(&id).unwrap_or_default(),
-                last_refresh: last_refresh.remove(&id),
-                refreshing: None,
+            |(id, name, kind, inbox_path, layout, new_items_root_id, transfer, inbox_adds)| {
+                Library {
+                    id,
+                    name,
+                    new_items_root_id,
+                    inbox_transfer: match transfer.as_str() {
+                        "copy" => TransferMode::Copy,
+                        "move" => TransferMode::Move,
+                        _ => TransferMode::Hardlink,
+                    },
+                    inbox_adds,
+                    layout_template: layout
+                        .unwrap_or_else(|| kind_of(&kind).default_template().to_string()),
+                    kind,
+                    inbox_path,
+                    roots: by_library.remove(&id).unwrap_or_default(),
+                    last_refresh: last_refresh.remove(&id),
+                    refreshing: None,
+                }
             },
         )
         .collect())
@@ -383,6 +402,36 @@ pub async fn set_inbox(
         .await?;
     if path.is_none() {
         sqlx::query("DELETE FROM inbox_file WHERE library_id = ?")
+            .bind(id)
+            .execute(pool)
+            .await?;
+    }
+    get(pool, id).await
+}
+
+/// How a library's inbox hands files over, and whether it adds new titles.
+pub async fn set_inbox_options(
+    pool: &SqlitePool,
+    id: i64,
+    transfer: Option<TransferMode>,
+    adds: Option<bool>,
+) -> Result<Library, LibraryError> {
+    get(pool, id).await?;
+    if let Some(transfer) = transfer {
+        let stored = match transfer {
+            TransferMode::Hardlink => "hardlink",
+            TransferMode::Copy => "copy",
+            TransferMode::Move => "move",
+        };
+        sqlx::query("UPDATE library SET inbox_transfer = ? WHERE id = ?")
+            .bind(stored)
+            .bind(id)
+            .execute(pool)
+            .await?;
+    }
+    if let Some(adds) = adds {
+        sqlx::query("UPDATE library SET inbox_adds = ? WHERE id = ?")
+            .bind(adds)
             .bind(id)
             .execute(pool)
             .await?;

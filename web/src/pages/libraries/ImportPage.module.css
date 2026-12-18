@@ -1,0 +1,38 @@
+/* The import tool's list: a checkbox to import each video, and the video to select. */
+.list {
+  max-width: 380px;
+}
+
+.item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.check {
+  margin-top: 18px;
+  flex: none;
+}
+
+.name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.status {
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.warn {
+  color: var(--state-attention-text);
+}
+
+.ok {
+  color: var(--state-available-text);
+}

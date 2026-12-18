@@ -171,9 +171,10 @@ export function Overview() {
   const queue = counts.queue
   const reviewIn = (l: Library) => {
     const roots = new Set(l.roots.map((r) => r.id))
-    return [...queue.folders, ...queue.files, ...queue.unmatched].filter((x) =>
-      roots.has(x.root_id),
-    ).length
+    return (
+      [...queue.folders, ...queue.files, ...queue.unmatched].filter((x) => roots.has(x.root_id))
+        .length + queue.inbox.filter((x) => x.library_id === l.id).length
+    )
   }
   const groups = groupTasks(recent.data?.finished ?? []).slice(0, 3)
 

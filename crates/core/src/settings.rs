@@ -13,6 +13,7 @@ use sqlx::SqlitePool;
 
 use crate::accounts::{self, AccountError, Role, User, UserStatus};
 use crate::library::{self, Library, LibraryError, NewRoot, RootChanges};
+use crate::organize::TransferMode;
 use crate::server_settings::{self, ServerSettingsError};
 use crate::sign_in::SignInError;
 use crate::sign_in::providers;
@@ -75,6 +76,13 @@ pub struct LibraryEntry {
     pub layout: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox: Option<String>,
+    /// How the inbox hands files over: `hardlink` (the default), `copy` or `move`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox_transfer: Option<TransferMode>,
+    /// Whether the inbox adds series or movies that aren't in the library yet
+    /// (the default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox_adds: Option<bool>,
     #[serde(default)]
     pub roots: Vec<RootEntry>,
 }
@@ -201,6 +209,12 @@ pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
             layout: (l.kind != "folders").then_some(l.layout_template.clone()),
             name: l.name,
             kind: l.kind,
+            inbox_transfer: l
+                .inbox_path
+                .is_some()
+                .then_some(l.inbox_transfer)
+                .filter(|t| *t != TransferMode::Hardlink),
+            inbox_adds: (l.inbox_path.is_some() && !l.inbox_adds).then_some(false),
             inbox: l.inbox_path,
             roots: l
                 .roots
@@ -403,6 +417,15 @@ async fn import_library(
                 Err(LibraryError::Db(e)) => return Err(e.into()),
                 Err(e) => report.warnings.push(format!("inbox {inbox}: {e}")),
             }
+        }
+    }
+    if entry.inbox_transfer.is_some() || entry.inbox_adds.is_some() {
+        match library::set_inbox_options(pool, library.id, entry.inbox_transfer, entry.inbox_adds)
+            .await
+        {
+            Ok(_) => {}
+            Err(LibraryError::Db(e)) => return Err(e.into()),
+            Err(e) => report.warnings.push(format!("inbox settings: {e}")),
         }
     }
     Ok(())

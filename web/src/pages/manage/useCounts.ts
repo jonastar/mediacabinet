@@ -48,7 +48,7 @@ export function useCounts() {
   return {
     attention: home.data?.attention ?? null,
     queue: q,
-    review: q ? q.folders.length + q.files.length + q.unmatched.length : 0,
+    review: q ? q.folders.length + q.files.length + q.unmatched.length + q.inbox.length : 0,
     wanted: wanted.data?.total ?? 0,
     waiting: users.data?.filter((u) => u.status === 'pending').length ?? 0,
     error: home.error ?? review.error ?? wanted.error,

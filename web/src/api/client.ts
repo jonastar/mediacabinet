@@ -72,11 +72,14 @@ export type ImportGuess = Schemas['ImportGuess']
 export type ImportResult = Schemas['ImportResult']
 export type TransferMode = Schemas['TransferMode']
 export type Naming = Schemas['Naming']
+export type InboxReview = Schemas['InboxReview']
+export type TitleCandidate = Schemas['TitleCandidate']
 export interface ImportFile {
   path: string
   items: number[]
   mode: TransferMode
   naming: Naming
+  replace?: boolean
   dry_run: boolean
 }
 /** One of these: what Organise looks at. */
@@ -299,6 +302,9 @@ export const api = {
   /** An empty path clears the inbox. */
   setInbox: (id: number, path: string) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { inbox_path: path }),
+  /** How the inbox hands files over, and whether it adds titles that aren't in the library. */
+  setInboxOptions: (id: number, options: { inbox_transfer?: TransferMode; inbox_adds?: boolean }) =>
+    request<Library>('PATCH', `/api/libraries/${id}`, options),
   inbox: (id: number) => request<Inbox>('GET', `/api/libraries/${id}/inbox`),
   checkInbox: (id: number) =>
     request<{ started: boolean }>('POST', `/api/libraries/${id}/inbox/check`),
@@ -358,6 +364,10 @@ export const api = {
       folder_path: folderPath,
     }),
   ignoredFolders: () => request<IgnoredFolder[]>('GET', '/api/review/ignored'),
+  /** Imports a waiting inbox file as the inbox would, by the library's transfer setting. */
+  importInboxFile: (id: number, items: number[], replace: boolean) =>
+    request<ImportResult>('POST', `/api/review/inbox/${id}/import`, { items, replace }),
+  ignoreInboxFile: (id: number) => request<void>('POST', `/api/review/inbox/${id}/ignore`),
   unignoreFolder: (id: number) => request<void>('DELETE', `/api/review/ignored/${id}`),
   searchMetadata: (kind: LibraryKind, query: string, year?: number | null) =>
     request<SearchResult[]>(
@@ -410,6 +420,26 @@ export const api = {
   listImports: (libraryId: number, path: string) =>
     request<ImportListing>('POST', '/api/imports/list', { library_id: libraryId, path }),
   importFile: (file: ImportFile) => request<ImportResult>('POST', '/api/imports/file', file),
+  /** The metadata provider's closest results for a file nothing in the library matched. */
+  identifyImport: (libraryId: number, relativePath: string) =>
+    request<TitleCandidate[]>('POST', '/api/imports/identify', {
+      library_id: libraryId,
+      relative_path: relativePath,
+    }),
+  /**
+   * What a file is, once its series or movie is known: a provider's (added to
+   * the library first) or one in the library. Episodes are read from the name.
+   */
+  guessImport: (
+    libraryId: number,
+    title: { provider_id: string } | { item_id: number },
+    relativePath: string,
+  ) =>
+    request<ImportGuess>('POST', '/api/imports/add', {
+      library_id: libraryId,
+      relative_path: relativePath,
+      ...title,
+    }),
   previewOrganize: (scope: OrganizeScope) =>
     request<OrganizePreview>('POST', '/api/organize/preview', scope),
   applyOrganize: (moves: PlannedMove[]) =>

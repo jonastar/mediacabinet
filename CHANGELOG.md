@@ -10,6 +10,9 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- A library's inbox can hard link (the default), copy or move files, and lists what it imported and how; it adds series and movies that aren't in the library yet when the metadata provider is sure of them (a setting), and what it can't place waits in the review queue instead of on the library's page.
+- The import tool is laid out like the review queue: select a video to see what it is, look it up at the metadata provider and add the series or movie, choose several episodes, and replace an existing file or keep both.
+- API: `GET /review` has `inbox`, decided with `POST /review/inbox/{id}/import` and `/ignore`; libraries have `inbox_transfer` and `inbox_adds`; `POST /imports/identify` and `POST /imports/add`; import results have `transfer` and `existing`, guesses `has_file`, candidates `hints`; the inbox's `recent`. In the settings file, a library takes `inbox_transfer` and `inbox_adds`.
 - Report a problem with a movie or episode from its page or the player (which sends where you were); flagged titles show a notice until an admin resolves or dismisses the report in Manage → Flagged.
 - API: `POST /items/{id}/flags` reports a problem; movies and episodes carry an open `problem`; `GET /flags` and `PUT /flags/{id}` for admins; Overview's attention has `flagged`; events `flag.created`, `flag.reported`, `flag.resolved`, `flag.dismissed`.
 - Wanted can hide what's already being downloaded; failed downloads are counted in Manage → Overview and marked on the episode; an episode being downloaded no longer counts as a gap.

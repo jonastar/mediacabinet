@@ -19,6 +19,12 @@ export type ComingUp = Schemas['ComingUp']
 export type LinkedFile = Schemas['LinkedFile']
 export type Acquisition = Schemas['Acquisition']
 export type AcquisitionState = Schemas['AcquisitionState']
+export type Problem = Schemas['Problem']
+export type FlagReason = Schemas['FlagReason']
+export type FlagState = Schemas['FlagState']
+export type FlaggedItem = Schemas['FlaggedItem']
+export type FlagReport = Schemas['FlagReport']
+export type NewReport = Schemas['NewReport']
 export type View = Schemas['View']
 export type Presence = Schemas['Presence']
 export type ReleaseState = Schemas['ReleaseState']
@@ -527,6 +533,13 @@ export const api = {
       { position_seconds: position, duration_seconds: duration ?? undefined, state },
       { keepalive: true },
     ),
+  /** Tells an admin something's wrong with a movie or episode. */
+  reportProblem: (itemId: number, report: NewReport) =>
+    request<Problem>('POST', `/api/items/${itemId}/flags`, report),
+  /** Admins only. */
+  flags: (state: FlagState = 'open') => request<FlaggedItem[]>('GET', `/api/flags?state=${state}`),
+  closeFlag: (id: number, state: 'resolved' | 'dismissed', note?: string) =>
+    request<void>('PUT', `/api/flags/${id}`, { state, note: note || undefined }),
   /** An episode or movie; for a series, all its episodes or just `episodes`. */
   setPlayed: (itemId: number, played: boolean, episodes?: number[]) =>
     request<{ changed: number }>('PUT', `/api/items/${itemId}/played`, { played, episodes }),

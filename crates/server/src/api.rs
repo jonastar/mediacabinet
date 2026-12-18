@@ -17,6 +17,7 @@ mod catalog;
 mod devices;
 mod error;
 mod events;
+mod flags;
 mod integration;
 mod items;
 mod library;
@@ -152,6 +153,9 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(wanted::calendar))
         .routes(routes!(wanted::set_acquisition, wanted::clear_acquisition))
         .routes(routes!(wanted::set_monitoring))
+        .routes(routes!(flags::report))
+        .routes(routes!(flags::list))
+        .routes(routes!(flags::close))
         .routes(routes!(wanted::quality_profiles))
         .routes(routes!(integration::item))
         .routes(routes!(integration::gaps))

@@ -164,6 +164,10 @@ export function SeriesPage({ id }: { id: number }) {
       'series.refreshed',
       'series.moved',
       'acquisition.changed',
+      'flag.created',
+      'flag.reported',
+      'flag.resolved',
+      'flag.dismissed',
     ],
     () => Promise.all([series.reload(), episodes.reload()]),
   )

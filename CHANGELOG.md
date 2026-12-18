@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Report a problem with a movie or episode from its page or the player (which sends where you were); flagged titles show a notice until an admin resolves or dismisses the report in Manage → Flagged.
+- API: `POST /items/{id}/flags` reports a problem; movies and episodes carry an open `problem`; `GET /flags` and `PUT /flags/{id}` for admins; Overview's attention has `flagged`; events `flag.created`, `flag.reported`, `flag.resolved`, `flag.dismissed`.
 - Wanted can hide what's already being downloaded; failed downloads are counted in Manage → Overview and marked on the episode; an episode being downloaded no longer counts as a gap.
 - API: tools report through `PUT /items/{ref}/acquisition/{source}` (was `/status/{source}`) with a `state` (`queued`, `active`, `importing`, `complete`, `failed`) and an optional `message`; items list `acquisitions` (was `statuses`), the event is `acquisition.changed`, `GET /wanted` takes `in_progress`, and Overview's attention has `failed` and `in_progress_sources`. Finished reports are cleared after a day, others a week after they go stale.
 - API: users have a `role` (`admin`, `user` or `guest`) instead of `is_admin` and `is_guest`; `POST /users` and `PATCH /users/{id}` take `role` (`admin` or `user`).

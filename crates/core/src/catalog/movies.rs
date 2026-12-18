@@ -45,6 +45,8 @@ pub struct MovieDetail {
     pub locked_fields: Vec<String>,
     pub refreshed_at: Option<i64>,
     pub refresh_error: Option<String>,
+    /// Someone reported a problem with it, and it isn't resolved yet.
+    pub problem: Option<crate::flags::Problem>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -185,6 +187,7 @@ pub async fn movie_detail(
     .bind(id)
     .fetch_all(&mut *conn)
     .await?;
+    let problem = crate::flags::for_item(&mut conn, id, user).await?;
     Ok(MovieDetail {
         summary,
         original_title: extra.original_title,
@@ -195,6 +198,7 @@ pub async fn movie_detail(
         locked_fields: serde_json::from_str(&extra.metadata_locked).unwrap_or_default(),
         refreshed_at: extra.refreshed_at,
         refresh_error: extra.refresh_error,
+        problem,
     })
 }
 

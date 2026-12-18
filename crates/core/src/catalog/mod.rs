@@ -10,6 +10,7 @@ pub mod rules;
 use std::collections::{HashMap, HashSet};
 
 use crate::acquisition::{self, Acquisition};
+use crate::flags::{self, Problem};
 use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
@@ -293,6 +294,8 @@ pub struct Episode {
     pub files: Vec<LinkedFile>,
     /// What external tools report about getting it, newest first.
     pub acquisitions: Vec<Acquisition>,
+    /// Someone reported a problem with it, and it isn't resolved yet.
+    pub problem: Option<Problem>,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -375,6 +378,8 @@ pub struct Attention {
     pub in_progress_sources: Vec<String>,
     /// Items an external tool failed to get, until its report goes stale.
     pub failed: i64,
+    /// Items someone reported a problem with, not resolved or dismissed yet.
+    pub flagged: i64,
     pub gaps: i64,
     pub gap_series: i64,
 }
@@ -1040,6 +1045,7 @@ pub async fn episodes(
     }
 
     let acquisitions = acquisition::for_episodes(&mut conn, series_id, now).await?;
+    let problems = flags::for_episodes(&mut conn, series_id, user).await?;
 
     let rows: Vec<&EpisodeRow> = resolved
         .entries
@@ -1072,6 +1078,7 @@ pub async fn episodes(
             }),
             files: files.get(&e.id).cloned().unwrap_or_default(),
             acquisitions: acquisitions.get(&e.id).cloned().unwrap_or_default(),
+            problem: problems.get(&e.id).cloned(),
         })
         .collect();
 
@@ -1303,6 +1310,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
     .fetch_one(&mut *conn)
     .await?;
     attention.in_progress = in_progress;
+    attention.flagged = flags::open_count(&mut conn).await?;
     attention.in_progress_sources = sources
         .map(|s| s.split(',').map(String::from).collect())
         .unwrap_or_default();

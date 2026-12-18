@@ -13,6 +13,7 @@ import {
   runtime,
 } from '../../lib/format'
 import type { Mode } from '../../lib/prefs'
+import { problemLine } from '../../lib/reports'
 import { acquisitionLabel, episodeBadge, liveAcquisition, type Badge } from '../../lib/wording'
 
 /** What a row or card shows for one episode, in one mode. */
@@ -58,6 +59,7 @@ export function episodeView(
       matchSummary(e.files),
       e.wanted_reason === 'upgrade' ? 'upgrade wanted: below the quality cutoff' : null,
       statusText,
+      e.problem ? problemLine(e.problem).what.toLowerCase() : null,
     ]
       .filter(Boolean)
       .join('  ·  ') || 'no file linked'

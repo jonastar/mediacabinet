@@ -62,13 +62,12 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
       go: 'Review requests',
     },
     {
-      // TODO: the open flags, once flags are built.
       to: '/manage/flagged',
-      value: 0,
+      value: a?.flagged ?? 0,
       color: 'var(--state-missing-text)',
       label: 'Flagged by users',
       note: '',
-      none: 'Flagging isn’t built yet',
+      none: 'Nothing reported',
       go: 'Open flagged',
     },
     {

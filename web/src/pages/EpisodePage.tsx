@@ -7,7 +7,7 @@ import { PlayIcon } from '../components/Icons'
 import { Link } from '../components/Link'
 import { EpisodeCast } from '../components/People'
 import { Progress } from '../components/Progress'
-import { ReportButton } from '../components/ReportProblem'
+import { ProblemNotice, ReportButton } from '../components/ReportProblem'
 import { Failed, Loading } from '../components/Status'
 import { seasonName } from '../core/episode'
 import {
@@ -86,6 +86,10 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
       'link.changed',
       'link.removed',
       'item.edited',
+      'flag.created',
+      'flag.reported',
+      'flag.resolved',
+      'flag.dismissed',
     ],
     () => episodes.reload(),
   )
@@ -263,8 +267,16 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
             {played ? 'Mark unwatched' : 'Mark watched'}
           </button>
         )}
-        {!manage && available && <ReportButton title={e.title} className={detail.secondary} />}
+        {!manage && available && (
+          <ReportButton
+            itemId={e.item_id}
+            title={e.title}
+            className={detail.secondary}
+            onSent={episodes.reload}
+          />
+        )}
       </div>
+      {e.problem && <ProblemNotice problem={e.problem} />}
 
       {manage && (
         <HealthTiles

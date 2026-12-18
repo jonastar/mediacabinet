@@ -17,6 +17,7 @@ import { Link } from '../../components/Link'
 import { Progress } from '../../components/Progress'
 import { Segmented } from '../../components/Segmented'
 import { airDayLabel } from '../../lib/format'
+import { problemLine } from '../../lib/reports'
 import { useEpisodeLayout } from '../../lib/prefs'
 import {
   episodeView,
@@ -407,6 +408,19 @@ function EpisodeTitle({ v, episodeLink, selecting }: EpisodeProps) {
   )
 }
 
+/** Someone reported a problem with it that isn't fixed yet. */
+function ReportedTag({ episode }: { episode: Episode }) {
+  if (!episode.problem) {
+    return null
+  }
+  const { what, who } = problemLine(episode.problem)
+  return (
+    <span className={styles.gap} title={`${what} · ${who}`}>
+      Reported
+    </span>
+  )
+}
+
 interface EpisodeProps {
   v: EpisodeView
   episodeLink: Props['episodeLink']
@@ -440,6 +454,7 @@ function EpisodeRow(props: EpisodeProps) {
         <span className={styles.titleLine}>
           <EpisodeTitle {...props} />
           {e.is_filler && <span className={styles.tag}>Filler</span>}
+          <ReportedTag episode={e} />
         </span>
         <span className={styles.meta}>{v.meta}</span>
         {e.overview && <span className={styles.overview}>{e.overview}</span>}
@@ -495,6 +510,7 @@ function EpisodeCard(props: EpisodeProps) {
           <span className={styles.titleLine}>
             <EpisodeTitle {...props} />
             {e.is_filler && <span className={styles.tag}>Filler</span>}
+            <ReportedTag episode={e} />
           </span>
           {!selecting && <WatchedToggle episode={e} onSetPlayed={onSetPlayed} />}
         </span>

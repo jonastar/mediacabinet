@@ -21,7 +21,8 @@ import {
   seriesTone,
 } from '../lib/format'
 import { crewNames } from '../lib/people'
-import { ReportButton } from '../components/ReportProblem'
+import { ProblemNotice, ReportButton } from '../components/ReportProblem'
+import { useLiveEvents } from '../lib/live'
 import { useMode } from '../lib/prefs'
 import { itemPath, useCanonicalPath } from '../lib/router'
 import { DetailArtwork, DetailHeader, MetaLine } from './detail/DetailHeader'
@@ -67,6 +68,9 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   const versions = useApi(`versions:${id}`, () => api.versions(id))
   const libraries = useLibraryList()
   useCanonicalPath(movie.data ? itemPath('movie', id, movie.data.library_id) : null)
+  useLiveEvents(['flag.created', 'flag.reported', 'flag.resolved', 'flag.dismissed'], () =>
+    movie.reload(),
+  )
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   /** The version picked here; until then the server's first choice plays. */
@@ -320,7 +324,12 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
               >
                 {played ? 'Mark unwatched' : 'Mark watched'}
               </button>
-              <ReportButton title={m.title} className={detail.secondary} />
+              <ReportButton
+                itemId={m.id}
+                title={m.title}
+                className={detail.secondary}
+                onSent={movie.reload}
+              />
             </>
           ) : (
             <span className={detail.notice}>
@@ -340,6 +349,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
           )}
         </div>
       )}
+      {m.problem && <ProblemNotice problem={m.problem} />}
       {notice && (
         <p className={detail.notice} role="status">
           {notice}

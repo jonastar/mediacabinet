@@ -12,6 +12,7 @@ pub mod catalog;
 pub mod db;
 pub mod demo;
 pub mod events;
+pub mod flags;
 pub mod guesses;
 pub mod guests;
 pub mod hls;

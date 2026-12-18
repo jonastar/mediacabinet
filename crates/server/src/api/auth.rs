@@ -10,7 +10,7 @@
 //! preview frames, and nothing else.
 //!
 //! Changes need an admin, apart from a user's own things: their account, watch
-//! state, views, playlists and watch activity. A few reads need an admin too: keys, webhooks,
+//! state, views, playlists, watch activity and reporting problems. A few reads need an admin too: keys, webhooks,
 //! users, the review queue, tasks, an item's event history, a file's probe,
 //! browsing the server's folders and the server's load (`/monitor`).
 //!
@@ -80,6 +80,7 @@ const ADMIN_READS: &[&str] = &[
     "/api/monitor",
     "/api/updates",
     "/api/transcoding",
+    "/api/flags",
 ];
 
 /// Changes any signed-in user may make.
@@ -98,7 +99,7 @@ fn is_own_change(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     matches!(
         parts.as_slice(),
-        ["", "api", "series", _, "view"] | ["", "api", "items", _, "played" | "play"]
+        ["", "api", "series", _, "view"] | ["", "api", "items", _, "played" | "play" | "flags"]
     )
 }
 
@@ -386,6 +387,10 @@ mod tests {
             "/api/items/4/acquisition/played"
         ));
         assert!(needs_admin(&Method::PUT, "/api/items/4/acquisition/play"));
+        assert!(!needs_admin(&Method::POST, "/api/items/4/flags"));
+        assert!(needs_admin(&Method::POST, "/api/items/4/acquisition/flags"));
+        assert!(needs_admin(&Method::GET, "/api/flags"));
+        assert!(needs_admin(&Method::PUT, "/api/flags/3"));
         assert!(needs_admin(&Method::PUT, "/api/series/1/x/view"));
         assert!(!needs_admin(&Method::DELETE, "/api/sessions/abc"));
         assert!(!needs_admin(&Method::POST, "/api/playlists"));

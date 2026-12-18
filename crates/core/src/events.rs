@@ -14,6 +14,14 @@ pub const FILE_MOVED: &str = "file.moved";
 pub const FILE_REMOVED: &str = "file.removed";
 pub const FILE_RESTORED: &str = "file.restored";
 pub const FILE_UPGRADED: &str = "file.upgraded";
+/// Someone reported a problem with an item that had no open flag.
+pub const FLAG_CREATED: &str = "flag.created";
+/// An admin dismissed a flag: nothing to fix.
+pub const FLAG_DISMISSED: &str = "flag.dismissed";
+/// Someone else reported a problem with an item that's already flagged.
+pub const FLAG_REPORTED: &str = "flag.reported";
+/// An admin marked a flag as fixed.
+pub const FLAG_RESOLVED: &str = "flag.resolved";
 pub const ITEM_ADDED: &str = "item.added";
 pub const ITEM_EDITED: &str = "item.edited";
 pub const ITEM_REFRESHED: &str = "item.refreshed";

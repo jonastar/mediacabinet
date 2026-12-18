@@ -245,18 +245,17 @@ const COMMON_EVENTS = [
   'link.created',
   'match.needs_review',
   'acquisition.changed',
+  'flag.created',
+  'flag.resolved',
   'scan.finished',
 ]
 
-// TODO: sent once requests and flags are built.
+// TODO: sent once requests are built.
 const PLANNED_EVENTS = [
   'request.created',
   'request.approved',
   'request.declined',
   'request.available',
-  'flag.created',
-  'flag.resolved',
-  'flag.dismissed',
 ]
 
 function webhookState(w: Webhook) {

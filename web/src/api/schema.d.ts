@@ -713,6 +713,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Flagged items in one state with every report on them, the most recently
+         *     reported first. Admins only.
+         */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/flags/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Resolves or dismisses an open flag. Admins only. */
+        put: operations["close"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/folders": {
         parameters: {
             query?: never;
@@ -956,6 +993,27 @@ export interface paths {
         get: operations["item_events"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{id}/flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reports a problem with a movie or episode, for an admin to look at. From the
+         *     player, send the file and position so they can find it. Reports on the same
+         *     item collect in one flag until it's resolved or dismissed.
+         */
+        post: operations["report"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2610,6 +2668,11 @@ export interface components {
              * @description Items an external tool failed to get, until its report goes stale.
              */
             failed: number;
+            /**
+             * Format: int64
+             * @description Items someone reported a problem with, not resolved or dismissed yet.
+             */
+            flagged: number;
             /** Format: int64 */
             gap_series: number;
             /** Format: int64 */
@@ -2801,6 +2864,12 @@ export interface components {
             open_gop?: string[];
             video_codecs?: string[];
         };
+        CloseFlag: {
+            /** @description What was done, or why it was dismissed. */
+            note?: string | null;
+            /** @description `resolved` (fixed) or `dismissed` (nothing to fix). */
+            state: components["schemas"]["FlagState"];
+        };
         ComingUp: {
             episode: components["schemas"]["EpisodeRef"];
             /** Format: int64 */
@@ -2916,6 +2985,7 @@ export interface components {
             monitored: boolean;
             overview?: string | null;
             presence: components["schemas"]["Presence"];
+            problem?: components["schemas"]["Problem"] | null;
             release: components["schemas"]["ReleaseState"];
             wanted: boolean;
             /** @description Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff). */
@@ -3041,6 +3111,61 @@ export interface components {
             force?: boolean;
             /** Format: int64 */
             root_id: number;
+        };
+        /**
+         * @description What's wrong, as the reporter sees it.
+         * @enum {string}
+         */
+        FlagReason: "wont_play" | "wrong_match" | "audio_subs" | "wrong_details" | "other";
+        /** @description One person's report, as admins see it. */
+        FlagReport: {
+            /** @description The device or browser it came from. */
+            app: string;
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            file_id?: number | null;
+            /** @description The file's full path on the server. */
+            file_path?: string | null;
+            /** Format: int64 */
+            id: number;
+            note?: string | null;
+            /** Format: double */
+            position_seconds?: number | null;
+            reason: components["schemas"]["FlagReason"];
+            /** @description The reporter's name; null once their account is gone. */
+            user?: string | null;
+        };
+        /** @enum {string} */
+        FlagState: "open" | "resolved" | "dismissed";
+        /** @description An item's flag and every report on it, for Manage. */
+        FlaggedItem: {
+            close_note?: string | null;
+            /** Format: int64 */
+            closed_at?: number | null;
+            /** @description Who resolved or dismissed it. */
+            closed_by?: string | null;
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            item_id: number;
+            /** @description `episode` or `movie`. */
+            kind: string;
+            /** Format: int64 */
+            library_id?: number | null;
+            library_name?: string | null;
+            number?: components["schemas"]["EpisodeNumber"] | null;
+            /** @description Newest first. */
+            reports: components["schemas"]["FlagReport"][];
+            /** Format: int64 */
+            series_id?: number | null;
+            series_title?: string | null;
+            state: components["schemas"]["FlagState"];
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
         };
         FolderEntry: {
             /**
@@ -3662,6 +3787,7 @@ export interface components {
             original_title?: string | null;
             overview?: string | null;
             primary_provider?: string | null;
+            problem?: components["schemas"]["Problem"] | null;
             refresh_error?: string | null;
             /** Format: int64 */
             refreshed_at?: number | null;
@@ -3715,6 +3841,20 @@ export interface components {
         NewApiKey: components["schemas"]["ApiKey"] & {
             /** @description The key itself. Shown only now; store it in the tool that uses it. */
             secret: string;
+        };
+        NewReport: {
+            /**
+             * Format: int64
+             * @description The file being played, when reported from the player.
+             */
+            file_id?: number | null;
+            note?: string | null;
+            /**
+             * Format: double
+             * @description Where in that file, in seconds.
+             */
+            position_seconds?: number | null;
+            reason: components["schemas"]["FlagReason"];
         };
         NewUser: {
             name: string;
@@ -4102,6 +4242,25 @@ export interface components {
              * @description One writable folder.
              */
             root_id?: number | null;
+        };
+        /**
+         * @description An item's open flag, as anyone who can see the item sees it: what's wrong
+         *     and how many reported it, without who or their notes.
+         */
+        Problem: {
+            /** Format: int64 */
+            flag_id: number;
+            /** @description The viewer reported it too. */
+            mine: boolean;
+            /** @description Every reason given, the latest first. */
+            reasons: components["schemas"]["FlagReason"][];
+            /** Format: int64 */
+            reports: number;
+            /**
+             * Format: int64
+             * @description When it was first reported.
+             */
+            since: number;
         };
         Progress: {
             /**
@@ -6686,6 +6845,67 @@ export interface operations {
             };
         };
     };
+    list: {
+        parameters: {
+            query?: {
+                /** @description `open` (the default), `resolved` or `dismissed`. */
+                state?: components["schemas"]["FlagState"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlaggedItem"][];
+                };
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseFlag"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list_folders: {
         parameters: {
             query?: {
@@ -7183,6 +7403,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventRecord"][];
+                };
+            };
+        };
+    };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewReport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

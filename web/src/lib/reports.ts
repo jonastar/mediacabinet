@@ -1,11 +1,12 @@
+import type { FlagReason, Problem } from '../api/client'
+
 /**
- * What requests and flags will look like, until they're built. TODO: replace the
- * samples with the API's types and data (Manage → Requests and Flagged, and the
- * request and report controls viewers see).
+ * What requests will look like, until they're built. TODO: replace the samples
+ * with the API's types and data (Manage → Requests and the request controls
+ * viewers see). Also the wording of problem reports.
  */
 
 export const REQUESTS_TODO = 'Requests aren’t built yet'
-export const FLAGS_TODO = 'Reporting problems isn’t built yet'
 
 export type RequestState = 'pending' | 'approved' | 'available' | 'declined'
 
@@ -26,34 +27,13 @@ export interface MediaRequest {
   decline_reason: string | null
 }
 
-export type FlagReason = 'wont_play' | 'wrong_match' | 'audio_subs' | 'wrong_details' | 'other'
-export type FlagState = 'open' | 'resolved' | 'dismissed'
-
+/** How each reason reads: short in lists, long in the report dialog. */
 export const FLAG_REASONS: Record<FlagReason, { short: string; long: string }> = {
   wont_play: { short: 'Won’t play', long: 'Won’t play or freezes' },
   wrong_match: { short: 'Wrong match', long: 'Wrong movie or episode' },
   audio_subs: { short: 'Audio & subtitles', long: 'Audio or subtitles' },
   wrong_details: { short: 'Wrong details', long: 'Wrong details or artwork' },
   other: { short: 'Other', long: 'Something else' },
-}
-
-export interface FlagReport {
-  user: string
-  reason: FlagReason
-  note: string | null
-  app: string
-  position_seconds: number | null
-  created_at: number
-}
-
-/** Every open flag on one title. */
-export interface FlaggedItem {
-  id: number
-  title: string
-  library: string
-  path: string
-  state: FlagState
-  reports: FlagReport[]
 }
 
 const now = Math.floor(Date.now() / 1000)
@@ -120,64 +100,10 @@ export const SAMPLE_REQUESTS: MediaRequest[] = [
   }),
 ]
 
-export const SAMPLE_FLAGS: FlaggedItem[] = [
-  {
-    id: 1,
-    title: 'Example Movie (2016)',
-    library: 'Movies',
-    path: '/media/movies/Example Movie (2016)/Example.Movie.2016.2160p.mkv',
-    state: 'open',
-    reports: [
-      {
-        user: 'robin',
-        reason: 'wont_play',
-        note: 'Freezes at the same spot every time.',
-        app: 'TV app',
-        position_seconds: 41 * 60 + 20,
-        created_at: now - 3 * HOUR,
-      },
-      {
-        user: 'sam',
-        reason: 'wont_play',
-        note: null,
-        app: 'web',
-        position_seconds: 41 * 60 + 18,
-        created_at: now - 2 * DAY,
-      },
-    ],
-  },
-  {
-    id: 2,
-    title: 'Example Show · S08E19',
-    library: 'Shows',
-    path: '/media/tv/Example Show/Season 8/Example Show - S08E19.mkv',
-    state: 'open',
-    reports: [
-      {
-        user: 'alex',
-        reason: 'wrong_match',
-        note: 'This is a different episode.',
-        app: 'web',
-        position_seconds: 95,
-        created_at: now - DAY,
-      },
-    ],
-  },
-  {
-    id: 3,
-    title: 'Another Movie (2009)',
-    library: 'Movies',
-    path: '/media/movies/Another Movie (2009)/Another.Movie.2009.mkv',
-    state: 'resolved',
-    reports: [
-      {
-        user: 'sam',
-        reason: 'audio_subs',
-        note: 'Audio is out of sync.',
-        app: 'Android app',
-        position_seconds: 600,
-        created_at: now - 6 * DAY,
-      },
-    ],
-  },
-]
+/** An item's open problem in a line: "Reported: Won’t play · 2 reports, including yours". */
+export function problemLine(p: Problem): { what: string; who: string } {
+  const what = `Reported: ${p.reasons.map((r) => FLAG_REASONS[r].short).join(', ')}`
+  const count = p.reports === 1 ? '1 report' : `${p.reports} reports`
+  const who = p.mine ? (p.reports === 1 ? 'you reported it' : `${count}, including yours`) : count
+  return { what, who }
+}

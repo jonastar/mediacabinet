@@ -956,10 +956,11 @@ export function PlayerPage({ id }: { id: number }) {
         </div>
       )}
 
-      {reporting && (
+      {reporting && plan && (
         <ReportDialog
+          itemId={plan.context.item_id}
           title={heading?.main ?? 'this'}
-          position={clock(position)}
+          playing={{ fileId: plan.version.file_id, positionSeconds: Math.floor(position) }}
           onClose={() => setReporting(false)}
         />
       )}

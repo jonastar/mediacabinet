@@ -61,10 +61,10 @@ export function ManageSidebar({ path }: { path: string }) {
   }, [reload])
 
   const a = counts.attention
-  // Requests and flags have no counts until they're built.
+  // Requests have no count until they're built.
   const content: Item[] = [
     { to: '/manage/requests', label: 'Requests' },
-    { to: '/manage/flagged', label: 'Flagged' },
+    { to: '/manage/flagged', label: 'Flagged', count: a?.flagged, tone: 'amber' },
     { to: '/manage/review', label: 'Review queue', count: counts.review, tone: 'amber' },
     { to: '/manage/wanted', label: 'Wanted' },
     { to: '/manage/gaps', label: 'Gaps', count: a?.gap_series, countTitle: 'Series with gaps' },

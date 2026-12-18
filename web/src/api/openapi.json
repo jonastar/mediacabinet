@@ -1868,6 +1868,98 @@
         }
       }
     },
+    "/api/flags": {
+      "get": {
+        "tags": [
+          "flags"
+        ],
+        "summary": "Flagged items in one state with every report on them, the most recently\nreported first. Admins only.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "`open` (the default), `resolved` or `dismissed`.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/FlagState"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FlaggedItem"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/flags/{id}": {
+      "put": {
+        "tags": [
+          "flags"
+        ],
+        "summary": "Resolves or dismisses an open flag. Admins only.",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseFlag"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/folders": {
       "get": {
         "tags": [
@@ -2554,6 +2646,65 @@
                   "items": {
                     "$ref": "#/components/schemas/EventRecord"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/items/{id}/flags": {
+      "post": {
+        "tags": [
+          "flags"
+        ],
+        "summary": "Reports a problem with a movie or episode, for an admin to look at. From the\nplayer, send the file and position so they can find it. Reports on the same\nitem collect in one flag until it's resolved or dismissed.",
+        "operationId": "report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -7203,6 +7354,7 @@
           "in_progress",
           "in_progress_sources",
           "failed",
+          "flagged",
           "gaps",
           "gap_series"
         ],
@@ -7211,6 +7363,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Items an external tool failed to get, until its report goes stale."
+          },
+          "flagged": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Items someone reported a problem with, not resolved or dismissed yet."
           },
           "gap_series": {
             "type": "integer",
@@ -7691,6 +7848,25 @@
           }
         }
       },
+      "CloseFlag": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was done, or why it was dismissed."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FlagState",
+            "description": "`resolved` (fixed) or `dismissed` (nothing to fix)."
+          }
+        }
+      },
       "ComingUp": {
         "type": "object",
         "required": [
@@ -8038,6 +8214,17 @@
               },
               "presence": {
                 "$ref": "#/components/schemas/Presence"
+              },
+              "problem": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Problem",
+                    "description": "Someone reported a problem with it, and it isn't resolved yet."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "release": {
                 "$ref": "#/components/schemas/ReleaseState"
@@ -8434,6 +8621,194 @@
           },
           "root_id": {
             "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FlagReason": {
+        "type": "string",
+        "description": "What's wrong, as the reporter sees it.",
+        "enum": [
+          "wont_play",
+          "wrong_match",
+          "audio_subs",
+          "wrong_details",
+          "other"
+        ]
+      },
+      "FlagReport": {
+        "type": "object",
+        "description": "One person's report, as admins see it.",
+        "required": [
+          "id",
+          "reason",
+          "app",
+          "created_at"
+        ],
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "The device or browser it came from."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "file_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "file_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file's full path on the server."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FlagReason"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reporter's name; null once their account is gone."
+          }
+        }
+      },
+      "FlagState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "resolved",
+          "dismissed"
+        ]
+      },
+      "FlaggedItem": {
+        "type": "object",
+        "description": "An item's flag and every report on it, for Manage.",
+        "required": [
+          "id",
+          "item_id",
+          "kind",
+          "title",
+          "state",
+          "created_at",
+          "reports"
+        ],
+        "properties": {
+          "close_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "closed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who resolved or dismissed it."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`episode` or `movie`."
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "library_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeNumber",
+                "description": "Number in the series' default ordering."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlagReport"
+            },
+            "description": "Newest first."
+          },
+          "series_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "series_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/FlagState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           }
         }
@@ -10404,6 +10779,17 @@
                   "null"
                 ]
               },
+              "problem": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Problem",
+                    "description": "Someone reported a problem with it, and it isn't resolved yet."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "refresh_error": {
                 "type": [
                   "string",
@@ -10566,6 +10952,39 @@
             }
           }
         ]
+      },
+      "NewReport": {
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "file_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The file being played, when reported from the player."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Where in that file, in seconds."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/FlagReason"
+          }
+        }
       },
       "NewUser": {
         "type": "object",
@@ -11810,6 +12229,43 @@
             ],
             "format": "int64",
             "description": "One writable folder."
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "An item's open flag, as anyone who can see the item sees it: what's wrong\nand how many reported it, without who or their notes.",
+        "required": [
+          "flag_id",
+          "reasons",
+          "reports",
+          "since",
+          "mine"
+        ],
+        "properties": {
+          "flag_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The viewer reported it too."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlagReason"
+            },
+            "description": "Every reason given, the latest first."
+          },
+          "reports": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was first reported."
           }
         }
       },

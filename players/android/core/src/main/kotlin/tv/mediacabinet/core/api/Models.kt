@@ -138,6 +138,8 @@ data class ApplyOrganize(
 data class Attention(
     /** Items an external tool failed to get, until its report goes stale. */
     val failed: Long,
+    /** Items someone reported a problem with, not resolved or dismissed yet. */
+    val flagged: Long,
     @SerialName("gap_series") val gapSeries: Long,
     val gaps: Long,
     /** Items an external tool is working on (queued, active or importing). */
@@ -321,6 +323,14 @@ data class ClientCaps(
 )
 
 @Serializable
+data class CloseFlag(
+    /** What was done, or why it was dismissed. */
+    val note: String? = null,
+    /** `resolved` (fixed) or `dismissed` (nothing to fix). */
+    val state: FlagState,
+)
+
+@Serializable
 data class ComingUp(
     val episode: EpisodeRef,
     @SerialName("series_id") val seriesId: Long,
@@ -467,6 +477,8 @@ data class Episode(
     val monitored: Boolean = false,
     val overview: String? = null,
     val presence: Presence,
+    /** Someone reported a problem with it, and it isn't resolved yet. */
+    val problem: Problem? = null,
     val release: ReleaseState,
     val wanted: Boolean = false,
     /** Why it's wanted: `absent`, `offline` or `upgrade` (below the quality cutoff). */
@@ -617,6 +629,71 @@ data class FixFolderIds(
     /** Ignored: read-only roots are never renamed. Kept so older clients still parse. */
     val force: Boolean? = null,
     @SerialName("root_id") val rootId: Long,
+)
+
+/** What's wrong, as the reporter sees it. */
+@Serializable
+@JvmInline
+value class FlagReason(val value: String) {
+    companion object {
+        val WontPlay = FlagReason("wont_play")
+        val WrongMatch = FlagReason("wrong_match")
+        val AudioSubs = FlagReason("audio_subs")
+        val WrongDetails = FlagReason("wrong_details")
+        val Other = FlagReason("other")
+    }
+}
+
+/** One person's report, as admins see it. */
+@Serializable
+data class FlagReport(
+    /** The device or browser it came from. */
+    val app: String,
+    @SerialName("created_at") val createdAt: Long,
+    @SerialName("file_id") val fileId: Long? = null,
+    /** The file's full path on the server. */
+    @SerialName("file_path") val filePath: String? = null,
+    val id: Long,
+    val note: String? = null,
+    @SerialName("position_seconds") val positionSeconds: Double? = null,
+    val reason: FlagReason,
+    /** The reporter's name; null once their account is gone. */
+    val user: String? = null,
+)
+
+@Serializable
+@JvmInline
+value class FlagState(val value: String) {
+    companion object {
+        val Open = FlagState("open")
+        val Resolved = FlagState("resolved")
+        val Dismissed = FlagState("dismissed")
+    }
+}
+
+/** An item's flag and every report on it, for Manage. */
+@Serializable
+data class FlaggedItem(
+    @SerialName("close_note") val closeNote: String? = null,
+    @SerialName("closed_at") val closedAt: Long? = null,
+    /** Who resolved or dismissed it. */
+    @SerialName("closed_by") val closedBy: String? = null,
+    @SerialName("created_at") val createdAt: Long,
+    val id: Long,
+    @SerialName("item_id") val itemId: Long,
+    /** `episode` or `movie`. */
+    val kind: String,
+    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("library_name") val libraryName: String? = null,
+    /** Number in the series' default ordering. */
+    val number: EpisodeNumber? = null,
+    /** Newest first. */
+    val reports: List<FlagReport> = emptyList(),
+    @SerialName("series_id") val seriesId: Long? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    val state: FlagState,
+    val title: String,
+    val year: Long? = null,
 )
 
 @Serializable
@@ -1362,6 +1439,8 @@ data class MovieDetail(
     @SerialName("original_title") val originalTitle: String? = null,
     val overview: String? = null,
     @SerialName("primary_provider") val primaryProvider: String? = null,
+    /** Someone reported a problem with it, and it isn't resolved yet. */
+    val problem: Problem? = null,
     @SerialName("refresh_error") val refreshError: String? = null,
     @SerialName("refreshed_at") val refreshedAt: Long? = null,
 )
@@ -1419,6 +1498,16 @@ data class NewApiKey(
     val prefix: String,
     /** The key itself. Shown only now; store it in the tool that uses it. */
     val secret: String,
+)
+
+@Serializable
+data class NewReport(
+    /** The file being played, when reported from the player. */
+    @SerialName("file_id") val fileId: Long? = null,
+    val note: String? = null,
+    /** Where in that file, in seconds. */
+    @SerialName("position_seconds") val positionSeconds: Double? = null,
+    val reason: FlagReason,
 )
 
 @Serializable
@@ -1888,6 +1977,22 @@ data class PreviewOrganize(
     @SerialName("library_id") val libraryId: Long? = null,
     /** One writable folder. */
     @SerialName("root_id") val rootId: Long? = null,
+)
+
+/**
+ * An item's open flag, as anyone who can see the item sees it: what's wrong
+ * and how many reported it, without who or their notes.
+ */
+@Serializable
+data class Problem(
+    @SerialName("flag_id") val flagId: Long,
+    /** The viewer reported it too. */
+    val mine: Boolean = false,
+    /** Every reason given, the latest first. */
+    val reasons: List<FlagReason> = emptyList(),
+    val reports: Long,
+    /** When it was first reported. */
+    val since: Long,
 )
 
 @Serializable

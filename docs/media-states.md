@@ -132,6 +132,8 @@ The reason decides where it leads:
 | `wrong_details` | refresh metadata, edit and lock fields, choose artwork |
 | `other` | any of the above |
 
+Reports are kept in `flag_report`; `flag` holds one open flag per item, so reports join it until it's closed, and a report after that opens a new one. Anyone who can see the item sees its open flag as a notice (reasons and how many reports, not who or their notes); admins see everything in Manage → Flagged. From the player the report also records the file and the position; the app comes from the device's name or the browser.
+
 States: `open`, `resolved`, `dismissed`. A flag resolved by rejecting a file stays "waiting for a replacement" until a present, non-rejected file is linked, and only then tells the reporters. Flags don't add a state to the item; they feed wanted, matching or metadata.
 
 ## Schema cleanup
@@ -160,7 +162,7 @@ Kept as they are, on purpose:
 - **API** (breaking, allowed before the stable release): `availability` is replaced by `presence` and `release` on episodes, movies and wanted rows; wanted reasons are renamed and gain `replace`; the series monitoring endpoint takes a mode. Web, Android (`Wording.kt`, models through `pnpm api:types`) and the TV app change in the same commit.
 - **API, cleanup**: roots take `read_only` and libraries `new_items_root_id` (`write_policy`, `is_import_target` and `force` go); layouts are two nullable parts; users have `role`; quality profiles have `cutoff`. Matcher, scan, organise, import and auth code follow the new columns.
 - **Auth**: making a request and reporting a flag are a user's own changes (`is_own_change`); deciding requests and handling flags are admin-only.
-- **Events**: `request.created`, `request.decided`, `flag.created`, `flag.resolved`, for webhooks and notifications.
+- **Events**: `request.created`, `request.decided`, `flag.created` (a new flag), `flag.reported` (a report joining an open one), `flag.resolved`, `flag.dismissed`, for webhooks and notifications.
 
 ## Not decided yet
 
@@ -196,7 +198,7 @@ Ordered so the small, contained steps go first and the ones that touch every app
 ### Part B: after the test release
 
 - [ ] **B1. Rejected files.** `rejected_at`, `rejected_reason`; reject and un-reject in Manage; wanted reason `replace`; "replaced" files listed for deletion. Useful alone (`work/todo/better_episode_management.md`), and flags need it.
-- [ ] **B2. Flags.** Tables, reporting from the player and title pages (web and players), Manage → Flagged with the fix actions per reason, events.
+- [ ] **B2. Flags.** Tables, reporting from the player and title pages (web and players), Manage → Flagged with the fix actions per reason, events. Built ahead of B1 (migration 0045): reporting from the web, the notice on movies and episodes, Manage → Flagged with resolve and dismiss, the events, and the fixes that exist (Edit mode, refresh). Left: reporting from the Android and TV apps; "Replace file" (needs B1) and "Check the file"; "waiting for a replacement"; telling reporters (B4).
 - [ ] **B3. Requests.** Tables, making and joining requests, approving into monitoring, Manage → Requests, My requests, events. Request rules per server and user need their own short design first.
 - [ ] **B4. Telling people.** When a request is available or a flag resolved; depends on how notifications are delivered, which isn't designed yet.
 

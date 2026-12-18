@@ -112,3 +112,37 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+.sent {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--state-missing-text);
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--state-attention) 45%, transparent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--state-attention) 10%, transparent);
+  color: var(--state-attention-text);
+  font-size: 14px;
+}
+
+.notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.notice b {
+  font-weight: 700;
+}

@@ -1075,3 +1075,55 @@ async fn an_import_folder_is_grouped_by_title_without_adding_anything() {
         .unwrap();
     assert_eq!(items_before, items_after, "nothing is added to the library");
 }
+
+#[tokio::test]
+async fn files_are_planned_as_a_title_someone_chose() {
+    use cabinet_core::import_plan::{self, Choice};
+
+    let lib = Lib::new().await;
+    let library: i64 = sqlx::query_scalar("SELECT library_id FROM library_root WHERE id = ?")
+        .bind(lib.adaptive)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    let provider = Provider::Fake(Arc::new(
+        Catalog::from_json(include_str!("data/catalog.json")).unwrap(),
+    ));
+    let paths = vec![
+        "lantern/ls.S01E03.mkv".to_string(),
+        "lantern/extra.mkv".into(),
+    ];
+
+    // A provider's series, not added: its episodes by the names.
+    let group = import_plan::plan_as(
+        &lib.pool,
+        &provider,
+        library,
+        Choice::Provider("99030".into()),
+        &paths,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        (group.status.as_str(), group.title.as_str()),
+        ("new", "Lantern Street")
+    );
+    assert_eq!(group.rows[0].file, 0);
+    assert_eq!(group.rows[0].episodes[0].label, "S01E03");
+    assert_eq!(group.rows[1].issue.as_ref().unwrap().code, "no_episode");
+
+    // The library's series, also when chosen by its provider ID.
+    for choice in [Choice::Item(lib.series), Choice::Provider("99010".into())] {
+        let group = import_plan::plan_as(&lib.pool, &provider, library, choice, &paths)
+            .await
+            .unwrap();
+        assert_eq!(group.status, "library");
+        assert_eq!(group.item_id, Some(lib.series));
+        assert!(group.rows[0].episodes[0].id.is_some());
+    }
+    let items: i64 = sqlx::query_scalar("SELECT count(*) FROM item WHERE kind = 'series'")
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    assert_eq!(items, 1, "nothing added");
+}

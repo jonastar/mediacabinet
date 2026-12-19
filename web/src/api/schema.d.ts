@@ -967,6 +967,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/imports/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Files to import as a series or movie someone chose, for the import sheet's
+         *     Change show and Move to show: their episodes read from the names, where they
+         *     go and what needs a look. Rows point into `relative_paths`. Nothing is added.
+         */
+        post: operations["plan_import_as"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items/{id}": {
         parameters: {
             query?: never;
@@ -4374,6 +4395,19 @@ export interface components {
             container: boolean;
             places: components["schemas"]["Place"][];
         };
+        PlanImportAs: {
+            /**
+             * Format: int64
+             * @description A series or movie in the library…
+             */
+            item_id?: number | null;
+            /** Format: int64 */
+            library_id: number;
+            /** @description …or one at the metadata provider (the library's, if it's there). */
+            provider_id?: string | null;
+            /** @description The videos' paths below the folder looked at. */
+            relative_paths: string[];
+        };
         /**
          * @description An episode a file is: one in the library (with its item), or one the
          *     metadata provider lists for a series that isn't added yet.
@@ -7595,6 +7629,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportListing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    plan_import_as: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanImportAs"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportGroup"];
                 };
             };
             400: {

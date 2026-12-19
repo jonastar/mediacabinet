@@ -2416,6 +2416,54 @@
         }
       }
     },
+    "/api/imports/plan": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Files to import as a series or movie someone chose, for the import sheet's\nChange show and Move to show: their episodes read from the names, where they\ngo and what needs a look. Rows point into `relative_paths`. Nothing is added.",
+        "operationId": "plan_import_as",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanImportAs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/items/{id}": {
       "get": {
         "tags": [
@@ -12516,6 +12564,41 @@
             "items": {
               "$ref": "#/components/schemas/Place"
             }
+          }
+        }
+      },
+      "PlanImportAs": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "relative_paths"
+        ],
+        "properties": {
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A series or movie in the library…"
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "…or one at the metadata provider (the library's, if it's there)."
+          },
+          "relative_paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The videos' paths below the folder looked at."
           }
         }
       },

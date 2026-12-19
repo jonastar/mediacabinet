@@ -265,3 +265,41 @@
 .barText b {
   color: var(--text);
 }
+
+.selection {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  font-size: 14px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.fileButton {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fileButton:disabled {
+  cursor: default;
+}
+
+.selectedRow td {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}

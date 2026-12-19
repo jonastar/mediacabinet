@@ -73,6 +73,7 @@ export type ImportListing = Schemas['ImportListing']
 export type ImportGroup = Schemas['ImportGroup']
 export type ImportRow = Schemas['ImportRow']
 export type PlannedEpisode = Schemas['PlannedEpisode']
+export type PlanImportAs = Schemas['PlanImportAs']
 export type ImportCandidate = Schemas['ImportCandidate']
 export type ImportGuess = Schemas['ImportGuess']
 export type ImportResult = Schemas['ImportResult']
@@ -430,6 +431,8 @@ export const api = {
   listImports: (libraryId: number, path: string) =>
     request<ImportListing>('POST', '/api/imports/list', { library_id: libraryId, path }),
   importFile: (file: ImportFile) => request<ImportResult>('POST', '/api/imports/file', file),
+  /** Files to import as a series or movie someone chose; nothing is added. */
+  planImportAs: (plan: PlanImportAs) => request<ImportGroup>('POST', '/api/imports/plan', plan),
   /** The metadata provider's closest results for a file nothing in the library matched. */
   identifyImport: (libraryId: number, relativePath: string) =>
     request<TitleCandidate[]>('POST', '/api/imports/identify', {

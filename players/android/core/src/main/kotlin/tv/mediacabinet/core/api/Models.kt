@@ -1997,6 +1997,17 @@ data class Places(
     val places: List<Place> = emptyList(),
 )
 
+@Serializable
+data class PlanImportAs(
+    /** A series or movie in the library… */
+    @SerialName("item_id") val itemId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
+    /** …or one at the metadata provider (the library's, if it's there). */
+    @SerialName("provider_id") val providerId: String? = null,
+    /** The videos' paths below the folder looked at. */
+    @SerialName("relative_paths") val relativePaths: List<String> = emptyList(),
+)
+
 /**
  * An episode a file is: one in the library (with its item), or one the
  * metadata provider lists for a series that isn't added yet.

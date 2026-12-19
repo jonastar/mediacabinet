@@ -19,6 +19,7 @@ import { ManageFrame } from '../manage/ui'
 import { NotFoundPage } from '../NotFoundPage'
 import sheet from './ImportPage.module.css'
 import { count, withYear } from './roots'
+import { TitleDialog, type TitleChoice } from './TitleDialog'
 import { useLibraries } from './useLibraries'
 import styles from './Libraries.module.css'
 
@@ -62,6 +63,8 @@ interface Row {
   issue: { code: string; message: string } | null
   /** For a file whose episode or movie has one already. */
   replace: Replace
+  /** The episode was chosen here, so a new title keeps it. */
+  handSet: boolean
   result?: ImportResult
   error?: string
 }
@@ -163,8 +166,11 @@ function EpisodeCell({
   )
 }
 
+/** Who the title dialog is choosing for: a whole group, or the selected files. */
+type Choosing = { group: number } | { files: number[] }
+
 function Sheet({ library, listing }: { library: Library; listing: ImportListing }) {
-  const groups = listing.groups
+  const [groups, setGroups] = useState<ImportGroup[]>(listing.groups)
   const series = library.kind !== 'movies'
   const [rows, setRows] = useState<Row[]>(() =>
     groups.flatMap((g, gi) =>
@@ -175,6 +181,7 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
         episodes: r.episodes,
         issue: r.issue ?? null,
         replace: null,
+        handSet: false,
       })),
     ),
   )
@@ -186,6 +193,11 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
   const [filter, setFilter] = useState<Filter>('all')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [anchor, setAnchor] = useState<number | null>(null)
+  const [choosing, setChoosing] = useState<Choosing | null>(null)
+  const [planning, setPlanning] = useState(false)
+  const [planError, setPlanError] = useState<string | null>(null)
   const busy = progress != null
   const anySameDisk = listing.files.some((f) => f.same_disk)
   const name = (i: number) => lastPart(listing.files[i].relative_path)
@@ -203,6 +215,95 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
     setRows((all) => all.map((r) => (r === row ? { ...r, ...change } : r)))
   const selectable = (r: Row) =>
     !r.result && !['unknown', 'unsure'].includes(groups[r.group].status)
+
+  /**
+   * Files as another series or movie: the server reads their episodes for it
+   * (keeping those chosen here, by number), and they join its group, or a new
+   * one. The groups they leave keep their place, emptied.
+   */
+  const reassign = async (files: number[], choice: TitleChoice) => {
+    setPlanning(true)
+    setPlanError(null)
+    try {
+      const moving = rows.filter((r) => files.includes(r.file) && !r.result)
+      const planned = await api.planImportAs({
+        library_id: library.id,
+        ...('item_id' in choice
+          ? { item_id: choice.item_id }
+          : { provider_id: choice.provider_id }),
+        relative_paths: moving.map((r) => listing.files[r.file].relative_path),
+      })
+      const same = (g: ImportGroup) =>
+        (planned.item_id != null && g.item_id === planned.item_id) ||
+        (planned.provider_id != null && g.provider_id === planned.provider_id)
+      // An emptied group can take it in, so a group changed whole keeps its place.
+      const left = new Set(moving.map((r) => r.group))
+      let target = groups.findIndex(
+        (g, gi) =>
+          same(g) || (left.has(gi) && rows.every((r) => r.group !== gi || files.includes(r.file))),
+      )
+      const next = [...groups]
+      if (target < 0) {
+        target = next.length
+        next.push(planned)
+      } else if (!same(next[target])) {
+        next[target] = planned
+      }
+      setGroups(next)
+      const waiting = (i: number) => listing.files[i].waiting
+      setRows((all) =>
+        all.map((r) => {
+          const k = moving.findIndex((m) => m.file === r.file)
+          if (k < 0) {
+            return r
+          }
+          const row = planned.rows.find((x) => x.file === k)
+          const episodes = r.handSet
+            ? r.episodes.flatMap((e) => planned.episodes.find((x) => x.label === e.label) ?? [])
+            : (row?.episodes ?? [])
+          const w = waiting(r.file)
+          return {
+            ...r,
+            group: target,
+            episodes,
+            issue: w
+              ? { code: 'waiting', message: `Doesn’t look finished: ${w}` }
+              : (row?.issue ?? null),
+            chosen: !w,
+            replace: null,
+          }
+        }),
+      )
+      setSelected(new Set())
+      setChoosing(null)
+    } catch (e) {
+      setPlanError((e as Error).message)
+    } finally {
+      setPlanning(false)
+    }
+  }
+
+  /** Selects a row, or with Shift the rows from the last one selected, as shown. */
+  const select = (file: number, range: boolean) => {
+    const order = groups.flatMap((_, gi) => rows.filter((r) => r.group === gi && shown(r)))
+    const at = order.findIndex((r) => r.file === file)
+    const from = anchor == null ? -1 : order.findIndex((r) => r.file === anchor)
+    const next = new Set(selected)
+    if (range && from >= 0 && at >= 0) {
+      const [a, b] = from < at ? [from, at] : [at, from]
+      for (const r of order.slice(a, b + 1)) {
+        if (!r.result) {
+          next.add(r.file)
+        }
+      }
+    } else if (next.has(file)) {
+      next.delete(file)
+    } else {
+      next.add(file)
+    }
+    setSelected(next)
+    setAnchor(file)
+  }
 
   /** The ready rows in turn: a new title is added first, then each file imported. */
   const run = async () => {
@@ -348,6 +449,42 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
         </div>
       )}
 
+      {selected.size > 0 && (
+        <div role="toolbar" aria-label="Selected files" className={sheet.selection}>
+          <b>{count(selected.size, 'file')} selected</b>
+          <span className={sheet.spacer} />
+          <button
+            type="button"
+            className={sheet.smallButton}
+            disabled={busy}
+            onClick={() => {
+              setPlanError(null)
+              setChoosing({ files: [...selected] })
+            }}
+          >
+            Move to {series ? 'show' : 'movie'}…
+          </button>
+          <button
+            type="button"
+            className={sheet.smallButton}
+            disabled={busy}
+            onClick={() => {
+              setRows((all) => all.map((r) => (selected.has(r.file) ? { ...r, chosen: false } : r)))
+              setSelected(new Set())
+            }}
+          >
+            Leave out
+          </button>
+          <button
+            type="button"
+            className={sheet.smallButton}
+            onClick={() => setSelected(new Set())}
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
       <div role="toolbar" aria-label="Show" className={sheet.filters}>
         {(
           [
@@ -457,14 +594,22 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
                     )}
                   </td>
                   <td className={sheet.right}>
-                    <button
-                      type="button"
-                      className={sheet.smallButton}
-                      disabled
-                      title="Coming next: choose another series or movie for these files"
-                    >
-                      Change {group.kind === 'movie' ? 'movie' : 'show'}…
-                    </button>
+                    {mine.some((r) => !r.result) && (
+                      <button
+                        type="button"
+                        className={sheet.smallButton}
+                        disabled={busy}
+                        onClick={() => {
+                          setPlanError(null)
+                          setChoosing({ group: gi })
+                        }}
+                      >
+                        {group.status === 'unknown' || group.status === 'unsure'
+                          ? 'Choose'
+                          : 'Change'}{' '}
+                        {group.kind === 'movie' ? 'movie' : 'show'}…
+                      </button>
+                    )}
                   </td>
                 </tr>
                 {visible.map((row) => {
@@ -475,7 +620,13 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
                     <tr
                       key={row.file}
                       className={
-                        row.result ? sheet.doneRow : p && row.chosen ? sheet.lookRow : undefined
+                        selected.has(row.file)
+                          ? sheet.selectedRow
+                          : row.result
+                            ? sheet.doneRow
+                            : p && row.chosen
+                              ? sheet.lookRow
+                              : undefined
                       }
                     >
                       <td>
@@ -487,8 +638,17 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
                           onChange={(e) => update(row, { chosen: e.target.checked })}
                         />
                       </td>
-                      <td className={sheet.file} title={file.path}>
-                        {file.relative_path}
+                      <td className={sheet.file}>
+                        <button
+                          type="button"
+                          className={sheet.fileButton}
+                          title={`${file.path}\nClick to select; Shift-click for a range`}
+                          aria-pressed={selected.has(row.file)}
+                          disabled={busy || !!row.result}
+                          onClick={(e) => select(row.file, e.shiftKey)}
+                        >
+                          {file.relative_path}
+                        </button>
                       </td>
                       <td>{group.kind === 'movie' ? 'Movie' : 'Episode'}</td>
                       {series && (
@@ -497,7 +657,9 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
                             row={row}
                             group={group}
                             disabled={busy || !!row.result}
-                            onPick={(episodes) => update(row, { episodes, chosen: true })}
+                            onPick={(episodes) =>
+                              update(row, { episodes, chosen: true, handSet: true })
+                            }
                           />
                         </td>
                       )}
@@ -568,7 +730,67 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
             : `Import ${count(ready.length, 'ready file')}`}
         </button>
       </div>
+
+      {choosing && (
+        <ChooseTitle
+          choosing={choosing}
+          library={library}
+          groups={groups}
+          rows={rows}
+          listing={listing}
+          busy={planning}
+          error={planError}
+          onChoose={(files, choice) => reassign(files, choice)}
+          onClose={() => setChoosing(null)}
+        />
+      )}
     </>
+  )
+}
+
+/** The title dialog for a group or the selected files, started from what their names say. */
+function ChooseTitle({
+  choosing,
+  library,
+  groups,
+  rows,
+  listing,
+  busy,
+  error,
+  onChoose,
+  onClose,
+}: {
+  choosing: Choosing
+  library: Library
+  groups: ImportGroup[]
+  rows: Row[]
+  listing: ImportListing
+  busy: boolean
+  error: string | null
+  onChoose: (files: number[], choice: TitleChoice) => void
+  onClose: () => void
+}) {
+  const files =
+    'group' in choosing
+      ? rows.filter((r) => r.group === choosing.group && !r.result).map((r) => r.file)
+      : choosing.files
+  const first = rows.find((r) => r.file === files[0])
+  const group = 'group' in choosing ? groups[choosing.group] : first ? groups[first.group] : null
+  const hints = listing.files[files[0]]?.hints
+  const unknown = group?.status === 'unknown' || group?.status === 'unsure'
+  const what = library.kind === 'movies' ? 'movie' : 'series'
+  return (
+    <TitleDialog
+      library={library}
+      heading={`Which ${what} ${files.length === 1 ? 'is this file' : `are these ${files.length} files`}?`}
+      initial={unknown || !group ? (hints?.title ?? '') : group.title}
+      year={unknown || !group ? hints?.year : group.year}
+      candidates={group?.candidates ?? []}
+      busy={busy}
+      error={error}
+      onChoose={(choice) => onChoose(files, choice)}
+      onClose={onClose}
+    />
   )
 }
 

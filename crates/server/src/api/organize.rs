@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use axum::Json;
 use axum::extract::{Path, State};
-use cabinet_core::import_plan::{self, TitleCandidate};
+use cabinet_core::import_plan::{self, Choice, ImportGroup, TitleCandidate};
 use cabinet_core::imports::{self, ImportGuess, ImportListing, ImportsError};
 use cabinet_core::layout::LibraryKind;
 use cabinet_core::matcher::{add_title, episodes, identify_title, load_index};
@@ -430,6 +430,57 @@ pub async fn identify_import(
             .take(5)
             .map(|c| TitleCandidate::new(&state.provider, kind, c))
             .collect(),
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PlanImportAs {
+    library_id: i64,
+    /// A series or movie in the library…
+    item_id: Option<i64>,
+    /// …or one at the metadata provider (the library's, if it's there).
+    provider_id: Option<String>,
+    /// The videos' paths below the folder looked at.
+    relative_paths: Vec<String>,
+}
+
+/// Files to import as a series or movie someone chose, for the import sheet's
+/// Change show and Move to show: their episodes read from the names, where they
+/// go and what needs a look. Rows point into `relative_paths`. Nothing is added.
+#[utoipa::path(
+    post,
+    path = "/imports/plan",
+    tag = "libraries",
+    request_body = PlanImportAs,
+    responses(
+        (status = 200, body = ImportGroup),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody)
+    )
+)]
+pub async fn plan_import_as(
+    State(state): State<AppState>,
+    Json(body): Json<PlanImportAs>,
+) -> Result<Json<ImportGroup>, ApiError> {
+    import_kind(&state, body.library_id).await?;
+    let choice = match (body.item_id, body.provider_id) {
+        (Some(item), _) => Choice::Item(item),
+        (None, Some(id)) => Choice::Provider(id),
+        (None, None) => {
+            return Err(ApiError::BadRequest(
+                "Say which series or movie: item_id or provider_id.".into(),
+            ));
+        }
+    };
+    Ok(Json(
+        import_plan::plan_as(
+            &state.db,
+            &state.provider,
+            body.library_id,
+            choice,
+            &body.relative_paths,
+        )
+        .await?,
     ))
 }
 

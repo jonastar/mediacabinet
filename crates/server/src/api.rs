@@ -178,6 +178,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(organize::import_file))
         .routes(routes!(organize::identify_import))
         .routes(routes!(organize::add_for_import))
+        .routes(routes!(organize::plan_import_as))
         .routes(routes!(organize::organize_item))
         .routes(routes!(organize::preview_organize))
         .routes(routes!(organize::apply_organize))

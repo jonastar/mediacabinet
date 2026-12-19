@@ -144,11 +144,6 @@ pub async fn plan(
         .await?
         .ok_or(ImportsError::NotFound)?;
     let kind = LibraryKind::parse(&kind).unwrap_or(LibraryKind::Tv);
-    let item_kind = if kind == LibraryKind::Movies {
-        "movie"
-    } else {
-        "series"
-    };
 
     // Files by what their names say, in the order they're listed.
     let mut buckets: Vec<(String, Vec<usize>)> = Vec::new();
@@ -168,117 +163,23 @@ pub async fn plan(
 
     let mut groups: Vec<ImportGroup> = Vec::new();
     for (_, files) in buckets {
-        let first = &listing.files[files[0]];
-        let title = match &first.guess {
+        let refs: Vec<FileRef> = files
+            .iter()
+            .map(|&i| {
+                let f = &listing.files[i];
+                FileRef {
+                    index: i,
+                    relative_path: &f.relative_path,
+                    guess: f.guess.as_ref(),
+                    waiting: f.waiting.as_deref(),
+                }
+            })
+            .collect();
+        let title = match refs[0].guess {
             Some(g) => Title::Library { item: g.item_id },
-            None => identify(pool, provider, accept, library, kind, &first.relative_path).await?,
+            None => identify(pool, provider, accept, library, kind, refs[0].relative_path).await?,
         };
-        let mut group = match title {
-            Title::Library { item } => {
-                let (title, year): (String, Option<i64>) =
-                    sqlx::query_as("SELECT title, year FROM item WHERE id = ?")
-                        .bind(item)
-                        .fetch_one(pool)
-                        .await?;
-                let folder = organize::item_destination(pool, item).await.ok();
-                let mut rows = Vec::new();
-                for &i in &files {
-                    let f = &listing.files[i];
-                    let guess = match &f.guess {
-                        Some(g) if g.item_id == item => g.clone(),
-                        _ => imports::guess_as(pool, item, &f.relative_path).await?,
-                    };
-                    rows.push(ImportRow {
-                        file: i,
-                        episodes: guess
-                            .episodes
-                            .iter()
-                            .map(|e| PlannedEpisode {
-                                id: Some(e.id),
-                                label: e.label.clone(),
-                                title: e.title.clone(),
-                            })
-                            .collect(),
-                        issue: guess.has_file.then(|| ImportIssue {
-                            code: "has_file".into(),
-                            message: if guess.kind == "movie" {
-                                "The movie has a file already: replace it, or keep both".into()
-                            } else {
-                                "The episode has a file already: replace it, or keep both".into()
-                            },
-                        }),
-                    });
-                }
-                ImportGroup {
-                    status: "library".into(),
-                    kind: item_kind.into(),
-                    item_id: Some(item),
-                    provider_id: None,
-                    title,
-                    year,
-                    folder_exists: folder.as_deref().is_some_and(|p| Path::new(p).is_dir()),
-                    folder,
-                    candidates: Vec::new(),
-                    note: None,
-                    episodes: if item_kind == "series" {
-                        library_episodes(pool, item).await?
-                    } else {
-                        Vec::new()
-                    },
-                    rows,
-                }
-            }
-            Title::New {
-                id,
-                title,
-                year,
-                genre,
-                episodes,
-            } => {
-                let folder = organize::new_title_destination(
-                    pool,
-                    library,
-                    kind,
-                    &title,
-                    year,
-                    genre.as_deref(),
-                )
-                .await
-                .ok();
-                let rows = files
-                    .iter()
-                    .map(|&i| ImportRow {
-                        file: i,
-                        episodes: if item_kind == "series" {
-                            provider_episodes(&listing.files[i].relative_path, &episodes)
-                        } else {
-                            Vec::new()
-                        },
-                        issue: None,
-                    })
-                    .collect();
-                ImportGroup {
-                    status: "new".into(),
-                    kind: item_kind.into(),
-                    item_id: None,
-                    provider_id: Some(id),
-                    title,
-                    year,
-                    folder_exists: folder.as_deref().is_some_and(|p| Path::new(p).is_dir()),
-                    folder,
-                    candidates: Vec::new(),
-                    note: None,
-                    episodes: all_provider_episodes(&episodes),
-                    rows,
-                }
-            }
-            Title::Unsure { candidates, note } => {
-                unknown_group(first, item_kind, "unsure", candidates, note, &files)
-            }
-            Title::Unknown { note } => {
-                unknown_group(first, item_kind, "unknown", Vec::new(), note, &files)
-            }
-        };
+        let mut group = build(pool, library, kind, title, &refs).await?;
         // Names that differ but are the same title (`Show.S01E01`, `Show (2019)/01.mkv`).
         let same = groups.iter_mut().find(|g| {
             (group.item_id.is_some() && g.item_id == group.item_id)
@@ -293,23 +194,229 @@ pub async fn plan(
         }
     }
 
+    let all: Vec<FileRef> = listing
+        .files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| FileRef {
+            index: i,
+            relative_path: &f.relative_path,
+            guess: f.guess.as_ref(),
+            waiting: f.waiting.as_deref(),
+        })
+        .collect();
     for group in &mut groups {
-        mark_issues(group, listing);
+        mark_issues(group, &all);
     }
     // Known titles first, then those that need one.
     groups.sort_by_key(|g| matches!(g.status.as_str(), "unsure" | "unknown"));
     Ok(groups)
 }
 
+/// A title chosen for some files, by a person.
+#[derive(Debug, Clone)]
+pub enum Choice {
+    /// A series or movie in the library.
+    Item(i64),
+    /// One at the metadata provider: the library's, if it's there already.
+    Provider(String),
+}
+
+/// `relative_paths` (below the folder looked at) as `choice`: their episodes
+/// read from the names, where the group goes, what needs a look. Rows' `file`
+/// is the index in `relative_paths`. Nothing is added to the library.
+pub async fn plan_as(
+    pool: &SqlitePool,
+    provider: &Provider,
+    library: i64,
+    choice: Choice,
+    relative_paths: &[String],
+) -> Result<ImportGroup, ImportsError> {
+    let kind: String = sqlx::query_scalar("SELECT kind FROM library WHERE id = ?")
+        .bind(library)
+        .fetch_optional(pool)
+        .await?
+        .ok_or(ImportsError::NotFound)?;
+    let kind = LibraryKind::parse(&kind).unwrap_or(LibraryKind::Tv);
+    let item_kind = if kind == LibraryKind::Movies {
+        "movie"
+    } else {
+        "series"
+    };
+    let title = match choice {
+        Choice::Item(item) => {
+            let found: Option<i64> = sqlx::query_scalar(
+                "SELECT id FROM item WHERE id = ? AND library_id = ? AND kind = ?",
+            )
+            .bind(item)
+            .bind(library)
+            .bind(item_kind)
+            .fetch_optional(pool)
+            .await?;
+            if found.is_none() {
+                return Err(ImportsError::NotFound);
+            }
+            Title::Library { item }
+        }
+        Choice::Provider(id) => match in_library(pool, provider, library, item_kind, &id).await? {
+            Some(item) => Title::Library { item },
+            None => provider_title(provider, kind, &id).await.map_err(|e| {
+                ImportsError::Invalid(format!(
+                    "The metadata provider couldn't be asked for it: {e}"
+                ))
+            })?,
+        },
+    };
+    let refs: Vec<FileRef> = relative_paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| FileRef {
+            index: i,
+            relative_path: p,
+            guess: None,
+            waiting: None,
+        })
+        .collect();
+    let mut group = build(pool, library, kind, title, &refs).await?;
+    mark_issues(&mut group, &refs);
+    Ok(group)
+}
+
+/// A file being grouped: its index in the list, its path below the folder
+/// looked at, the library's guess, and why it doesn't look finished.
+struct FileRef<'a> {
+    index: usize,
+    relative_path: &'a str,
+    guess: Option<&'a imports::ImportGuess>,
+    waiting: Option<&'a str>,
+}
+
+/// The group of `files` as `title`, before what needs a look is marked.
+async fn build(
+    pool: &SqlitePool,
+    library: i64,
+    kind: LibraryKind,
+    title: Title,
+    files: &[FileRef<'_>],
+) -> Result<ImportGroup, ImportsError> {
+    let item_kind = if kind == LibraryKind::Movies {
+        "movie"
+    } else {
+        "series"
+    };
+    Ok(match title {
+        Title::Library { item } => {
+            let (title, year): (String, Option<i64>) =
+                sqlx::query_as("SELECT title, year FROM item WHERE id = ?")
+                    .bind(item)
+                    .fetch_one(pool)
+                    .await?;
+            let folder = organize::item_destination(pool, item).await.ok();
+            let mut rows = Vec::new();
+            for f in files {
+                let guess = match f.guess {
+                    Some(g) if g.item_id == item => g.clone(),
+                    _ => imports::guess_as(pool, item, f.relative_path).await?,
+                };
+                rows.push(ImportRow {
+                    file: f.index,
+                    episodes: guess
+                        .episodes
+                        .iter()
+                        .map(|e| PlannedEpisode {
+                            id: Some(e.id),
+                            label: e.label.clone(),
+                            title: e.title.clone(),
+                        })
+                        .collect(),
+                    issue: guess.has_file.then(|| ImportIssue {
+                        code: "has_file".into(),
+                        message: if guess.kind == "movie" {
+                            "The movie has a file already: replace it, or keep both".into()
+                        } else {
+                            "The episode has a file already: replace it, or keep both".into()
+                        },
+                    }),
+                });
+            }
+            ImportGroup {
+                status: "library".into(),
+                kind: item_kind.into(),
+                item_id: Some(item),
+                provider_id: None,
+                title,
+                year,
+                folder_exists: folder.as_deref().is_some_and(|p| Path::new(p).is_dir()),
+                folder,
+                candidates: Vec::new(),
+                note: None,
+                episodes: if item_kind == "series" {
+                    library_episodes(pool, item).await?
+                } else {
+                    Vec::new()
+                },
+                rows,
+            }
+        }
+        Title::New {
+            id,
+            title,
+            year,
+            genre,
+            episodes,
+        } => {
+            let folder = organize::new_title_destination(
+                pool,
+                library,
+                kind,
+                &title,
+                year,
+                genre.as_deref(),
+            )
+            .await
+            .ok();
+            let rows = files
+                .iter()
+                .map(|f| ImportRow {
+                    file: f.index,
+                    episodes: if item_kind == "series" {
+                        provider_episodes(f.relative_path, &episodes)
+                    } else {
+                        Vec::new()
+                    },
+                    issue: None,
+                })
+                .collect();
+            ImportGroup {
+                status: "new".into(),
+                kind: item_kind.into(),
+                item_id: None,
+                provider_id: Some(id),
+                title,
+                year,
+                folder_exists: folder.as_deref().is_some_and(|p| Path::new(p).is_dir()),
+                folder,
+                candidates: Vec::new(),
+                note: None,
+                episodes: all_provider_episodes(&episodes),
+                rows,
+            }
+        }
+        Title::Unsure { candidates, note } => {
+            unknown_group(files, item_kind, "unsure", candidates, note)
+        }
+        Title::Unknown { note } => unknown_group(files, item_kind, "unknown", Vec::new(), note),
+    })
+}
+
 fn unknown_group(
-    first: &imports::ImportCandidate,
+    files: &[FileRef<'_>],
     item_kind: &str,
     status: &str,
     candidates: Vec<TitleCandidate>,
     note: String,
-    files: &[usize],
 ) -> ImportGroup {
-    let hints = imports::hints(&first.relative_path);
+    let hints = imports::hints(files.first().map_or("", |f| f.relative_path));
     ImportGroup {
         status: status.into(),
         kind: item_kind.into(),
@@ -324,13 +431,63 @@ fn unknown_group(
         episodes: Vec::new(),
         rows: files
             .iter()
-            .map(|&i| ImportRow {
-                file: i,
+            .map(|f| ImportRow {
+                file: f.index,
                 episodes: Vec::new(),
                 issue: None,
             })
             .collect(),
     }
+}
+
+/// A series or movie of the library by its primary ID at the provider.
+async fn in_library(
+    pool: &SqlitePool,
+    provider: &Provider,
+    library: i64,
+    item_kind: &str,
+    id: &str,
+) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT i.id FROM external_id x JOIN item i ON i.id = x.item_id
+         WHERE x.provider = ? AND x.value = ? AND x.is_primary AND i.library_id = ? AND i.kind = ?",
+    )
+    .bind(provider.name())
+    .bind(id)
+    .bind(library)
+    .bind(item_kind)
+    .fetch_optional(pool)
+    .await
+}
+
+/// A provider's series (with its episodes) or movie, not added.
+async fn provider_title(
+    provider: &Provider,
+    kind: LibraryKind,
+    id: &str,
+) -> Result<Title, MetadataError> {
+    if kind == LibraryKind::Movies {
+        let m = provider.movie(id).await?;
+        return Ok(Title::New {
+            id: m.id,
+            title: m.title,
+            year: m.year,
+            genre: m.genres.first().cloned(),
+            episodes: HashMap::new(),
+        });
+    }
+    let s = provider.series(id).await?;
+    Ok(Title::New {
+        id: s.id,
+        title: s.title,
+        year: s.year,
+        genre: s.genres.first().cloned(),
+        episodes: s
+            .episodes
+            .into_iter()
+            .map(|e| ((e.season, e.number), e.title))
+            .collect(),
+    })
 }
 
 /// What the files' names say a title is, at the metadata provider; a title
@@ -388,51 +545,18 @@ async fn identify(
     } else {
         "series"
     };
-    let existing: Option<i64> = sqlx::query_scalar(
-        "SELECT i.id FROM external_id x JOIN item i ON i.id = x.item_id
-         WHERE x.provider = ? AND x.value = ? AND x.is_primary AND i.library_id = ? AND i.kind = ?",
-    )
-    .bind(provider.name())
-    .bind(&best.id)
-    .bind(library)
-    .bind(item_kind)
-    .fetch_optional(pool)
-    .await?;
-    if let Some(item) = existing {
+    if let Some(item) = in_library(pool, provider, library, item_kind, &best.id).await? {
         return Ok(Title::Library { item });
     }
-    let unsure = |e: MetadataError| Title::Unsure {
-        note: format!(
-            "Probably {}, but the metadata provider couldn't be asked for it: {e}",
-            best.title
-        ),
-        candidates: vec![TitleCandidate::new(provider, kind, best.clone())],
-    };
-    if kind == LibraryKind::Movies {
-        return Ok(match provider.movie(&best.id).await {
-            Ok(m) => Title::New {
-                id: m.id,
-                title: m.title,
-                year: m.year,
-                genre: m.genres.first().cloned(),
-                episodes: HashMap::new(),
-            },
-            Err(e) => unsure(e),
-        });
-    }
-    Ok(match provider.series(&best.id).await {
-        Ok(s) => Title::New {
-            id: s.id,
-            title: s.title,
-            year: s.year,
-            genre: s.genres.first().cloned(),
-            episodes: s
-                .episodes
-                .into_iter()
-                .map(|e| ((e.season, e.number), e.title))
-                .collect(),
+    Ok(match provider_title(provider, kind, &best.id).await {
+        Ok(title) => title,
+        Err(e) => Title::Unsure {
+            note: format!(
+                "Probably {}, but the metadata provider couldn't be asked for it: {e}",
+                best.title
+            ),
+            candidates: vec![TitleCandidate::new(provider, kind, best)],
         },
-        Err(e) => unsure(e),
     })
 }
 
@@ -509,7 +633,7 @@ fn label(season: Option<i64>, number: i64) -> String {
 /// What needs a look, row by row: the title, a file still downloading, no
 /// episode, two files for one episode. Earlier issues (a file there already)
 /// are kept unless one of these matters more.
-fn mark_issues(group: &mut ImportGroup, listing: &ImportListing) {
+fn mark_issues(group: &mut ImportGroup, files: &[FileRef<'_>]) {
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut duplicated: HashSet<String> = HashSet::new();
     for row in &group.rows {
@@ -520,8 +644,9 @@ fn mark_issues(group: &mut ImportGroup, listing: &ImportListing) {
             }
         }
     }
+    let file = |i: usize| files.iter().find(|f| f.index == i);
     let name = |i: usize| {
-        let p = &listing.files[i].relative_path;
+        let p = file(i).map_or("", |f| f.relative_path);
         p.rsplit('/').next().unwrap_or(p).to_string()
     };
     let rows: Vec<(usize, Vec<String>)> = group
@@ -530,7 +655,7 @@ fn mark_issues(group: &mut ImportGroup, listing: &ImportListing) {
         .map(|r| (r.file, r.episodes.iter().map(|e| e.label.clone()).collect()))
         .collect();
     for row in &mut group.rows {
-        let file = &listing.files[row.file];
+        let waiting = file(row.file).and_then(|f| f.waiting);
         let issue = |code: &str, message: String| {
             Some(ImportIssue {
                 code: code.into(),
@@ -538,7 +663,7 @@ fn mark_issues(group: &mut ImportGroup, listing: &ImportListing) {
             })
         };
         let labels: Vec<&String> = row.episodes.iter().map(|e| &e.label).collect();
-        row.issue = if let Some(waiting) = &file.waiting {
+        row.issue = if let Some(waiting) = waiting {
             issue("waiting", format!("Doesn't look finished: {waiting}"))
         } else if group.status == "unknown" {
             issue("unknown", "Not recognised: choose what it is".into())

@@ -35,7 +35,10 @@ export type FolderProposal = Schemas['FolderProposal']
 export type TemplateCheck = Schemas['TemplateCheck']
 export type LayoutExample = Schemas['LayoutExample']
 export type FolderListing = Schemas['FolderListing']
-export type Mounts = Schemas['Mounts']
+export type PathEntry = Schemas['PathEntry']
+export type PathMark = Schemas['PathMark']
+export type Place = Schemas['Place']
+export type Places = Schemas['Places']
 export type PlacementExample = Schemas['PlacementExample']
 export type ScanProgress = Schemas['ScanProgress']
 export type RefreshProgress = Schemas['RefreshProgress']
@@ -335,10 +338,14 @@ export const api = {
     kind: LibraryKind,
     files: { library_id?: number; root_id?: number } = {},
   ) => request<TemplateCheck>('POST', '/api/templates/check', { template, kind, ...files }),
-  /** Whether the server runs in a container, and the folders mounted into it. */
-  folderMounts: () => request<Mounts>('GET', '/api/folders/mounts'),
-  folders: (path: string) =>
-    request<FolderListing>('GET', `/api/folders?path=${encodeURIComponent(path)}`),
+  /** Where to start browsing: mounted volumes or disks, home, library folders, inboxes. */
+  folderPlaces: () => request<Places>('GET', '/api/folders/places'),
+  /** A server folder's subfolders, and its videos when `videos`. */
+  folders: (path: string, videos = false) =>
+    request<FolderListing>(
+      'GET',
+      `/api/folders?path=${encodeURIComponent(path)}${videos ? '&videos=true' : ''}`,
+    ),
   review: () => request<ReviewQueue>('GET', '/api/review'),
   acceptCandidate: (id: number, pin: boolean) =>
     request<void>('POST', `/api/review/candidates/${id}/accept`, { pin }),

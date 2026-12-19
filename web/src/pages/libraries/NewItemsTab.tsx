@@ -4,7 +4,7 @@ import { LOCALE } from '../../core/locale'
 import { useApi } from '../../api/useApi'
 import { Link } from '../../components/Link'
 import ui from '../manage/ui.module.css'
-import { FolderBrowser } from './FolderBrowser'
+import { PathPicker } from '../../components/PathPicker'
 import { PlacementPanel } from './PlacementPanel'
 import styles from './Libraries.module.css'
 
@@ -146,7 +146,7 @@ function InboxPanel({ library, onChanged }: { library: Library; onChanged: () =>
         {library.name} by the layout. Point a download client’s “move completed downloads to” folder
         here. What can’t be placed waits in the review queue.
       </p>
-      <FolderBrowser
+      <PathPicker
         id="inbox-path"
         label="Inbox folder"
         value={path}

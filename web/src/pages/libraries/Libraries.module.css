@@ -546,39 +546,6 @@
   accent-color: var(--accent);
 }
 
-.browser {
-  display: flex;
-  flex-direction: column;
-  max-height: 280px;
-  overflow-y: auto;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.browser button {
-  min-height: 40px;
-  padding: 0 14px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 13.5px;
-  text-align: left;
-}
-
-.browser button:hover {
-  background: var(--surface-raised);
-}
-
-.browserEmpty {
-  margin: 0;
-  padding: 12px;
-  font-size: 14px;
-  color: var(--text-muted);
-}
-
 /* Outlined accent: a step that only reads, before the one that changes something. */
 .outline {
   border-color: var(--accent);
@@ -644,53 +611,6 @@
   gap: 14px;
   padding: 18px 22px 20px;
   background: color-mix(in srgb, var(--bg) 45%, var(--surface));
-}
-
-.containerHelp {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
-  border-radius: var(--radius-control);
-  border: 1px solid color-mix(in srgb, var(--state-upcoming) 40%, transparent);
-  background: color-mix(in srgb, var(--state-upcoming) 10%, transparent);
-  font-size: 13.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.containerHelp strong {
-  color: var(--state-upcoming-text);
-  font-size: 14px;
-}
-
-.containerHelp code {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-}
-
-.mounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 4px;
-}
-
-.mount {
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-control);
-  background: var(--surface-raised);
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.mount[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 /* A checked folder's layout and writing, a line each. */

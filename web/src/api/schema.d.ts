@@ -757,7 +757,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lists the subfolders of a server folder, for picking a root. */
+        /**
+         * What's in a server folder, for picking a folder or video: its subfolders
+         *     (and videos if asked), each library folder and inbox among them marked.
+         */
         get: operations["list_folders"];
         put?: never;
         post?: never;
@@ -767,7 +770,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/folders/mounts": {
+    "/api/folders/places": {
         parameters: {
             query?: never;
             header?: never;
@@ -775,10 +778,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Whether the server runs in a container, and the folders mounted into it,
-         *     for picking a library folder.
+         * Places to start browsing the server's files: the volumes mounted into the
+         *     container (or the disks, outside one), home, the top, and every library
+         *     folder and inbox, with the space left where it's known.
          */
-        get: operations["folder_mounts"];
+        get: operations["folder_places"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3282,10 +3286,16 @@ export interface components {
             watched: number;
         };
         FolderListing: {
-            /** @description Subfolder names, hidden ones left out. */
-            folders: string[];
+            /** @description The path from the top, each part with its full path. */
+            crumbs: components["schemas"]["PathCrumb"][];
+            /** @description Folders, then videos when asked for, by name. Hidden ones are left out. */
+            entries: components["schemas"]["PathEntry"][];
             parent?: string | null;
+            /** @description Absolute, with links resolved. */
             path: string;
+            /** @description More entries than are listed. */
+            truncated: boolean;
+            within?: components["schemas"]["PathMark"] | null;
         };
         FolderPage: {
             folders: components["schemas"]["FolderEntry"][];
@@ -3944,18 +3954,6 @@ export interface components {
         MotdView: {
             motd?: components["schemas"]["Motd"] | null;
         };
-        Mounts: {
-            /**
-             * @description Running in Docker, Podman or similar: the folders it sees are the
-             *     container's, not the host's.
-             */
-            container: boolean;
-            /**
-             * @description Folders mounted into the container from outside, for picking a library
-             *     folder. Empty outside a container.
-             */
-            folders: string[];
-        };
         MovePlan: {
             applied: boolean;
             moves: components["schemas"]["PlannedMove"][];
@@ -4190,6 +4188,35 @@ export interface components {
             /** Format: int64 */
             year?: number | null;
         };
+        /** @description One part of a path, for a breadcrumb: its name and the full path up to it. */
+        PathCrumb: {
+            name: string;
+            path: string;
+        };
+        PathEntry: {
+            /** @description `folder` or `video`. */
+            kind: string;
+            mark?: components["schemas"]["PathMark"] | null;
+            name: string;
+            /** @description Absolute. */
+            path: string;
+            /**
+             * Format: int64
+             * @description Videos only.
+             */
+            size?: number | null;
+        };
+        /** @description A library folder or an inbox. */
+        PathMark: {
+            /** @description `library_folder` or `inbox`. */
+            kind: string;
+            /** Format: int64 */
+            library_id: number;
+            library_name: string;
+            path: string;
+            /** @description A read-only library folder. */
+            read_only: boolean;
+        };
         PathPiece: {
             /** @description The template level this path component sits at; `file` for the file name. */
             role: string;
@@ -4243,6 +4270,25 @@ export interface components {
         };
         /** @enum {string} */
         Phase: "walking" | "hashing" | "probing" | "matching";
+        /** @description Somewhere to start browsing. */
+        Place: {
+            /** Format: int64 */
+            free?: number | null;
+            /**
+             * @description `volume` (mounted into the container), `disk`, `home`, `root`,
+             *     `library_folder` or `inbox`.
+             */
+            kind: string;
+            /** @description What to call it: the folder's or disk's name, the library's. */
+            name: string;
+            path: string;
+            read_only: boolean;
+            /**
+             * Format: int64
+             * @description Bytes on its disk, and free, when known.
+             */
+            total?: number | null;
+        };
         Placement: {
             note: string;
             /** @description Relative to the root; None when nothing is written to this root. */
@@ -4259,6 +4305,14 @@ export interface components {
             outcomes: components["schemas"]["PolicyPlacement"][];
             root_path: string;
             series_title: string;
+        };
+        Places: {
+            /**
+             * @description Running in Docker, Podman or similar: the folders it sees are the
+             *     container's, not the host's.
+             */
+            container: boolean;
+            places: components["schemas"]["Place"][];
         };
         PlannedMove: {
             /** Format: int64 */
@@ -7120,8 +7174,10 @@ export interface operations {
     list_folders: {
         parameters: {
             query?: {
-                /** @description Absolute path; defaults to `/`. */
+                /** @description Absolute path; defaults to the top (`/`). */
                 path?: string;
+                /** @description Also list the videos in it. */
+                videos?: boolean;
             };
             header?: never;
             path?: never;
@@ -7147,7 +7203,7 @@ export interface operations {
             };
         };
     };
-    folder_mounts: {
+    folder_places: {
         parameters: {
             query?: never;
             header?: never;
@@ -7161,7 +7217,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Mounts"];
+                    "application/json": components["schemas"]["Places"];
                 };
             };
         };

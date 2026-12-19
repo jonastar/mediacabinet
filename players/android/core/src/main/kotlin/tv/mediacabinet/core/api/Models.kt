@@ -722,10 +722,17 @@ data class FolderEntry(
 
 @Serializable
 data class FolderListing(
-    /** Subfolder names, hidden ones left out. */
-    val folders: List<String> = emptyList(),
+    /** The path from the top, each part with its full path. */
+    val crumbs: List<PathCrumb> = emptyList(),
+    /** Folders, then videos when asked for, by name. Hidden ones are left out. */
+    val entries: List<PathEntry> = emptyList(),
     val parent: String? = null,
+    /** Absolute, with links resolved. */
     val path: String,
+    /** More entries than are listed. */
+    val truncated: Boolean = false,
+    /** The library folder or inbox the folder is, or is inside. */
+    val within: PathMark? = null,
 )
 
 @Serializable
@@ -1481,20 +1488,6 @@ data class MotdView(
 )
 
 @Serializable
-data class Mounts(
-    /**
-     * Running in Docker, Podman or similar: the folders it sees are the
-     * container's, not the host's.
-     */
-    val container: Boolean = false,
-    /**
-     * Folders mounted into the container from outside, for picking a library
-     * folder. Empty outside a container.
-     */
-    val folders: List<String> = emptyList(),
-)
-
-@Serializable
 data class MovePlan(
     val applied: Boolean = false,
     val moves: List<PlannedMove> = emptyList(),
@@ -1801,6 +1794,38 @@ data class Parsed(
     val year: Long? = null,
 )
 
+/** One part of a path, for a breadcrumb: its name and the full path up to it. */
+@Serializable
+data class PathCrumb(
+    val name: String,
+    val path: String,
+)
+
+@Serializable
+data class PathEntry(
+    /** `folder` or `video`. */
+    val kind: String,
+    /** The library folder or inbox this is. */
+    val mark: PathMark? = null,
+    val name: String,
+    /** Absolute. */
+    val path: String,
+    /** Videos only. */
+    val size: Long? = null,
+)
+
+/** A library folder or an inbox. */
+@Serializable
+data class PathMark(
+    /** `library_folder` or `inbox`. */
+    val kind: String,
+    @SerialName("library_id") val libraryId: Long,
+    @SerialName("library_name") val libraryName: String,
+    val path: String,
+    /** A read-only library folder. */
+    @SerialName("read_only") val readOnly: Boolean = false,
+)
+
 @Serializable
 data class PathPiece(
     /** The template level this path component sits at; `file` for the file name. */
@@ -1864,6 +1889,23 @@ value class Phase(val value: String) {
     }
 }
 
+/** Somewhere to start browsing. */
+@Serializable
+data class Place(
+    val free: Long? = null,
+    /**
+     * `volume` (mounted into the container), `disk`, `home`, `root`,
+     * `library_folder` or `inbox`.
+     */
+    val kind: String,
+    /** What to call it: the folder's or disk's name, the library's. */
+    val name: String,
+    val path: String,
+    @SerialName("read_only") val readOnly: Boolean = false,
+    /** Bytes on its disk, and free, when known. */
+    val total: Long? = null,
+)
+
 @Serializable
 data class Placement(
     val note: String,
@@ -1883,6 +1925,16 @@ data class PlacementExample(
     val outcomes: List<PolicyPlacement> = emptyList(),
     @SerialName("root_path") val rootPath: String,
     @SerialName("series_title") val seriesTitle: String,
+)
+
+@Serializable
+data class Places(
+    /**
+     * Running in Docker, Podman or similar: the folders it sees are the
+     * container's, not the host's.
+     */
+    val container: Boolean = false,
+    val places: List<Place> = emptyList(),
 )
 
 @Serializable

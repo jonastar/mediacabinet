@@ -8,6 +8,7 @@ pub mod apple;
 pub mod arr;
 pub mod artwork;
 pub mod benchmark;
+pub mod browse;
 pub mod catalog;
 pub mod db;
 pub mod demo;

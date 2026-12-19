@@ -1965,16 +1965,25 @@
         "tags": [
           "libraries"
         ],
-        "summary": "Lists the subfolders of a server folder, for picking a root.",
+        "summary": "What's in a server folder, for picking a folder or video: its subfolders\n(and videos if asked), each library folder and inbox among them marked.",
         "operationId": "list_folders",
         "parameters": [
           {
             "name": "path",
             "in": "query",
-            "description": "Absolute path; defaults to `/`.",
+            "description": "Absolute path; defaults to the top (`/`).",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "videos",
+            "in": "query",
+            "description": "Also list the videos in it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -2000,19 +2009,19 @@
         }
       }
     },
-    "/api/folders/mounts": {
+    "/api/folders/places": {
       "get": {
         "tags": [
           "libraries"
         ],
-        "summary": "Whether the server runs in a container, and the folders mounted into it,\nfor picking a library folder.",
-        "operationId": "folder_mounts",
+        "summary": "Places to start browsing the server's files: the volumes mounted into the\ncontainer (or the disks, outside one), home, the top, and every library\nfolder and inbox, with the space left where it's known.",
+        "operationId": "folder_places",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Mounts"
+                  "$ref": "#/components/schemas/Places"
                 }
               }
             }
@@ -9109,15 +9118,24 @@
         "type": "object",
         "required": [
           "path",
-          "folders"
+          "crumbs",
+          "entries",
+          "truncated"
         ],
         "properties": {
-          "folders": {
+          "crumbs": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/PathCrumb"
             },
-            "description": "Subfolder names, hidden ones left out."
+            "description": "The path from the top, each part with its full path."
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathEntry"
+            },
+            "description": "Folders, then videos when asked for, by name. Hidden ones are left out."
           },
           "parent": {
             "type": [
@@ -9126,7 +9144,23 @@
             ]
           },
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "Absolute, with links resolved."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More entries than are listed."
+          },
+          "within": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PathMark",
+                "description": "The library folder or inbox the folder is, or is inside."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -11144,26 +11178,6 @@
           }
         }
       },
-      "Mounts": {
-        "type": "object",
-        "required": [
-          "container",
-          "folders"
-        ],
-        "properties": {
-          "container": {
-            "type": "boolean",
-            "description": "Running in Docker, Podman or similar: the folders it sees are the\ncontainer's, not the host's."
-          },
-          "folders": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Folders mounted into the container from outside, for picking a library\nfolder. Empty outside a container."
-          }
-        }
-      },
       "MovePlan": {
         "type": "object",
         "required": [
@@ -11969,6 +11983,93 @@
           }
         }
       },
+      "PathCrumb": {
+        "type": "object",
+        "description": "One part of a path, for a breadcrumb: its name and the full path up to it.",
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "PathEntry": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`folder` or `video`."
+          },
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PathMark",
+                "description": "The library folder or inbox this is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Videos only."
+          }
+        }
+      },
+      "PathMark": {
+        "type": "object",
+        "description": "A library folder or an inbox.",
+        "required": [
+          "kind",
+          "path",
+          "library_id",
+          "library_name",
+          "read_only"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`library_folder` or `inbox`."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "library_name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "read_only": {
+            "type": "boolean",
+            "description": "A read-only library folder."
+          }
+        }
+      },
       "PathPiece": {
         "type": "object",
         "required": [
@@ -12154,6 +12255,49 @@
           "matching"
         ]
       },
+      "Place": {
+        "type": "object",
+        "description": "Somewhere to start browsing.",
+        "required": [
+          "path",
+          "name",
+          "kind",
+          "read_only"
+        ],
+        "properties": {
+          "free": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`volume` (mounted into the container), `disk`, `home`, `root`,\n`library_folder` or `inbox`."
+          },
+          "name": {
+            "type": "string",
+            "description": "What to call it: the folder's or disk's name, the library's."
+          },
+          "path": {
+            "type": "string"
+          },
+          "read_only": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes on its disk, and free, when known.",
+            "minimum": 0
+          }
+        }
+      },
       "Placement": {
         "type": "object",
         "required": [
@@ -12210,6 +12354,25 @@
           },
           "series_title": {
             "type": "string"
+          }
+        }
+      },
+      "Places": {
+        "type": "object",
+        "required": [
+          "container",
+          "places"
+        ],
+        "properties": {
+          "container": {
+            "type": "boolean",
+            "description": "Running in Docker, Podman or similar: the folders it sees are the\ncontainer's, not the host's."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            }
           }
         }
       },

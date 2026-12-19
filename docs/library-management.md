@@ -53,16 +53,33 @@ Two ways in, both matching the file, placing it as described above and linking i
 
 ### The import tool (by hand)
 
-Pick a folder the server can read, outside every library folder (`POST /api/imports/list`). The page is laid out like the review queue: the videos on the left, and on the right what the selected one is, with the same panel the review queue uses for inbox files.
+Pick a folder the server can read, or a single video, outside every library folder, with the folder picker. Choosing it checks the folder straight away: there is no separate preview, the sheet below is the preview. (Sketches: the "Import and picker sketches" design canvas, "B1 simpler" for shows and "a folder of movies".)
 
-- **What it is:** each video is first matched against the series and movies already in the library, by title and episode numbers. For one that isn't, opening it searches the metadata provider (`POST /api/imports/identify`), so a listing of many files doesn't make many searches. Choosing a result adds the series or movie to the library (`POST /api/imports/add`), as a scan or the review queue would, and its episode is read from the name; if the name doesn't say, pick the episodes, several for a multi-episode file. A series or movie already in the library can also be picked from a list.
-- **Copy, hardlink or move.** The default is **copy**, so the original is never touched (an import's source is always outside the library's folders). Hardlink is offered when the files are on the same filesystem as a writable folder of the library ("no extra space; the download client keeps seeding"); elsewhere it falls back to a copy. Move is always available.
-- **Naming:** **Rename to the layout** (default) or **Keep original filenames**. Keeping names is today's `adaptive` behaviour: a file goes next to the existing files of its season if there are any, or into the series' folder made by the layout.
-- **Replacing:** a video for episodes or a movie that already have a file says so, and can replace it (the old file is deleted) or sit next to it as another version.
+**The sheet.** One row per file, grouped under the series or movie it belongs to. Nothing is collapsed; every file has its row.
 
-Then **Preview** runs each chosen file as a dry run and shows where it goes; **Import** does it, one file at a time (`POST /api/imports/file`).
+- **Group line:** the title and year; whether it's new (added from the metadata provider when the import runs) or already in the library; how many files; the folder it goes to (`/mnt/big/TV/Starfall Brigade (2019)/`, "new folder" when it doesn't exist yet); a checkbox that selects every file of the group; **Change show…** (or movie).
+- **Columns:** a checkbox, the file (its path below the chosen folder), **Type**, the episode (for a series), the episode's title, the size, and **Check**, which says what needs a look and is empty when nothing does. A movie folder has Quality in place of episode and title.
+- **Type:** Episode or Movie; Part 1, Part 2… for a movie split over files (`CD1`, `CD2`); Subtitle, with its language and "forced" when the name says so, placed right after the video it belongs to; Extra (trailer, featurette…); Sample. Type and episode are dropdowns, changed one row at a time.
+- **Groups that aren't a title:** **Not recognised** (pick a series or movie for its files) and **Left out** (samples and files that won't be imported; a row can be put back).
+- **Filters:** All, Needs a look, Ready.
+- **Selecting rows:** a bar above the sheet acts on the selected rows: **Move to show…** (or movie) and **Leave out**.
+- **Import:** imports the ready rows that are checked (**Import 26 ready files**). Rows that need a look stay in the sheet, so everything good can go in first. The transfer (copy, hard link, move) and naming are one line above the sheet ("Hard link into TV Shows · change").
+
+**What a file is.** Files are grouped by the title their path says (the file's name, or its folder's), so a season pack makes one group and one search. Each group is matched against the library first; one that isn't there is searched for at the metadata provider, and a confident result becomes the group's title, marked new. Its episodes and their titles come from the provider without adding anything: the series or movie is added to the library when the import runs, as a scan would. A group that isn't confident goes under Not recognised with the provider's closest results.
+
+**Changing a title.** **Change show…** on a group, or **Move to show…** on selected rows, opens a search of the library and the provider together, and says how episodes are found: from file names (S01E01) or in file order from a given episode. The rows' episodes are worked out again for the new title, except rows whose episode was set by hand. Changing one row's episode only changes that row.
+
+**Needs a look:** two files for the same episode (keep one, or both as versions); a file for an episode or movie that already has one (replace it: "Replaces your 720p file", or keep both); an episode the name doesn't say; a title the provider isn't sure of; a file that doesn't look finished; a file that can't be read.
+
+**Copy, hardlink or move.** The default is **copy**, so the original is never touched (an import's source is always outside the library's folders). Hardlink is offered when the files are on the same filesystem as a writable folder of the library ("no extra space; the download client keeps seeding"); elsewhere it falls back to a copy. Move is always available. **Naming:** **Rename to the layout** (default) or **Keep original filenames**, as today's `adaptive` behaviour.
 
 `POST /imports` keeps its current default of `hardlink` for API clients. The copy default above is chosen by the web UI, which always sends the mode.
+
+Later, the inbox's files that need a person get the same sheet, in the review queue.
+
+### Picking folders and files
+
+One picker, a dialog, used wherever a folder or file on the server is chosen: adding a library folder, choosing an inbox, the import tool. A field shows what was picked; **Browse…** opens the dialog at it. At the top of the dialog is the full path, which can be typed in, and an Up button. On the left are places to start from: in a container, the folders mounted into it (with a note that the paths are the container's, not the computer's); otherwise the disks, home and `/`; then every library folder and inbox. Disks and volumes show their free space. On the right are the folder's subfolders (and videos, with their size, where a file can be picked), with library folders and inboxes marked and a warning inside one. The footer says what will be chosen, with the full path, and **Choose this folder** (or video), which fills the field and goes on: checking the folder, saving the inbox, listing the videos. (`GET /api/folders?path=&videos=`, `GET /api/folders/places`.)
 
 ### The inbox (dropped files)
 

@@ -22,7 +22,7 @@ import { FileMatch } from '../review/FileMatch'
 import { matchOf, type Match } from '../review/match'
 import { Facts, PathLine, type Fact } from '../review/parts'
 import review from '../review/Review.module.css'
-import { FolderBrowser } from './FolderBrowser'
+import { PathPicker } from '../../components/PathPicker'
 import local from './ImportPage.module.css'
 import { count, withYear } from './roots'
 import { useLibraries } from './useLibraries'
@@ -500,12 +500,13 @@ export function ImportPage({ libraryId }: { libraryId: number }) {
         </div>
       )}
       <section aria-label="Folder" className={styles.panel}>
-        <FolderBrowser
+        <PathPicker
           id="import-path"
-          label="Folder on the server"
+          label="Folder or video on the server"
+          pick="video"
           value={path}
           placeholder="/downloads/complete"
-          action={busy ? 'Looking…' : 'Look at folder'}
+          action={busy ? 'Looking…' : 'List videos'}
           busy={busy}
           onChange={setPath}
           onSubmit={look}

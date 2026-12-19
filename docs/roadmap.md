@@ -250,7 +250,15 @@ Design: `docs/library-management.md`.
 - [x] Inbox transfer setting (hard link, copy or move), and what each import did; files dealt with are remembered, also when renamed in the inbox
 - [x] Inbox adds new series and movies the metadata provider is sure of (a library setting, on by default); what it can't place waits in the review queue
 - [x] Import tool laid out like the review queue, sharing its "what is this file" panel: provider results, search, adding a series or movie, several episodes, replace or keep both
-- [ ] One file and folder picker for library folders, inboxes and the import tool
+- [x] One file and folder picker for library folders, inboxes and the import tool: places (mounted volumes or disks, with free space), the full path as a breadcrumb, library folders and inboxes marked
+Import sheet and picker dialog, in this order (design: `docs/library-management.md`, "The import tool" and "Picking folders and files"):
+
+- [x] 1. The picker as a dialog, reusable wherever a server folder or file is chosen (adding a library folder, the inbox, the import tool)
+- [ ] 2. Import check returns groups: files grouped by the title their path says, one provider search per group, the group's destination folder, its episodes (from the provider for a new title, without adding it) and what needs a look; a new title is added when the import runs
+- [ ] 3. Import sheet in the web UI: a row per file under its group line, Type and episode dropdowns, select a whole group, filters (All, Needs a look, Ready), import the ready rows and keep the rest; replaces the Preview step
+- [ ] 4. Change show (or movie) for a group, Move to show for selected rows; episodes worked out again, except rows set by hand
+- [ ] 5. Subtitles, extras and movie parts as their own rows: found next to the videos, language and "forced" from the name, paired with their video
+- [ ] Later: inbox files that need a person shown in the import sheet, in the review queue
 
 ## Device players
 

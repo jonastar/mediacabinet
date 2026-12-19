@@ -53,6 +53,12 @@ export const FolderIcon = () => (
   </svg>
 )
 
+export const VideoFileIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <path d="M5 2.5h7l3.5 3.5v11.5H5zM12 2.5V6h3.5M8.5 9v5l4-2.5z" />
+  </svg>
+)
+
 export const InboxIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
     <path d="M2.5 11l2.5-7h10l2.5 7v5.5h-15zM2.5 11h4.5l1 2h4l1-2h4.5" />

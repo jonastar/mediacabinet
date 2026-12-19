@@ -1,14 +1,7 @@
 import { useState } from 'react'
-import {
-  api,
-  type FolderListing,
-  type FolderProposal,
-  type Library,
-  type LibraryKind,
-} from '../../api/client'
-import { useApi } from '../../api/useApi'
+import { api, type FolderProposal, type Library, type LibraryKind } from '../../api/client'
 import { LOCALE } from '../../core/locale'
-import { ServerFolders } from './FolderBrowser'
+import { PathPicker } from '../../components/PathPicker'
 import { FolderLayout } from './FolderLayout'
 import styles from './Libraries.module.css'
 
@@ -82,38 +75,6 @@ function Fit({ proposal, isFolders }: { proposal: FolderProposal; isFolders: boo
   )
 }
 
-/** In a container the paths are the container's: say so, and offer what's mounted. */
-function ContainerHelp({ onPick, current }: { onPick: (path: string) => void; current: string }) {
-  const mounts = useApi('folder-mounts', api.folderMounts)
-  if (!mounts.data?.container) {
-    return null
-  }
-  return (
-    <div className={styles.containerHelp} role="note">
-      <strong>Media Cabinet is running in a container</strong>
-      <span>
-        It sees the folders mounted into the container, not your computer’s. A folder that isn’t
-        listed here needs a line under <code>volumes:</code> in your compose file, then a restart.
-      </span>
-      {mounts.data.folders.length > 0 && (
-        <div className={styles.mounts} role="group" aria-label="Mounted folders">
-          {mounts.data.folders.map((folder) => (
-            <button
-              key={folder}
-              type="button"
-              className={styles.mount}
-              aria-pressed={current === folder}
-              onClick={() => onPick(folder)}
-            >
-              {folder}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /**
  * Adding a folder to a library: pick it, Check folder to see what's there and
  * how it's laid out, then Add folder, which adds and scans it. The same button
@@ -123,7 +84,6 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
   const kind = library.kind as LibraryKind
   const isFolders = kind === 'folders'
   const [path, setPath] = useState('')
-  const [browser, setBrowser] = useState<FolderListing | null>(null)
   const [proposal, setProposal] = useState<FolderProposal | null>(null)
   const [template, setTemplate] = useState({ value: '', valid: false })
   const [editLayout, setEditLayout] = useState(false)
@@ -138,15 +98,6 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
     setEditLayout(false)
   }
 
-  const browse = async (at: string) => {
-    setError(null)
-    try {
-      setBrowser(await api.folders(at || '/'))
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
-
   const check = async (at = path) => {
     setBusy(true)
     setError(null)
@@ -156,7 +107,6 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
       setProposal(p)
       setPath(p.path)
       setTemplate({ value: p.template, valid: true })
-      setBrowser(null)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -198,58 +148,24 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
       className={styles.addFolder}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
     >
-      <ContainerHelp
-        current={path}
-        onPick={(folder) => {
-          changePath(folder)
-          check(folder)
+      <PathPicker
+        id={`add-path-${library.id}`}
+        label={library.roots.length ? 'Another folder' : 'Folder on the server'}
+        value={path}
+        placeholder={
+          isFolders ? '/media/videos' : kind === 'movies' ? '/media/movies' : '/media/tv'
+        }
+        autoFocus
+        busy={busy}
+        onChange={changePath}
+        onSubmit={(at) => {
+          if (proposal && at === proposal.path) {
+            add()
+          } else {
+            check(at)
+          }
         }}
       />
-      <div className={styles.field}>
-        <label htmlFor={`add-path-${library.id}`}>
-          {library.roots.length ? 'Another folder' : 'Folder on the server'}
-        </label>
-        <div className={styles.row}>
-          <input
-            id={`add-path-${library.id}`}
-            className={styles.input}
-            value={path}
-            placeholder={
-              isFolders ? '/media/videos' : kind === 'movies' ? '/media/movies' : '/media/tv'
-            }
-            spellCheck={false}
-            autoFocus
-            onChange={(e) => changePath(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && path && !busy) {
-                if (proposal) {
-                  add()
-                } else {
-                  check()
-                }
-              }
-            }}
-          />
-          <button
-            type="button"
-            className={`${styles.button} ${styles.small}`}
-            onClick={() => (browser ? setBrowser(null) : browse(path))}
-          >
-            Browse…
-          </button>
-        </div>
-      </div>
-
-      {browser && (
-        <ServerFolders
-          listing={browser}
-          onOpen={browse}
-          onPick={(full) => {
-            changePath(full)
-            browse(full)
-          }}
-        />
-      )}
 
       {proposal && <Fit proposal={proposal} isFolders={isFolders} />}
 

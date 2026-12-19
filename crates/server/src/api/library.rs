@@ -3,12 +3,11 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use cabinet_core::browse::{self, BrowseError, FolderListing, Places};
 use cabinet_core::catalog::folders::{self, FolderPage};
 use cabinet_core::inbox::Inbox;
 use cabinet_core::layout::{self, LayoutExample, LibraryKind, Proposal, Template, TemplatePiece};
-use cabinet_core::library::{
-    self, FolderListing, Library, NewRoot, PlacementExample, Root, RootChanges,
-};
+use cabinet_core::library::{self, Library, NewRoot, PlacementExample, Root, RootChanges};
 use cabinet_core::metadata::refresh::RefreshProgress;
 use cabinet_core::organize;
 use cabinet_core::scan::{self, StoredProbe};
@@ -601,14 +600,27 @@ pub async fn check_template(
     }))
 }
 
-#[derive(Deserialize, IntoParams)]
-pub struct FoldersQuery {
-    /// Absolute path; defaults to `/`.
-    #[serde(default)]
-    path: String,
+impl From<BrowseError> for ApiError {
+    fn from(err: BrowseError) -> Self {
+        match err {
+            BrowseError::Invalid(m) => ApiError::BadRequest(m),
+            BrowseError::Db(e) => ApiError::Internal(e.to_string()),
+        }
+    }
 }
 
-/// Lists the subfolders of a server folder, for picking a root.
+#[derive(Deserialize, IntoParams)]
+pub struct FoldersQuery {
+    /// Absolute path; defaults to the top (`/`).
+    #[serde(default)]
+    path: String,
+    /// Also list the videos in it.
+    #[serde(default)]
+    videos: bool,
+}
+
+/// What's in a server folder, for picking a folder or video: its subfolders
+/// (and videos if asked), each library folder and inbox among them marked.
 #[utoipa::path(
     get,
     path = "/folders",
@@ -617,28 +629,25 @@ pub struct FoldersQuery {
     responses((status = 200, body = FolderListing), (status = 400, body = ErrorBody))
 )]
 pub async fn list_folders(
+    State(state): State<AppState>,
     Query(query): Query<FoldersQuery>,
 ) -> Result<Json<FolderListing>, ApiError> {
-    Ok(Json(library::list_folders(&query.path).await?))
+    Ok(Json(
+        browse::list(&state.db, &query.path, query.videos).await?,
+    ))
 }
 
-/// Whether the server runs in a container, and the folders mounted into it,
-/// for picking a library folder.
+/// Places to start browsing the server's files: the volumes mounted into the
+/// container (or the disks, outside one), home, the top, and every library
+/// folder and inbox, with the space left where it's known.
 #[utoipa::path(
     get,
-    path = "/folders/mounts",
+    path = "/folders/places",
     tag = "libraries",
-    responses((status = 200, body = cabinet_core::mounts::Mounts))
+    responses((status = 200, body = Places))
 )]
-pub async fn folder_mounts(State(state): State<AppState>) -> Json<cabinet_core::mounts::Mounts> {
-    let own = state.cache.clone();
-    let mounts = tokio::task::spawn_blocking(move || cabinet_core::mounts::detect(&own))
-        .await
-        .unwrap_or(cabinet_core::mounts::Mounts {
-            container: false,
-            folders: vec![],
-        });
-    Json(mounts)
+pub async fn folder_places(State(state): State<AppState>) -> Result<Json<Places>, ApiError> {
+    Ok(Json(browse::places(&state.db, state.cache.clone()).await?))
 }
 
 /// Where the next file for a series in this library would go, under each write policy.

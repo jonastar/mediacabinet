@@ -141,8 +141,8 @@ struct LibraryItem {
     year: Option<i64>,
 }
 
-/// The videos under `folder` that could be imported into `library_id`, each
-/// with a guess at what it is.
+/// The videos under `folder` (or the video it names) that could be imported
+/// into `library_id`, each with a guess at what it is.
 pub async fn list(
     pool: &SqlitePool,
     library_id: i64,
@@ -186,11 +186,32 @@ pub async fn list(
         .filter_map(|(_, path, _, _)| device(Path::new(path)))
         .collect();
 
-    let walk_dir = dir.clone();
-    let (found, unfinished, truncated) =
-        tokio::task::spawn_blocking(move || walk(&walk_dir, &skip))
-            .await
-            .map_err(|e| ImportsError::Invalid(e.to_string()))?;
+    // One video, or the videos in a folder; relative paths are below its folder.
+    let (dir, found, unfinished, truncated) = if dir.is_file() {
+        if !scan::is_video(&dir) {
+            return Err(ImportsError::Invalid(
+                "That isn't a video. Choose a video, or a folder of them.".into(),
+            ));
+        }
+        let meta = std::fs::metadata(&dir).map_err(|e| ImportsError::Invalid(e.to_string()))?;
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64);
+        let parent = dir
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| dir.clone());
+        (parent, vec![(dir, meta.len() as i64, mtime)], 0, false)
+    } else {
+        let walk_dir = dir.clone();
+        let (found, unfinished, truncated) =
+            tokio::task::spawn_blocking(move || walk(&walk_dir, &skip))
+                .await
+                .map_err(|e| ImportsError::Invalid(e.to_string()))?;
+        (dir, found, unfinished, truncated)
+    };
 
     let wanted_kind = if kind == "movies" {
         "movie"

@@ -127,6 +127,9 @@ pub struct ImportListing {
     pub unfinished: usize,
     /// More videos than are listed.
     pub truncated: bool,
+    /// The files by series or movie, with where each goes and what needs a
+    /// look (`import_plan::plan`).
+    pub groups: Vec<crate::import_plan::ImportGroup>,
 }
 
 /// At most this many videos are listed.
@@ -256,6 +259,7 @@ pub async fn list(
         files,
         unfinished,
         truncated,
+        groups: Vec::new(),
     })
 }
 
@@ -342,7 +346,7 @@ fn walk(dir: &Path, skip: &[PathBuf]) -> (Vec<(PathBuf, i64, i64)>, usize, bool)
 
 /// The name to judge a file by: its own, or its folder's when its own has no
 /// title (`Show S01/01.mkv`, `Movie (2020)/movie.mkv`).
-fn parsed_with_folder(relative_path: &str) -> (Parsed, Option<Parsed>) {
+pub(crate) fn parsed_with_folder(relative_path: &str) -> (Parsed, Option<Parsed>) {
     let mut parts = relative_path.rsplit('/');
     let name = parts.next().unwrap_or(relative_path);
     let folder = parts.next().map(parse);

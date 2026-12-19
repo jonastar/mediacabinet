@@ -930,6 +930,34 @@ data class ImportFile(
     val replace: Boolean? = null,
 )
 
+/** The files of one series or movie, or those whose title isn't known. */
+@Serializable
+data class ImportGroup(
+    /** For an unsure or unknown group: the provider's closest results, best first. */
+    val candidates: List<TitleCandidate> = emptyList(),
+    /** Absolute path of the folder its files go to; none while the title isn't known. */
+    val folder: String? = null,
+    @SerialName("folder_exists") val folderExists: Boolean = false,
+    /** In the library: the series or movie. */
+    @SerialName("item_id") val itemId: Long? = null,
+    /** `series` or `movie`. */
+    val kind: String,
+    /** Why the title isn't known, for an unsure or unknown group. */
+    val note: String? = null,
+    /** New: its ID at the metadata provider. */
+    @SerialName("provider_id") val providerId: String? = null,
+    val rows: List<ImportRow> = emptyList(),
+    /**
+     * `library` (in the library), `new` (the metadata provider is sure of it;
+     * added when the import runs), `unsure` (the provider has candidates but
+     * isn't sure), `unknown` (nothing found).
+     */
+    val status: String,
+    /** The title, or for an unknown group what the file names say. */
+    val title: String,
+    val year: Long? = null,
+)
+
 /** Which series episode(s) or movie a file probably is. */
 @Serializable
 data class ImportGuess(
@@ -950,9 +978,26 @@ data class ImportGuess(
     val year: Long? = null,
 )
 
+/** Why a file can't simply be imported. */
+@Serializable
+data class ImportIssue(
+    /**
+     * `waiting` (doesn't look finished), `unknown` (no title), `unsure` (the
+     * title isn't certain), `no_episode`, `duplicate` (another file is the
+     * same episode), `has_file` (the episode or movie has a file already).
+     */
+    val code: String,
+    val message: String,
+)
+
 @Serializable
 data class ImportListing(
     val files: List<ImportCandidate> = emptyList(),
+    /**
+     * The files by series or movie, with where each goes and what needs a
+     * look (`import_plan::plan`).
+     */
+    val groups: List<ImportGroup> = emptyList(),
     val path: String,
     /** More videos than are listed. */
     val truncated: Boolean = false,
@@ -1015,6 +1060,16 @@ data class ImportResult(
      * can't be made (another filesystem) is a copy.
      */
     val transfer: TransferMode,
+)
+
+@Serializable
+data class ImportRow(
+    /** For a series: the episodes it is; empty when the name doesn't say. */
+    val episodes: List<PlannedEpisode> = emptyList(),
+    /** The file: its index in the listing's `files`. */
+    val file: Long,
+    /** None when it's ready to import. */
+    val issue: ImportIssue? = null,
 )
 
 @Serializable
@@ -1935,6 +1990,18 @@ data class Places(
      */
     val container: Boolean = false,
     val places: List<Place> = emptyList(),
+)
+
+/**
+ * An episode a file is: one in the library (with its item), or one the
+ * metadata provider lists for a series that isn't added yet.
+ */
+@Serializable
+data class PlannedEpisode(
+    val id: Long? = null,
+    /** `S01E02`. */
+    val label: String,
+    val title: String,
 )
 
 @Serializable
@@ -3075,7 +3142,6 @@ data class TitleCandidate(
     /** 0–1. */
     val confidence: Double,
     val overview: String? = null,
-    /** The provider's ID. */
     @SerialName("provider_id") val providerId: String,
     val reason: String,
     /** With the year, if the provider has one. */

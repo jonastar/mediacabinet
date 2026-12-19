@@ -2373,7 +2373,7 @@
         "tags": [
           "libraries"
         ],
-        "summary": "The videos in a folder that could be imported into a library, each with a\nguess at which series episode or movie of the library it is, and whether it\nlooks finished downloading.",
+        "summary": "The videos in a folder that could be imported into a library, each with a\nguess at which series episode or movie of the library it is, and whether it\nlooks finished downloading; and the same files grouped by series or movie,\nwith where each group goes and what needs a look. A title that isn't in the\nlibrary is looked up at the metadata provider, once per title; nothing is\nadded to the library.",
         "operationId": "list_imports",
         "requestBody": {
           "content": {
@@ -9682,6 +9682,84 @@
           }
         }
       },
+      "ImportGroup": {
+        "type": "object",
+        "description": "The files of one series or movie, or those whose title isn't known.",
+        "required": [
+          "status",
+          "kind",
+          "title",
+          "folder_exists",
+          "candidates",
+          "rows"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TitleCandidate"
+            },
+            "description": "For an unsure or unknown group: the provider's closest results, best first."
+          },
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absolute path of the folder its files go to; none while the title isn't known."
+          },
+          "folder_exists": {
+            "type": "boolean"
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In the library: the series or movie."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`series` or `movie`."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the title isn't known, for an unsure or unknown group."
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New: its ID at the metadata provider."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportRow"
+            }
+          },
+          "status": {
+            "type": "string",
+            "description": "`library` (in the library), `new` (the metadata provider is sure of it;\nadded when the import runs), `unsure` (the provider has candidates but\nisn't sure), `unknown` (nothing found)."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title, or for an unknown group what the file names say."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "ImportGuess": {
         "type": "object",
         "description": "Which series episode(s) or movie a file probably is.",
@@ -9731,13 +9809,31 @@
           }
         }
       },
+      "ImportIssue": {
+        "type": "object",
+        "description": "Why a file can't simply be imported.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "`waiting` (doesn't look finished), `unknown` (no title), `unsure` (the\ntitle isn't certain), `no_episode`, `duplicate` (another file is the\nsame episode), `has_file` (the episode or movie has a file already)."
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ImportListing": {
         "type": "object",
         "required": [
           "path",
           "files",
           "unfinished",
-          "truncated"
+          "truncated",
+          "groups"
         ],
         "properties": {
           "files": {
@@ -9745,6 +9841,13 @@
             "items": {
               "$ref": "#/components/schemas/ImportCandidate"
             }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportGroup"
+            },
+            "description": "The files by series or movie, with where each goes and what needs a\nlook (`import_plan::plan`)."
           },
           "path": {
             "type": "string"
@@ -9910,6 +10013,38 @@
           "transfer": {
             "$ref": "#/components/schemas/TransferMode",
             "description": "What was done to the file, or would be in a dry run: a hard link that\ncan't be made (another filesystem) is a copy."
+          }
+        }
+      },
+      "ImportRow": {
+        "type": "object",
+        "required": [
+          "file",
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedEpisode"
+            },
+            "description": "For a series: the episodes it is; empty when the name doesn't say."
+          },
+          "file": {
+            "type": "integer",
+            "description": "The file: its index in the listing's `files`.",
+            "minimum": 0
+          },
+          "issue": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImportIssue",
+                "description": "None when it's ready to import."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -12373,6 +12508,30 @@
             "items": {
               "$ref": "#/components/schemas/Place"
             }
+          }
+        }
+      },
+      "PlannedEpisode": {
+        "type": "object",
+        "description": "An episode a file is: one in the library (with its item), or one the\nmetadata provider lists for a series that isn't added yet.",
+        "required": [
+          "label",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "label": {
+            "type": "string",
+            "description": "`S01E02`."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -15573,8 +15732,7 @@
             ]
           },
           "provider_id": {
-            "type": "string",
-            "description": "The provider's ID."
+            "type": "string"
           },
           "reason": {
             "type": "string"

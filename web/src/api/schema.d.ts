@@ -955,7 +955,10 @@ export interface paths {
         /**
          * The videos in a folder that could be imported into a library, each with a
          *     guess at which series episode or movie of the library it is, and whether it
-         *     looks finished downloading.
+         *     looks finished downloading; and the same files grouped by series or movie,
+         *     with where each group goes and what needs a look. A title that isn't in the
+         *     library is looked up at the metadata provider, once per title; nothing is
+         *     added to the library.
          */
         post: operations["list_imports"];
         delete?: never;
@@ -3452,6 +3455,36 @@ export interface components {
             /** @description Remove the items' existing files (an upgrade). Off by default. */
             replace?: boolean;
         };
+        /** @description The files of one series or movie, or those whose title isn't known. */
+        ImportGroup: {
+            /** @description For an unsure or unknown group: the provider's closest results, best first. */
+            candidates: components["schemas"]["TitleCandidate"][];
+            /** @description Absolute path of the folder its files go to; none while the title isn't known. */
+            folder?: string | null;
+            folder_exists: boolean;
+            /**
+             * Format: int64
+             * @description In the library: the series or movie.
+             */
+            item_id?: number | null;
+            /** @description `series` or `movie`. */
+            kind: string;
+            /** @description Why the title isn't known, for an unsure or unknown group. */
+            note?: string | null;
+            /** @description New: its ID at the metadata provider. */
+            provider_id?: string | null;
+            rows: components["schemas"]["ImportRow"][];
+            /**
+             * @description `library` (in the library), `new` (the metadata provider is sure of it;
+             *     added when the import runs), `unsure` (the provider has candidates but
+             *     isn't sure), `unknown` (nothing found).
+             */
+            status: string;
+            /** @description The title, or for an unknown group what the file names say. */
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
         /** @description Which series episode(s) or movie a file probably is. */
         ImportGuess: {
             /**
@@ -3477,8 +3510,23 @@ export interface components {
             /** Format: int64 */
             year?: number | null;
         };
+        /** @description Why a file can't simply be imported. */
+        ImportIssue: {
+            /**
+             * @description `waiting` (doesn't look finished), `unknown` (no title), `unsure` (the
+             *     title isn't certain), `no_episode`, `duplicate` (another file is the
+             *     same episode), `has_file` (the episode or movie has a file already).
+             */
+            code: string;
+            message: string;
+        };
         ImportListing: {
             files: components["schemas"]["ImportCandidate"][];
+            /**
+             * @description The files by series or movie, with where each goes and what needs a
+             *     look (`import_plan::plan`).
+             */
+            groups: components["schemas"]["ImportGroup"][];
             path: string;
             /** @description More videos than are listed. */
             truncated: boolean;
@@ -3537,6 +3585,13 @@ export interface components {
              *     can't be made (another filesystem) is a copy.
              */
             transfer: components["schemas"]["TransferMode"];
+        };
+        ImportRow: {
+            /** @description For a series: the episodes it is; empty when the name doesn't say. */
+            episodes: components["schemas"]["PlannedEpisode"][];
+            /** @description The file: its index in the listing's `files`. */
+            file: number;
+            issue?: components["schemas"]["ImportIssue"] | null;
         };
         ImportWaiting: {
             /** @description The episodes of one series (several for a multi-episode file), or a movie. */
@@ -4313,6 +4368,17 @@ export interface components {
              */
             container: boolean;
             places: components["schemas"]["Place"][];
+        };
+        /**
+         * @description An episode a file is: one in the library (with its item), or one the
+         *     metadata provider lists for a series that isn't added yet.
+         */
+        PlannedEpisode: {
+            /** Format: int64 */
+            id?: number | null;
+            /** @description `S01E02`. */
+            label: string;
+            title: string;
         };
         PlannedMove: {
             /** Format: int64 */
@@ -5400,7 +5466,6 @@ export interface components {
              */
             confidence: number;
             overview?: string | null;
-            /** @description The provider's ID. */
             provider_id: string;
             reason: string;
             /** @description With the year, if the provider has one. */

@@ -4,10 +4,10 @@ use std::path::PathBuf;
 
 use axum::Json;
 use axum::extract::{Path, State};
+use cabinet_core::import_plan::{self, TitleCandidate};
 use cabinet_core::imports::{self, ImportGuess, ImportListing, ImportsError};
 use cabinet_core::layout::LibraryKind;
 use cabinet_core::matcher::{add_title, episodes, identify_title, load_index};
-use cabinet_core::metadata::{PageKind, page_url};
 use cabinet_core::organize::{
     self, FolderRename, ImportOptions, ImportResult, MovePlan, Naming, OrganizeApplied,
     OrganizeError, OrganizePreview, OrganizeScope, PlannedMove, TransferMode,
@@ -15,7 +15,7 @@ use cabinet_core::organize::{
 use cabinet_core::parse::parse;
 use cabinet_core::refs::{self, ItemRef, Position};
 use cabinet_core::tasks::Trigger;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::ApiError;
@@ -54,7 +54,10 @@ pub struct ListImports {
 
 /// The videos in a folder that could be imported into a library, each with a
 /// guess at which series episode or movie of the library it is, and whether it
-/// looks finished downloading.
+/// looks finished downloading; and the same files grouped by series or movie,
+/// with where each group goes and what needs a look. A title that isn't in the
+/// library is looked up at the metadata provider, once per title; nothing is
+/// added to the library.
 #[utoipa::path(
     post,
     path = "/imports/list",
@@ -66,9 +69,17 @@ pub async fn list_imports(
     State(state): State<AppState>,
     Json(body): Json<ListImports>,
 ) -> Result<Json<ImportListing>, ApiError> {
-    Ok(Json(
-        imports::list(&state.db, body.library_id, &body.path, state.import_settle).await?,
-    ))
+    let mut listing =
+        imports::list(&state.db, body.library_id, &body.path, state.import_settle).await?;
+    listing.groups = import_plan::plan(
+        &state.db,
+        &state.provider,
+        state.match_settings.accept,
+        body.library_id,
+        &listing,
+    )
+    .await?;
+    Ok(Json(listing))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -392,21 +403,6 @@ pub struct IdentifyImport {
     relative_path: String,
 }
 
-/// A series or movie at the metadata provider a file might be.
-#[derive(Serialize, ToSchema)]
-pub struct TitleCandidate {
-    /// The provider's ID.
-    provider_id: String,
-    /// With the year, if the provider has one.
-    title: String,
-    /// 0–1.
-    confidence: f64,
-    reason: String,
-    overview: Option<String>,
-    /// Its page at the provider.
-    url: Option<String>,
-}
-
 /// Searches the metadata provider for a file to import that nothing in the
 /// library matched, by its name and its folder's: the closest results, best first.
 #[utoipa::path(
@@ -428,24 +424,11 @@ pub async fn identify_import(
     let kind = import_kind(&state, body.library_id).await?;
     let hints = imports::hints(&body.relative_path);
     let found = identify_title(&state.provider, kind, &hints).await?;
-    let page = if kind == LibraryKind::Movies {
-        PageKind::Movie
-    } else {
-        PageKind::Series
-    };
-    let provider = state.provider.name();
     Ok(Json(
         found
             .into_iter()
             .take(5)
-            .map(|c| TitleCandidate {
-                url: page_url(provider, &c.id, page),
-                provider_id: c.id,
-                title: c.title,
-                confidence: c.confidence,
-                reason: c.reason,
-                overview: c.overview,
-            })
+            .map(|c| TitleCandidate::new(&state.provider, kind, c))
             .collect(),
     ))
 }

@@ -375,6 +375,105 @@ async fn series_folder_preview(
     }
 }
 
+/// The folder an import puts a series' or movie's files in, as an absolute
+/// path, without storing anything: the series' folder on its primary root if
+/// that's writable, the folder of a movie's file on a writable root, or the
+/// folder the layout makes on the library's root for new items.
+pub async fn item_destination(pool: &SqlitePool, item: i64) -> Result<String, OrganizeError> {
+    let (kind, library): (String, Option<i64>) =
+        sqlx::query_as("SELECT kind, library_id FROM item WHERE id = ?")
+            .bind(item)
+            .fetch_optional(pool)
+            .await?
+            .ok_or(OrganizeError::NotFound)?;
+    let Some(library) = library else {
+        return invalid("It isn't in a library.");
+    };
+    if kind == "movie" {
+        let existing: Option<(String, String)> = sqlx::query_as(
+            "SELECT r.path, f.relative_path FROM file_link l JOIN media_file f ON f.id = l.file_id
+             JOIN library_root r ON r.id = f.root_id
+             WHERE l.item_id = ? AND f.status = 'present' AND NOT r.read_only LIMIT 1",
+        )
+        .bind(item)
+        .fetch_optional(pool)
+        .await?;
+        if let Some((root, relative)) = existing {
+            let folder = relative.rsplit_once('/').map_or("", |(d, _)| d);
+            return Ok(join_path(&root, folder));
+        }
+        let root = import_target(pool, library).await?;
+        let template = root.template()?;
+        let values = with_letter(values(pool, item).await?);
+        let folder = template
+            .render_segments(0..template.item_index + 1, &values)
+            .map_err(|e| OrganizeError::Invalid(e.0))?
+            .join("/");
+        return Ok(join_path(&root.path, &folder));
+    }
+    let primary: Option<i64> = sqlx::query_scalar(
+        "SELECT s.root_id FROM series_location s JOIN library_root r ON r.id = s.root_id
+         WHERE s.series_item_id = ? AND NOT r.read_only ORDER BY s.is_primary DESC LIMIT 1",
+    )
+    .bind(item)
+    .fetch_optional(pool)
+    .await?;
+    let root = match primary {
+        Some(id) => root(pool, id).await?,
+        None => import_target(pool, library).await?,
+    };
+    let folder = series_folder_preview(pool, item, &root).await?;
+    Ok(join_path(&root.path, &folder))
+}
+
+/// The folder the layout would make for a series or movie that isn't in the
+/// library yet, on the library's root for new items, as an absolute path.
+pub async fn new_title_destination(
+    pool: &SqlitePool,
+    library: i64,
+    kind: LibraryKind,
+    title: &str,
+    year: Option<i64>,
+    genre: Option<&str>,
+) -> Result<String, OrganizeError> {
+    let root = import_target(pool, library).await?;
+    let template = root.template()?;
+    let mut values = HashMap::new();
+    values.insert(kind.item_token(), title.to_string());
+    if let Some(year) = year {
+        values.insert("year", year.to_string());
+    }
+    if let Some(genre) = genre {
+        values.insert("genre", genre.to_string());
+    }
+    let folder = template
+        .render_segments(0..template.item_index + 1, &with_letter(values))
+        .map_err(|e| OrganizeError::Invalid(e.0))?
+        .join("/");
+    Ok(join_path(&root.path, &folder))
+}
+
+/// `{letter}`, from the series' or movie's name, as placing a file adds it.
+fn with_letter(mut values: HashMap<&'static str, String>) -> HashMap<&'static str, String> {
+    let first = values
+        .get("series")
+        .or_else(|| values.get("movie"))
+        .and_then(|name| name.chars().find(|c| c.is_alphanumeric()));
+    if let Some(first) = first {
+        values
+            .entry("letter")
+            .or_insert_with(|| first.to_uppercase().to_string());
+    }
+    values
+}
+
+fn join_path(root: &str, relative: &str) -> String {
+    if relative.is_empty() {
+        return root.to_string();
+    }
+    format!("{}/{relative}", root.trim_end_matches(['/', '\\']))
+}
+
 // ── Import ─────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

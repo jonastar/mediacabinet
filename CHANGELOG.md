@@ -11,6 +11,7 @@ Details belong in the commit, docs or API reference.
 ## 2026.3.0 (unreleased)
 
 - One folder picker, a dialog, for library folders, inboxes and the import tool: the full path, which can be typed in, places to start from (the volumes mounted into a container, or the disks, with free space), library folders and inboxes marked; the import tool can take a single video.
+- API: `POST /imports/list` also returns `groups`: the files by series or movie (`library`, `new`, `unsure` or `unknown`), each with its destination folder, its episodes (from the metadata provider for a title that isn't added yet) and per file what needs a look; nothing is added to the library.
 - API: `GET /folders` lists `entries` (folders, and videos with `videos=true`) with `crumbs`, marks and `within`; `GET /folders/places` replaces `/folders/mounts`; `POST /imports/list` takes a video as well as a folder.
 - A library's inbox can hard link (the default), copy or move files, and lists what it imported and how; it adds series and movies that aren't in the library yet when the metadata provider is sure of them (a setting), and what it can't place waits in the review queue instead of on the library's page.
 - The import tool is laid out like the review queue: select a video to see what it is, look it up at the metadata provider and add the series or movie, choose several episodes, and replace an existing file or keep both.

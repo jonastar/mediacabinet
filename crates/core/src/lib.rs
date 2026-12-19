@@ -17,6 +17,7 @@ pub mod flags;
 pub mod guesses;
 pub mod guests;
 pub mod hls;
+pub mod import_plan;
 pub mod imports;
 pub mod inbox;
 pub mod index;

@@ -937,3 +937,133 @@ async fn the_inbox_copies_adds_new_series_and_sends_the_rest_to_review() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn an_import_folder_is_grouped_by_title_without_adding_anything() {
+    use cabinet_core::{import_plan, imports};
+
+    let lib = Lib::new().await;
+    let library: i64 = sqlx::query_scalar("SELECT library_id FROM library_root WHERE id = ?")
+        .bind(lib.adaptive)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    for name in [
+        "Night.Harbor.S01E01.mkv",
+        "Night.Harbor.S01E02.mkv",
+        "Night.Harbor.S01E02.PROPER.mkv",
+        "Glass.Orchard.S01E03.mkv",
+        "Glass Orchard S01/Glass.Orchard.S01E04.mkv",
+        "Glass.Orchard.mkv",
+        "xyzzy.S01E01.mkv",
+    ] {
+        lib.download(name);
+    }
+    let provider = Provider::Fake(Arc::new(
+        Catalog::from_json(include_str!("data/catalog.json")).unwrap(),
+    ));
+    let items_before: i64 = sqlx::query_scalar("SELECT count(*) FROM item")
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    let downloads = lib.path("downloads");
+    let listing = imports::list(&lib.pool, library, downloads.to_str().unwrap(), 0)
+        .await
+        .unwrap();
+    let groups = import_plan::plan(&lib.pool, &provider, 0.85, library, &listing)
+        .await
+        .unwrap();
+    let name = |i: usize| listing.files[i].relative_path.clone();
+    let summary: Vec<(String, String, usize)> = groups
+        .iter()
+        .map(|g| (g.status.clone(), g.title.clone(), g.rows.len()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("new".into(), "Glass Orchard".into(), 3),
+            ("library".into(), "Night Harbor".into(), 3),
+            ("unknown".into(), "xyzzy".into(), 1),
+        ]
+    );
+
+    // A new series: its episodes come from the provider, its folder from the layout.
+    let glass = &groups[0];
+    assert_eq!(glass.provider_id.as_deref(), Some("99001"));
+    let adaptive = lib.path("adaptive");
+    assert_eq!(
+        glass.folder.as_deref(),
+        Some(adaptive.join("Glass Orchard").to_str().unwrap())
+    );
+    assert!(!glass.folder_exists);
+    let rows: Vec<(String, Vec<String>, Option<String>)> = glass
+        .rows
+        .iter()
+        .map(|r| {
+            (
+                name(r.file),
+                r.episodes
+                    .iter()
+                    .map(|e| format!("{} {}", e.label, e.title))
+                    .collect(),
+                r.issue.as_ref().map(|i| i.code.clone()),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "Glass Orchard S01/Glass.Orchard.S01E04.mkv".into(),
+                vec!["S01E04 Episode 4".to_string()],
+                None
+            ),
+            (
+                "Glass.Orchard.S01E03.mkv".into(),
+                vec!["S01E03 Grafting".to_string()],
+                None
+            ),
+            (
+                "Glass.Orchard.mkv".into(),
+                vec![],
+                Some("no_episode".into())
+            ),
+        ]
+    );
+
+    // In the library: its episodes by ID; two files of one episode both need a look.
+    let harbor = &groups[1];
+    assert_eq!(harbor.item_id, Some(lib.series));
+    let issues: Vec<(String, Option<String>)> = harbor
+        .rows
+        .iter()
+        .map(|r| (name(r.file), r.issue.as_ref().map(|i| i.code.clone())))
+        .collect();
+    assert_eq!(
+        issues,
+        [
+            ("Night.Harbor.S01E01.mkv".into(), None),
+            (
+                "Night.Harbor.S01E02.PROPER.mkv".into(),
+                Some("duplicate".into())
+            ),
+            ("Night.Harbor.S01E02.mkv".into(), Some("duplicate".into())),
+        ]
+    );
+    assert!(harbor.rows[0].episodes[0].id.is_some());
+    assert_eq!(
+        harbor.rows[1].issue.as_ref().unwrap().message,
+        "Same episode as Night.Harbor.S01E02.mkv"
+    );
+
+    // Not found: no folder, and every row needs a title.
+    let unknown = &groups[2];
+    assert!(unknown.folder.is_none());
+    assert_eq!(unknown.rows[0].issue.as_ref().unwrap().code, "unknown");
+
+    let items_after: i64 = sqlx::query_scalar("SELECT count(*) FROM item")
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    assert_eq!(items_before, items_after, "nothing is added to the library");
+}

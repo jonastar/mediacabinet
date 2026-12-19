@@ -59,7 +59,7 @@ Pick a folder the server can read, or a single video, outside every library fold
 
 - **Group line:** the title and year; whether it's new (added from the metadata provider when the import runs) or already in the library; how many files; the folder it goes to (`/mnt/big/TV/Starfall Brigade (2019)/`, "new folder" when it doesn't exist yet); a checkbox that selects every file of the group; **Change show…** (or movie).
 - **Columns:** a checkbox, the file (its path below the chosen folder), **Type**, the episode (for a series), the episode's title, the size, and **Check**, which says what needs a look and is empty when nothing does. A movie folder has Quality in place of episode and title.
-- **Type:** Episode or Movie; Part 1, Part 2… for a movie split over files (`CD1`, `CD2`); Subtitle, with its language and "forced" when the name says so, placed right after the video it belongs to; Extra (trailer, featurette…); Sample. Type and episode are dropdowns, changed one row at a time.
+- **Type:** Episode or Movie (until the types below come, it's plain text); Part 1, Part 2… for a movie split over files (`CD1`, `CD2`); Subtitle, with its language and "forced" when the name says so, placed right after the video it belongs to; Extra (trailer, featurette…); Sample. Type and episode are dropdowns, changed one row at a time.
 - **Groups that aren't a title:** **Not recognised** (pick a series or movie for its files) and **Left out** (samples and files that won't be imported; a row can be put back).
 - **Filters:** All, Needs a look, Ready.
 - **Selecting rows:** a bar above the sheet acts on the selected rows: **Move to show…** (or movie) and **Leave out**.

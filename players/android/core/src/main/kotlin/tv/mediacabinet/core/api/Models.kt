@@ -935,6 +935,11 @@ data class ImportFile(
 data class ImportGroup(
     /** For an unsure or unknown group: the provider's closest results, best first. */
     val candidates: List<TitleCandidate> = emptyList(),
+    /**
+     * A series' episodes, to choose from: the library's (with their items) or
+     * the provider's for a new series. Empty for a movie.
+     */
+    val episodes: List<PlannedEpisode> = emptyList(),
     /** Absolute path of the folder its files go to; none while the title isn't known. */
     val folder: String? = null,
     @SerialName("folder_exists") val folderExists: Boolean = false,

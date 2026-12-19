@@ -1,79 +1,40 @@
 import { useState } from 'react'
 import {
   api,
-  type ImportCandidate,
+  type ImportGroup,
   type ImportListing,
   type ImportResult,
   type Library,
   type Naming,
+  type PlannedEpisode,
   type TransferMode,
 } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { Link } from '../../components/Link'
+import { PathPicker } from '../../components/PathPicker'
 import { Failed, Loading } from '../../components/Status'
 import { bytes } from '../../core/labels'
-import { LOCALE } from '../../core/locale'
 import { useQueryParam } from '../../lib/router'
 import { ManageFrame } from '../manage/ui'
-import ui from '../manage/ui.module.css'
 import { NotFoundPage } from '../NotFoundPage'
-import { lastPart } from '../review/entries'
-import { FileMatch } from '../review/FileMatch'
-import { matchOf, type Match } from '../review/match'
-import { Facts, PathLine, type Fact } from '../review/parts'
-import review from '../review/Review.module.css'
-import { PathPicker } from '../../components/PathPicker'
-import local from './ImportPage.module.css'
+import sheet from './ImportPage.module.css'
 import { count, withYear } from './roots'
 import { useLibraries } from './useLibraries'
 import styles from './Libraries.module.css'
-import own from './OrganizePage.module.css'
 
-/** One file's state on the page. */
-interface Row {
-  file: ImportCandidate
-  chosen: boolean
-  match: Match | null
-  /** The series it's known to be, when the name doesn't say which episode. */
-  series: { id: number; title: string } | null
-  /** Remove the items' existing files instead of keeping both. */
-  replace: boolean
-  /** What a dry run or the import said. */
-  result?: ImportResult
-  done?: boolean
-  error?: string
-}
-
-const MODES: { mode: TransferMode; label: string; note: string }[] = [
-  {
-    mode: 'copy',
-    label: 'Copy',
-    note: 'Needs space for a second copy.',
-  },
+const MODES: { mode: TransferMode; label: string; verb: string; note: string }[] = [
+  { mode: 'copy', label: 'Copy', verb: 'Copy', note: 'Needs space for a second copy.' },
   {
     mode: 'hardlink',
     label: 'Hard link',
+    verb: 'Hard link',
     note: 'No extra space, and a download client keeps seeding. Only on the same disk; elsewhere it copies.',
   },
-  {
-    mode: 'move',
-    label: 'Move',
-    note: 'A download client loses it.',
-  },
+  { mode: 'move', label: 'Move', verb: 'Move', note: 'A download client loses it.' },
 ]
 
-/** What was done to a file, or would be. */
-const DONE: Record<TransferMode, [string, string]> = {
-  hardlink: ['Hard linked', 'Will be hard linked'],
-  copy: ['Copied', 'Will be copied'],
-  move: ['Moved', 'Will be moved'],
-}
-
 const NAMINGS: { naming: Naming; label: string; note?: string }[] = [
-  {
-    naming: 'layout',
-    label: 'Rename to the layout',
-  },
+  { naming: 'layout', label: 'Rename to the layout' },
   {
     naming: 'keep',
     label: 'Keep original names',
@@ -81,251 +42,265 @@ const NAMINGS: { naming: Naming; label: string; note?: string }[] = [
   },
 ]
 
-/** How a row reads in the list. */
-function status(row: Row): { text: string; tone?: 'muted' | 'warn' | 'ok' } {
-  if (row.done) {
-    return { text: `✓ ${row.match?.label ?? 'Imported'}`, tone: 'ok' }
-  }
-  if (row.error) {
-    return { text: row.error, tone: 'warn' }
-  }
-  if (!row.match) {
-    return row.series
-      ? { text: `${row.series.title}: which episode?`, tone: 'warn' }
-      : { text: 'Not recognised: choose what it is', tone: 'warn' }
-  }
-  if (row.file.waiting) {
-    return { text: `Not finished yet? ${row.match.label}`, tone: 'warn' }
-  }
-  if (row.replace) {
-    return { text: `${row.match.label} · replaces its file` }
-  }
-  return row.match.hasFile
-    ? { text: `${row.match.label} · already has a file`, tone: 'warn' }
-    : { text: row.match.label }
+const STATUS: Record<string, { text: string; tone: string }> = {
+  library: { text: 'In the library', tone: 'neutral' },
+  new: { text: 'New · added when imported', tone: 'new' },
+  unsure: { text: 'Not sure', tone: 'warn' },
+  unknown: { text: 'Not recognised', tone: 'warn' },
 }
 
-/** The selected file: what it is, and where it goes. */
-function FileDetail({
+type Filter = 'all' | 'look' | 'ready'
+type Replace = 'replace' | 'keep' | null
+
+/** One file's state on the sheet. */
+interface Row {
+  file: number
+  group: number
+  chosen: boolean
+  episodes: PlannedEpisode[]
+  /** What the check said, before anything was changed here. */
+  issue: { code: string; message: string } | null
+  /** For a file whose episode or movie has one already. */
+  replace: Replace
+  result?: ImportResult
+  error?: string
+}
+
+interface Problem {
+  code: string
+  message: string
+}
+
+/** What a row still needs, now: the check's issue, less what's been decided on the sheet. */
+function problem(
+  row: Row,
+  rows: Row[],
+  groups: ImportGroup[],
+  name: (i: number) => string,
+): Problem | null {
+  if (row.result) {
+    return null
+  }
+  const group = groups[row.group]
+  const issue = row.issue
+  if (group.status === 'unknown' || group.status === 'unsure') {
+    return issue
+  }
+  if (issue?.code === 'waiting' && !row.chosen) {
+    return issue
+  }
+  if (group.kind === 'series' && row.episodes.length === 0) {
+    return { code: 'no_episode', message: 'Which episode? Choose it' }
+  }
+  if (row.chosen) {
+    const labels = row.episodes.map((e) => e.label)
+    const other = rows.find(
+      (r) =>
+        r !== row &&
+        r.group === row.group &&
+        r.chosen &&
+        !r.result &&
+        r.episodes.some((e) => labels.includes(e.label)),
+    )
+    if (other) {
+      return {
+        code: 'duplicate',
+        message: `Same episode as ${name(other.file)}: untick one`,
+      }
+    }
+  }
+  if (issue?.code === 'has_file' && row.replace == null) {
+    return issue
+  }
+  return null
+}
+
+const lastPart = (p: string) => p.split('/').pop() ?? p
+
+/** `S01E02` from an episode's number, as the check writes it. */
+function labelOf(n: { style: string; season?: number | null; number?: number | null }) {
+  if (n.number == null) {
+    return null
+  }
+  const pad = (x: number) => String(x).padStart(2, '0')
+  return n.style === 'season' && n.season != null
+    ? `S${pad(n.season)}E${pad(n.number)}`
+    : `E${pad(n.number)}`
+}
+
+function EpisodeCell({
   row,
-  library,
+  group,
   disabled,
-  onChange,
-  onMatched,
+  onPick,
 }: {
   row: Row
-  library: Library
+  group: ImportGroup
   disabled: boolean
-  onChange: (change: Partial<Row>) => void
-  /** A match was chosen: on to the next file that needs one. */
-  onMatched: () => void
+  onPick: (episodes: PlannedEpisode[]) => void
 }) {
-  const [changing, setChanging] = useState(row.match == null)
-  const f = row.file
-  const facts: Fact[] = [
-    { k: 'Title', v: f.hints.title || '—', src: 'from the name' },
-    {
-      k: 'Year hint',
-      v: f.hints.year ? String(f.hints.year) : 'none',
-      src: f.hints.year ? 'from the name' : '',
-    },
-    { k: 'Size', v: bytes(f.size), src: '' },
-    {
-      k: 'Disk',
-      v: f.same_disk ? 'Same as the library' : 'Another than the library',
-      src: f.same_disk ? 'a hard link works' : 'a hard link copies',
-    },
-  ]
-  const r = row.result
+  const current = row.episodes.map((e) => e.label).join('+')
+  const several = row.episodes.length > 1
   return (
-    <section aria-labelledby="import-detail" className={review.detail}>
-      <div className={review.detailHead}>
-        <h2 id="import-detail" className={review.label}>
-          File
-        </h2>
-        <PathLine
-          pieces={f.relative_path.split('/').map((text, i, all) => ({
-            text,
-            role: i === all.length - 1 ? 'file' : 'below',
-          }))}
-        />
-      </div>
-      <Facts facts={facts} />
-      {f.waiting && <div className={review.why}>Not finished yet? {f.waiting}.</div>}
-
-      {row.done ? (
-        <p>
-          <b>{row.match?.label}</b> is imported.
-        </p>
-      ) : changing || !row.match ? (
-        <FileMatch
-          key={row.match ? 'change' : 'choose'}
-          libraryId={library.id}
-          kind={library.kind === 'movies' ? 'movies' : 'tv'}
-          relativePath={f.relative_path}
-          hints={f.hints}
-          series={row.match ? null : row.series}
-          action="Use this"
-          busy={disabled}
-          onMatch={(match) => {
-            setChanging(false)
-            onChange({ match, chosen: true, replace: false, result: undefined, error: undefined })
-            onMatched()
-          }}
-        />
-      ) : (
-        <div className={review.picker}>
-          <div className={review.row}>
-            <span>
-              Imports as <b>{row.match.label}</b>
-            </span>
-            <button
-              type="button"
-              className={review.linkButton}
-              disabled={disabled}
-              onClick={() => setChanging(true)}
-            >
-              Change
-            </button>
-          </div>
-          {(row.match.hasFile || (r?.existing.length ?? 0) > 0 || row.replace) && (
-            <label className={review.row}>
-              <input
-                type="checkbox"
-                checked={row.replace}
-                disabled={disabled}
-                onChange={(e) => onChange({ replace: e.target.checked, result: undefined })}
-              />
-              <span>
-                It already has a file: replace it (the old file is deleted). Otherwise both are
-                kept, as versions.
-              </span>
-            </label>
-          )}
-        </div>
-      )}
-
-      {r && (
-        <div className={own.paths}>
-          <span className={own.to}>
-            <span aria-hidden="true">{row.done ? '✓ ' : '→ '}</span>
-            {r.path}
-          </span>
-          <span className={own.from}>{DONE[r.transfer][row.done ? 0 : 1]}</span>
-          {r.note && <span className={own.from}>{r.note}</span>}
-          {r.existing.map((p) => (
-            <span key={p} className={own.from}>
-              Kept as another version: {p}
-            </span>
-          ))}
-          {r.replaced.map((p) => (
-            <span key={p} className={own.from}>
-              {row.done ? 'Replaced' : 'Replaces'}: {p}
-            </span>
-          ))}
-        </div>
-      )}
-      {row.error && (
-        <p className={review.error} role="alert">
-          {row.error}
-        </p>
-      )}
-    </section>
+    <select
+      className={sheet.cellSelect}
+      aria-label="Episode"
+      value={current}
+      disabled={disabled || group.episodes.length === 0}
+      onChange={(e) => {
+        const found = group.episodes.find((x) => x.label === e.target.value)
+        onPick(found ? [found] : [])
+      }}
+    >
+      <option value="">—</option>
+      {several && <option value={current}>{current}</option>}
+      {group.episodes.map((e) => (
+        <option key={e.label} value={e.label}>
+          {e.label} · {e.title}
+        </option>
+      ))}
+    </select>
   )
 }
 
-function Files({ library, listing }: { library: Library; listing: ImportListing }) {
+function Sheet({ library, listing }: { library: Library; listing: ImportListing }) {
+  const groups = listing.groups
+  const series = library.kind !== 'movies'
   const [rows, setRows] = useState<Row[]>(() =>
-    listing.files.map((file) => {
-      const g = file.guess
-      const match = g ? matchOf(g) : null
-      const series =
-        g && !match && g.kind === 'series'
-          ? { id: g.item_id, title: withYear(g.title, g.year) }
-          : null
-      return { file, match, series, chosen: match != null && !file.waiting, replace: false }
-    }),
+    groups.flatMap((g, gi) =>
+      g.rows.map((r) => ({
+        file: r.file,
+        group: gi,
+        chosen: !['waiting', 'unknown', 'unsure'].includes(r.issue?.code ?? ''),
+        episodes: r.episodes,
+        issue: r.issue ?? null,
+        replace: null,
+      })),
+    ),
   )
-  const [selected, setSelected] = useState(0)
+  // A new title, once added for the import: its item, and its episodes by label.
+  const [added, setAdded] = useState<Record<number, { item: number; ids: Map<string, number> }>>({})
   const [mode, setMode] = useState<TransferMode>('copy')
   const [naming, setNaming] = useState<Naming>('layout')
+  const [settings, setSettings] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
-  const [previewed, setPreviewed] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
   const busy = progress != null
-  const chosen = rows.filter((r) => r.chosen && r.match && !r.done)
   const anySameDisk = listing.files.some((f) => f.same_disk)
+  const name = (i: number) => lastPart(listing.files[i].relative_path)
 
-  const update = (i: number, change: Partial<Row>) => {
-    setRows((current) => current.map((r, j) => (j === i ? { ...r, ...change } : r)))
-    if ('match' in change || 'replace' in change) {
-      setPreviewed(false)
-    }
-  }
-  const reset = () => {
-    setPreviewed(false)
-    setRows((current) =>
-      current.map((r) => (r.done ? r : { ...r, result: undefined, error: undefined })),
-    )
-  }
-  /** The next file after `i` that still needs a match, if any. */
-  const nextUnmatched = (i: number) => {
-    const after = rows.findIndex((r, j) => j > i && !r.match && !r.done)
-    if (after >= 0) {
-      setSelected(after)
-    }
-  }
+  const problems = new Map(rows.map((r) => [r, problem(r, rows, groups, name)] as const))
+  const ready = rows.filter((r) => r.chosen && !r.result && !problems.get(r))
+  const look = rows.filter((r) => !r.result && problems.get(r))
+  const imported = rows.filter((r) => r.result).length
+  const shown = (r: Row) =>
+    filter === 'all' ||
+    (filter === 'look' && !r.result && problems.get(r) != null) ||
+    (filter === 'ready' && r.chosen && !r.result && problems.get(r) == null)
 
-  /** Each chosen file in turn: a dry run to preview, or the import itself. */
-  const run = async (dryRun: boolean) => {
-    const todo = rows.map((r, i) => ({ r, i })).filter(({ r }) => r.chosen && r.match && !r.done)
+  const update = (row: Row, change: Partial<Row>) =>
+    setRows((all) => all.map((r) => (r === row ? { ...r, ...change } : r)))
+  const selectable = (r: Row) =>
+    !r.result && !['unknown', 'unsure'].includes(groups[r.group].status)
+
+  /** The ready rows in turn: a new title is added first, then each file imported. */
+  const run = async () => {
+    const todo = ready
+    setFailure(null)
     setProgress({ done: 0, total: todo.length })
-    let failed = false
-    for (const [n, { r, i }] of todo.entries()) {
+    const known = { ...added }
+    for (const [n, row] of todo.entries()) {
+      const group = groups[row.group]
+      const file = listing.files[row.file]
       try {
+        let items: number[]
+        if (group.status === 'new') {
+          if (!known[row.group]) {
+            const guess = await api.guessImport(
+              library.id,
+              { provider_id: group.provider_id ?? '' },
+              file.relative_path,
+            )
+            const ids = new Map<string, number>()
+            if (group.kind === 'series') {
+              const list = await api.episodes(guess.item_id)
+              for (const e of list.entries) {
+                const label = e.number ? labelOf(e.number) : null
+                if (label) {
+                  ids.set(label, e.item_id)
+                }
+              }
+            }
+            known[row.group] = { item: guess.item_id, ids }
+            setAdded({ ...known })
+          }
+          const title = known[row.group]
+          items =
+            group.kind === 'movie'
+              ? [title.item]
+              : row.episodes.flatMap((e) => title.ids.get(e.label) ?? [])
+        } else {
+          items =
+            group.kind === 'movie'
+              ? [group.item_id ?? 0]
+              : row.episodes.flatMap((e) => (e.id != null ? [e.id] : []))
+        }
+        if (items.length === 0) {
+          throw new Error('Its episode isn’t in the library')
+        }
         const result = await api.importFile({
-          path: r.file.path,
-          items: r.match?.items ?? [],
+          path: file.path,
+          items,
           mode,
           naming,
-          replace: r.replace,
-          dry_run: dryRun,
+          replace: row.replace === 'replace',
+          dry_run: false,
         })
-        update(i, {
-          result,
-          error: undefined,
-          ...(dryRun ? {} : { done: true, chosen: false }),
-        })
+        setRows((all) =>
+          all.map((r) => (r.file === row.file ? { ...r, result, error: undefined } : r)),
+        )
       } catch (e) {
-        failed = true
-        update(i, { error: (e as Error).message, result: undefined })
+        const message = (e as Error).message
+        setRows((all) => all.map((r) => (r.file === row.file ? { ...r, error: message } : r)))
+        if (group.status === 'new' && !known[row.group]) {
+          setFailure(`${withYear(group.title, group.year)} couldn’t be added: ${message}`)
+        }
       }
       setProgress({ done: n + 1, total: todo.length })
     }
     setProgress(null)
-    setPreviewed(dryRun && !failed)
   }
 
-  const imported = rows.filter((r) => r.done).length
-  const unknown = rows.filter((r) => !r.match && !r.series).length
-  const episode = rows.filter((r) => !r.match && r.series).length
-  const current = rows[selected]
+  if (listing.files.length === 0) {
+    return (
+      <p className={styles.muted} role="status">
+        No videos here
+        {listing.unfinished ? `; ${count(listing.unfinished, 'unfinished file')} skipped` : ''}.
+      </p>
+    )
+  }
+
+  const modeInfo = MODES.find((m) => m.mode === mode) ?? MODES[0]
+  const columns = series ? 7 : 5
   return (
     <>
-      <p className={styles.muted} role="status">
-        {[
-          count(listing.files.length, 'video'),
-          unknown ? `${unknown.toLocaleString(LOCALE)} not recognised` : null,
-          episode ? `${count(episode, 'file')} without an episode number` : null,
-          listing.unfinished ? `${count(listing.unfinished, 'unfinished file')} skipped` : null,
-          imported ? `${imported.toLocaleString(LOCALE)} imported` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        {listing.truncated && ' · only the first 1,000 are listed'}
-      </p>
-
-      {listing.files.length > 0 && (
-        <>
+      <div className={sheet.settings}>
+        <span>
+          <b>{modeInfo.verb}</b> into {library.name} ·{' '}
+          {NAMINGS.find((n) => n.naming === naming)?.label.toLowerCase()}
+        </span>
+        <button
+          type="button"
+          className={sheet.linkButton}
+          aria-expanded={settings}
+          onClick={() => setSettings(!settings)}
+        >
+          {settings ? 'done' : 'change'}
+        </button>
+      </div>
+      {settings && (
+        <div className={`${styles.panel} ${sheet.settingsPanel}`}>
           <div className={styles.block}>
             <span className={styles.label}>How</span>
             <div role="radiogroup" aria-label="How" className={styles.policyOptions}>
@@ -336,10 +311,7 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
                     name="import-mode"
                     checked={mode === m.mode}
                     disabled={busy || (m.mode === 'hardlink' && !anySameDisk)}
-                    onChange={() => {
-                      setMode(m.mode)
-                      reset()
-                    }}
+                    onChange={() => setMode(m.mode)}
                   />
                   <span className={styles.policyText}>
                     <b>{m.label}</b>
@@ -363,10 +335,7 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
                     name="import-naming"
                     checked={naming === n.naming}
                     disabled={busy}
-                    onChange={() => {
-                      setNaming(n.naming)
-                      reset()
-                    }}
+                    onChange={() => setNaming(n.naming)}
                   />
                   <span className={styles.policyText}>
                     <b>{n.label}</b>
@@ -376,88 +345,237 @@ function Files({ library, listing }: { library: Library; listing: ImportListing 
               ))}
             </div>
           </div>
+        </div>
+      )}
 
-          <div className={own.bar}>
-            {previewed ? (
-              <button
-                type="button"
-                className={`${styles.button} ${styles.primary}`}
-                disabled={busy || chosen.length === 0}
-                onClick={() => run(false)}
-              >
-                {progress
-                  ? `Importing… ${progress.done} of ${progress.total}`
-                  : `Import ${count(chosen.length, 'file')}`}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={`${styles.button} ${styles.primary}`}
-                disabled={busy || chosen.length === 0}
-                onClick={() => run(true)}
-              >
-                {progress
-                  ? `Checking… ${progress.done} of ${progress.total}`
-                  : `Preview ${count(chosen.length, 'file')}`}
-              </button>
-            )}
-            <span className={styles.muted}>
-              {previewed
-                ? 'Sidecars come along. Nothing is overwritten.'
-                : 'Ticked files are imported. Select one to check or change what it is.'}
-            </span>
-          </div>
+      <div role="toolbar" aria-label="Show" className={sheet.filters}>
+        {(
+          [
+            ['all', 'All', rows.length],
+            ['look', 'Needs a look', look.length],
+            ['ready', 'Ready', ready.length],
+          ] as const
+        ).map(([f, label, n]) => (
+          <button
+            key={f}
+            type="button"
+            className={sheet.filter}
+            aria-pressed={filter === f}
+            onClick={() => setFilter(f)}
+          >
+            {label} <span className={sheet[`count_${f}`]}>{n}</span>
+          </button>
+        ))}
+        <span className={sheet.filterNote}>
+          {[
+            imported ? `${imported} imported` : null,
+            listing.unfinished ? `${count(listing.unfinished, 'unfinished file')} skipped` : null,
+            listing.truncated ? 'only the first 1,000 are listed' : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </div>
 
-          <div className={ui.split}>
-            <ul aria-label="Videos" className={`${ui.splitList} ${local.list}`}>
-              {rows.map((row, i) => {
-                const s = status(row)
-                return (
-                  <li key={row.file.path} className={local.item}>
+      <div className={sheet.frame}>
+        <table className={sheet.sheet}>
+          <colgroup>
+            <col className={sheet.colCheck} />
+            <col />
+            <col className={sheet.colType} />
+            {series && <col className={sheet.colEpisode} />}
+            {series && <col className={sheet.colTitle} />}
+            <col className={sheet.colSize} />
+            <col className={sheet.colIssue} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>
+                <input
+                  type="checkbox"
+                  aria-label="Select every file"
+                  checked={rows.filter(selectable).every((r) => r.chosen)}
+                  disabled={busy}
+                  onChange={(e) =>
+                    setRows((all) =>
+                      all.map((r) => (selectable(r) ? { ...r, chosen: e.target.checked } : r)),
+                    )
+                  }
+                />
+              </th>
+              <th>File</th>
+              <th>Type</th>
+              {series && <th>Episode</th>}
+              {series && <th>Title</th>}
+              <th className={sheet.right}>Size</th>
+              <th>Check</th>
+            </tr>
+          </thead>
+          {groups.map((group, gi) => {
+            const mine = rows.filter((r) => r.group === gi)
+            const visible = mine.filter(shown)
+            if (visible.length === 0) {
+              return null
+            }
+            const pick = mine.filter(selectable)
+            const status = STATUS[group.status] ?? STATUS.unknown
+            const isNew = group.status === 'new' && !added[gi]
+            return (
+              <tbody key={gi}>
+                <tr className={sheet.groupRow}>
+                  <td>
                     <input
                       type="checkbox"
-                      className={local.check}
-                      aria-label={`Import ${row.file.relative_path}`}
-                      checked={row.chosen}
-                      disabled={busy || !row.match || row.done}
-                      onChange={(e) => update(i, { chosen: e.target.checked })}
+                      aria-label={`Select every file of ${group.title}`}
+                      checked={pick.length > 0 && pick.every((r) => r.chosen)}
+                      disabled={busy || pick.length === 0}
+                      onChange={(e) =>
+                        setRows((all) =>
+                          all.map((r) =>
+                            r.group === gi && selectable(r)
+                              ? { ...r, chosen: e.target.checked }
+                              : r,
+                          ),
+                        )
+                      }
                     />
+                  </td>
+                  <td colSpan={columns - 2}>
+                    <div className={sheet.groupHead}>
+                      <b className={sheet.groupTitle}>{withYear(group.title, group.year)}</b>
+                      <span className={`${sheet.tag} ${sheet[status.tone]}`}>
+                        {isNew || group.status !== 'new' ? status.text : 'Added'}
+                      </span>
+                      <span className={sheet.muted}>{count(mine.length, 'file')}</span>
+                    </div>
+                    {group.folder ? (
+                      <div className={sheet.folder}>
+                        {group.folder}/{!group.folder_exists && isNew ? ' · new folder' : ''}
+                      </div>
+                    ) : (
+                      group.note && <div className={sheet.note}>{group.note}</div>
+                    )}
+                  </td>
+                  <td className={sheet.right}>
                     <button
                       type="button"
-                      className={ui.splitRow}
-                      aria-current={i === selected}
-                      onClick={() => setSelected(i)}
+                      className={sheet.smallButton}
+                      disabled
+                      title="Coming next: choose another series or movie for these files"
                     >
-                      <span className={local.name}>{lastPart(row.file.relative_path)}</span>
-                      <span className={`${local.status} ${s.tone ? local[s.tone] : ''}`}>
-                        {s.text}
-                      </span>
+                      Change {group.kind === 'movie' ? 'movie' : 'show'}…
                     </button>
-                  </li>
-                )
-              })}
-            </ul>
-            {current && (
-              <FileDetail
-                key={current.file.path}
-                row={current}
-                library={library}
-                disabled={busy}
-                onChange={(change) => update(selected, change)}
-                onMatched={() => nextUnmatched(selected)}
-              />
-            )}
-          </div>
-        </>
-      )}
+                  </td>
+                </tr>
+                {visible.map((row) => {
+                  const file = listing.files[row.file]
+                  const p = problems.get(row)
+                  const title = row.episodes.map((e) => e.title).join(' · ')
+                  return (
+                    <tr
+                      key={row.file}
+                      className={
+                        row.result ? sheet.doneRow : p && row.chosen ? sheet.lookRow : undefined
+                      }
+                    >
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Import ${file.relative_path}`}
+                          checked={row.chosen && !row.result}
+                          disabled={busy || !selectable(row)}
+                          onChange={(e) => update(row, { chosen: e.target.checked })}
+                        />
+                      </td>
+                      <td className={sheet.file} title={file.path}>
+                        {file.relative_path}
+                      </td>
+                      <td>{group.kind === 'movie' ? 'Movie' : 'Episode'}</td>
+                      {series && (
+                        <td>
+                          <EpisodeCell
+                            row={row}
+                            group={group}
+                            disabled={busy || !!row.result}
+                            onPick={(episodes) => update(row, { episodes, chosen: true })}
+                          />
+                        </td>
+                      )}
+                      {series && (
+                        <td className={sheet.muted} title={title}>
+                          {title}
+                        </td>
+                      )}
+                      <td className={`${sheet.right} ${sheet.muted}`}>{bytes(file.size)}</td>
+                      <td className={sheet.check}>
+                        {row.result ? (
+                          <span className={sheet.ok} title={row.result.path}>
+                            ✓ Imported
+                          </span>
+                        ) : row.error ? (
+                          <span className={sheet.bad}>{row.error}</span>
+                        ) : p?.code === 'has_file' || (row.issue?.code === 'has_file' && !p) ? (
+                          <select
+                            className={sheet.cellSelect}
+                            aria-label="It has a file already"
+                            value={row.replace ?? ''}
+                            disabled={busy}
+                            onChange={(e) =>
+                              update(row, { replace: (e.target.value || null) as Replace })
+                            }
+                          >
+                            <option value="">Has a file: choose…</option>
+                            <option value="replace">Replace its file</option>
+                            <option value="keep">Keep both</option>
+                          </select>
+                        ) : p ? (
+                          <span className={sheet.warn} title={p.message}>
+                            {p.message}
+                          </span>
+                        ) : !row.chosen ? (
+                          <span className={sheet.muted}>Not imported</span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            )
+          })}
+        </table>
+      </div>
+
+      <div className={sheet.bar}>
+        <span className={sheet.barText}>
+          <b>{count(ready.length, 'file')} ready</b>
+          {look.length > 0 && (
+            <>
+              {' · '}
+              <span className={sheet.warn}>{look.length} need a look</span> and stay here after the
+              import
+            </>
+          )}
+          {failure && <span className={sheet.bad}> · {failure}</span>}
+        </span>
+        <button
+          type="button"
+          className={`${styles.button} ${styles.primary}`}
+          disabled={busy || ready.length === 0}
+          onClick={run}
+        >
+          {progress
+            ? `Importing… ${progress.done} of ${progress.total}`
+            : `Import ${count(ready.length, 'ready file')}`}
+        </button>
+      </div>
     </>
   )
 }
 
 /**
- * The import tool: pick a folder, check what each video is, and bring them into
- * the library. Laid out like the review queue, and choosing what a file is
- * works the same way, adding a series or movie from the provider if need be.
+ * The import tool: pick a folder, and its videos are checked straight away and
+ * shown as a sheet, grouped by series or movie, with where each goes and what
+ * needs a look. Importing brings in the ready rows; the rest stay.
  */
 export function ImportPage({ libraryId }: { libraryId: number }) {
   const libraries = useLibraries()
@@ -506,7 +624,7 @@ export function ImportPage({ libraryId }: { libraryId: number }) {
           pick="video"
           value={path}
           placeholder="/downloads/complete"
-          action={busy ? 'Looking…' : 'List videos'}
+          action={busy ? 'Checking…' : 'Check'}
           busy={busy}
           onChange={setPath}
           onSubmit={look}
@@ -516,13 +634,10 @@ export function ImportPage({ libraryId }: { libraryId: number }) {
             {listing.error.message}
           </p>
         )}
-        <p className={styles.muted}>
-          Videos are matched to what’s in {library.name} first. For anything else, select it to look
-          it up: choosing a series or movie adds it to {library.name}.
-        </p>
       </section>
+      {listing.loading && <p className={styles.muted}>Checking the videos…</p>}
       {listing.data && !listing.loading && !listing.error && (
-        <Files key={looking?.n} library={library} listing={listing.data} />
+        <Sheet key={looking?.n} library={library} listing={listing.data} />
       )}
     </ManageFrame>
   )

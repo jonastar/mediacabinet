@@ -3459,6 +3459,11 @@ export interface components {
         ImportGroup: {
             /** @description For an unsure or unknown group: the provider's closest results, best first. */
             candidates: components["schemas"]["TitleCandidate"][];
+            /**
+             * @description A series' episodes, to choose from: the library's (with their items) or
+             *     the provider's for a new series. Empty for a movie.
+             */
+            episodes: components["schemas"]["PlannedEpisode"][];
             /** @description Absolute path of the folder its files go to; none while the title isn't known. */
             folder?: string | null;
             folder_exists: boolean;

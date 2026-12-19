@@ -9691,6 +9691,7 @@
           "title",
           "folder_exists",
           "candidates",
+          "episodes",
           "rows"
         ],
         "properties": {
@@ -9700,6 +9701,13 @@
               "$ref": "#/components/schemas/TitleCandidate"
             },
             "description": "For an unsure or unknown group: the provider's closest results, best first."
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedEpisode"
+            },
+            "description": "A series' episodes, to choose from: the library's (with their items) or\nthe provider's for a new series. Empty for a movie."
           },
           "folder": {
             "type": [

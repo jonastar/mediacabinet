@@ -1,28 +1,229 @@
-/* The import tool's list: a checkbox to import each video, and the video to select. */
-.list {
-  max-width: 380px;
+/* The import sheet: a row per file, grouped by series or movie. */
+.settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 14px;
+  color: var(--text-secondary);
 }
 
-.item {
+.settings b {
+  color: var(--text);
+}
+
+.settingsPanel {
+  margin-top: 4px;
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.filters {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.filter {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.filter[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.count_all {
+  color: var(--text-secondary);
+}
+
+.count_look {
+  color: var(--state-attention-text);
+}
+
+.count_ready {
+  color: var(--state-available-text);
+}
+
+.filterNote {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.frame {
+  overflow-x: auto;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+
+.sheet {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.colCheck {
+  width: 40px;
+}
+
+.colType {
+  width: 80px;
+}
+
+.colEpisode {
+  width: 200px;
+}
+
+.colTitle {
+  width: 160px;
+}
+
+.colSize {
+  width: 80px;
+}
+
+.colIssue {
+  width: 230px;
+}
+
+.sheet th {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border-control);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.sheet td {
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet th:first-child,
+.sheet td:first-child {
+  padding-left: 12px;
+}
+
+.right {
+  text-align: right !important;
+}
+
+.groupRow td {
+  height: auto;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  background: color-mix(in srgb, var(--state-upcoming) 7%, var(--surface));
+  white-space: normal;
+}
+
+.groupHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+.groupTitle {
+  font-size: 14.5px;
+}
+
+.tag {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.neutral {
+  color: var(--text-secondary);
+}
+
+.new {
+  color: var(--state-upcoming-text);
+}
+
+.folder {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--state-attention-text);
+}
+
+.smallButton {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-control);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.smallButton:disabled {
+  opacity: 0.55;
+}
+
+.file {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.cellSelect {
+  width: 100%;
+  min-height: 28px;
+  padding: 0 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.lookRow td {
+  background: color-mix(in srgb, var(--state-attention) 6%, transparent);
+}
+
+.doneRow td {
+  color: var(--text-muted);
 }
 
 .check {
-  margin-top: 18px;
-  flex: none;
-}
-
-.name {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  word-break: break-all;
-}
-
-.status {
   font-size: 12.5px;
-  color: var(--text);
 }
 
 .muted {
@@ -35,4 +236,32 @@
 
 .ok {
   color: var(--state-available-text);
+}
+
+.bad {
+  color: var(--state-missing-text);
+}
+
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  padding: 12px 16px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--bg-sidebar);
+}
+
+.barText {
+  flex: 999 1 320px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.barText b {
+  color: var(--text);
 }

@@ -100,6 +100,9 @@ pub struct ImportGroup {
     pub candidates: Vec<TitleCandidate>,
     /// Why the title isn't known, for an unsure or unknown group.
     pub note: Option<String>,
+    /// A series' episodes, to choose from: the library's (with their items) or
+    /// the provider's for a new series. Empty for a movie.
+    pub episodes: Vec<PlannedEpisode>,
     pub rows: Vec<ImportRow>,
 }
 
@@ -217,6 +220,11 @@ pub async fn plan(
                     folder,
                     candidates: Vec::new(),
                     note: None,
+                    episodes: if item_kind == "series" {
+                        library_episodes(pool, item).await?
+                    } else {
+                        Vec::new()
+                    },
                     rows,
                 }
             }
@@ -260,6 +268,7 @@ pub async fn plan(
                     folder,
                     candidates: Vec::new(),
                     note: None,
+                    episodes: all_provider_episodes(&episodes),
                     rows,
                 }
             }
@@ -312,6 +321,7 @@ fn unknown_group(
         folder_exists: false,
         candidates,
         note: Some(note),
+        episodes: Vec::new(),
         rows: files
             .iter()
             .map(|&i| ImportRow {
@@ -442,11 +452,58 @@ fn provider_episodes(
         .filter_map(|&n| {
             episodes.get(&(season, n)).map(|title| PlannedEpisode {
                 id: None,
-                label: format!("S{season:02}E{n:02}"),
+                label: label(Some(season), n),
                 title: title.clone(),
             })
         })
         .collect()
+}
+
+/// A series' episodes in its default ordering, specials last.
+async fn library_episodes(
+    pool: &SqlitePool,
+    series: i64,
+) -> Result<Vec<PlannedEpisode>, sqlx::Error> {
+    let rows: Vec<(i64, String, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT e.id, e.title, os.number, oe.episode_number FROM item e
+         JOIN ordering_entry oe ON oe.item_id = e.id
+             AND oe.ordering_id = (SELECT id FROM ordering WHERE series_id = ?1 AND is_default)
+         LEFT JOIN ordering_season os ON os.id = oe.ordering_season_id
+         WHERE e.parent_id = ?1 AND oe.episode_number IS NOT NULL
+         ORDER BY os.number = 0, os.number, oe.episode_number",
+    )
+    .bind(series)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, title, season, number)| PlannedEpisode {
+            id: Some(id),
+            label: label(season, number.unwrap_or(0)),
+            title,
+        })
+        .collect())
+}
+
+/// The provider's episodes of a series that isn't added yet, in order, specials last.
+fn all_provider_episodes(episodes: &HashMap<(i64, i64), String>) -> Vec<PlannedEpisode> {
+    let mut keys: Vec<&(i64, i64)> = episodes.keys().collect();
+    keys.sort_by_key(|&&(season, number)| (season == 0, season, number));
+    keys.into_iter()
+        .map(|&(season, number)| PlannedEpisode {
+            id: None,
+            label: label(Some(season), number),
+            title: episodes[&(season, number)].clone(),
+        })
+        .collect()
+}
+
+/// `S01E02`, or `E12` without a season, as `imports::episode` writes it.
+fn label(season: Option<i64>, number: i64) -> String {
+    match season {
+        Some(s) => format!("S{s:02}E{number:02}"),
+        None => format!("E{number:02}"),
+    }
 }
 
 /// What needs a look, row by row: the title, a file still downloading, no

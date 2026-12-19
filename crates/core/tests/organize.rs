@@ -996,6 +996,12 @@ async fn an_import_folder_is_grouped_by_title_without_adding_anything() {
         Some(adaptive.join("Glass Orchard").to_str().unwrap())
     );
     assert!(!glass.folder_exists);
+    assert!(
+        glass
+            .episodes
+            .iter()
+            .any(|e| e.label == "S01E03" && e.title == "Grafting")
+    );
     let rows: Vec<(String, Vec<String>, Option<String>)> = glass
         .rows
         .iter()
@@ -1051,6 +1057,8 @@ async fn an_import_folder_is_grouped_by_title_without_adding_anything() {
         ]
     );
     assert!(harbor.rows[0].episodes[0].id.is_some());
+    assert_eq!(harbor.episodes[0].label, "S01E01");
+    assert!(harbor.episodes.iter().all(|e| e.id.is_some()));
     assert_eq!(
         harbor.rows[1].issue.as_ref().unwrap().message,
         "Same episode as Night.Harbor.S01E02.mkv"

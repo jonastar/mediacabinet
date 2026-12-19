@@ -9,7 +9,7 @@ mod hash;
 mod plan;
 mod probe;
 mod service;
-mod sidecar;
+pub mod sidecar;
 mod walk;
 
 use std::collections::HashMap;

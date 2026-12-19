@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 
 use crate::matcher::episodes::{self, SeriesIndex};
 use crate::matcher::score::similarity;
-use crate::parse::{Parsed, parse};
+use crate::parse::{Extra, Parsed, parse};
 use crate::scan;
 
 #[derive(Debug, thiserror::Error)]
@@ -117,6 +117,37 @@ pub struct ImportCandidate {
     pub guess: Option<ImportGuess>,
     /// What the path says about its title, for searching.
     pub hints: crate::layout::Hints,
+    /// A sample, trailer or other extra, by its name or folder. The library
+    /// doesn't keep extras, so these aren't imported unless a person says
+    /// they're the episode or movie.
+    pub extra: Option<Extra>,
+    /// For a movie split over files: which part its name says (`CD1`, `part2`).
+    pub part: Option<i64>,
+}
+
+/// A subtitle file found with the videos.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ImportSubtitle {
+    /// Absolute.
+    pub path: String,
+    /// Relative to the folder looked at.
+    pub relative_path: String,
+    pub size: i64,
+    /// The video it belongs to, by its name or its `Subs` folder: an index in
+    /// `files`. None when nothing says.
+    pub video: Option<usize>,
+    /// ISO 639-2/B, as the name says.
+    pub language: Option<String>,
+    pub forced: bool,
+    pub hearing_impaired: bool,
+}
+
+/// A language a subtitle can be named with.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SubtitleLanguage {
+    /// ISO 639-2/B.
+    pub code: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -130,6 +161,10 @@ pub struct ImportListing {
     /// The files by series or movie, with where each goes and what needs a
     /// look (`import_plan::plan`).
     pub groups: Vec<crate::import_plan::ImportGroup>,
+    /// Subtitle files, each with the video it belongs to.
+    pub subtitles: Vec<ImportSubtitle>,
+    /// The languages a subtitle can be given.
+    pub languages: Vec<SubtitleLanguage>,
 }
 
 /// At most this many videos are listed.
@@ -190,7 +225,7 @@ pub async fn list(
         .collect();
 
     // One video, or the videos in a folder; relative paths are below its folder.
-    let (dir, found, unfinished, truncated) = if dir.is_file() {
+    let (dir, found, subtitles, unfinished, truncated) = if dir.is_file() {
         if !scan::is_video(&dir) {
             return Err(ImportsError::Invalid(
                 "That isn't a video. Choose a video, or a folder of them.".into(),
@@ -206,14 +241,26 @@ pub async fn list(
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| dir.clone());
-        (parent, vec![(dir, meta.len() as i64, mtime)], 0, false)
+        let subtitles = subtitles_beside(&parent);
+        (
+            parent,
+            vec![(dir, meta.len() as i64, mtime)],
+            subtitles,
+            0,
+            false,
+        )
     } else {
         let walk_dir = dir.clone();
-        let (found, unfinished, truncated) =
-            tokio::task::spawn_blocking(move || walk(&walk_dir, &skip))
-                .await
-                .map_err(|e| ImportsError::Invalid(e.to_string()))?;
-        (dir, found, unfinished, truncated)
+        let walked = tokio::task::spawn_blocking(move || walk(&walk_dir, &skip))
+            .await
+            .map_err(|e| ImportsError::Invalid(e.to_string()))?;
+        (
+            dir,
+            walked.videos,
+            walked.subtitles,
+            walked.unfinished,
+            walked.truncated,
+        )
     };
 
     let wanted_kind = if kind == "movies" {
@@ -243,7 +290,10 @@ pub async fn list(
     for (path, size, mtime) in found {
         let relative_path = scan::relative_path(&dir, &path).unwrap_or_default();
         let guess = guess(pool, &items, &mut indexes, &relative_path).await?;
+        let name = relative_path.rsplit('/').next().unwrap_or(&relative_path);
         files.push(ImportCandidate {
+            extra: extra_of(&relative_path),
+            part: parse(name).part,
             waiting: not_finished(&path, mtime, now, settle),
             same_disk: device(&path).is_some_and(|d| devices.contains(&d)),
             path: path.to_string_lossy().into_owned(),
@@ -254,12 +304,94 @@ pub async fn list(
             guess,
         });
     }
+    let subtitles = pair_subtitles(&dir, &files, subtitles);
     Ok(ImportListing {
         path: dir.to_string_lossy().into_owned(),
         files,
         unfinished,
         truncated,
         groups: Vec::new(),
+        subtitles,
+        languages: scan::sidecar::languages()
+            .into_iter()
+            .map(|(code, name)| SubtitleLanguage {
+                code: code.into(),
+                name,
+            })
+            .collect(),
+    })
+}
+
+/// Each subtitle with the video it belongs to, as a scan pairs them; with a
+/// single video, only those that belong to it.
+fn pair_subtitles(
+    dir: &Path,
+    files: &[ImportCandidate],
+    found: Vec<(PathBuf, i64)>,
+) -> Vec<ImportSubtitle> {
+    let videos: Vec<String> = files.iter().map(|f| f.relative_path.clone()).collect();
+    let relative: Vec<String> = found
+        .iter()
+        .map(|(p, _)| scan::relative_path(dir, p).unwrap_or_default())
+        .collect();
+    let assigned = scan::sidecar::assign(&videos, &relative);
+    let single = files.len() == 1 && !files[0].relative_path.contains('/');
+    found
+        .into_iter()
+        .zip(relative)
+        .filter_map(|((path, size), relative_path)| {
+            let paired = assigned.iter().find(|a| a.relative_path == relative_path);
+            let video = paired.and_then(|a| videos.iter().position(|v| *v == a.video));
+            if single && video.is_none() {
+                return None;
+            }
+            let (language, forced, hearing_impaired) = match paired {
+                Some(a) => (a.language.clone(), a.is_forced, a.is_hearing_impaired),
+                None => {
+                    let name = relative_path.rsplit('/').next().unwrap_or(&relative_path);
+                    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+                    scan::sidecar::subtitle_tags(stem)
+                }
+            };
+            Some(ImportSubtitle {
+                path: path.to_string_lossy().into_owned(),
+                relative_path,
+                size,
+                video,
+                language,
+                forced,
+                hearing_impaired,
+            })
+        })
+        .collect()
+}
+
+/// Folders of extras, as media servers name them.
+const EXTRA_FOLDERS: &[(&str, Extra)] = &[
+    ("behind the scenes", Extra::BehindTheScenes),
+    ("deleted scenes", Extra::DeletedScene),
+    ("extras", Extra::Other),
+    ("featurettes", Extra::Featurette),
+    ("interviews", Extra::Interview),
+    ("sample", Extra::Sample),
+    ("samples", Extra::Sample),
+    ("shorts", Extra::Short),
+    ("trailers", Extra::Trailer),
+];
+
+/// Whether a video is a sample, trailer or other extra: by its name, or a
+/// folder it's in (`Featurettes/`, `Sample/`).
+pub fn extra_of(relative_path: &str) -> Option<Extra> {
+    let mut parts = relative_path.rsplit('/');
+    let name = parts.next().unwrap_or(relative_path);
+    parse(name).extra.or_else(|| {
+        parts.find_map(|folder| {
+            let folder = folder.to_lowercase();
+            EXTRA_FOLDERS
+                .iter()
+                .find(|(n, _)| *n == folder)
+                .map(|(_, e)| *e)
+        })
     })
 }
 
@@ -297,10 +429,51 @@ fn device(_: &Path) -> Option<u64> {
     None
 }
 
-/// Videos under `dir` as (path, size, mtime), sorted; how many were skipped as
-/// unfinished; and whether there were more than `MAX_FILES`.
-fn walk(dir: &Path, skip: &[PathBuf]) -> (Vec<(PathBuf, i64, i64)>, usize, bool) {
+/// What's under a folder to import.
+struct Walked {
+    /// Videos, extras among them, as (path, size, mtime), sorted.
+    videos: Vec<(PathBuf, i64, i64)>,
+    /// Subtitles as (path, size), sorted.
+    subtitles: Vec<(PathBuf, i64)>,
+    /// Files skipped as unfinished.
+    unfinished: usize,
+    /// There were more than `MAX_FILES` videos.
+    truncated: bool,
+}
+
+/// The subtitles next to a single video: in its folder, and its `Subs` folder.
+fn subtitles_beside(folder: &Path) -> Vec<(PathBuf, i64)> {
     let mut found = Vec::new();
+    let mut stack = vec![(folder.to_path_buf(), 0)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = std::fs::metadata(&path) else {
+                continue;
+            };
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            if meta.is_dir() {
+                let subs = depth == 0 && (name == "subs" || name == "subtitles");
+                if subs || depth == 1 {
+                    stack.push((path, depth + 1));
+                }
+            } else if scan::sidecar::is_subtitle(&path) {
+                found.push((path, meta.len() as i64));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+/// Videos and subtitles under `dir`, how many were skipped as unfinished, and
+/// whether there were more than `MAX_FILES` videos.
+fn walk(dir: &Path, skip: &[PathBuf]) -> Walked {
+    let mut found = Vec::new();
+    let mut subtitles = Vec::new();
     let mut unfinished = 0;
     let mut stack = vec![(dir.to_path_buf(), 0)];
     while let Some((folder, depth)) = stack.pop() {
@@ -327,7 +500,13 @@ fn walk(dir: &Path, skip: &[PathBuf]) -> (Vec<(PathBuf, i64, i64)>, usize, bool)
                 unfinished += usize::from(!name.starts_with('.'));
                 continue;
             }
-            if !scan::is_video(&path) || parse(&name).extra.is_some() {
+            if scan::sidecar::is_subtitle(&path) {
+                if subtitles.len() < MAX_FILES * 4 {
+                    subtitles.push((path, meta.len() as i64));
+                }
+                continue;
+            }
+            if !scan::is_video(&path) {
                 continue;
             }
             let mtime = meta
@@ -339,9 +518,15 @@ fn walk(dir: &Path, skip: &[PathBuf]) -> (Vec<(PathBuf, i64, i64)>, usize, bool)
         }
     }
     found.sort();
+    subtitles.sort();
     let truncated = found.len() > MAX_FILES;
     found.truncate(MAX_FILES);
-    (found, unfinished, truncated)
+    Walked {
+        videos: found,
+        subtitles,
+        unfinished,
+        truncated,
+    }
 }
 
 /// The name to judge a file by: its own, or its folder's when its own has no
@@ -547,12 +732,34 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "x").unwrap();
         }
-        let (found, unfinished, truncated) = walk(dir.path(), &[]);
-        let names: Vec<String> = found
+        let walked = walk(dir.path(), &[]);
+        let names: Vec<String> = walked
+            .videos
             .iter()
             .map(|(p, _, _)| scan::relative_path(dir.path(), p).unwrap())
             .collect();
         assert_eq!(names, ["Show S01/Show.S01E04.mkv", "Show.S01E01.mkv"]);
-        assert_eq!((unfinished, truncated), (1, false));
+        let subtitles: Vec<String> = walked
+            .subtitles
+            .iter()
+            .map(|(p, _)| scan::relative_path(dir.path(), p).unwrap())
+            .collect();
+        assert_eq!(subtitles, ["Show S01/Show.S01E04.en.srt"]);
+        assert_eq!((walked.unfinished, walked.truncated), (1, false));
+    }
+
+    #[test]
+    fn extras_by_name_or_folder() {
+        assert_eq!(
+            extra_of("Film (2020)/Film-trailer.mkv"),
+            Some(Extra::Trailer)
+        );
+        assert_eq!(
+            extra_of("Film (2020)/Featurettes/Making of.mkv"),
+            Some(Extra::Featurette)
+        );
+        assert_eq!(extra_of("Show/Sample/show.s01e01.mkv"), Some(Extra::Sample));
+        assert_eq!(extra_of("Show/Specials/Show.S00E01.mkv"), None);
+        assert_eq!(extra_of("Show/Show.S01E01.mkv"), None);
     }
 }

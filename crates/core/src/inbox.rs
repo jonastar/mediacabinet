@@ -748,6 +748,7 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
                         naming: Some(Naming::Layout),
                         replace: false,
                         dry_run: false,
+                        ..Default::default()
                     },
                 )
                 .await;
@@ -1033,6 +1034,7 @@ pub async fn import_waiting(
             naming: Some(Naming::Layout),
             replace,
             dry_run: false,
+            ..Default::default()
         },
     )
     .await?;

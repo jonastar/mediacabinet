@@ -3444,11 +3444,17 @@ export interface components {
             root_path: string;
         };
         ImportCandidate: {
+            extra?: components["schemas"]["Extra"] | null;
             guess?: components["schemas"]["ImportGuess"] | null;
             /** @description What the path says about its title, for searching. */
             hints: components["schemas"]["Hints"];
             /** Format: int64 */
             mtime: number;
+            /**
+             * Format: int64
+             * @description For a movie split over files: which part its name says (`CD1`, `part2`).
+             */
+            part?: number | null;
             /** @description Absolute. */
             path: string;
             /** @description Relative to the folder looked at. */
@@ -3471,10 +3477,21 @@ export interface components {
             mode: components["schemas"]["TransferMode"];
             /** @description `layout` (default) renames by the folder's layout; `keep` keeps the name. */
             naming?: components["schemas"]["Naming"];
+            /**
+             * Format: int64
+             * @description For a movie split over files: which part it is, 0 for none. Left out,
+             *     it's read from the name (`CD1`, `part2`).
+             */
+            part?: number | null;
             /** @description Absolute path of the video on the server. */
             path: string;
             /** @description Remove the items' existing files (an upgrade). Off by default. */
             replace?: boolean;
+            /**
+             * @description The subtitles to bring, each named for the video by its language. Left
+             *     out, those named after the video come as they are.
+             */
+            subtitles?: components["schemas"]["SubtitleChoice"][] | null;
         };
         /** @description The files of one series or movie, or those whose title isn't known. */
         ImportGroup: {
@@ -3553,7 +3570,11 @@ export interface components {
              *     look (`import_plan::plan`).
              */
             groups: components["schemas"]["ImportGroup"][];
+            /** @description The languages a subtitle can be given. */
+            languages: components["schemas"]["SubtitleLanguage"][];
             path: string;
+            /** @description Subtitle files, each with the video it belongs to. */
+            subtitles: components["schemas"]["ImportSubtitle"][];
             /** @description More videos than are listed. */
             truncated: boolean;
             /** @description Files skipped because their name says they're still being written. */
@@ -3618,6 +3639,24 @@ export interface components {
             /** @description The file: its index in the listing's `files`. */
             file: number;
             issue?: components["schemas"]["ImportIssue"] | null;
+        };
+        /** @description A subtitle file found with the videos. */
+        ImportSubtitle: {
+            forced: boolean;
+            hearing_impaired: boolean;
+            /** @description ISO 639-2/B, as the name says. */
+            language?: string | null;
+            /** @description Absolute. */
+            path: string;
+            /** @description Relative to the folder looked at. */
+            relative_path: string;
+            /** Format: int64 */
+            size: number;
+            /**
+             * @description The video it belongs to, by its name or its `Subs` folder: an index in
+             *     `files`. None when nothing says.
+             */
+            video?: number | null;
         };
         ImportWaiting: {
             /** @description The episodes of one series (several for a multi-episode file), or a movie. */
@@ -5351,6 +5390,21 @@ export interface components {
             speed?: number | null;
             /** @description Paused for being far enough ahead of the player. */
             throttled: boolean;
+        };
+        /** @description A subtitle to import with its video. */
+        SubtitleChoice: {
+            forced?: boolean;
+            hearing_impaired?: boolean;
+            /** @description ISO 639-2/B (`eng`); none when it isn't known. */
+            language?: string | null;
+            /** @description Absolute path of the subtitle on the server. */
+            path: string;
+        };
+        /** @description A language a subtitle can be named with. */
+        SubtitleLanguage: {
+            /** @description ISO 639-2/B. */
+            code: string;
+            name: string;
         };
         SubtitleSource: {
             forced: boolean;

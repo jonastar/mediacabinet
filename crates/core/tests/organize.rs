@@ -30,6 +30,7 @@ fn options(mode: TransferMode, replace: bool, dry_run: bool) -> ImportOptions {
         naming: None,
         replace,
         dry_run,
+        ..Default::default()
     }
 }
 
@@ -1126,4 +1127,215 @@ async fn files_are_planned_as_a_title_someone_chose() {
         .await
         .unwrap();
     assert_eq!(items, 1, "nothing added");
+}
+
+#[tokio::test]
+async fn chosen_subtitles_are_named_by_their_language() {
+    let lib = Lib::new().await;
+    let source = lib.download("Night.Harbor.S01E01.mkv");
+    lib.download("Subs/2_English.srt");
+    fs::write(lib.path("downloads/Subs/2_English.srt"), "english").unwrap();
+    fs::write(lib.path("downloads/Subs/3_English.srt"), "english sdh").unwrap();
+    fs::write(lib.path("downloads/Subs/4_French.srt"), "french").unwrap();
+    // Named after the video, but not chosen: it stays behind.
+    fs::write(lib.path("downloads/Night.Harbor.S01E01.de.srt"), "german").unwrap();
+    let pilot = lib.episode(1, 1).await;
+    let choice = |name: &str, language: &str, forced: bool| organize::SubtitleChoice {
+        path: lib
+            .path(&format!("downloads/Subs/{name}"))
+            .to_string_lossy()
+            .into(),
+        language: Some(language.into()),
+        forced,
+        hearing_impaired: false,
+    };
+
+    let r = organize::import_file(
+        &lib.pool,
+        &prober(),
+        &source,
+        &[pilot],
+        ImportOptions {
+            subtitles: Some(vec![
+                choice("2_English.srt", "eng", false),
+                choice("3_English.srt", "eng", false),
+                choice("4_French.srt", "fre", true),
+            ]),
+            ..options(TransferMode::Copy, false, false)
+        },
+    )
+    .await
+    .unwrap();
+
+    let folder = "Night Harbor/Season 01";
+    assert_eq!(
+        r.sidecars,
+        [
+            format!("{folder}/Night.Harbor.S01E01.en.srt"),
+            format!("{folder}/Night.Harbor.S01E01.en.2.srt"),
+            format!("{folder}/Night.Harbor.S01E01.fr.forced.srt"),
+        ]
+    );
+    let read = |name: &str| fs::read_to_string(lib.path(&format!("adaptive/{folder}/{name}")));
+    assert_eq!(read("Night.Harbor.S01E01.en.srt").unwrap(), "english");
+    assert_eq!(read("Night.Harbor.S01E01.fr.forced.srt").unwrap(), "french");
+    assert!(read("Night.Harbor.S01E01.de.srt").is_err());
+}
+
+#[tokio::test]
+async fn a_part_is_in_the_name_the_layout_gives() {
+    let lib = Lib::new().await;
+    lib.name_files_on_adaptive().await;
+    let pilot = lib.episode(1, 1).await;
+    let part = |file_id: i64| {
+        sqlx::query_scalar::<_, Option<i64>>("SELECT part FROM file_link WHERE file_id = ?")
+            .bind(file_id)
+            .fetch_one(&lib.pool)
+    };
+
+    let source = lib.download("Night.Harbor.S01E01.mkv");
+    let r = organize::import_file(
+        &lib.pool,
+        &prober(),
+        &source,
+        &[pilot],
+        ImportOptions {
+            part: Some(2),
+            ..options(TransferMode::Copy, false, false)
+        },
+    )
+    .await
+    .unwrap();
+    assert!(r.path.ends_with(" - part2.mkv"), "{}", r.path);
+    assert_eq!(part(r.file_id).await.unwrap(), Some(2));
+
+    // 0: not a part, whatever the name says.
+    let source = lib.download("Night.Harbor.S01E01.CD1.mkv");
+    let r = organize::import_file(
+        &lib.pool,
+        &prober(),
+        &source,
+        &[pilot],
+        ImportOptions {
+            part: Some(0),
+            ..options(TransferMode::Copy, false, false)
+        },
+    )
+    .await
+    .unwrap();
+    assert!(!r.path.contains("part"), "{}", r.path);
+    assert_eq!(part(r.file_id).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn subtitles_and_extras_are_listed_with_their_videos() {
+    use cabinet_core::{import_plan, imports};
+
+    let lib = Lib::new().await;
+    let library: i64 = sqlx::query_scalar("SELECT library_id FROM library_root WHERE id = ?")
+        .bind(lib.adaptive)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    for name in [
+        "Night Harbor S01/Night.Harbor.S01E02.mkv",
+        "Night Harbor S01/Night.Harbor.S01E02.en.forced.srt",
+        "Night Harbor S01/Subs/Night.Harbor.S01E02/2_French.srt",
+        "Night Harbor S01/Sample/night.harbor.s01e02.mkv",
+        "Night Harbor S01/Featurettes/Making the harbour.mkv",
+        "stray.srt",
+    ] {
+        lib.download(name);
+    }
+    let provider = Provider::Fake(Arc::new(
+        Catalog::from_json(include_str!("data/catalog.json")).unwrap(),
+    ));
+    let downloads = lib.path("downloads");
+    let listing = imports::list(&lib.pool, library, downloads.to_str().unwrap(), 0)
+        .await
+        .unwrap();
+    let name = |i: usize| listing.files[i].relative_path.clone();
+
+    let extras: Vec<(String, bool)> = listing
+        .files
+        .iter()
+        .map(|f| (f.relative_path.clone(), f.extra.is_some()))
+        .collect();
+    assert_eq!(
+        extras,
+        [
+            (
+                "Night Harbor S01/Featurettes/Making the harbour.mkv".into(),
+                true
+            ),
+            ("Night Harbor S01/Night.Harbor.S01E02.mkv".into(), false),
+            (
+                "Night Harbor S01/Sample/night.harbor.s01e02.mkv".into(),
+                true
+            ),
+        ]
+    );
+    let subtitles: Vec<(String, Option<String>, Option<String>, bool)> = listing
+        .subtitles
+        .iter()
+        .map(|s| {
+            (
+                s.relative_path.clone(),
+                s.video.map(name),
+                s.language.clone(),
+                s.forced,
+            )
+        })
+        .collect();
+    let episode = Some("Night Harbor S01/Night.Harbor.S01E02.mkv".to_string());
+    assert_eq!(
+        subtitles,
+        [
+            (
+                "Night Harbor S01/Night.Harbor.S01E02.en.forced.srt".into(),
+                episode.clone(),
+                Some("eng".into()),
+                true
+            ),
+            (
+                "Night Harbor S01/Subs/Night.Harbor.S01E02/2_French.srt".into(),
+                episode,
+                Some("fre".into()),
+                false
+            ),
+            ("stray.srt".into(), None, None, false),
+        ]
+    );
+    assert!(
+        listing
+            .languages
+            .iter()
+            .any(|l| l.code == "eng" && l.name == "English")
+    );
+
+    // The extras go with the series, and the sample isn't a second S01E02.
+    let groups = import_plan::plan(&lib.pool, &provider, 0.85, library, &listing)
+        .await
+        .unwrap();
+    assert_eq!(groups.len(), 1, "{groups:?}");
+    assert_eq!(groups[0].title, "Night Harbor");
+    assert_eq!(groups[0].rows.len(), 3);
+    let issues: Vec<Option<String>> = groups[0]
+        .rows
+        .iter()
+        .filter(|r| listing.files[r.file].extra.is_none())
+        .map(|r| r.issue.as_ref().map(|i| i.code.clone()))
+        .collect();
+    assert_eq!(issues, [None]);
+}
+
+#[tokio::test]
+async fn a_name_that_says_its_part_keeps_it() {
+    let lib = Lib::new().await;
+    let pilot = lib.episode(1, 1).await;
+    let source = lib.download("Night.Harbor.S01E01.CD1.mkv");
+    let r = lib
+        .import(&source, &[pilot], TransferMode::Copy, false)
+        .await;
+    assert_eq!(r.path, "Night Harbor/Season 01/Night.Harbor.S01E01.CD1.mkv");
 }

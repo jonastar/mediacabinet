@@ -9650,6 +9650,17 @@
           "hints"
         ],
         "properties": {
+          "extra": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Extra",
+                "description": "A sample, trailer or other extra, by its name or folder. The library\ndoesn't keep extras, so these aren't imported unless a person says\nthey're the episode or movie."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "guess": {
             "oneOf": [
               {
@@ -9667,6 +9678,14 @@
           "mtime": {
             "type": "integer",
             "format": "int64"
+          },
+          "part": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For a movie split over files: which part its name says (`CD1`, `part2`)."
           },
           "path": {
             "type": "string",
@@ -9720,6 +9739,14 @@
             "$ref": "#/components/schemas/Naming",
             "description": "`layout` (default) renames by the folder's layout; `keep` keeps the name."
           },
+          "part": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For a movie split over files: which part it is, 0 for none. Left out,\nit's read from the name (`CD1`, `part2`)."
+          },
           "path": {
             "type": "string",
             "description": "Absolute path of the video on the server."
@@ -9727,6 +9754,16 @@
           "replace": {
             "type": "boolean",
             "description": "Remove the items' existing files (an upgrade). Off by default."
+          },
+          "subtitles": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SubtitleChoice"
+            },
+            "description": "The subtitles to bring, each named for the video by its language. Left\nout, those named after the video come as they are."
           }
         }
       },
@@ -9889,7 +9926,9 @@
           "files",
           "unfinished",
           "truncated",
-          "groups"
+          "groups",
+          "subtitles",
+          "languages"
         ],
         "properties": {
           "files": {
@@ -9905,8 +9944,22 @@
             },
             "description": "The files by series or movie, with where each goes and what needs a\nlook (`import_plan::plan`)."
           },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubtitleLanguage"
+            },
+            "description": "The languages a subtitle can be given."
+          },
           "path": {
             "type": "string"
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportSubtitle"
+            },
+            "description": "Subtitle files, each with the video it belongs to."
           },
           "truncated": {
             "type": "boolean",
@@ -10101,6 +10154,52 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ImportSubtitle": {
+        "type": "object",
+        "description": "A subtitle file found with the videos.",
+        "required": [
+          "path",
+          "relative_path",
+          "size",
+          "forced",
+          "hearing_impaired"
+        ],
+        "properties": {
+          "forced": {
+            "type": "boolean"
+          },
+          "hearing_impaired": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 639-2/B, as the name says."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute."
+          },
+          "relative_path": {
+            "type": "string",
+            "description": "Relative to the folder looked at."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "video": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The video it belongs to, by its name or its `Subs` folder: an index in\n`files`. None when nothing says.",
+            "minimum": 0
           }
         }
       },
@@ -15297,6 +15396,49 @@
           "throttled": {
             "type": "boolean",
             "description": "Paused for being far enough ahead of the player."
+          }
+        }
+      },
+      "SubtitleChoice": {
+        "type": "object",
+        "description": "A subtitle to import with its video.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "forced": {
+            "type": "boolean"
+          },
+          "hearing_impaired": {
+            "type": "boolean"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 639-2/B (`eng`); none when it isn't known."
+          },
+          "path": {
+            "type": "string",
+            "description": "Absolute path of the subtitle on the server."
+          }
+        }
+      },
+      "SubtitleLanguage": {
+        "type": "object",
+        "description": "A language a subtitle can be named with.",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "ISO 639-2/B."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

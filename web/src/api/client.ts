@@ -81,6 +81,9 @@ export type TransferMode = Schemas['TransferMode']
 export type Naming = Schemas['Naming']
 export type InboxReview = Schemas['InboxReview']
 export type TitleCandidate = Schemas['TitleCandidate']
+export type ImportSubtitle = Schemas['ImportSubtitle']
+export type SubtitleChoice = Schemas['SubtitleChoice']
+export type Extra = Schemas['Extra']
 export interface ImportFile {
   path: string
   items: number[]
@@ -88,6 +91,10 @@ export interface ImportFile {
   naming: Naming
   replace?: boolean
   dry_run: boolean
+  /** The subtitles to bring, named by language; left out, those named after the video. */
+  subtitles?: SubtitleChoice[]
+  /** A movie's part; 0 for none. Left out, read from the name. */
+  part?: number
 }
 /** One of these: what Organise looks at. */
 export type OrganizeScope = { library_id: number } | { root_id: number } | { item_id: number }

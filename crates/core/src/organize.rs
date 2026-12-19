@@ -182,6 +182,68 @@ fn sidecar_destination(sidecar: &Path, old_video: &Path, new_video: &Path) -> Op
     Some(new_video.with_file_name(format!("{new_stem}{rest}")))
 }
 
+/// `relative` with ` - part{n}` after its name, before the extension.
+fn with_part(relative: &str, n: i64) -> String {
+    let (folder, name) = relative
+        .rsplit_once('/')
+        .map_or(("", relative), |(d, f)| (d, f));
+    let name = match name.rsplit_once('.') {
+        Some((stem, ext)) => format!("{stem} - part{n}.{ext}"),
+        None => format!("{name} - part{n}"),
+    };
+    if folder.is_empty() {
+        name
+    } else {
+        format!("{folder}/{name}")
+    }
+}
+
+/// Where a chosen subtitle goes: named after the video with its language and
+/// flags (`Film (2020).en.forced.srt`), numbered when that name is taken.
+fn subtitle_destination(
+    subtitle: &Path,
+    choice: &SubtitleChoice,
+    video: &Path,
+    taken: &[(PathBuf, PathBuf)],
+) -> PathBuf {
+    let stem = video
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("video");
+    let ext = subtitle
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("srt")
+        .to_ascii_lowercase();
+    let mut tags: Vec<String> = Vec::new();
+    if let Some(language) = &choice.language {
+        tags.push(scan::sidecar::short_language(language));
+    }
+    if choice.forced {
+        tags.push("forced".into());
+    }
+    if choice.hearing_impaired {
+        tags.push("sdh".into());
+    }
+    let base: String = std::iter::once(stem.to_string())
+        .chain(tags)
+        .collect::<Vec<_>>()
+        .join(".");
+    let mut n = 1;
+    loop {
+        let name = if n == 1 {
+            format!("{base}.{ext}")
+        } else {
+            format!("{base}.{n}.{ext}")
+        };
+        let to = video.with_file_name(name);
+        if !to.exists() && !taken.iter().any(|(_, d)| *d == to) {
+            return to;
+        }
+        n += 1;
+    }
+}
+
 /// How an imported file is named.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -495,7 +557,7 @@ pub struct ImportResult {
 }
 
 /// What to import and how.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Default)]
 pub struct ImportOptions {
     pub mode: TransferMode,
     /// None renames by the layout.
@@ -503,6 +565,25 @@ pub struct ImportOptions {
     /// Remove the items' existing files (an upgrade).
     pub replace: bool,
     pub dry_run: bool,
+    /// The subtitles to bring, named for the video by their language. None
+    /// brings those named after the video, as they are.
+    pub subtitles: Option<Vec<SubtitleChoice>>,
+    /// Which part of a movie split over files it is; 0 for none. None reads
+    /// it from the name (`CD1`, `part2`).
+    pub part: Option<i64>,
+}
+
+/// A subtitle to import with its video.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct SubtitleChoice {
+    /// Absolute path of the subtitle on the server.
+    pub path: String,
+    /// ISO 639-2/B (`eng`); none when it isn't known.
+    pub language: Option<String>,
+    #[serde(default)]
+    pub forced: bool,
+    #[serde(default)]
+    pub hearing_impaired: bool,
 }
 
 /// Imports a file for `items` (episodes of one series, or a movie): places it by
@@ -520,6 +601,8 @@ pub async fn import_file(
         naming,
         replace,
         dry_run,
+        subtitles,
+        part,
     } = options;
     if !source.is_absolute() || !source.is_file() {
         return invalid(format!(
@@ -602,6 +685,19 @@ pub async fn import_file(
         .to_string();
     let mut v = file_values(pool, first, &filename).await?;
     let parsed = parse(&filename);
+    let part = match part {
+        Some(0) => None,
+        Some(n) => Some(n),
+        None => parsed.part,
+    };
+    let mut chosen_subtitles = Vec::new();
+    for s in subtitles.iter().flatten() {
+        let path = PathBuf::from(&s.path);
+        if !path.is_absolute() || !path.is_file() || !scan::sidecar::is_subtitle(&path) {
+            return invalid(format!("{} isn't a subtitle the server can read.", s.path));
+        }
+        chosen_subtitles.push((path, s));
+    }
     if items.len() > 1 {
         // A multi-episode file: name it after the first, as the template allows.
         v.entry("title")
@@ -648,9 +744,16 @@ pub async fn import_file(
         },
     )
     .map_err(|e| OrganizeError::Invalid(e.0))?;
-    let Some(relative) = placement.path.clone() else {
+    let Some(mut relative) = placement.path.clone() else {
         return invalid("The destination root is read-only.");
     };
+    // The layout names a movie, not its parts: `Film (2020) - part1.mkv`,
+    // unless the name it gives says the part already (`{filename}`).
+    if let (Some(n), WritePolicy::Managed) = (part, policy)
+        && parse(file_name(&relative).as_str()).part != Some(n)
+    {
+        relative = with_part(&relative, n);
+    }
     let destination = Path::new(&dest_root.path).join(&relative);
     if destination.exists() {
         return Err(OrganizeError::Conflict(format!(
@@ -680,10 +783,15 @@ pub async fn import_file(
         (Vec::new(), existing.iter().map(full).collect())
     };
 
-    let sidecar_moves: Vec<(PathBuf, PathBuf)> = sidecars_of(source)
+    let mut sidecar_moves: Vec<(PathBuf, PathBuf)> = sidecars_of(source)
         .into_iter()
+        .filter(|s| subtitles.is_none() || !scan::sidecar::is_subtitle(s))
         .filter_map(|s| sidecar_destination(&s, source, &destination).map(|d| (s, d)))
         .collect();
+    for (path, choice) in chosen_subtitles {
+        let to = subtitle_destination(&path, choice, &destination, &sidecar_moves);
+        sidecar_moves.push((path, to));
+    }
     let rel = |p: &Path| scan::relative_path(Path::new(&dest_root.path), p).unwrap_or_default();
     let mut result = ImportResult {
         file_id: 0,
@@ -725,7 +833,7 @@ pub async fn import_file(
         .bind(file_id)
         .bind(item)
         .bind(&parsed.edition)
-        .bind(parsed.part)
+        .bind(part)
         .execute(&mut *tx)
         .await?;
         events::emit(

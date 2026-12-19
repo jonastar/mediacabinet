@@ -88,7 +88,7 @@
 }
 
 .colType {
-  width: 80px;
+  width: 130px;
 }
 
 .colEpisode {
@@ -302,4 +302,37 @@
 
 .selectedRow td {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.subRow td {
+  height: 30px;
+  color: var(--text-secondary);
+}
+
+.subName {
+  padding-left: 18px;
+}
+
+.subName::before {
+  content: '↳ ';
+  margin-left: -18px;
+  color: var(--text-muted);
+}
+
+.subControls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.subControls .cellSelect {
+  flex: 1;
+  min-width: 0;
+}
+
+.forced {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--text-secondary);
 }

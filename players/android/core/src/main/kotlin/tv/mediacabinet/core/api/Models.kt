@@ -897,10 +897,18 @@ data class IgnoredFolder(
 
 @Serializable
 data class ImportCandidate(
+    /**
+     * A sample, trailer or other extra, by its name or folder. The library
+     * doesn't keep extras, so these aren't imported unless a person says
+     * they're the episode or movie.
+     */
+    val extra: Extra? = null,
     val guess: ImportGuess? = null,
     /** What the path says about its title, for searching. */
     val hints: Hints,
     val mtime: Long,
+    /** For a movie split over files: which part its name says (`CD1`, `part2`). */
+    val part: Long? = null,
     /** Absolute. */
     val path: String,
     /** Relative to the folder looked at. */
@@ -924,10 +932,20 @@ data class ImportFile(
     val mode: TransferMode,
     /** `layout` (default) renames by the folder's layout; `keep` keeps the name. */
     val naming: Naming? = null,
+    /**
+     * For a movie split over files: which part it is, 0 for none. Left out,
+     * it's read from the name (`CD1`, `part2`).
+     */
+    val part: Long? = null,
     /** Absolute path of the video on the server. */
     val path: String,
     /** Remove the items' existing files (an upgrade). Off by default. */
     val replace: Boolean? = null,
+    /**
+     * The subtitles to bring, each named for the video by its language. Left
+     * out, those named after the video come as they are.
+     */
+    val subtitles: List<SubtitleChoice>? = null,
 )
 
 /** The files of one series or movie, or those whose title isn't known. */
@@ -1003,7 +1021,11 @@ data class ImportListing(
      * look (`import_plan::plan`).
      */
     val groups: List<ImportGroup> = emptyList(),
+    /** The languages a subtitle can be given. */
+    val languages: List<SubtitleLanguage> = emptyList(),
     val path: String,
+    /** Subtitle files, each with the video it belongs to. */
+    val subtitles: List<ImportSubtitle> = emptyList(),
     /** More videos than are listed. */
     val truncated: Boolean = false,
     /** Files skipped because their name says they're still being written. */
@@ -1075,6 +1097,25 @@ data class ImportRow(
     val file: Long,
     /** None when it's ready to import. */
     val issue: ImportIssue? = null,
+)
+
+/** A subtitle file found with the videos. */
+@Serializable
+data class ImportSubtitle(
+    val forced: Boolean = false,
+    @SerialName("hearing_impaired") val hearingImpaired: Boolean = false,
+    /** ISO 639-2/B, as the name says. */
+    val language: String? = null,
+    /** Absolute. */
+    val path: String,
+    /** Relative to the folder looked at. */
+    @SerialName("relative_path") val relativePath: String,
+    val size: Long,
+    /**
+     * The video it belongs to, by its name or its `Subs` folder: an index in
+     * `files`. None when nothing says.
+     */
+    val video: Long? = null,
 )
 
 @Serializable
@@ -2950,6 +2991,25 @@ data class StreamStats(
     val speed: Double? = null,
     /** Paused for being far enough ahead of the player. */
     val throttled: Boolean = false,
+)
+
+/** A subtitle to import with its video. */
+@Serializable
+data class SubtitleChoice(
+    val forced: Boolean? = null,
+    @SerialName("hearing_impaired") val hearingImpaired: Boolean? = null,
+    /** ISO 639-2/B (`eng`); none when it isn't known. */
+    val language: String? = null,
+    /** Absolute path of the subtitle on the server. */
+    val path: String,
+)
+
+/** A language a subtitle can be named with. */
+@Serializable
+data class SubtitleLanguage(
+    /** ISO 639-2/B. */
+    val code: String,
+    val name: String,
 )
 
 @Serializable

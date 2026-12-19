@@ -10,7 +10,7 @@ use cabinet_core::layout::LibraryKind;
 use cabinet_core::matcher::{add_title, episodes, identify_title, load_index};
 use cabinet_core::organize::{
     self, FolderRename, ImportOptions, ImportResult, MovePlan, Naming, OrganizeApplied,
-    OrganizeError, OrganizePreview, OrganizeScope, PlannedMove, TransferMode,
+    OrganizeError, OrganizePreview, OrganizeScope, PlannedMove, SubtitleChoice, TransferMode,
 };
 use cabinet_core::parse::parse;
 use cabinet_core::refs::{self, ItemRef, Position};
@@ -98,6 +98,14 @@ pub struct ImportFile {
     replace: bool,
     #[serde(default)]
     dry_run: bool,
+    /// The subtitles to bring, each named for the video by its language. Left
+    /// out, those named after the video come as they are.
+    #[serde(default)]
+    subtitles: Option<Vec<SubtitleChoice>>,
+    /// For a movie split over files: which part it is, 0 for none. Left out,
+    /// it's read from the name (`CD1`, `part2`).
+    #[serde(default)]
+    part: Option<i64>,
 }
 
 fn layout() -> Naming {
@@ -141,6 +149,8 @@ pub async fn import_file(
             naming: Some(body.naming),
             replace: body.replace,
             dry_run: body.dry_run,
+            subtitles: body.subtitles,
+            part: body.part,
         },
     )
     .await?;
@@ -237,6 +247,7 @@ pub async fn import(
             naming: body.naming,
             replace: body.replace,
             dry_run: body.dry_run,
+            ..Default::default()
         },
     )
     .await?;

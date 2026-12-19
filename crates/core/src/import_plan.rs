@@ -145,20 +145,56 @@ pub async fn plan(
         .ok_or(ImportsError::NotFound)?;
     let kind = LibraryKind::parse(&kind).unwrap_or(LibraryKind::Tv);
 
-    // Files by what their names say, in the order they're listed.
+    // Files by what their names say, in the order they're listed. An extra
+    // whose name says no title of its own goes with the videos of its folder
+    // (`Film (2020)/Featurettes/Making of.mkv`).
+    let key = |f: &imports::ImportCandidate| match &f.guess {
+        Some(g) => format!("item:{}", g.item_id),
+        None => {
+            let h = imports::hints(&f.relative_path);
+            format!("name:{}:{}", normalize(&h.title), h.year.unwrap_or(0))
+        }
+    };
     let mut buckets: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut extras = Vec::new();
     for (i, f) in listing.files.iter().enumerate() {
-        let key = match &f.guess {
-            Some(g) => format!("item:{}", g.item_id),
-            None => {
-                let h = imports::hints(&f.relative_path);
-                format!("name:{}:{}", normalize(&h.title), h.year.unwrap_or(0))
-            }
-        };
+        if f.extra.is_some() {
+            extras.push(i);
+            continue;
+        }
+        let key = key(f);
         match buckets.iter_mut().find(|(k, _)| *k == key) {
             Some((_, files)) => files.push(i),
             None => buckets.push((key, vec![i])),
         }
+    }
+    let folder = |i: usize| {
+        let p = &listing.files[i].relative_path;
+        p.rsplit_once('/').map_or("", |(d, _)| d)
+    };
+    for i in extras {
+        let own = key(&listing.files[i]);
+        let at = buckets.iter().position(|(k, _)| *k == own).or_else(|| {
+            // The bucket of the nearest video in this folder or one above it.
+            let mine = folder(i);
+            buckets
+                .iter()
+                .enumerate()
+                .flat_map(|(b, (_, files))| files.iter().map(move |&f| (b, f)))
+                .filter(|&(_, f)| {
+                    let theirs = folder(f);
+                    theirs.is_empty() || mine == theirs || mine.starts_with(&format!("{theirs}/"))
+                })
+                .max_by_key(|&(_, f)| folder(f).len())
+                .map(|(b, _)| b)
+        });
+        match at {
+            Some(b) => buckets[b].1.push(i),
+            None => buckets.push((own, vec![i])),
+        }
+    }
+    for (_, files) in &mut buckets {
+        files.sort();
     }
 
     let mut groups: Vec<ImportGroup> = Vec::new();
@@ -172,12 +208,15 @@ pub async fn plan(
                     relative_path: &f.relative_path,
                     guess: f.guess.as_ref(),
                     waiting: f.waiting.as_deref(),
+                    extra: f.extra.is_some(),
                 }
             })
             .collect();
-        let title = match refs[0].guess {
+        // The title of a video, not an extra's, when there is one.
+        let first = refs.iter().find(|f| !f.extra).unwrap_or(&refs[0]);
+        let title = match first.guess {
             Some(g) => Title::Library { item: g.item_id },
-            None => identify(pool, provider, accept, library, kind, refs[0].relative_path).await?,
+            None => identify(pool, provider, accept, library, kind, first.relative_path).await?,
         };
         let mut group = build(pool, library, kind, title, &refs).await?;
         // Names that differ but are the same title (`Show.S01E01`, `Show (2019)/01.mkv`).
@@ -203,6 +242,7 @@ pub async fn plan(
             relative_path: &f.relative_path,
             guess: f.guess.as_ref(),
             waiting: f.waiting.as_deref(),
+            extra: f.extra.is_some(),
         })
         .collect();
     for group in &mut groups {
@@ -275,6 +315,7 @@ pub async fn plan_as(
             relative_path: p,
             guess: None,
             waiting: None,
+            extra: imports::extra_of(p).is_some(),
         })
         .collect();
     let mut group = build(pool, library, kind, title, &refs).await?;
@@ -283,12 +324,14 @@ pub async fn plan_as(
 }
 
 /// A file being grouped: its index in the list, its path below the folder
-/// looked at, the library's guess, and why it doesn't look finished.
+/// looked at, the library's guess, why it doesn't look finished, and whether
+/// it's an extra.
 struct FileRef<'a> {
     index: usize,
     relative_path: &'a str,
     guess: Option<&'a imports::ImportGuess>,
     waiting: Option<&'a str>,
+    extra: bool,
 }
 
 /// The group of `files` as `title`, before what needs a look is marked.
@@ -632,11 +675,14 @@ fn label(season: Option<i64>, number: i64) -> String {
 
 /// What needs a look, row by row: the title, a file still downloading, no
 /// episode, two files for one episode. Earlier issues (a file there already)
-/// are kept unless one of these matters more.
+/// are kept unless one of these matters more. Extras (left out) aren't counted
+/// as a second file for an episode.
 fn mark_issues(group: &mut ImportGroup, files: &[FileRef<'_>]) {
+    let file = |i: usize| files.iter().find(|f| f.index == i);
+    let is_extra = |i: usize| file(i).is_some_and(|f| f.extra);
     let mut seen: HashMap<String, usize> = HashMap::new();
     let mut duplicated: HashSet<String> = HashSet::new();
-    for row in &group.rows {
+    for row in group.rows.iter().filter(|r| !is_extra(r.file)) {
         for e in &row.episodes {
             *seen.entry(e.label.clone()).or_default() += 1;
             if seen[&e.label] > 1 {
@@ -644,7 +690,6 @@ fn mark_issues(group: &mut ImportGroup, files: &[FileRef<'_>]) {
             }
         }
     }
-    let file = |i: usize| files.iter().find(|f| f.index == i);
     let name = |i: usize| {
         let p = file(i).map_or("", |f| f.relative_path);
         p.rsplit('/').next().unwrap_or(p).to_string()
@@ -652,6 +697,7 @@ fn mark_issues(group: &mut ImportGroup, files: &[FileRef<'_>]) {
     let rows: Vec<(usize, Vec<String>)> = group
         .rows
         .iter()
+        .filter(|r| !is_extra(r.file))
         .map(|r| (r.file, r.episodes.iter().map(|e| e.label.clone()).collect()))
         .collect();
     for row in &mut group.rows {
@@ -671,7 +717,10 @@ fn mark_issues(group: &mut ImportGroup, files: &[FileRef<'_>]) {
             issue("unsure", "Not sure what this is: choose it".into())
         } else if group.kind == "series" && row.episodes.is_empty() {
             issue("no_episode", "The name doesn't say which episode".into())
-        } else if let Some(label) = labels.iter().find(|l| duplicated.contains(**l)) {
+        } else if let Some(label) = labels
+            .iter()
+            .find(|l| !is_extra(row.file) && duplicated.contains(**l))
+        {
             let other = rows
                 .iter()
                 .find(|(f, ls)| *f != row.file && ls.contains(label))

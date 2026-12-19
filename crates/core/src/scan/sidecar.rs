@@ -50,6 +50,31 @@ pub struct Assigned {
     pub is_hearing_impaired: bool,
 }
 
+/// The languages subtitles are named with: (ISO 639-2/B code, English name).
+pub fn languages() -> Vec<(&'static str, String)> {
+    LANGUAGES
+        .iter()
+        .map(|(_, three, name)| {
+            let mut chars = name.chars();
+            let first = chars.next().map(|c| c.to_ascii_uppercase());
+            (*three, first.into_iter().chain(chars).collect())
+        })
+        .collect()
+}
+
+/// How a file name writes the language `code` (ISO 639-2/B): `eng` is `en`.
+pub fn short_language(code: &str) -> String {
+    LANGUAGES
+        .iter()
+        .find(|(_, three, _)| *three == code)
+        .map_or(code, |(two, _, _)| two)
+        .to_string()
+}
+
+pub fn is_subtitle(path: &Path) -> bool {
+    kind_of(path) == Some("subtitle")
+}
+
 pub fn kind_of(path: &Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     if SUBTITLE_EXTENSIONS.contains(&ext.as_str()) {
@@ -158,8 +183,9 @@ fn subs_folder(folder: &str) -> Option<(&str, Option<&str>)> {
     None
 }
 
-/// Reads `en.forced`, `eng.sdh`, `2_English` and similar.
-fn subtitle_tags(tags: &str) -> (Option<String>, bool, bool) {
+/// Reads `en.forced`, `eng.sdh`, `2_English` and similar: the language (ISO
+/// 639-2/B), forced, and for the hearing impaired.
+pub fn subtitle_tags(tags: &str) -> (Option<String>, bool, bool) {
     let mut language = None;
     let mut forced = false;
     let mut hearing_impaired = false;

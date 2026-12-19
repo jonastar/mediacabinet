@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   api,
+  type Extra,
   type ImportGroup,
   type ImportListing,
   type ImportResult,
@@ -53,6 +54,30 @@ const STATUS: Record<string, { text: string; tone: string }> = {
 type Filter = 'all' | 'look' | 'ready'
 type Replace = 'replace' | 'keep' | null
 
+const EXTRAS: Record<Extra, string> = {
+  sample: 'Sample',
+  trailer: 'Trailer',
+  featurette: 'Featurette',
+  behind_the_scenes: 'Behind the scenes',
+  deleted_scene: 'Deleted scene',
+  interview: 'Interview',
+  short: 'Short',
+  other: 'Extra',
+}
+
+/** Parts a movie file can be. */
+const PARTS = [1, 2, 3, 4, 5, 6]
+
+/** A subtitle's state: imported with its video, if chosen. */
+interface Sub {
+  /** Its index in the listing's `subtitles`. */
+  index: number
+  chosen: boolean
+  /** ISO 639-2/B, or '' when it isn't known. */
+  language: string
+  forced: boolean
+}
+
 /** One file's state on the sheet. */
 interface Row {
   file: number
@@ -65,6 +90,10 @@ interface Row {
   replace: Replace
   /** The episode was chosen here, so a new title keeps it. */
   handSet: boolean
+  /** An extra isn't imported: the library doesn't keep them. */
+  extra: boolean
+  /** Which part of a movie split over files. */
+  part: number | null
   result?: ImportResult
   error?: string
 }
@@ -81,7 +110,7 @@ function problem(
   groups: ImportGroup[],
   name: (i: number) => string,
 ): Problem | null {
-  if (row.result) {
+  if (row.result || row.extra) {
     return null
   }
   const group = groups[row.group]
@@ -109,6 +138,24 @@ function problem(
       return {
         code: 'duplicate',
         message: `Same episode as ${name(other.file)}: untick one`,
+      }
+    }
+    const samePart =
+      group.kind === 'movie' &&
+      row.part != null &&
+      rows.find(
+        (r) =>
+          r !== row &&
+          r.group === row.group &&
+          r.chosen &&
+          !r.result &&
+          !r.extra &&
+          r.part === row.part,
+      )
+    if (samePart) {
+      return {
+        code: 'duplicate',
+        message: `Same part as ${name(samePart.file)}: untick one`,
       }
     }
   }
@@ -166,6 +213,48 @@ function EpisodeCell({
   )
 }
 
+/** Episode or movie (or which part of one), or an extra, which is left out. */
+function TypeCell({
+  row,
+  group,
+  extra,
+  disabled,
+  onPick,
+}: {
+  row: Row
+  group: ImportGroup
+  extra: Extra | null | undefined
+  disabled: boolean
+  onPick: (change: Pick<Row, 'extra' | 'part'>) => void
+}) {
+  const movie = group.kind === 'movie'
+  const value = row.extra ? 'extra' : row.part != null && movie ? `part:${row.part}` : 'main'
+  return (
+    <select
+      className={sheet.cellSelect}
+      aria-label="Type"
+      value={value}
+      disabled={disabled}
+      onChange={(e) => {
+        const v = e.target.value
+        onPick({
+          extra: v === 'extra',
+          part: v.startsWith('part:') ? Number(v.slice(5)) : null,
+        })
+      }}
+    >
+      <option value="main">{movie ? 'Movie' : 'Episode'}</option>
+      {movie &&
+        PARTS.map((n) => (
+          <option key={n} value={`part:${n}`}>
+            Part {n}
+          </option>
+        ))}
+      <option value="extra">{EXTRAS[extra ?? 'other']}</option>
+    </select>
+  )
+}
+
 /** Who the title dialog is choosing for: a whole group, or the selected files. */
 type Choosing = { group: number } | { files: number[] }
 
@@ -174,17 +263,32 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
   const series = library.kind !== 'movies'
   const [rows, setRows] = useState<Row[]>(() =>
     groups.flatMap((g, gi) =>
-      g.rows.map((r) => ({
-        file: r.file,
-        group: gi,
-        chosen: !['waiting', 'unknown', 'unsure'].includes(r.issue?.code ?? ''),
-        episodes: r.episodes,
-        issue: r.issue ?? null,
-        replace: null,
-        handSet: false,
-      })),
+      g.rows.map((r) => {
+        const file = listing.files[r.file]
+        const extra = file.extra != null
+        return {
+          file: r.file,
+          group: gi,
+          chosen: !extra && !['waiting', 'unknown', 'unsure'].includes(r.issue?.code ?? ''),
+          episodes: r.episodes,
+          issue: r.issue ?? null,
+          replace: null,
+          handSet: false,
+          extra,
+          part: file.part ?? null,
+        }
+      }),
     ),
   )
+  const [subs, setSubs] = useState<Sub[]>(() =>
+    listing.subtitles.map((s, index) => ({
+      index,
+      chosen: s.video != null,
+      language: s.language ?? '',
+      forced: s.forced,
+    })),
+  )
+  const strays = subs.filter((s) => listing.subtitles[s.index].video == null)
   // A new title, once added for the import: its item, and its episodes by label.
   const [added, setAdded] = useState<Record<number, { item: number; ids: Map<string, number> }>>({})
   const [mode, setMode] = useState<TransferMode>('copy')
@@ -203,7 +307,7 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
   const name = (i: number) => lastPart(listing.files[i].relative_path)
 
   const problems = new Map(rows.map((r) => [r, problem(r, rows, groups, name)] as const))
-  const ready = rows.filter((r) => r.chosen && !r.result && !problems.get(r))
+  const ready = rows.filter((r) => r.chosen && !r.extra && !r.result && !problems.get(r))
   const look = rows.filter((r) => !r.result && problems.get(r))
   const imported = rows.filter((r) => r.result).length
   const shown = (r: Row) =>
@@ -214,7 +318,10 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
   const update = (row: Row, change: Partial<Row>) =>
     setRows((all) => all.map((r) => (r === row ? { ...r, ...change } : r)))
   const selectable = (r: Row) =>
-    !r.result && !['unknown', 'unsure'].includes(groups[r.group].status)
+    !r.result && !r.extra && !['unknown', 'unsure'].includes(groups[r.group].status)
+  const subsOf = (r: Row) => subs.filter((s) => listing.subtitles[s.index].video === r.file)
+  const updateSub = (sub: Sub, change: Partial<Sub>) =>
+    setSubs((all) => all.map((s) => (s === sub ? { ...s, ...change } : s)))
 
   /**
    * Files as another series or movie: the server reads their episodes for it
@@ -357,6 +464,18 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
           naming,
           replace: row.replace === 'replace',
           dry_run: false,
+          subtitles: subsOf(row)
+            .filter((s) => s.chosen)
+            .map((s) => {
+              const found = listing.subtitles[s.index]
+              return {
+                path: found.path,
+                language: s.language || null,
+                forced: s.forced,
+                hearing_impaired: found.hearing_impaired,
+              }
+            }),
+          part: group.kind === 'movie' ? (row.part ?? 0) : undefined,
         })
         setRows((all) =>
           all.map((r) => (r.file === row.file ? { ...r, result, error: undefined } : r)),
@@ -372,6 +491,8 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
     }
     setProgress(null)
   }
+
+  const languages = listing.languages
 
   if (listing.files.length === 0) {
     return (
@@ -531,8 +652,8 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
                 <input
                   type="checkbox"
                   aria-label="Select every file"
-                  checked={rows.filter(selectable).every((r) => r.chosen)}
-                  disabled={busy}
+                  checked={rows.some(selectable) && rows.filter(selectable).every((r) => r.chosen)}
+                  disabled={busy || !rows.some(selectable)}
                   onChange={(e) =>
                     setRows((all) =>
                       all.map((r) => (selectable(r) ? { ...r, chosen: e.target.checked } : r)),
@@ -616,94 +737,212 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
                   const file = listing.files[row.file]
                   const p = problems.get(row)
                   const title = row.episodes.map((e) => e.title).join(' · ')
+                  const videoLeftOut = !row.result && (!row.chosen || row.extra)
                   return (
-                    <tr
-                      key={row.file}
-                      className={
-                        selected.has(row.file)
-                          ? sheet.selectedRow
-                          : row.result
-                            ? sheet.doneRow
-                            : p && row.chosen
-                              ? sheet.lookRow
-                              : undefined
-                      }
-                    >
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={`Import ${file.relative_path}`}
-                          checked={row.chosen && !row.result}
-                          disabled={busy || !selectable(row)}
-                          onChange={(e) => update(row, { chosen: e.target.checked })}
-                        />
-                      </td>
-                      <td className={sheet.file}>
-                        <button
-                          type="button"
-                          className={sheet.fileButton}
-                          title={`${file.path}\nClick to select; Shift-click for a range`}
-                          aria-pressed={selected.has(row.file)}
-                          disabled={busy || !!row.result}
-                          onClick={(e) => select(row.file, e.shiftKey)}
-                        >
-                          {file.relative_path}
-                        </button>
-                      </td>
-                      <td>{group.kind === 'movie' ? 'Movie' : 'Episode'}</td>
-                      {series && (
+                    <Fragment key={row.file}>
+                      <tr
+                        className={
+                          selected.has(row.file)
+                            ? sheet.selectedRow
+                            : row.result
+                              ? sheet.doneRow
+                              : p && row.chosen
+                                ? sheet.lookRow
+                                : undefined
+                        }
+                      >
                         <td>
-                          <EpisodeCell
+                          <input
+                            type="checkbox"
+                            aria-label={`Import ${file.relative_path}`}
+                            checked={row.chosen && !row.result}
+                            disabled={busy || !selectable(row)}
+                            onChange={(e) => update(row, { chosen: e.target.checked })}
+                          />
+                        </td>
+                        <td className={sheet.file}>
+                          <button
+                            type="button"
+                            className={sheet.fileButton}
+                            title={`${file.path}\nClick to select; Shift-click for a range`}
+                            aria-pressed={selected.has(row.file)}
+                            disabled={busy || !!row.result}
+                            onClick={(e) => select(row.file, e.shiftKey)}
+                          >
+                            {file.relative_path}
+                          </button>
+                        </td>
+                        <td>
+                          <TypeCell
                             row={row}
                             group={group}
+                            extra={file.extra}
                             disabled={busy || !!row.result}
-                            onPick={(episodes) =>
-                              update(row, { episodes, chosen: true, handSet: true })
+                            onPick={(change) =>
+                              update(row, {
+                                ...change,
+                                chosen:
+                                  !change.extra &&
+                                  !['unknown', 'unsure'].includes(groups[row.group].status),
+                              })
                             }
                           />
                         </td>
-                      )}
-                      {series && (
-                        <td className={sheet.muted} title={title}>
-                          {title}
+                        {series && (
+                          <td>
+                            <EpisodeCell
+                              row={row}
+                              group={group}
+                              disabled={busy || !!row.result || row.extra}
+                              onPick={(episodes) =>
+                                update(row, { episodes, chosen: true, handSet: true })
+                              }
+                            />
+                          </td>
+                        )}
+                        {series && (
+                          <td className={sheet.muted} title={title}>
+                            {title}
+                          </td>
+                        )}
+                        <td className={`${sheet.right} ${sheet.muted}`}>{bytes(file.size)}</td>
+                        <td className={sheet.check}>
+                          {row.result ? (
+                            <span className={sheet.ok} title={row.result.path}>
+                              ✓ Imported
+                            </span>
+                          ) : row.error ? (
+                            <span className={sheet.bad}>{row.error}</span>
+                          ) : !row.extra &&
+                            (p?.code === 'has_file' || (row.issue?.code === 'has_file' && !p)) ? (
+                            <select
+                              className={sheet.cellSelect}
+                              aria-label="It has a file already"
+                              value={row.replace ?? ''}
+                              disabled={busy}
+                              onChange={(e) =>
+                                update(row, { replace: (e.target.value || null) as Replace })
+                              }
+                            >
+                              <option value="">Has a file: choose…</option>
+                              <option value="replace">Replace its file</option>
+                              <option value="keep">Keep both</option>
+                            </select>
+                          ) : p ? (
+                            <span className={sheet.warn} title={p.message}>
+                              {p.message}
+                            </span>
+                          ) : row.extra ? (
+                            <span
+                              className={sheet.muted}
+                              title="The library doesn’t keep extras yet. If it’s the episode or movie, change its type."
+                            >
+                              Left out: an extra
+                            </span>
+                          ) : !row.chosen ? (
+                            <span className={sheet.muted}>Not imported</span>
+                          ) : null}
                         </td>
-                      )}
-                      <td className={`${sheet.right} ${sheet.muted}`}>{bytes(file.size)}</td>
-                      <td className={sheet.check}>
-                        {row.result ? (
-                          <span className={sheet.ok} title={row.result.path}>
-                            ✓ Imported
-                          </span>
-                        ) : row.error ? (
-                          <span className={sheet.bad}>{row.error}</span>
-                        ) : p?.code === 'has_file' || (row.issue?.code === 'has_file' && !p) ? (
-                          <select
-                            className={sheet.cellSelect}
-                            aria-label="It has a file already"
-                            value={row.replace ?? ''}
-                            disabled={busy}
-                            onChange={(e) =>
-                              update(row, { replace: (e.target.value || null) as Replace })
-                            }
-                          >
-                            <option value="">Has a file: choose…</option>
-                            <option value="replace">Replace its file</option>
-                            <option value="keep">Keep both</option>
-                          </select>
-                        ) : p ? (
-                          <span className={sheet.warn} title={p.message}>
-                            {p.message}
-                          </span>
-                        ) : !row.chosen ? (
-                          <span className={sheet.muted}>Not imported</span>
-                        ) : null}
-                      </td>
-                    </tr>
+                      </tr>
+                      {subsOf(row).map((sub) => {
+                        const found = listing.subtitles[sub.index]
+                        const brought = row.result != null && sub.chosen
+                        return (
+                          <tr key={`sub${sub.index}`} className={sheet.subRow}>
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={`Import ${found.relative_path}`}
+                                checked={sub.chosen}
+                                disabled={busy || !!row.result || videoLeftOut}
+                                onChange={(e) => updateSub(sub, { chosen: e.target.checked })}
+                              />
+                            </td>
+                            <td className={sheet.file} title={found.path}>
+                              <span className={sheet.subName}>{found.relative_path}</span>
+                            </td>
+                            <td className={sheet.muted}>Subtitle</td>
+                            {series && <td colSpan={2} />}
+                            <td className={`${sheet.right} ${sheet.muted}`}>{bytes(found.size)}</td>
+                            <td className={sheet.check}>
+                              {row.result ? (
+                                brought ? (
+                                  <span className={sheet.ok}>✓ With its video</span>
+                                ) : (
+                                  <span className={sheet.muted}>Not imported</span>
+                                )
+                              ) : (
+                                <span className={sheet.subControls}>
+                                  <select
+                                    className={sheet.cellSelect}
+                                    aria-label={`Language of ${found.relative_path}`}
+                                    value={sub.language}
+                                    disabled={busy || !sub.chosen || videoLeftOut}
+                                    onChange={(e) => updateSub(sub, { language: e.target.value })}
+                                  >
+                                    <option value="">No language</option>
+                                    {sub.language &&
+                                      !languages.some((l) => l.code === sub.language) && (
+                                        <option value={sub.language}>{sub.language}</option>
+                                      )}
+                                    {languages.map((l) => (
+                                      <option key={l.code} value={l.code}>
+                                        {l.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <label className={sheet.forced}>
+                                    <input
+                                      type="checkbox"
+                                      checked={sub.forced}
+                                      disabled={busy || !sub.chosen || videoLeftOut}
+                                      onChange={(e) => updateSub(sub, { forced: e.target.checked })}
+                                    />
+                                    Forced
+                                  </label>
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </Fragment>
                   )
                 })}
               </tbody>
             )
           })}
+          {filter === 'all' && strays.length > 0 && (
+            <tbody>
+              <tr className={sheet.groupRow}>
+                <td />
+                <td colSpan={columns - 1}>
+                  <div className={sheet.groupHead}>
+                    <b className={sheet.groupTitle}>Subtitles without a video</b>
+                    <span className={sheet.muted}>{count(strays.length, 'file')}</span>
+                  </div>
+                  <div className={sheet.note}>
+                    Their names don’t say which video they belong to, so they aren’t imported.
+                  </div>
+                </td>
+              </tr>
+              {strays.map((sub) => {
+                const found = listing.subtitles[sub.index]
+                return (
+                  <tr key={`sub${sub.index}`} className={sheet.subRow}>
+                    <td />
+                    <td className={sheet.file} title={found.path}>
+                      {found.relative_path}
+                    </td>
+                    <td className={sheet.muted}>Subtitle</td>
+                    {series && <td colSpan={2} />}
+                    <td className={`${sheet.right} ${sheet.muted}`}>{bytes(found.size)}</td>
+                    <td className={sheet.muted}>Not imported</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          )}
         </table>
       </div>
 

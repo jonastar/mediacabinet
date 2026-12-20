@@ -2,11 +2,11 @@ import type { LinkedFile } from '../api/client'
 
 import { bytes, codecName, resolution } from '../core/labels'
 import { LOCALE } from '../core/locale'
-import { airDay } from './calendar'
+import { airDay, airShortDay, airWeekday, runtime } from '../core/dates'
 
 export { episodeLabel } from '../core/episode'
 export { minutesLeft, progress } from '../core/progress'
-export { airDay, bytes, resolution }
+export { airDay, airShortDay, airWeekday, bytes, resolution, runtime }
 
 const dateFormat = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
@@ -25,7 +25,6 @@ const dayFormat = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
   month: 'short',
 })
-const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' })
 const timeFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' })
 
 const date = (seconds: number) => new Date(seconds * 1000)
@@ -51,10 +50,6 @@ export function airDate(
 /** `Fri 30 Oct, 17:30`, or `Fri 30 Oct` when only the date is known. */
 export const airDayLabel = (seconds: number, timeKnown: boolean) =>
   timeKnown ? dayTimeFormat.format(date(seconds)) : dayFormat.format(airDay(seconds, false))
-export const airShortDay = (seconds: number, timeKnown: boolean) =>
-  dayFormat.format(airDay(seconds, timeKnown))
-export const airWeekday = (seconds: number, timeKnown: boolean) =>
-  weekdayFormat.format(airDay(seconds, timeKnown))
 
 export const shortDay = (seconds: number) => dayFormat.format(date(seconds))
 export const dayTimeLabel = (seconds: number) => dayTimeFormat.format(date(seconds))
@@ -150,15 +145,3 @@ function hash(s: string): number {
 export const seriesTone = (title: string) => TONES[hash(title) % TONES.length]
 export const episodeTone = (itemId: number) => EPISODE_TONES[itemId % EPISODE_TONES.length]
 export const EMPTY_TONE = '#1A1D24'
-
-/** A length for display, e.g. `1 h 42 min`. Null when it isn't known. */
-export function runtime(seconds: number | null | undefined) {
-  if (!seconds) {
-    return null
-  }
-  const m = Math.round(seconds / 60)
-  if (m === 0) {
-    return 'Under 1 min'
-  }
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
-}

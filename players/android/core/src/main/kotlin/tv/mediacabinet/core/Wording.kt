@@ -17,7 +17,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-// Watch mode wording from web/src/lib/wording.ts and format.ts, which are the
+// Watch mode wording from web/src/core/wording.ts and dates.ts, which are the
 // source: a change there includes this file (docs/design-language.md).
 
 /** Badge tones map to the state colours in the tokens. */

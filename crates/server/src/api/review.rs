@@ -271,6 +271,7 @@ pub struct SearchQuery {
 /// Searches the metadata provider.
 #[utoipa::path(
     get,
+    operation_id = "search_metadata",
     path = "/metadata/search",
     tag = "review",
     params(SearchQuery),

@@ -27,6 +27,7 @@ impl From<WantedError> for ApiError {
 /// what external tools report about getting them. Filterable by library, series, reason and kind.
 #[utoipa::path(
     get,
+    operation_id = "list_wanted",
     path = "/wanted",
     tag = "wanted",
     params(WantedFilter),

@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- TV mode has a sidebar with search, Home and each library, a page for each library and each movie, and marks episodes and movies watched.
+- API: operation IDs in the OpenAPI document are unique: `list_activity`, `list_flags`, `list_playlists`, `list_tasks`, `list_wanted` and `search_metadata` were each `list` or `search`, which made generated clients mix them up.
 - Home has a section for each library, in the sidebar's order, instead of one for all movies and one for all shows (in TV mode too); the `/tv` and `/movies` pages are gone, and every series and movie page is under its library.
 - API: `GET /home` returns `libraries`, each with its `series` or `movies`, in place of `shows` and `movies`; `library_id` is always set on series and movies, and is also on up next, coming up, search episodes, the calendar, wanted items, the player's context and now playing.
 - One folder picker, a dialog, for library folders, inboxes and the import tool: the full path, which can be typed in, places to start from (the volumes mounted into a container, or the disks, with free space), library folders and inboxes marked; the import tool can take a single video.

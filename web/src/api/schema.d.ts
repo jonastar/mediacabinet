@@ -15,7 +15,7 @@ export interface paths {
          * What happened, newest first: only the entries the caller may see. Admins see
          *     everything; others see what's for everyone and what's about themselves.
          */
-        get: operations["list"];
+        get: operations["list_activity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -724,7 +724,7 @@ export interface paths {
          * Flagged items in one state with every report on them, the most recently
          *     reported first. Admins only.
          */
-        get: operations["list"];
+        get: operations["list_flags"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1553,7 +1553,7 @@ export interface paths {
             cookie?: never;
         };
         /** Searches the metadata provider. */
-        get: operations["search"];
+        get: operations["search_metadata"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1741,7 +1741,7 @@ export interface paths {
             cookie?: never;
         };
         /** Shared playlists and your own. */
-        get: operations["list"];
+        get: operations["list_playlists"];
         put?: never;
         /** Creates a playlist: yours, or shared (admins only). */
         post: operations["create"];
@@ -2332,7 +2332,7 @@ export interface paths {
             cookie?: never;
         };
         /** What's queued and running, and the latest finished tasks. */
-        get: operations["list"];
+        get: operations["list_tasks"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2595,7 +2595,7 @@ export interface paths {
          * Wanted episodes and movies with why they're wanted, their quality target and
          *     what external tools report about getting them. Filterable by library, series, reason and kind.
          */
-        get: operations["list"];
+        get: operations["list_wanted"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5936,7 +5936,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list: {
+    list_activity: {
         parameters: {
             query?: {
                 /** @description Comma-separated kinds; default all. */
@@ -7297,7 +7297,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_flags: {
         parameters: {
             query?: {
                 /** @description `open` (the default), `resolved` or `dismissed`. */
@@ -9030,7 +9030,7 @@ export interface operations {
             };
         };
     };
-    search: {
+    search_metadata: {
         parameters: {
             query: {
                 /** @description `tv` or `movies`. */
@@ -9340,7 +9340,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_playlists: {
         parameters: {
             query?: {
                 /** @description Only this series' playlists. */
@@ -10652,7 +10652,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_tasks: {
         parameters: {
             query?: {
                 /** @description `scan`, `metadata_refresh` or `thumbnails`. */
@@ -11155,7 +11155,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_wanted: {
         parameters: {
             query?: {
                 /** @description Only this library. */

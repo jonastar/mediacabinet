@@ -47,6 +47,7 @@ pub struct FlagsQuery {
 /// reported first. Admins only.
 #[utoipa::path(
     get,
+    operation_id = "list_flags",
     path = "/flags",
     tag = "flags",
     params(FlagsQuery),

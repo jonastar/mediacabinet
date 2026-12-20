@@ -1,37 +1,20 @@
 import { artworkUrl, type MovieSummary, type SeriesSummary } from '../api/client'
 import { CoverImage } from './Artwork'
-import { airWeekday, runtime, seriesTone } from '../lib/format'
+import { seriesTone } from '../lib/format'
+import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '../core/wording'
 import type { Mode } from '../lib/prefs'
 import { itemPath } from '../lib/router'
 import { stateOf } from '../lib/wording'
 import { Link } from './Link'
 import styles from './Poster.module.css'
 
-const WEEK = 7 * 24 * 3600
-
-/** "1 new", or "New season Wed" when a season premiere airs this week. */
-function posterBadge(s: SeriesSummary, now = Date.now() / 1000): string | null {
-  const next = s.next_airing
-  if (
-    next?.airs_at &&
-    next.airs_at - now < WEEK &&
-    next.number?.number === 1 &&
-    next.number.season
-  ) {
-    return `New season ${airWeekday(next.airs_at, next.airs_time_known)}`
-  }
-  return s.new_episodes > 0 ? `${s.new_episodes} new` : null
-}
-
 export function Poster({ series: s, mode }: { series: SeriesSummary; mode: Mode }) {
   const c = s.counts
-  const badge = posterBadge(s)
+  const badge = seriesPosterBadge(s)
   const line =
     mode === 'manage'
       ? `${c.present} of ${c.total}${c.offline ? ` · ${c.offline} offline` : ''}`
-      : c.present === c.total
-        ? `${c.total} episodes`
-        : `${c.present} episodes ready`
+      : seriesPosterLine(s)
   const width = (n: number) => `${c.total ? (n / c.total) * 100 : 0}%`
   return (
     <Link to={itemPath(s.id, s.library_id)} className={styles.poster}>
@@ -55,7 +38,7 @@ export function MoviePoster({ movie: m, mode }: { movie: MovieSummary; mode: Mod
   const line =
     mode === 'manage'
       ? [stateOf(m), m.versions > 1 ? `${m.versions} versions` : null].filter(Boolean).join(' · ')
-      : [m.year, runtime(m.runtime_seconds)].filter(Boolean).join(' · ')
+      : moviePosterLine(m)
   const available = m.presence === 'present'
   return (
     <Link to={itemPath(m.id, m.library_id)} className={styles.poster}>

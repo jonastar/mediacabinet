@@ -53,6 +53,7 @@ pub async fn config_changed(
 /// everything; others see what's for everyone and what's about themselves.
 #[utoipa::path(
     get,
+    operation_id = "list_activity",
     path = "/activity",
     tag = "activity",
     params(ActivityFilter),

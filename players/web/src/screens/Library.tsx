@@ -1,0 +1,172 @@
+import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '@core/wording'
+import { useRef, useState } from 'preact/hooks'
+import type { Screen } from '../App'
+import { api, mediaToken, type FolderPage, type MovieSummary, type SeriesSummary } from '../api'
+import { returningKey, useInitialFocus } from '../focus'
+import { useLoad } from '../load'
+import { Card, pickArtwork } from './Card'
+
+/** Posters across the safe area: 6 × (240 + 32) fits in 1728. */
+const COLUMNS = 6
+/** A row of posters with their two lines, and the space under it. */
+const ROW_HEIGHT = 520
+/** How many rows exist around the ones in use, on the way past the screen's edges. */
+const ROWS_BEFORE = 2
+const ROWS_AFTER = 3
+
+/** One poster in the grid, whatever kind of thing it stands for. */
+interface Tile {
+  key: string
+  title: string
+  detail?: string | null
+  badge?: string | null
+  image: string | null
+  onSelect: () => void
+}
+
+type LibraryScreen = Extract<Screen, { name: 'library' }>
+
+type Shelf =
+  | { kind: 'shows'; shows: SeriesSummary[] }
+  | { kind: 'movies'; movies: MovieSummary[] }
+  | { kind: 'folder'; page: FolderPage }
+
+function fetchShelf(screen: LibraryScreen): Promise<Shelf> {
+  if (screen.kind === 'movies') {
+    return api.movies(screen.libraryId).then((movies) => ({ kind: 'movies', movies }))
+  }
+  if (screen.kind === 'folders') {
+    return api.browse(screen.libraryId, screen.path).then((page) => ({ kind: 'folder', page }))
+  }
+  return api.shows(screen.libraryId).then((shows) => ({ kind: 'shows', shows }))
+}
+
+/** Everything in a library, as a grid of posters; a folder library a folder at a time. */
+export function Library({
+  screen,
+  open,
+}: {
+  screen: LibraryScreen
+  open: (screen: Screen) => void
+}) {
+  const loaded = useLoad(
+    () => Promise.all([fetchShelf(screen), mediaToken()]),
+    `${screen.libraryId}/${screen.path}`,
+  )
+  const [shelf, token] = loaded.data ?? [null, null]
+  /** The row focus is on or last went to, which has to stay in existence. */
+  const [focusRow, setFocusRow] = useState<number | null>(null)
+  /** The row at the top of the screen, for a pointer scrolling away from focus. */
+  const [topRow, setTopRow] = useState(0)
+  const gridRef = useRef<HTMLDivElement>(null)
+  useInitialFocus(shelf ?? loaded.problem)
+
+  const poster = (id: number, kinds: string[]) =>
+    pickArtwork(id, kinds, ['poster', 'thumbnail'], token)
+  const tiles: Tile[] = []
+  if (shelf?.kind === 'shows') {
+    for (const show of shelf.shows) {
+      tiles.push({
+        key: `series-${show.id}`,
+        title: show.title,
+        detail: seriesPosterLine(show),
+        badge: seriesPosterBadge(show),
+        image: poster(show.id, show.artwork),
+        onSelect: () => open({ name: 'series', seriesId: show.id, title: show.title }),
+      })
+    }
+  }
+  const movies =
+    shelf?.kind === 'movies' ? shelf.movies : shelf?.kind === 'folder' ? shelf.page.videos : []
+  if (shelf?.kind === 'folder') {
+    for (const folder of shelf.page.folders) {
+      tiles.push({
+        key: `folder-${folder.path}`,
+        title: folder.name,
+        detail: folder.videos === 1 ? '1 video' : `${folder.videos} videos`,
+        image: null,
+        onSelect: () => open({ ...screen, title: folder.name, path: folder.path }),
+      })
+    }
+  }
+  for (const movie of movies) {
+    tiles.push({
+      key: `movie-${movie.id}`,
+      title: movie.title,
+      detail: moviePosterLine(movie),
+      badge: movie.watch?.played ? 'Watched' : null,
+      image: poster(movie.id, movie.artwork),
+      onSelect: () => open({ name: 'movie', movieId: movie.id, title: movie.title }),
+    })
+  }
+
+  // Coming back, the row of the poster focus returns to has to be there to take it.
+  const rows = Math.ceil(tiles.length / COLUMNS)
+  let around = focusRow
+  if (around === null) {
+    const returning = returningKey()
+    const index = tiles.findIndex((t) => t.key === returning)
+    around = index >= 0 ? Math.floor(index / COLUMNS) : 0
+  }
+  const near = (row: number, at: number) => row >= at - ROWS_BEFORE && row <= at + ROWS_AFTER
+
+  const onScroll = () => {
+    const top = gridRef.current?.getBoundingClientRect().top ?? 0
+    setTopRow(Math.max(0, Math.floor(-top / ROW_HEIGHT)))
+  }
+
+  const shown: preact.JSX.Element[] = []
+  for (let row = 0; row < rows; row++) {
+    if (!near(row, around) && !near(row, topRow)) {
+      continue
+    }
+    const inRow = tiles.slice(row * COLUMNS, (row + 1) * COLUMNS)
+    shown.push(
+      <div key={row} className="grid-row" style={{ top: `${row * ROW_HEIGHT}px` }}>
+        {inRow.map((tile, column) => (
+          <div key={tile.key} className="grid-cell" onFocusCapture={() => setFocusRow(row)}>
+            <Card
+              first={row === 0 && column === 0}
+              focusKey={tile.key}
+              title={tile.title}
+              detail={tile.detail}
+              badge={tile.badge}
+              image={tile.image}
+              onSelect={tile.onSelect}
+            />
+          </div>
+        ))}
+      </div>,
+    )
+  }
+
+  const empty =
+    screen.kind === 'folders' ? 'Nothing in this folder.' : 'Nothing in this library yet.'
+  return (
+    <main className="library" onScroll={onScroll}>
+      <h1>{screen.title}</h1>
+      {loaded.problem && (
+        <div>
+          <p className="problem" role="alert">
+            {loaded.problem}
+          </p>
+          <div className="actions">
+            <button data-first="" onClick={loaded.retry}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
+      {!shelf && !loaded.problem && <p className="muted">Loading…</p>}
+      {shelf && tiles.length === 0 && <p className="muted">{empty}</p>}
+      <div
+        className="grid"
+        ref={gridRef}
+        data-rail="grid"
+        style={{ height: `${rows * ROW_HEIGHT}px` }}
+      >
+        {shown}
+      </div>
+    </main>
+  )
+}

@@ -29,7 +29,7 @@ pub struct TasksQuery {
 }
 
 /// What's queued and running, and the latest finished tasks.
-#[utoipa::path(get, path = "/tasks", tag = "tasks", params(TasksQuery), responses((status = 200, body = TaskPage)))]
+#[utoipa::path(get, operation_id = "list_tasks", path = "/tasks", tag = "tasks", params(TasksQuery), responses((status = 200, body = TaskPage)))]
 pub async fn list(
     State(state): State<AppState>,
     Query(query): Query<TasksQuery>,

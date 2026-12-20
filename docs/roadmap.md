@@ -300,7 +300,7 @@ Samsung and LG TVs, Android, Android TV, iOS and Apple TV, for browsing and watc
 - [x] Host the TV build at `/tv-mode/` on the server, for TV browsers with no install, linked from the web UI as TV mode
 - [x] Spatial focus navigation and remote keys, and LG's Magic Remote pointer
 - [ ] TV: connect to a server, pairing by code or QR code
-- [ ] TV: home, shows, movies, series and episode pages, search
+- [x] TV: home, shows, movies, series and episode pages, search (episodes are rows on the series page), and a sidebar for the libraries
 - [x] TV: player with versions, tracks, subtitles, resume, next episode
 - [ ] `players/webos`: manifest, icons, platform adapter (capabilities, HDR, keys), packaging
 - [ ] `players/tizen`: manifest, icons, platform adapter (capabilities, HDR, keys), packaging

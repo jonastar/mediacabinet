@@ -21,6 +21,26 @@ const schemas = spec.components.schemas
 const NOTICE =
   'Generated from web/src/api/openapi.json by scripts/generate-api-clients.mjs. Do not edit.'
 
+// openapi-typescript keys operations by ID, so two handlers with one name (utoipa
+// takes the function's) merge, and one path gets the other's types.
+const seen = new Map()
+for (const [path, methods] of Object.entries(spec.paths)) {
+  for (const [method, op] of Object.entries(methods)) {
+    const id = op?.operationId
+    if (!id) {
+      continue
+    }
+    if (seen.has(id)) {
+      console.error(
+        `operationId "${id}" is used by ${seen.get(id)} and ${method.toUpperCase()} ${path}: ` +
+          'give one an operation_id in its #[utoipa::path]',
+      )
+      process.exit(1)
+    }
+    seen.set(id, `${method.toUpperCase()} ${path}`)
+  }
+}
+
 const refName = (ref) => ref.replace('#/components/schemas/', '')
 
 /** `episode_id` as `episodeId`. */

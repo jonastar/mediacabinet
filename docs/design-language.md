@@ -87,11 +87,12 @@ The same parts, named the same in every codebase:
 - **State badge:** label and colour from the state table.
 - **Progress bar:** accent on a dim track, the same on every card and in the player.
 - **Episode row:** thumbnail, number, title, meta, badge. The number follows the viewer's ordering (`S01E03`, `03` or `E03`).
+- **TV sidebar:** Search, Home, each library, then About and Leave at the bottom. Home, Search and the library pages show it as a strip of icons (`tv.sidebar-width`) with the current one in the accent colour; detail pages and the player don't show it. Focus enters only by pressing Left (up and down on a screen never land in it), at the current item, and the strip widens over the screen with labels (`tv.sidebar-open-width`). Right goes back to the item focus came from. Apple TV uses its top tab bar instead, as people expect there.
 - **Series page on TV:** hero with the episode up next as its primary action, then season tabs, then that season's episode rows, opening at the season up next. Moving focus onto a tab with the remote shows that season. A pointer has to click, because it passes over the tabs on its way to the rows.
 
 ## Wording
 
-Players use Watch mode wording only, since Manage stays on the web. `web/src/lib/wording.ts` is the source: "Ready", "Up next", "File offline", "Not in library". Android and Apple copy those strings, and a change there includes them. Reasons from the server (why a stream is converted) come through as they are.
+Players use Watch mode wording only, since Manage stays on the web. `web/src/core/wording.ts` is the source: "Ready", "Up next", "File offline", "Not in library". Android and Apple copy those strings, and a change there includes them. Reasons from the server (why a stream is converted) come through as they are.
 
 ## Focus
 
@@ -100,7 +101,7 @@ Applies to all TVs. The web UI has the same need for keyboard use (Phase 9).
 - **Something is always focused**, and each screen defines where focus starts: normally the primary action.
 - **The focused item is obvious from across a room:** 1.08 scale and a 4 px accent ring, over 150 ms (1.02 for full-width rows, which would otherwise leave the safe area). Apple TV uses its system card effect with the accent colour wherever a control has one, because people expect it there.
 - **Movement is predictable.** Left and right stay within a rail, and up and down move between rails, returning to the last item used in each.
-- **Back goes back one step:** close a panel, then leave the screen and restore focus to where the person came from. At the top level, it asks before leaving the app, except on Apple TV, where the Menu button's system behaviour applies.
+- **Back goes back one step:** close a panel, then leave the screen and restore focus to where the person came from. On a page with the sidebar, Back moves to the sidebar, and from there to Home. On Home, it asks before leaving the app, except on Apple TV, where the Menu button's system behaviour applies.
 - **A pointer moves the same focus.** On remotes with one (LG's Magic Remote), hovering focuses a control, so there's only ever one highlight, and an arrow key carries on from there. The wheel scrolls, and rails show arrows at their ends while the pointer is in use. Hovering never opens a text field, since that can bring up the on-screen keyboard.
 - **No hover-only actions.** Anything that appears on hover on the web needs a focused or selected form on TV.
 - **Text fields stay in the top half of the screen,** clear of the on-screen keyboard, which covers the bottom and may not tell the page it's there.

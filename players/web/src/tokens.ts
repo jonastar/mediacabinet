@@ -67,4 +67,6 @@ export const layout = {
   cardHeight: 225,
   focusRing: 4,
   focusScale: 1.08,
+  sidebarWidth: 96,
+  sidebarOpenWidth: 420,
 }

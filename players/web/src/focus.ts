@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks'
 import { platform, type RemoteAction } from './platform'
 
 /**
@@ -11,6 +11,8 @@ import { platform, type RemoteAction } from './platform'
  * - `data-key`: names a control, so focus can find it again after a re-render
  * - `data-rail`, on a container: its controls form a rail
  * - `data-default`: where focus lands in a rail with nothing to return to
+ * - `data-aside`, on a container: beside every screen, like the sidebar, so it
+ *   isn't where a screen's focus starts while there's anything else
  */
 
 const SELECTOR = 'button:not([disabled]), input'
@@ -123,10 +125,15 @@ function move(way: string) {
     return
   }
   const from = current.getBoundingClientRect()
+  // Something beside the screen is entered only by going left, and up and down
+  // stay in it, so moving about a screen never lands there by being nearest.
+  const inAside = !!holder(current, 'data-aside')
+  const reachable = (el: HTMLElement) =>
+    way === 'left' || way === 'right' || !!holder(el, 'data-aside') === inAside
   let best: HTMLElement | null = null
   let bestDistance = Infinity
   for (const el of all) {
-    if (el !== current) {
+    if (el !== current && reachable(el) && (way !== 'right' || !holder(el, 'data-aside'))) {
       const d = distance(from, el.getBoundingClientRect(), way)
       if (d !== null && d < bestDistance) {
         best = el
@@ -286,17 +293,31 @@ function find(all: HTMLElement[], place: Place | null) {
 
 /**
  * Something is always focused: where the person was when coming back to a screen,
- * or else the control marked `data-first`, or else the first.
+ * or else the control marked `data-first`, or else the first. Until `ready`, a
+ * screen still loading waits rather than settle for something beside it.
  */
 export function useInitialFocus(ready: unknown) {
+  /** Done for this screen: later calls leave focus be while it's still on something. */
+  const doneRef = useRef(false)
   useEffect(() => {
-    const all = controls()
-    if (all.length === 0) {
+    const active = document.activeElement
+    if (doneRef.current && active && active !== document.body && document.body.contains(active)) {
       return
     }
-    const first =
-      find(all, returningTo) ?? all.filter((el) => el.hasAttribute('data-first'))[0] ?? all[0]
+    const everything = controls()
+    const own = everything.filter((el) => !holder(el, 'data-aside'))
+    // The place being returned to may be beside the screen, as after the sidebar's About.
+    const back = find(everything, returningTo)
+    if (!back && own.length === 0 && !ready) {
+      return
+    }
+    const all = own.length > 0 ? own : everything
+    const first = back ?? all.filter((el) => el.hasAttribute('data-first'))[0] ?? all[0]
+    if (!first) {
+      return
+    }
     returningTo = null
+    doneRef.current = true
     focus(first)
   }, [ready])
 }

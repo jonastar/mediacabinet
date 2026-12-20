@@ -13,6 +13,13 @@ export type PairingStatus = Schemas['PairingStatus']
 export type ServerInfo = Schemas['ServerInfo']
 export type MediaToken = Schemas['MediaToken']
 export type Version = Schemas['Version']
+export type Library = Schemas['Library']
+export type MovieSummary = Schemas['MovieSummary']
+export type MovieDetail = Schemas['MovieDetail']
+export type SeriesSummary = Schemas['SeriesSummary']
+export type FolderPage = Schemas['FolderPage']
+export type SearchResults = Schemas['SearchResults']
+export type About = Schemas['About']
 
 /** Where the server hosts this app for TV browsers, beside the web UI. */
 export const HOSTED_PATH = '/tv-mode/'
@@ -119,9 +126,26 @@ type Json<T> = { content: { 'application/json': T } }
 
 /** What an operation in the generated schema takes and gives back. */
 type PathArgs<Op> = Op extends { parameters: { path: infer Params } } ? { path: Params } : unknown
+type QueryArgs<Op> = Op extends { parameters: { query?: infer Query } }
+  ? [Query] extends [undefined]
+    ? unknown
+    : { query?: Query }
+  : unknown
 type BodyArgs<Op> = Op extends { requestBody: Json<infer Body> } ? { body: Body } : unknown
 type Result<Op> = Op extends { responses: { 200: Json<infer Body> } } ? Body : void
-type Args<Op> = PathArgs<Op> & BodyArgs<Op> & { base?: string }
+type Args<Op> = PathArgs<Op> & QueryArgs<Op> & BodyArgs<Op> & { base?: string }
+
+/** `?a=1&b=two`, leaving out what's null; no `URLSearchParams`, which old TVs lack. */
+function queryString(query: Record<string, unknown> | undefined): string {
+  const pairs: string[] = []
+  for (const name in query) {
+    const value = query[name]
+    if (value != null) {
+      pairs.push(`${encodeURIComponent(name)}=${encodeURIComponent(String(value))}`)
+    }
+  }
+  return pairs.length ? `?${pairs.join('&')}` : ''
+}
 
 /**
  * Calls the API, with the path, parameters, body and result all checked against
@@ -136,14 +160,18 @@ async function call<P extends keyof paths, M extends MethodOf<P>>(
 ): Promise<Result<paths[P][M]>> {
   const {
     path: params,
+    query,
     body,
     base,
   } = (args ?? {}) as {
     path?: Record<string, unknown>
+    query?: Record<string, unknown>
     body?: unknown
     base?: string
   }
-  const url = (path as string).replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name]))
+  const url =
+    (path as string).replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name])) +
+    queryString(query)
   const res = await send(method.toUpperCase(), url, body, base)
   return (res.status === 204 ? undefined : res.json()) as Promise<Result<paths[P][M]>>
 }
@@ -161,6 +189,19 @@ export const api = {
   episodes: (seriesId: number) =>
     call('get', '/api/series/{id}/episodes', { path: { id: seriesId } }),
   versions: (itemId: number) => call('get', '/api/items/{id}/versions', { path: { id: itemId } }),
+  libraries: () => call('get', '/api/libraries'),
+  movies: (library: number) => call('get', '/api/movies', { query: { library } }),
+  shows: (library: number) => call('get', '/api/series', { query: { library } }),
+  /** A folder of a folder library; `''` is its top. */
+  browse: (library: number, path: string) =>
+    call('get', '/api/libraries/{id}/browse', { path: { id: library }, query: { path } }),
+  movie: (id: number) => call('get', '/api/movies/{id}', { path: { id } }),
+  /** Cast, crew, ratings and tagline. */
+  about: (id: number) => call('get', '/api/items/{id}/about', { path: { id } }),
+  search: (q: string) => call('get', '/api/search', { query: { q } }),
+  /** Marks a movie or episode watched or not. */
+  setPlayed: (id: number, played: boolean) =>
+    call('put', '/api/items/{id}/played', { path: { id }, body: { played } }),
   signOut: () => call('post', '/api/auth/logout'),
   /** Subtitles as WebVTT, from the URL in a play plan. */
   subtitles: (url: string) => send('GET', url).then((res) => res.text()),

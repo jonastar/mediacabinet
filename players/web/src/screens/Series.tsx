@@ -1,5 +1,6 @@
 import { episodeLabel, episodeLine, seasonName, seasonOf } from '@core/episode'
 import { isStarted, progress } from '@core/progress'
+import { watchBadge } from '@core/wording'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import {
@@ -10,7 +11,7 @@ import {
   type EpisodeList,
   type SeriesDetail,
 } from '../api'
-import { returningKey, useInitialFocus, usingPointer } from '../focus'
+import { returnTo, returningKey, useInitialFocus, usingPointer } from '../focus'
 import { Rail } from './Rail'
 
 /** A row and the space under it; `.episode-row` has the height without the space. */
@@ -43,7 +44,10 @@ function seasonsOf(episodes: Episode[]): Season[] {
   return seasons
 }
 
-const playableIn = (list: EpisodeList) => list.entries.filter((entry) => entry.files.length > 0)
+/** Every episode there is or will be; gaps are the ordering's holes, not episodes. */
+const shownIn = (list: EpisodeList) => list.entries.filter((entry) => !entry.is_gap)
+
+const canPlay = (episode: Episode) => episode.presence === 'present'
 
 /** Picks out the episode up next in a list. */
 const isNext = (list: EpisodeList) => (episode: Episode) =>
@@ -56,6 +60,7 @@ function EpisodeRow({
   image,
   onFocus,
   onSelect,
+  onTogglePlayed,
 }: {
   episode: Episode
   top: number
@@ -63,39 +68,53 @@ function EpisodeRow({
   image: string | null
   onFocus: () => void
   onSelect: () => void
+  onTogglePlayed: () => void
 }) {
   const watched = isStarted(episode.watch)
     ? progress(episode.runtime_seconds, episode.watch?.position_seconds ?? 0, false)
     : 0
-  let state = null
-  if (upNext) {
-    state = 'Up next'
-  } else if (episode.watch?.played) {
-    state = 'Watched'
-  }
+  const playable = canPlay(episode)
+  // "Ready" is what every playable row would say, so it goes unsaid.
+  const badge = watchBadge(episode, upNext)
+  const state = badge.tone === 'ready' ? null : badge.label
+  const played = episode.watch?.played ?? false
   return (
-    <button
-      className="episode-row"
-      style={{ top: `${top}px` }}
-      data-key={`episode-${episode.item_id}`}
-      data-default={upNext ? '' : undefined}
-      onFocus={onFocus}
-      onClick={onSelect}
-    >
-      <span className="episode-still">
-        {image && <img src={image} alt="" />}
-        {watched > 0 && (
-          <span className="card-progress">
-            <span style={{ width: `${watched * 100}%` }} />
-          </span>
-        )}
-      </span>
-      <span className="episode-text">
-        <span className="episode-title">{episodeLine(episode)}</span>
-        {episode.overview && <span className="episode-about">{episode.overview}</span>}
-      </span>
-      {state && <span className={upNext ? 'episode-state next' : 'episode-state'}>{state}</span>}
-    </button>
+    <>
+      <button
+        className={playable ? 'episode-row' : 'episode-row unavailable'}
+        style={{ top: `${top}px` }}
+        data-key={`episode-${episode.item_id}`}
+        data-default={upNext ? '' : undefined}
+        onFocus={onFocus}
+        onClick={playable ? onSelect : undefined}
+      >
+        <span className="episode-still">
+          {image && <img src={image} alt="" />}
+          {watched > 0 && (
+            <span className="card-progress">
+              <span style={{ width: `${watched * 100}%` }} />
+            </span>
+          )}
+        </span>
+        <span className="episode-text">
+          <span className="episode-title">{episodeLine(episode)}</span>
+          {episode.overview && <span className="episode-about">{episode.overview}</span>}
+        </span>
+        {state && <span className={`episode-state ${badge.tone}`}>{state}</span>}
+      </button>
+      {playable && (
+        <button
+          className={played ? 'episode-tick played' : 'episode-tick'}
+          style={{ top: `${top}px` }}
+          data-key={`tick-${episode.item_id}`}
+          aria-label={played ? 'Mark unwatched' : 'Mark watched'}
+          onFocus={onFocus}
+          onClick={onTogglePlayed}
+        >
+          <span className="tick" />
+        </button>
+      )}
+    </>
   )
 }
 
@@ -104,9 +123,15 @@ export function Series({
   screen,
   open,
 }: {
-  screen: { seriesId: number; title: string }
+  screen: { seriesId: number; title: string; episodeId?: number }
   open: (screen: Screen) => void
 }) {
+  // Opened at an episode, as from search: focus goes there rather than to Play.
+  useState(() => {
+    if (screen.episodeId != null && returningKey() === null) {
+      returnTo({ key: `episode-${screen.episodeId}`, rail: 'episodes' })
+    }
+  })
   const [detail, setDetail] = useState<SeriesDetail | null>(null)
   const [list, setList] = useState<EpisodeList | null>(null)
   const [token, setToken] = useState<string | null>(null)
@@ -125,9 +150,12 @@ export function Series({
         if (current) {
           // Open where focus is coming back to, or else at the episode up next.
           const returning = returningKey()
-          const rows = seasonsOf(playableIn(loadedList))
-          const wanted = (episode: Episode) => `episode-${episode.item_id}` === returning
-          const start = returning?.indexOf('episode-') === 0 ? wanted : isNext(loadedList)
+          const rows = seasonsOf(shownIn(loadedList))
+          const wanted = (episode: Episode) =>
+            `episode-${episode.item_id}` === returning || `tick-${episode.item_id}` === returning
+          const returningToRow =
+            returning?.indexOf('episode-') === 0 || returning?.indexOf('tick-') === 0
+          const start = returningToRow ? wanted : isNext(loadedList)
           const index = rows.findIndex((s) => s.episodes.some(start))
           if (index >= 0) {
             setSeason(index)
@@ -149,10 +177,19 @@ export function Series({
     }
   }, [screen.seriesId])
 
-  const playable = list ? playableIn(list) : []
-  const seasons = seasonsOf(playable)
+  const all = list ? shownIn(list) : []
+  const playable = all.filter(canPlay)
+  const seasons = seasonsOf(all)
   const main = (list && playable.filter(isNext(list))[0]) ?? playable[0] ?? null
-  useInitialFocus(list ?? problem)
+  // Once: a reload after marking an episode watched leaves focus where it is.
+  useInitialFocus(list ? 'ready' : problem)
+
+  const togglePlayed = (episode: Episode) => {
+    api.setPlayed(episode.item_id, !episode.watch?.played).then(
+      () => api.episodes(screen.seriesId).then(setList),
+      (err: Error) => setProblem(`Couldn't change that: ${err.message}`),
+    )
+  }
 
   const selectSeason = (index: number) => {
     setSeason(index)
@@ -241,6 +278,7 @@ export function Series({
               image={episode.artwork.indexOf('still') >= 0 ? media(episode.item_id, 'still') : null}
               onFocus={() => setFocusRow(row)}
               onSelect={() => playEpisode(episode)}
+              onTogglePlayed={() => togglePlayed(episode)}
             />
           ) : null,
         )}

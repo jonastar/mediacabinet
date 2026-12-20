@@ -362,16 +362,19 @@ input:focus {
 /* Each row is placed by number (see ROW_HEIGHT), so only the ones near the screen exist. */
 .episodes {
   position: relative;
+  /* Above the hero's gradient, which a focused row's ring scales into. */
+  z-index: 3;
   margin: 0 token(layout.safeSide) token(layout.safeTopBottom);
 }
 
 .episode-row {
   position: absolute;
   left: 0;
+  /* Room on the right for the watched tick. */
+  right: 128px;
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  width: 100%;
   height: 168px;
   padding: token(space.space8);
   background: token(color.surface);
@@ -429,10 +432,242 @@ input:focus {
   font-weight: 700;
 }
 
+.episode-state.missing {
+  color: token(color.stateMissingText);
+}
+
+.episode-state.upcoming {
+  color: token(color.stateUpcomingText);
+}
+
+/* Not there to play yet: focus can still reach it, to read it and scroll past. */
+.episode-row.unavailable .episode-still,
+.episode-row.unavailable .episode-title {
+  opacity: 0.5;
+}
+
+.episode-tick {
+  position: absolute;
+  right: 0;
+  width: 104px;
+  height: 168px;
+  padding: 0;
+  background: token(color.surface);
+}
+
+/* A drawn tick: the font may not have one on old TVs. */
+.tick {
+  display: block;
+  width: 20px;
+  height: 40px;
+  margin: 0 auto 12px;
+  border-right: 6px solid token(color.textMuted);
+  border-bottom: 6px solid token(color.textMuted);
+  transform: rotate(45deg);
+}
+
+.episode-tick.played .tick {
+  border-color: token(color.accent);
+}
+
 /* Something this wide would leave the safe area at the full focus scale. */
 .episode-row:focus,
 .option:focus {
   transform: scale(1.02);
+}
+
+/*
+ * The sidebar: icons in a strip inside the safe area, widening over the screen,
+ * with names, while it has focus. Over, not beside: old TVs lay out slowly.
+ */
+
+.sidebar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  box-sizing: border-box;
+  width: 192px;
+  padding: token(layout.safeTopBottom) 0 token(layout.safeTopBottom) 80px;
+}
+
+.sidebar.open {
+  width: 516px;
+  background: linear-gradient(to right, rgba(15, 17, 21, 0.97) 70%, rgba(15, 17, 21, 0));
+}
+
+.side-item {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-bottom: token(space.space8);
+  padding: token(space.space12) token(space.space16);
+  background: none;
+  color: token(color.textSecondary);
+  white-space: nowrap;
+}
+
+.side-item svg {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.side-item.current {
+  color: token(color.accentHover);
+}
+
+.side-label {
+  display: none;
+  margin-left: token(space.space24);
+  font-size: token(type.meta);
+  font-weight: 700;
+}
+
+.sidebar.open .side-label {
+  display: block;
+}
+
+/* Pushes what comes after it to the bottom. */
+.side-end {
+  flex: 1 1 auto;
+}
+
+.with-sidebar {
+  position: relative;
+  height: 100%;
+}
+
+/* Screens beside it start after the strip: 6 posters still fit. */
+.with-sidebar .browse,
+.with-sidebar .library,
+.with-sidebar .search {
+  margin-left: token(layout.sidebarWidth);
+}
+
+/* A pointer's rail arrow would sit under the strip. */
+.with-sidebar .rail-before {
+  left: -40px;
+}
+
+/* Cards without a picture, and what sits on one */
+
+.poster-title {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  padding: token(space.space24);
+  color: token(color.textSecondary);
+  font-size: token(type.meta);
+  font-weight: 700;
+  text-align: center;
+  white-space: normal;
+}
+
+.card-badge {
+  position: absolute;
+  top: token(space.space12);
+  left: token(space.space12);
+  padding: 2px token(space.space12);
+  background: token(color.accent);
+  color: token(color.accentInk);
+  border-radius: token(radius.pill);
+  font-size: token(type.small);
+  font-weight: 700;
+}
+
+/* A library: rows of posters, placed by number (see ROW_HEIGHT), so only the ones near the screen exist */
+
+.library {
+  height: 100%;
+  box-sizing: border-box;
+  padding: token(layout.safeTopBottom) token(layout.safeSide);
+  overflow: hidden;
+}
+
+.grid {
+  position: relative;
+}
+
+.grid-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  /* Room for the focus ring and scale, as in a rail. */
+  padding-top: 24px;
+}
+
+.grid-cell {
+  flex: 0 0 auto;
+}
+
+/* A movie: the series hero, the whole screen high */
+
+.movie-hero {
+  height: 100%;
+  justify-content: center;
+}
+
+.series-tagline {
+  margin-bottom: token(space.space12);
+  color: token(color.textSecondary);
+  font-size: token(type.meta);
+  font-style: italic;
+}
+
+.credits {
+  width: 1200px;
+  margin: 0 0 token(space.space24);
+  font-size: token(type.small);
+}
+
+.credits div {
+  display: flex;
+  margin-bottom: token(space.space4);
+}
+
+.credits dt {
+  flex: 0 0 200px;
+  color: token(color.textMuted);
+}
+
+.credits dd {
+  flex: 1 1 0;
+  margin: 0;
+}
+
+.hero-actions {
+  display: flex;
+}
+
+.hero-actions button + button {
+  margin-left: token(space.space24);
+}
+
+.hero-progress {
+  position: relative;
+  width: 480px;
+  margin-top: token(space.space16);
+}
+
+/* Search */
+
+.search {
+  display: block;
+  height: 100%;
+  box-sizing: border-box;
+  padding: token(layout.safeTopBottom) token(layout.safeSide);
+  overflow: hidden;
+}
+
+.search form {
+  margin-bottom: token(space.space32);
 }
 
 /* About this TV */

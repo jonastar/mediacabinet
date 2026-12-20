@@ -7,6 +7,8 @@ Plain TypeScript shared by the web UI and the TV app in `players/web`. So far it
 - `episode.ts`: how an episode's number is written, and which season it's in
 - `progress.ts`: how far through something someone is, and whether it resumes
 - `labels.ts`: names for languages, codecs, tracks and versions, and sizes and times
+- `dates.ts`: the day something airs on, and lengths such as `1 h 52 min`
+- `wording.ts`: what an episode's state is called in Watch mode; Manage mode's words stay in `lib/wording.ts`
 - `tracks.ts`: what a change of version, quality, audio or subtitles means for the stream
 - `subtitles.ts`: reading WebVTT, for apps that draw subtitles themselves
 - `fallback.ts`: what to rule out when playback fails
@@ -21,7 +23,7 @@ The rest is still in `api/` and `lib/`. The plan is in `docs/clients.md`. Tests 
 - API client, with a configurable server address
 - Playback session: plans, fallback, resume, seeking past what's converted, progress reporting
 - Capabilities, with platform overrides for TVs
-- Wording and formatting
+- The rest of the formatting in `lib/format.ts`
 
 ## Rules
 

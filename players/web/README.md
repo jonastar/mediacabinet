@@ -6,9 +6,9 @@ There's one app for every model, kept small so it also starts quickly on budget 
 
 ## Status
 
-A first version, for finding out how far back it runs: connect to a server, pair with a code, pick something from Home (keep watching, shows, movies; not folder libraries), go through a show by season, and watch it, with resume, seeking, fallback, next episode, and version, quality, audio and subtitle pickers. Back returns to where you were, each rail remembers its last item, and LG's Magic Remote pointer works everywhere. "About this TV" shows what the TV reports, and anything that goes wrong shows on screen, since a TV has no console.
+Connect to a server, pair with a code, and browse: a sidebar (search, Home, each library, About), Home (keep watching, a rail per library), a grid of posters for each library (folder libraries by folder), search, a movie's page, and a show's every episode by season, with ticks to mark them watched. Then watch, with resume, seeking, fallback, next episode, and version, quality, audio and subtitle pickers. Back returns to where you were, each rail remembers its last item, and LG's Magic Remote pointer works everywhere. "About this TV" shows what the TV reports, and anything that goes wrong shows on screen, since a TV has no console.
 
-Not yet: search, a QR code, a page for movies (choosing one plays it), and episodes that can't be played yet on a show's page. The subtitle and audio chosen aren't carried over to the next episode, as on the web.
+Not yet: a QR code, and a page of its own for an episode (a show's page has its overview). The subtitle and audio chosen aren't carried over to the next episode, as on the web.
 
 ## Working on it
 

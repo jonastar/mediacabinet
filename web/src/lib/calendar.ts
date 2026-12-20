@@ -1,16 +1,13 @@
 /** Month grids and the local day things air on, for the calendar. */
 
-const DAY = 86400
+import { airDay, startOfDay } from '../core/dates.ts'
+
+export { airDay, startOfDay }
 
 /** A month; `month` counts from 0 like `Date`. */
 export interface Month {
   year: number
   month: number
-}
-
-/** Local midnight of the day `d` falls on. */
-export function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
 }
 
 /** Reads `2026-11`; anything else is the month `today` is in. */
@@ -72,16 +69,4 @@ export function firstWeekday(locale: string): number {
     // An unknown locale falls back below.
   }
   return 1
-}
-
-/**
- * The local day something airs on. A date with no known time is stored as the
- * end of that day in UTC, so it keeps that date wherever the viewer is.
- */
-export function airDay(airsAt: number, timeKnown: boolean): Date {
-  if (timeKnown) {
-    return startOfDay(new Date(airsAt * 1000))
-  }
-  const d = new Date((airsAt - DAY / 2) * 1000)
-  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
 }

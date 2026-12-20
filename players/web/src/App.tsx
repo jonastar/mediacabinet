@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { hosted, session } from './api'
+import { api, hosted, session, type Library as LibraryInfo } from './api'
 import { currentPlace, returnTo, screenHandledBack, useRemote, type Place } from './focus'
 import { Browse } from './screens/Browse'
 import { Connect } from './screens/Connect'
 import { Diagnostics } from './screens/Diagnostics'
+import { Library } from './screens/Library'
+import { Movie } from './screens/Movie'
 import { Pair } from './screens/Pair'
 import { Player } from './screens/Player'
+import { Search } from './screens/Search'
 import { Series } from './screens/Series'
+import { Sidebar, focusSidebar, sectionOf } from './screens/Sidebar'
 
 export type Screen =
   | { name: 'browse' }
-  | { name: 'series'; seriesId: number; title: string }
+  | { name: 'search' }
+  /** A library's shows or movies, or a folder of a folder library (`''` is its top). */
+  | { name: 'library'; libraryId: number; kind: string; title: string; path: string }
+  /** With `episodeId`, focus starts on that episode rather than the one up next. */
+  | { name: 'series'; seriesId: number; title: string; episodeId?: number }
+  | { name: 'movie'; movieId: number; title: string }
   | { name: 'player'; itemId: number; title: string }
   | { name: 'diagnostics' }
 
@@ -25,6 +34,7 @@ export function App() {
   const [server, setServer] = useState(session.server())
   const [token, setToken] = useState(session.token())
   const [stack, setStack] = useState<Entry[]>([{ name: 'browse' }])
+  const [libraries, setLibraries] = useState<LibraryInfo[]>([])
 
   useEffect(() => {
     session.listen(() => {
@@ -37,6 +47,19 @@ export function App() {
     })
   }, [])
 
+  // The sidebar's libraries. Without them it still has Search and Home.
+  const signedIn = Boolean(server && (token || hosted))
+  useEffect(() => {
+    if (signedIn) {
+      api.libraries().then(setLibraries, () => undefined)
+    }
+  }, [signedIn])
+
+  /** Shows a top-level screen in place of everything open, as the sidebar does. */
+  const go = useCallback((screen: Screen) => {
+    returnTo(null)
+    setStack([screen])
+  }, [])
   const open = useCallback((screen: Screen) => {
     const place = currentPlace()
     returnTo(null)
@@ -57,12 +80,33 @@ export function App() {
       return [...s.slice(0, -1), screen]
     })
   }, [])
+  const section = sectionOf(stack[0])
+  const top = stack[stack.length - 1]
+  const showsSidebar = section !== null && sectionOf(top) !== null
+  /**
+   * Down the stack; on a top-level screen, to the sidebar first, so a long rail
+   * isn't many presses of Left away, and from there Home.
+   */
   const back = useCallback(() => {
     if (stack.length > 1) {
       returnTo(stack[stack.length - 2].place)
       setStack(stack.slice(0, -1))
+      return
     }
-  }, [stack])
+    if (!showsSidebar) {
+      return
+    }
+    // No `closest`: it's newer than the oldest TVs.
+    let inSidebar = false
+    for (let at = document.activeElement; at; at = at.parentElement) {
+      inSidebar = inSidebar || at.hasAttribute('data-aside')
+    }
+    if (!inSidebar) {
+      focusSidebar()
+    } else if (section !== 'home') {
+      go({ name: 'browse' })
+    }
+  }, [stack, showsSidebar, section, go])
   const onRemote = useCallback(
     (action: string) => {
       if (action === 'back' && !screenHandledBack()) {
@@ -107,15 +151,44 @@ export function App() {
       />
     )
   }
-  const screen = stack[stack.length - 1]
+  const screen = top
+  let shown: preact.JSX.Element
   switch (screen.name) {
+    case 'search':
+      shown = <Search open={open} />
+      break
+    case 'library':
+      shown = <Library key={`${screen.libraryId}/${screen.path}`} screen={screen} open={open} />
+      break
     case 'series':
-      return <Series key={screen.seriesId} screen={screen} open={open} />
+      shown = <Series key={screen.seriesId} screen={screen} open={open} />
+      break
+    case 'movie':
+      shown = <Movie key={screen.movieId} screen={screen} open={open} />
+      break
     case 'player':
-      return <Player key={screen.itemId} screen={screen} onLeave={back} onReplace={replace} />
+      shown = <Player key={screen.itemId} screen={screen} onLeave={back} onReplace={replace} />
+      break
     case 'diagnostics':
-      return <Diagnostics />
+      shown = <Diagnostics />
+      break
     default:
-      return <Browse open={open} onChangeServer={changeServer} />
+      shown = <Browse open={open} onChangeServer={changeServer} />
   }
+  if (!showsSidebar || section === null) {
+    return shown
+  }
+  return (
+    <div className="with-sidebar">
+      <Sidebar
+        section={section}
+        libraries={libraries}
+        go={go}
+        open={open}
+        leaveLabel={hosted ? 'Leave TV mode' : 'Change server'}
+        onLeave={changeServer}
+      />
+      {shown}
+    </div>
+  )
 }

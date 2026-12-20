@@ -21,7 +21,7 @@ There's a folder per build, not per target. Android's phone and TV apps share on
 - **Timeline:** custom controls, using `offset_seconds` and `duration_seconds`, because an HLS session can start partway into a file.
 - **Versions:** each app has its own, with its own changelog (`docs/releasing.md`). On the connect screen, check the server's `version` against the app's `MIN_SERVER_VERSION`, and the app's own against its entry in `min_app_versions` (`GET /api/server-info`).
 - **API changes:** additive. Old versions stay in use for months, and removals wait for a declared minimum version.
-- **Look and behaviour:** [`docs/design-language.md`](../docs/design-language.md), with values from [`design/`](../design/) and Watch mode wording from `web/src/lib/wording.ts`. For TV layouts and focus, [`players/web/`](web/) is the working reference, and runs in a desktop browser.
+- **Look and behaviour:** [`docs/design-language.md`](../docs/design-language.md), with values from [`design/`](../design/) and Watch mode wording from `web/src/core/wording.ts`. For TV layouts and focus, [`players/web/`](web/) is the working reference, and runs in a desktop browser.
 
 ## Testing
 

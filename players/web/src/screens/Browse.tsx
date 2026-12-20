@@ -1,61 +1,22 @@
 import { episodeLine } from '@core/episode'
 import { progress } from '@core/progress'
+import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '@core/wording'
 import { useEffect, useState } from 'preact/hooks'
 import type { Screen } from '../App'
-import { api, artworkUrl, hosted, mediaToken, type Home } from '../api'
+import { api, hosted, mediaToken, type Home } from '../api'
 import { useInitialFocus } from '../focus'
+import { Card, pickArtwork } from './Card'
 import { Rail } from './Rail'
 
 type ContinueItem = Home['keep_watching'][number]
 type SeriesSummary = Home['libraries'][number]['series'][number]
 
-function Card({
-  title,
-  detail,
-  image,
-  first,
-  focusKey,
-  landscape,
-  watched,
-  onSelect,
-}: {
-  title: string
-  detail?: string
-  image: string | null
-  first?: boolean
-  focusKey: string
-  landscape?: boolean
-  /** How far through it someone is, from 0 to 1. */
-  watched?: number
-  onSelect: () => void
-}) {
-  return (
-    <button
-      className={landscape ? 'card landscape' : 'card'}
-      data-first={first ? '' : undefined}
-      data-key={focusKey}
-      onClick={onSelect}
-    >
-      <span className="poster">
-        {image && <img src={image} alt="" />}
-        {!!watched && (
-          <span className="card-progress">
-            <span style={{ width: `${watched * 100}%` }} />
-          </span>
-        )}
-      </span>
-      <span className="card-title">{title}</span>
-      {detail && <span className="card-detail">{detail}</span>}
-    </button>
-  )
-}
-
-/** What's on the server: keep watching, shows and movies. */
 /** Every library's series, in one list. */
 function allSeries(home: Home) {
   return home.libraries.reduce<SeriesSummary[]>((all, l) => all.concat(l.series), [])
 }
 
+/** What's on the server: keep watching, and a rail per library. */
 export function Browse({
   open,
   onChangeServer,
@@ -90,11 +51,9 @@ export function Browse({
     }
   }, [attempt])
 
-  const artwork = (id: number, kinds: string[], wanted: string[]) => {
-    const kind = wanted.filter((k) => kinds.indexOf(k) >= 0)[0] ?? kinds[0]
-    return kind && token ? artworkUrl(id, kind, token) : null
-  }
-  const poster = (id: number, kinds: string[]) => artwork(id, kinds, ['poster'])
+  const artwork = (id: number, kinds: string[], wanted: string[]) =>
+    pickArtwork(id, kinds, wanted, token)
+  const poster = (id: number, kinds: string[]) => artwork(id, kinds, ['poster', 'thumbnail'])
 
   /** The episode's own picture, or else the show's. */
   const episodeImage = ({ episode, series_id }: ContinueItem) => {
@@ -111,6 +70,11 @@ export function Browse({
     home &&
     !home.keep_watching.length &&
     home.libraries.every((l) => !l.series.length && !l.movies.length)
+  const railLibraries = home
+    ? home.libraries.filter((l) => l.series.length > 0 || l.movies.length > 0)
+    : []
+  // Focus starts on the first thing to watch, not on the row of libraries above it.
+  const firstRail = home?.keep_watching.length ? 'keep-watching' : `library-${railLibraries[0]?.id}`
 
   return (
     <main className="browse">
@@ -133,7 +97,7 @@ export function Browse({
           {home.keep_watching.map((item, i) => (
             <Card
               key={item.episode.item_id}
-              first={i === 0}
+              first={i === 0 && firstRail === 'keep-watching'}
               focusKey={`continue-${item.series_id}`}
               landscape
               title={item.series_title}
@@ -147,39 +111,37 @@ export function Browse({
           ))}
         </Rail>
       )}
-      {home &&
-        home.libraries
-          .filter((l) => l.series.length > 0 || l.movies.length > 0)
-          .map((library) => (
-            <Rail key={library.id} name={`library-${library.id}`} title={library.name}>
-              {library.series.map((show) => (
-                <Card
-                  key={show.id}
-                  focusKey={`series-${show.id}`}
-                  title={show.title}
-                  image={poster(show.id, show.artwork)}
-                  onSelect={() => open({ name: 'series', seriesId: show.id, title: show.title })}
-                />
-              ))}
-              {library.movies.map((movie) => (
-                <Card
-                  key={movie.id}
-                  focusKey={`movie-${movie.id}`}
-                  title={movie.title}
-                  image={poster(movie.id, movie.artwork)}
-                  onSelect={() => open({ name: 'player', itemId: movie.id, title: movie.title })}
-                />
-              ))}
-            </Rail>
-          ))}
-      {home && (
-        <div className="actions">
-          <button data-key="about" onClick={() => open({ name: 'diagnostics' })}>
-            {hosted ? 'About this browser' : 'About this TV'}
-          </button>
-          <button onClick={onChangeServer}>{leaveLabel}</button>
-        </div>
-      )}
+      {railLibraries.map((library) => {
+        const first = firstRail === `library-${library.id}`
+        return (
+          <Rail key={library.id} name={`library-${library.id}`} title={library.name}>
+            {library.series.map((show, i) => (
+              <Card
+                key={show.id}
+                first={first && i === 0}
+                focusKey={`series-${show.id}`}
+                title={show.title}
+                detail={seriesPosterLine(show)}
+                badge={seriesPosterBadge(show)}
+                image={poster(show.id, show.artwork)}
+                onSelect={() => open({ name: 'series', seriesId: show.id, title: show.title })}
+              />
+            ))}
+            {library.movies.map((movie, i) => (
+              <Card
+                key={movie.id}
+                first={first && i === 0}
+                focusKey={`movie-${movie.id}`}
+                title={movie.title}
+                detail={moviePosterLine(movie)}
+                badge={movie.watch?.played ? 'Watched' : null}
+                image={poster(movie.id, movie.artwork)}
+                onSelect={() => open({ name: 'movie', movieId: movie.id, title: movie.title })}
+              />
+            ))}
+          </Rail>
+        )
+      })}
     </main>
   )
 }

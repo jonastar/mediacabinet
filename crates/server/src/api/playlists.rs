@@ -32,6 +32,7 @@ pub struct PlaylistQuery {
 /// Shared playlists and your own.
 #[utoipa::path(
     get,
+    operation_id = "list_playlists",
     path = "/playlists",
     tag = "playlists",
     params(PlaylistQuery),

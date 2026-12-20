@@ -9,6 +9,11 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 ## 2026.2.0 (unreleased)
 
 - Home has a row for each library, named after it, instead of one for shows and one for movies.
+- A sidebar for search, Home and each library: press Left to open it.
+- Search for shows, movies and episodes.
+- Libraries open as a grid of posters, and folder libraries can be browsed by folder.
+- Movies have their own page, with Play or Resume, Mark watched, and who made and stars in them.
+- A show's page lists every episode, including ones not in the library yet, with a tick beside each to mark it watched.
 ## 2026.1.0 (2026-12-13)
 
 - The first release.

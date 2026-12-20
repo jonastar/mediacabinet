@@ -1,5 +1,8 @@
-import type { PlayChoice, PlayPlan } from '../../api/client'
-import { channelLayout, codecName, language, resolution } from '../../core/labels'
+import type { components } from '../api/schema.d.ts'
+import { channelLayout, codecName, language, resolution } from './labels'
+import type { PlayChoice } from './tracks'
+
+type PlayPlan = components['schemas']['PlayPlan']
 
 type AudioTrack = PlayPlan['version']['audio'][number]
 type SubtitleTrack = PlayPlan['version']['subtitles'][number]

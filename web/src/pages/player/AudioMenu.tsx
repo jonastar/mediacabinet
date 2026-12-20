@@ -1,7 +1,7 @@
 import type { PlayChoice, PlayPlan } from '../../api/client'
 import { Option } from './Option'
 import { RememberForShow } from './RememberForShow'
-import { audioDetail, audioName } from './trackLabels'
+import { audioDetail, audioName } from '../../core/trackLabels'
 import styles from './Player.module.css'
 
 /** The audio tracks, a single one shown picked like any other. */

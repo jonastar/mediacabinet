@@ -109,13 +109,17 @@ Applies to all TVs. The web UI has the same need for keyboard use (Phase 9).
 
 ## Player
 
-The same on every platform, so a person never has to relearn it:
+The same on every platform, so a person never has to relearn it. The TV player in `players/web` is the reference (design D on the player canvas):
 
-- **Controls, left to right:** play or pause, skip back and forward 10 seconds (as the web player's arrow keys do), the timeline, then tracks and versions. Next episode appears near the end.
+- **Controls:** back and the title top left (the episode line under it). Along the bottom, the timeline with chapter gaps, then the time played and the total on the left and the time left on the right. Under that, one row: the chapter and Next episode chips on the left; previous chapter, back 10 seconds, a large play or pause, forward 10 seconds and next chapter in the middle of the screen; quality, audio and subtitle chips on the right. Play or pause has focus when the controls open. No volume or full screen: the TV has those.
+- **Chips say what's in use** (`1080p` with a dot for how it plays: green plays the file, teal repackages, amber converts; `English Stereo`; `Subtitles off`) and open a list just above themselves: an uppercase heading, a tick on what's in use (where focus starts), grey notes such as `SDH`, `Forced` or `Picture`. Up and down stay in the list; Back closes it and returns to its chip. Versions and why it's converted are in the quality list.
 - **Custom controls everywhere**, because of how HLS sessions work (see `docs/clients.md`), using `offset_seconds` and `duration_seconds` for the timeline.
-- **Remotes:** left and right seek while the controls are hidden, and any other key shows them. Back closes an open panel, then hides the controls, then leaves the player.
+- **Seeking with the controls hidden:** left and right move a target, 10 seconds a press (30 with the remote's fast-forward and rewind), showing its preview frame, time and chapter over the timeline, where it's playing in grey and the way to the target in teal. OK plays from there, Back goes back, and a target left alone for 5 seconds plays from there. Any other key shows the controls.
+- **Back** closes an open list, then turns down a seek, then hides the controls, then leaves the player.
+- **Up next:** 30 seconds before the end, a card bottom right with the episode's picture, `Up next in N` and a bar counting down to it, the episode line, and Play now (focused) and Keep watching. It plays 10 seconds after the end unless turned down.
+- **Loading:** the title, the episode line with where it starts (`from 0:41`) and how it plays, over the show's backdrop, with a focused back button top left. Waiting partway through shows only a spinner over the picture.
+- **Failure:** try the fallback steps in `docs/clients.md` before showing an error. Then "Playback stopped", what didn't play (`S01E01 · Bars didn't play here, even converted for this TV.`), the reason in small text, and Try again (focused) and Back.
 - **Pointers:** moving it shows the controls, clicking the timeline seeks there, and clicking the picture puts away what's over it.
-- **Failure:** try the fallback steps in `docs/clients.md` before showing an error. An error says what failed and offers a way back.
 
 ## Motion
 

@@ -1,7 +1,7 @@
 import type { PlayChoice, PlayPlan } from '../../api/client'
 import { Option } from './Option'
 import { RememberForShow } from './RememberForShow'
-import { subtitleDetail, subtitleName } from './trackLabels'
+import { subtitleDetail, subtitleName } from '../../core/trackLabels'
 import styles from './Player.module.css'
 
 const DELAY_STEP_MS = 100

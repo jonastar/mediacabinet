@@ -2,14 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { rememberFailures } from '@core/caps'
 import { chapterAt, chapterName, nextChapter, previousChapter } from '@core/chapters'
 import { episodeLine } from '@core/episode'
-import { clock } from '@core/labels'
+import { clock, resolution } from '@core/labels'
 import { PlaybackSession } from '@core/session'
 import { parseVtt, textAt, type Cue } from '@core/subtitles'
+import { audioLabel, qualityLabel, subtitlesLabel } from '@core/trackLabels'
 import { subtitleUrl, type PlayChoice } from '@core/tracks'
 import { previewFrame, sheetUrls } from '@core/trickplay'
 import type { Screen } from '../App'
 import {
   api,
+  artworkUrl,
   authorization,
   mediaToken,
   mediaUrl,
@@ -17,16 +19,32 @@ import {
   sessionApi,
   type Version,
 } from '../api'
-import { useBack, useInitialFocus, useKeys, usePointerMove, useRemote } from '../focus'
+import { focusOn, useBack, useInitialFocus, useKeys, usePointerMove, useRemote } from '../focus'
 import { loadHls } from '../hls'
+import {
+  AlertIcon,
+  AudioIcon,
+  BackIcon,
+  CaptionsIcon,
+  ChevronUpIcon,
+  NextChapterIcon,
+  NextEpisodeIcon,
+  PauseIcon,
+  PlayFilledIcon,
+  PreviousChapterIcon,
+  SkipIcon,
+  Spinner,
+} from '../icons'
 import { platform, type RemoteAction } from '../platform'
-import { TracksPanel } from './TracksPanel'
+import { pickArtwork } from './Card'
+import { MODES, PlayerMenu, type Menu } from './PlayerMenu'
 
 const SEEK_STEP = 10
+/** The remote's fast-forward and rewind buttons go further. */
+const REMOTE_SEEK_STEP = 30
 const CONTROLS_HIDE_MS = 4000
-/** How long the preview frame stays after the last seek. */
-const PREVIEW_MS = 1500
-const MODE_LABEL = { direct: 'Playing the file', remux: 'Repackaging', transcode: 'Converting' }
+/** A seek left waiting this long plays from there, so nobody is left stuck in it. */
+const SEEK_COMMIT_MS = 5000
 /** How long before the end the next episode is offered. */
 const UP_NEXT_SECONDS = 30
 /** How long after the end the next episode starts by itself. */
@@ -36,10 +54,24 @@ const COUNTDOWN_SECONDS = 10
 const HLS_LIMITS = { maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLength: 30 }
 
 /**
- * What's over the video. `timeline` is for feedback while seeking, and has no
- * buttons, so left and right keep seeking: only `controls` lets them move focus.
+ * What's over the video. `timeline` is feedback, such as after the remote's
+ * play button, and `seeking` moves a target that plays once confirmed. Neither
+ * has buttons, so left and right keep seeking: only `controls` lets them move focus.
  */
-type Overlay = 'hidden' | 'timeline' | 'controls' | 'panel'
+type Overlay = 'hidden' | 'timeline' | 'seeking' | 'controls'
+
+/** What keys go to, from an error down. */
+type Layer = Overlay | 'menu' | 'upNext' | 'loading' | 'error'
+
+const capitalise = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** The quality chip's text, short to fit beside the others: `1080p`, or the preset's height. */
+function qualityChip(plan: NonNullable<PlaybackSession['plan']>): string {
+  if (plan.quality !== 'original') {
+    return qualityLabel(plan).split(' · ')[0]
+  }
+  return resolution(plan.version.height, plan.version.width) ?? 'Original'
+}
 
 /** Draws subtitles over the video, in the video's own time. */
 function Subtitles({
@@ -106,35 +138,41 @@ export function Player({
   const [token, setToken] = useState<string | null>(null)
   const [versions, setVersions] = useState<Version[] | null>(null)
   const [, setTick] = useState(0)
-  const [overlay, setOverlay] = useState<Overlay>('timeline')
+  const [overlay, setOverlay] = useState<Overlay>('hidden')
+  const [menu, setMenu] = useState<Menu | null>(null)
+  /** Where a seek by the remote is headed, until it's confirmed or turned down. */
+  const [seekAt, setSeekAt] = useState<number | null>(null)
+  /** The video has shown a frame, so what's loading after that is a pause, not a start. */
+  const [started, setStarted] = useState(false)
   const [ended, setEnded] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS)
+  const [backdropFailed, setBackdropFailed] = useState(false)
   const hideTimerRef = useRef<number | undefined>(undefined)
-  /** Back from the panel returns focus to the button that opened it. */
-  const [focusTracks, setFocusTracks] = useState(false)
-  const redraw = useCallback(() => setTick((n) => n + 1), [])
-  /** The timeline's width while the preview frame shows, after a seek by key. */
-  const [previewWidth, setPreviewWidth] = useState<number | null>(null)
-  const previewTimerRef = useRef<number | undefined>(undefined)
+  const commitTimerRef = useRef<number | undefined>(undefined)
+  const seekAtRef = useRef<number | null>(null)
+  const menuRef = useRef<Menu | null>(null)
+  useEffect(() => {
+    menuRef.current = menu
+  }, [menu])
+  /** The chip whose list was open last, for focus to go back to. */
+  const lastMenuRef = useRef<Menu | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const timelineRef = useRef<HTMLDivElement>(null)
-  const seeked = useCallback(() => {
-    setPreviewWidth(timelineRef.current?.offsetWidth ?? null)
-    window.clearTimeout(previewTimerRef.current)
-    previewTimerRef.current = window.setTimeout(() => setPreviewWidth(null), PREVIEW_MS)
-  }, [])
+  /** The timeline's width, measured when seeking starts, to place the preview. */
+  const [timelineWidth, setTimelineWidth] = useState(0)
+  const redraw = useCallback(() => setTick((n) => n + 1), [])
 
-  /** Fades what's showing after a while, unless paused, when it's wanted. */
+  /** Fades what's showing after a while, unless it's wanted: paused, seeking or choosing. */
   const hideLater = useCallback(() => {
     window.clearTimeout(hideTimerRef.current)
     hideTimerRef.current = window.setTimeout(() => {
-      setOverlay((now) => (now === 'panel' || video?.paused ? now : 'hidden'))
+      setOverlay((now) => (now === 'seeking' || menuRef.current || video?.paused ? now : 'hidden'))
     }, CONTROLS_HIDE_MS)
   }, [video])
 
   const show = useCallback(
     (next: Overlay) => {
-      setFocusTracks(false)
       setOverlay(next)
       hideLater()
     },
@@ -181,22 +219,26 @@ export function Player({
   }, [playback])
 
   useEffect(() => {
-    hideLater()
     const ticking = window.setInterval(redraw, 1000)
     return () => {
       window.clearInterval(ticking)
       window.clearTimeout(hideTimerRef.current)
+      window.clearTimeout(commitTimerRef.current)
     }
-  }, [redraw, hideLater])
+  }, [redraw])
 
   const plan = playback?.plan
   const context = plan?.context
   const next = context?.next ?? null
+  const isEpisode = context?.kind === 'episode'
+  const title = context?.series_title ?? context?.title ?? screen.title
   const position = playback ? playback.position() : 0
   const duration = playback ? playback.duration() : 0
-  const percent = duration > 0 ? Math.min(100, (position / duration) * 100) : 0
+  /** Where the timeline and times point: the seek's target while there is one. */
+  const shown = seekAt ?? position
+  const fraction = (seconds: number) => (duration > 0 ? Math.min(1, seconds / duration) : 0)
   const chapters = plan?.version.chapters ?? []
-  const chapter = chapterAt(chapters, position)
+  const chapter = chapterAt(chapters, shown)
   const trickplay = plan?.version.trickplay ?? null
   // The sheets load ahead, so the frames are there when seeking starts. The
   // plan, and so this, only changes with a new stream.
@@ -208,23 +250,32 @@ export function Player({
       new Image().src = mediaUrl(url, token)
     }
   }, [trickplay, token])
-  const toChapter = (target: number | null) => {
-    if (playback && target !== null) {
-      playback.seekTo(target)
-    }
-  }
 
   const nearEnd = duration > 0 && position > 0 && duration - position <= UP_NEXT_SECONDS
   const upNext = next && !dismissed && (ended || nearEnd) ? next : null
-  // What keys go to: an error or the next episode comes before anything else.
-  let layer: Overlay | 'error' | 'upNext' = overlay
+  let layer: Layer = menu ? 'menu' : overlay
   if (playback?.error) {
     layer = 'error'
+  } else if (!started) {
+    layer = 'loading'
   } else if (upNext) {
     layer = 'upNext'
   }
-  const seeks = layer === 'hidden' || layer === 'timeline'
+  const seeks = layer === 'hidden' || layer === 'timeline' || layer === 'seeking'
   useInitialFocus(layer)
+
+  // A list takes focus when it opens, and gives it back to its chip when it closes.
+  const lastLayerRef = useRef<Layer>(layer)
+  useEffect(() => {
+    const was = lastLayerRef.current
+    lastLayerRef.current = layer
+    if (layer === 'menu') {
+      const list = listRef.current
+      focusOn(list?.querySelector('[data-first]') ?? list?.querySelector('button'))
+    } else if (was === 'menu' && layer === 'controls') {
+      focusOn(document.querySelector(`[data-key="chip-${lastMenuRef.current}"]`))
+    }
+  }, [layer])
 
   const playNext = useCallback(() => {
     if (next) {
@@ -251,10 +302,63 @@ export function Player({
     }
   }, [ended, upNext, countdown, onLeave, playNext])
 
+  const placeSeek = useCallback((to: number | null) => {
+    seekAtRef.current = to
+    setSeekAt(to)
+    window.clearTimeout(commitTimerRef.current)
+  }, [])
+
+  /** Plays from where the seek got to. */
+  const commitSeek = useCallback(() => {
+    const to = seekAtRef.current
+    placeSeek(null)
+    if (playback && to !== null) {
+      playback.seekTo(to)
+    }
+    show('timeline')
+  }, [playback, placeSeek, show])
+
+  /** Moves the seek's target, starting one from where playback is. */
+  const moveSeek = useCallback(
+    (by: number) => {
+      if (!playback) {
+        return
+      }
+      const from = seekAtRef.current ?? playback.position()
+      const end = playback.duration() || from + by
+      placeSeek(Math.min(Math.max(from + by, 0), end))
+      setTimelineWidth(timelineRef.current?.offsetWidth ?? 0)
+      commitTimerRef.current = window.setTimeout(commitSeek, SEEK_COMMIT_MS)
+      setOverlay('seeking')
+    },
+    [playback, placeSeek, commitSeek],
+  )
+
+  const cancelSeek = useCallback(() => {
+    placeSeek(null)
+    setOverlay('hidden')
+  }, [placeSeek])
+
+  const closeMenu = useCallback(() => {
+    setMenu(null)
+    hideLater()
+  }, [hideLater])
+
   const onKey = useCallback(
     (keyCode: number) => {
       if (!playback) {
         return false
+      }
+      if (layer === 'menu') {
+        // Up and down stay in the list; left and right do nothing there.
+        if (keyCode === 38 || keyCode === 40) {
+          const buttons: HTMLElement[] = Array.prototype.slice.call(
+            listRef.current?.querySelectorAll('button') ?? [],
+          )
+          const at = buttons.indexOf(document.activeElement as HTMLElement)
+          focusOn(buttons[at + (keyCode === 38 ? -1 : 1)])
+        }
+        return keyCode >= 37 && keyCode <= 40
       }
       if (layer === 'controls') {
         hideLater()
@@ -265,37 +369,43 @@ export function Player({
       }
       switch (keyCode) {
         case 37:
-          playback.seekBy(-SEEK_STEP)
-          seeked()
-          show('timeline')
+          moveSeek(-SEEK_STEP)
           return true
         case 39:
-          playback.seekBy(SEEK_STEP)
-          seeked()
-          show('timeline')
+          moveSeek(SEEK_STEP)
           return true
         case 13:
+          if (layer === 'seeking') {
+            commitSeek()
+          } else {
+            show('controls')
+          }
+          return true
         case 38:
         case 40:
-          show('controls')
+          if (layer !== 'seeking') {
+            show('controls')
+          }
           return true
         default:
           return false
       }
     },
-    [playback, layer, seeks, hideLater, show, seeked],
+    [playback, layer, seeks, hideLater, show, moveSeek, commitSeek],
   )
-  useKeys(onKey, seeks)
+  useKeys(onKey, seeks || layer === 'menu')
 
   const onBack = useCallback(() => {
     if (layer === 'upNext' && !ended) {
       setDismissed(true)
       return true
     }
-    if (layer === 'panel') {
-      setFocusTracks(true)
-      setOverlay('controls')
-      hideLater()
+    if (layer === 'menu') {
+      closeMenu()
+      return true
+    }
+    if (layer === 'seeking') {
+      cancelSeek()
       return true
     }
     if (layer === 'controls' || layer === 'timeline') {
@@ -303,29 +413,29 @@ export function Player({
       return true
     }
     return false
-  }, [layer, ended, hideLater])
+  }, [layer, ended, closeMenu, cancelSeek])
   useBack(onBack)
 
   // A pointer can't ask for the controls with a key, so moving it brings them up.
   const onPointerMove = useCallback(() => {
-    if (seeks) {
+    if (layer === 'hidden' || layer === 'timeline') {
       show('controls')
     } else if (layer === 'controls') {
       hideLater()
     }
-  }, [seeks, layer, show, hideLater])
+  }, [layer, show, hideLater])
   usePointerMove(onPointerMove)
 
   /** A click on the picture puts away whatever's over it. */
   const onVideoClick = () => {
-    if (layer === 'panel' || layer === 'controls' || layer === 'timeline') {
+    if (layer === 'menu' || layer === 'seeking' || layer === 'controls' || layer === 'timeline') {
       onBack()
     }
   }
 
   const seekToClick = (event: MouseEvent) => {
     const bar = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    if (playback && duration > 0) {
+    if (playback && duration > 0 && layer === 'controls') {
       playback.seekTo(((event.clientX - bar.left) / bar.width) * duration)
       hideLater()
     }
@@ -336,17 +446,20 @@ export function Player({
       if (!playback || action === 'back') {
         return
       }
-      if (seeks) {
+      if (layer === 'hidden' || layer === 'timeline') {
         show('timeline')
-      } else {
+      } else if (layer !== 'seeking') {
         hideLater()
       }
       switch (action) {
         case 'playPause':
-          playback.togglePause()
-          break
         case 'play':
-          if (video?.paused) {
+          if (layer === 'seeking') {
+            commitSeek()
+            if (video?.paused) {
+              playback.togglePause()
+            }
+          } else if (action === 'playPause' || video?.paused) {
             playback.togglePause()
           }
           break
@@ -359,35 +472,53 @@ export function Player({
           onLeave()
           break
         case 'forward':
-          playback.seekBy(SEEK_STEP * 3)
-          seeked()
+        case 'rewind': {
+          const by = action === 'forward' ? REMOTE_SEEK_STEP : -REMOTE_SEEK_STEP
+          if (seeks) {
+            moveSeek(by)
+          } else {
+            playback.seekBy(by)
+          }
           break
-        case 'rewind':
-          playback.seekBy(-SEEK_STEP * 3)
-          seeked()
-          break
+        }
         default:
       }
     },
-    [playback, video, seeks, show, hideLater, onLeave, seeked],
+    [playback, video, layer, seeks, show, hideLater, onLeave, moveSeek, commitSeek],
   )
   useRemote(onRemote)
 
+  const openMenu = (which: Menu) => {
+    lastMenuRef.current = which
+    setMenu(which)
+  }
+
   const choose = (choice: PlayChoice) => {
     playback?.choose(choice)
-    setFocusTracks(true)
-    setOverlay('controls')
-    hideLater()
+    closeMenu()
+  }
+
+  const toChapter = (target: number | null) => {
+    if (playback && target !== null) {
+      playback.seekTo(target)
+      hideLater()
+    }
   }
 
   const subtitles = plan && playback ? subtitleUrl(plan, playback.choice) : null
-  const isEpisode = context?.kind === 'episode'
+  const showsButtons = layer === 'controls' || layer === 'menu'
+  const showsBar = showsButtons || layer === 'timeline' || layer === 'seeking'
+  const backdrop =
+    context && token && !backdropFailed
+      ? artworkUrl(context.series_id ?? context.item_id, 'backdrop', token)
+      : null
 
   return (
     <main className="player">
       <video
         ref={setVideo}
         onClick={onVideoClick}
+        onLoadedData={() => setStarted(true)}
         onError={() => playback?.videoFailed()}
         onEnded={() => {
           playback?.report()
@@ -395,34 +526,46 @@ export function Player({
         }}
       />
       {video && subtitles && (
-        <Subtitles video={video} url={subtitles} raised={overlay !== 'hidden'} />
+        <Subtitles
+          video={video}
+          url={subtitles}
+          raised={showsBar && layer !== 'timeline' && layer !== 'seeking'}
+        />
       )}
-      {playback?.loading && !playback.error && <p className="player-status">Loading…</p>}
-      {playback?.error && (
-        <div className="center player-error">
-          <p className="problem" role="alert">
-            {playback.error}
-          </p>
-          <div className="actions">
-            <button onClick={() => playback.retry(platform.caps())}>Try again</button>
-            <button onClick={onLeave}>Back</button>
+      {showsButtons && (
+        <header className="player-header">
+          <button className="round" data-key="leave" aria-label="Back" onClick={onLeave}>
+            <BackIcon />
+          </button>
+          <div>
+            <h1>{title}</h1>
+            {isEpisode && context && <p>{episodeLine(context)}</p>}
           </div>
-        </div>
+        </header>
       )}
-      <div className={overlay === 'hidden' ? 'controls hidden' : 'controls'}>
-        <h1>{context?.series_title ?? context?.title ?? screen.title}</h1>
-        {isEpisode && context && <p className="episode">{episodeLine(context)}</p>}
+      <div className={showsBar ? 'controls' : 'controls hidden'}>
         <div className="timeline-target" onClick={seekToClick} ref={timelineRef}>
-          {overlay === 'timeline' && previewWidth !== null && (
+          {layer === 'seeking' && seekAt !== null && (
             <Preview
-              frame={trickplay && token ? previewFrame(trickplay, position) : null}
+              frame={trickplay && token ? previewFrame(trickplay, seekAt) : null}
               token={token}
-              fraction={duration > 0 ? position / duration : 0}
-              width={previewWidth}
+              time={clock(seekAt)}
+              chapter={chapter >= 0 ? chapterName(chapters, chapter) : null}
+              fraction={fraction(seekAt)}
+              width={timelineWidth}
             />
           )}
-          <div className="timeline">
-            <div className="timeline-played" style={{ width: `${percent}%` }} />
+          <div className={seekAt === null ? 'timeline' : 'timeline seeking'}>
+            <div className="timeline-played" style={{ width: `${fraction(position) * 100}%` }} />
+            {seekAt !== null && (
+              <div
+                className="timeline-seek"
+                style={{
+                  left: `${fraction(Math.min(position, seekAt)) * 100}%`,
+                  width: `${Math.abs(fraction(seekAt) - fraction(position)) * 100}%`,
+                }}
+              />
+            )}
             {duration > 0 &&
               chapters
                 .slice(1)
@@ -430,106 +573,296 @@ export function Player({
                   <span
                     key={c.start_seconds}
                     className="timeline-chapter"
-                    style={{ left: `${(c.start_seconds / duration) * 100}%` }}
+                    style={{ left: `${fraction(c.start_seconds) * 100}%` }}
                   />
                 ))}
+            <span className="timeline-thumb" style={{ left: `${fraction(shown) * 100}%` }} />
           </div>
         </div>
         <div className="controls-row">
           <span>
-            {playback?.paused() ? 'Paused · ' : ''}
-            {clock(position)} / {clock(duration)}
-            {chapter >= 0 && <span className="muted"> · {chapterName(chapters, chapter)}</span>}
+            {clock(shown)} <span className="muted">/ {clock(duration)}</span>
           </span>
-          {plan && <span className="muted">{MODE_LABEL[plan.mode]}</span>}
+          <span className="muted">−{clock(Math.max(0, duration - shown))}</span>
         </div>
-        {layer === 'controls' && playback && (
+        {layer === 'seeking' && (
+          <p className="seek-hint">
+            Left and Right to seek · OK to play from here · Back to go back to {clock(position)}
+          </p>
+        )}
+        {showsButtons && playback && plan && (
           <div className="player-buttons">
-            <button
-              data-first={focusTracks ? undefined : ''}
-              onClick={() => playback.togglePause()}
-            >
-              {playback.paused() ? 'Play' : 'Pause'}
-            </button>
-            <button onClick={() => playback.seekBy(-SEEK_STEP)}>Back 10</button>
-            <button onClick={() => playback.seekBy(SEEK_STEP)}>Forward 10</button>
-            {chapters.length > 0 && (
-              <>
-                <button onClick={() => toChapter(previousChapter(chapters, position))}>
-                  Previous chapter
-                </button>
+            <div className="player-side">
+              {chapters.length > 0 && (
                 <button
+                  className="chip"
+                  data-key="chip-chapters"
+                  onClick={() => openMenu('chapters')}
+                >
+                  <span className="chip-text">
+                    {chapter >= 0 ? chapterName(chapters, chapter) : 'Chapters'}
+                  </span>
+                  <ChevronUpIcon />
+                </button>
+              )}
+              {isEpisode && next && (
+                <button className="chip" data-key="next-episode" onClick={playNext}>
+                  <NextEpisodeIcon />
+                  Next episode
+                </button>
+              )}
+            </div>
+            <div className="player-transport">
+              {chapters.length > 0 && (
+                <button
+                  className="round"
+                  aria-label="Previous chapter"
+                  onClick={() => toChapter(previousChapter(chapters, position))}
+                >
+                  <PreviousChapterIcon />
+                </button>
+              )}
+              <button
+                className="round skip"
+                aria-label="Back 10 seconds"
+                onClick={() => playback.seekBy(-SEEK_STEP)}
+              >
+                <SkipIcon />
+                <span>10</span>
+              </button>
+              <button
+                className="round play"
+                data-first=""
+                data-key="play"
+                aria-label={playback.paused() ? 'Play' : 'Pause'}
+                onClick={() => playback.togglePause()}
+              >
+                {playback.paused() ? <PlayFilledIcon /> : <PauseIcon />}
+              </button>
+              <button
+                className="round skip"
+                aria-label="Forward 10 seconds"
+                onClick={() => playback.seekBy(SEEK_STEP)}
+              >
+                <SkipIcon forward />
+                <span>10</span>
+              </button>
+              {chapters.length > 0 && (
+                <button
+                  className="round"
+                  aria-label="Next chapter"
                   disabled={nextChapter(chapters, position) === null}
                   onClick={() => toChapter(nextChapter(chapters, position))}
                 >
-                  Next chapter
+                  <NextChapterIcon />
                 </button>
-              </>
-            )}
-            <span className="spacer" />
-            {plan && (
-              <button data-first={focusTracks ? '' : undefined} onClick={() => setOverlay('panel')}>
-                Audio and subtitles
+              )}
+            </div>
+            <div className="player-side right">
+              <button className="chip" data-key="chip-quality" onClick={() => openMenu('quality')}>
+                <span className={`mode-dot ${plan.mode}`} />
+                <span className="chip-text">{qualityChip(plan)}</span>
               </button>
-            )}
+              {plan.version.audio.length > 0 && (
+                <button className="chip" data-key="chip-audio" onClick={() => openMenu('audio')}>
+                  <AudioIcon />
+                  <span className="chip-text">{audioLabel(plan)}</span>
+                </button>
+              )}
+              <button
+                className="chip"
+                data-key="chip-subtitles"
+                onClick={() => openMenu('subtitles')}
+              >
+                <CaptionsIcon />
+                <span className="chip-text">
+                  {playback.choice.subtitle
+                    ? subtitlesLabel(plan, playback.choice)
+                    : 'Subtitles off'}
+                </span>
+              </button>
+            </div>
           </div>
         )}
       </div>
-      {upNext && !playback?.error && (
-        <section className="up-next">
-          <p className="up-next-label">{ended ? `Up next in ${countdown}` : 'Up next'}</p>
-          <p className="up-next-title">{episodeLine(upNext)}</p>
-          <div className="actions">
-            <button data-first="" onClick={playNext}>
-              Play now
-            </button>
-            <button onClick={() => setDismissed(true)}>{ended ? 'Back' : 'Keep watching'}</button>
-          </div>
-        </section>
-      )}
-      {layer === 'panel' && plan && playback && (
-        <TracksPanel
+      {layer === 'menu' && menu && plan && playback && (
+        <PlayerMenu
+          menu={menu}
+          listRef={listRef}
           plan={plan}
           versions={versions ?? [plan.version]}
           choice={playback.choice}
+          chapters={chapters}
+          chapter={chapter}
           onChoose={choose}
+          onChapter={(seconds) => {
+            playback.seekTo(seconds)
+            closeMenu()
+          }}
         />
+      )}
+      {layer === 'upNext' && upNext && (
+        <UpNext
+          episode={episodeLine(upNext)}
+          still={pickArtwork(upNext.item_id, upNext.artwork, ['still'], token)}
+          ended={ended}
+          seconds={ended ? countdown : Math.ceil(duration - position) + COUNTDOWN_SECONDS}
+          watched={fraction(position)}
+          onPlay={playNext}
+          onDismiss={() => setDismissed(true)}
+        />
+      )}
+      {started && playback?.loading && !playback.error && (
+        <div className="player-busy">
+          <Spinner size={72} />
+        </div>
+      )}
+      {(layer === 'loading' || layer === 'error') && (
+        <div className="player-cover">
+          {backdrop && (
+            <img
+              className="player-backdrop"
+              src={backdrop}
+              alt=""
+              onError={() => setBackdropFailed(true)}
+            />
+          )}
+          {layer === 'loading' ? (
+            <>
+              <header className="player-header">
+                <button className="round" data-first="" aria-label="Back" onClick={onLeave}>
+                  <BackIcon />
+                </button>
+              </header>
+              <div className="center">
+                <Spinner />
+                <h1>{title}</h1>
+                <p className="muted">
+                  {[
+                    isEpisode && context ? episodeLine(context) : null,
+                    plan && plan.start_seconds > 0 ? `from ${clock(plan.start_seconds)}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+                {plan && <p className="player-mode">{MODES[plan.mode]}</p>}
+              </div>
+            </>
+          ) : (
+            <div className="center" role="alert">
+              <AlertIcon />
+              <h1>Playback stopped</h1>
+              <p className="muted">
+                {isEpisode && context ? episodeLine(context) : title} didn't play here
+                {plan?.mode === 'transcode' ? ', even converted for this TV.' : '.'}
+              </p>
+              <p className="player-mode">{capitalise(playback?.error ?? '')}</p>
+              <div className="actions">
+                <button
+                  className="primary"
+                  data-first=""
+                  onClick={() => playback?.retry(platform.caps())}
+                >
+                  Try again
+                </button>
+                <button onClick={onLeave}>Back</button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </main>
   )
 }
 
 /**
- * The frame where seeking has got to, over the timeline, for a moment after
- * each press. Placed in pixels: old TVs have no CSS `clamp()`.
+ * The next episode, near the end: its picture with how long until it plays by
+ * itself, and a thin line along the bottom for what's left of this one.
+ */
+function UpNext({
+  episode,
+  still,
+  ended,
+  seconds,
+  watched,
+  onPlay,
+  onDismiss,
+}: {
+  episode: string
+  still: string | null
+  ended: boolean
+  seconds: number
+  watched: number
+  onPlay: () => void
+  onDismiss: () => void
+}) {
+  const span = UP_NEXT_SECONDS + COUNTDOWN_SECONDS
+  const waited = Math.min(1, Math.max(0, (span - seconds) / span))
+  return (
+    <>
+      <div className="up-next-shade" />
+      <section className="up-next" aria-label="Up next">
+        <div className="up-next-still">
+          {still && <img src={still} alt="" />}
+          <div className="up-next-wait">
+            <div style={{ width: `${waited * 100}%` }} />
+          </div>
+        </div>
+        <p className="up-next-label">Up next in {seconds}</p>
+        <p className="up-next-title">{episode}</p>
+        <div className="actions">
+          <button className="primary" data-first="" onClick={onPlay}>
+            <PlayFilledIcon size={24} />
+            Play now
+          </button>
+          <button onClick={onDismiss}>{ended ? 'Back' : 'Keep watching'}</button>
+        </div>
+      </section>
+      <div className="up-next-progress">
+        <div style={{ width: `${watched * 100}%` }} />
+      </div>
+    </>
+  )
+}
+
+/**
+ * The frame where the seek has got to, over the timeline, with its time and
+ * chapter. Placed in pixels: old TVs have no CSS `clamp()`.
  */
 function Preview({
   frame,
   token,
+  time,
+  chapter,
   fraction,
   width,
 }: {
   frame: ReturnType<typeof previewFrame>
   token: string | null
+  time: string
+  chapter: string | null
   fraction: number
   width: number
 }) {
-  if (!frame || !token || width <= 0) {
-    return null
-  }
-  const half = frame.width / 2
-  const center = Math.min(Math.max(fraction * width, half), width - half)
+  const boxWidth = frame && token ? frame.width + 8 : 240
+  const half = boxWidth / 2
+  const center = width > 0 ? Math.min(Math.max(fraction * width, half), width - half) : half
   return (
-    <div
-      className="trickplay"
-      style={{
-        left: `${center - half}px`,
-        width: `${frame.width}px`,
-        height: `${frame.height}px`,
-        backgroundImage: `url("${mediaUrl(frame.url, token)}")`,
-        backgroundSize: `${frame.sheetWidth}px ${frame.sheetHeight}px`,
-        backgroundPosition: `${-frame.x}px ${-frame.y}px`,
-      }}
-    />
+    <div className="trickplay" style={{ left: `${center - half}px`, width: `${boxWidth}px` }}>
+      {frame && token && (
+        <div
+          className="trickplay-frame"
+          style={{
+            width: `${frame.width}px`,
+            height: `${frame.height}px`,
+            backgroundImage: `url("${mediaUrl(frame.url, token)}")`,
+            backgroundSize: `${frame.sheetWidth}px ${frame.sheetHeight}px`,
+            backgroundPosition: `${-frame.x}px ${-frame.y}px`,
+          }}
+        />
+      )}
+      <span className="trickplay-time">{time}</span>
+      {chapter && <span className="trickplay-chapter">{chapter}</span>}
+    </div>
   )
 }

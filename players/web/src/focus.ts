@@ -154,6 +154,13 @@ function focus(el: HTMLElement, smooth = true) {
   reveal(el, smooth)
 }
 
+/** Moves focus to `el` for a screen that places it itself, as when a list opens. */
+export function focusOn(el: Element | null | undefined) {
+  if (el) {
+    focus(el as HTMLElement)
+  }
+}
+
 /** The nearest container of `el`, itself included, with this attribute. */
 function holder(el: Element | null, attribute: string): Element | null {
   let at = el

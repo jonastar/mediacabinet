@@ -12,6 +12,7 @@ Plain TypeScript shared by the web UI and the TV app in `players/web`. So far it
 - `dates.ts`: the day something airs on, and lengths such as `1 h 52 min`
 - `wording.ts`: what an episode's state is called in Watch mode; Manage mode's words stay in `lib/wording.ts`
 - `tracks.ts`: what a change of version, quality, audio or subtitles means for the stream
+- `trackLabels.ts`: what the player's audio, subtitle and quality buttons say
 - `subtitles.ts`: reading WebVTT, for apps that draw subtitles themselves
 - `fallback.ts`: what to rule out when playback fails
 - `stream.ts`: attaching a plan's stream to a `<video>`

@@ -98,6 +98,7 @@ export class PlaybackSession {
   plan: PlayPlan | null = null
   /** The version, quality, audio and subtitles in use. */
   choice: PlayChoice = {}
+  /** Why playback stopped, such as `no picture after 8 seconds`; the app says that it stopped. */
   error: string | null = null
   /** A request is out, or a seek is waiting to become one. */
   loading = true
@@ -348,7 +349,7 @@ export class PlaybackSession {
   }
 
   private giveUp(message: string) {
-    this.error = `Playback stopped: ${message}`
+    this.error = message
     this.options.onChange()
   }
 

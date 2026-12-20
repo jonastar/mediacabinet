@@ -976,7 +976,10 @@ input:focus {
   color: token(color.textSecondary);
 }
 
-/* Player */
+/*
+ * Player: design D in docs/design-language.md. Old TVs have no flex gap, so
+ * space between controls is margins.
+ */
 
 .player {
   position: absolute;
@@ -993,14 +996,97 @@ input:focus {
   height: 100%;
 }
 
-.player-status {
-  position: absolute;
-  top: token(layout.safeTopBottom);
-  right: token(layout.safeSide);
+/* Round buttons: back, the chapter skips, the 10 second skips and play. */
+.player .round {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  background: rgba(31, 35, 44, 0.8);
+  border-radius: 50%;
 }
 
-.player-error {
-  position: relative;
+.player .round svg {
+  width: 30px;
+  height: 30px;
+}
+
+.player .round.skip {
+  width: 72px;
+  height: 72px;
+}
+
+.player .round.skip svg {
+  width: 40px;
+  height: 40px;
+}
+
+/* The number inside the skip arrow. */
+.player .round.skip span {
+  position: absolute;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.player .round.play {
+  width: 104px;
+  height: 104px;
+  background: token(color.text);
+  color: token(color.bg);
+}
+
+.player .round.play svg {
+  width: 40px;
+  height: 40px;
+}
+
+.player .round[disabled] {
+  opacity: 0.4;
+}
+
+.player .primary {
+  display: flex;
+  align-items: center;
+  background: token(color.text);
+  color: token(color.bg);
+  font-weight: 700;
+}
+
+.player .primary svg {
+  margin-right: token(space.space12);
+}
+
+/* Title, top left, over a shade so it reads on a bright picture. */
+.player-header {
+  display: flex;
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 260px;
+  box-sizing: border-box;
+  padding: token(layout.safeTopBottom) token(layout.safeSide) 0;
+  align-items: flex-start;
+  background: linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0));
+}
+
+.player-header .round {
+  margin-right: token(space.space24);
+}
+
+.player-header h1 {
+  margin: 0;
+  font-size: token(type.section);
+}
+
+.player-header p {
+  margin: 4px 0 0;
+  color: token(color.textSecondary);
+  font-size: token(type.meta);
 }
 
 .controls {
@@ -1008,8 +1094,8 @@ input:focus {
   right: 0;
   bottom: 0;
   left: 0;
-  padding: token(space.space48) token(layout.safeSide) token(layout.safeTopBottom);
-  background: linear-gradient(to top, rgba(15, 17, 21, 0.95), rgba(15, 17, 21, 0));
+  padding: 200px token(layout.safeSide) token(layout.safeTopBottom);
+  background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.88));
   opacity: 1;
   transition: opacity 300ms;
 }
@@ -1018,82 +1104,259 @@ input:focus {
   opacity: 0;
 }
 
-.controls h1 {
-  margin-bottom: token(space.space16);
-  font-size: token(type.section);
-}
-
 /* Taller than the line itself, so a pointer can hit it. */
 .timeline-target {
   position: relative;
-  margin: -16px 0;
   padding: 16px 0;
-}
-
-/* The frame where seeking has got to, just above the timeline. */
-.trickplay {
-  position: absolute;
-  bottom: 40px;
-  background-color: #000;
-  background-repeat: no-repeat;
-  border-radius: 8px;
-  box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.3),
-    0 8px 24px rgba(0, 0, 0, 0.6);
 }
 
 .timeline {
   position: relative;
   height: 8px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(232, 230, 225, 0.25);
   border-radius: 4px;
 }
 
 .timeline-played {
   height: 100%;
   background: token(color.accent);
+  border-radius: 4px;
+}
+
+/* While seeking, where it's playing is grey and the way to the target teal. */
+.timeline.seeking .timeline-played {
+  background: rgba(232, 230, 225, 0.6);
+}
+
+.timeline-seek {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: token(color.accent);
 }
 
 /* A gap where a chapter starts. */
 .timeline-chapter {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -4px;
   width: 3px;
+  height: 16px;
   margin-left: -1px;
-  background: rgba(0, 0, 0, 0.7);
+  background: token(color.bg);
+}
+
+.timeline-thumb {
+  position: absolute;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  background: token(color.text);
+  border-radius: 50%;
+}
+
+.timeline.seeking .timeline-thumb {
+  width: 32px;
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  box-shadow: 0 0 0 4px token(color.accent);
+}
+
+/* The frame where the seek has got to, just above the timeline. */
+.trickplay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: absolute;
+  bottom: 56px;
+}
+
+.trickplay-frame {
+  background-color: black;
+  background-repeat: no-repeat;
+  border: 4px solid token(color.text);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.trickplay-time {
+  margin-top: token(space.space8);
+  font-size: token(type.body);
+  font-weight: 800;
+  text-shadow: 0 2px 4px black;
+}
+
+.trickplay-chapter {
+  color: token(color.textSecondary);
+  font-size: token(type.small);
+  text-shadow: 0 2px 4px black;
 }
 
 .controls-row {
   display: flex;
   justify-content: space-between;
-  margin-top: token(space.space16);
+  margin-top: 4px;
   font-size: token(type.meta);
+  font-weight: 700;
 }
 
-.controls .episode {
-  margin-bottom: token(space.space16);
+.controls-row .muted {
+  font-weight: 600;
+}
+
+.seek-hint {
+  margin: token(space.space16) 0 0;
   color: token(color.textSecondary);
-  font-size: token(type.meta);
+  font-size: token(type.small);
+  text-align: center;
 }
 
+/* Chips either side, the transport in the middle of the screen. */
 .player-buttons {
   display: flex;
-  margin-top: token(space.space24);
-  font-size: token(type.meta);
+  align-items: center;
+  margin-top: 22px;
 }
 
-.player-buttons button {
+.player-side {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.player-side.right {
+  justify-content: flex-end;
+}
+
+.player-side .chip + .chip {
+  margin-left: 10px;
+}
+
+.player-transport {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+}
+
+.player-transport button + button {
+  margin-left: token(space.space16);
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  background: rgba(31, 35, 44, 0.8);
+  border-radius: token(radius.pill);
+  font-size: token(type.meta);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip svg {
+  margin-right: token(space.space8);
+}
+
+/* Long names are cut short, so the chips never reach the transport. */
+.chip-text {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The chapter chip's arrow says it opens upwards, after the name. */
+.chip svg:last-child:not(:first-child) {
+  margin: 0 0 0 token(space.space8);
+}
+
+/* Green plays the file, teal repackages it, amber converts it. */
+.mode-dot {
+  width: 12px;
+  height: 12px;
+  margin-right: token(space.space8);
+  background: token(color.stateAvailable);
+  border-radius: 50%;
+}
+
+.mode-dot.remux {
+  background: token(color.accent);
+}
+
+.mode-dot.transcode {
+  background: token(color.stateAttention);
+}
+
+/* A chip's list, just above the chips. */
+.chip-menu {
+  position: absolute;
+  right: token(layout.safeSide);
+  bottom: 160px;
+  width: 560px;
+  max-height: 860px;
+  box-sizing: border-box;
+  padding: 20px 16px 16px;
+  overflow: hidden;
+  background: rgba(23, 26, 33, 0.97);
+  border-radius: token(radius.cardTv);
+}
+
+.chip-menu.left {
+  right: auto;
+  left: token(layout.safeSide);
+}
+
+.chip-menu-group + .chip-menu-group {
+  margin-top: token(space.space16);
+}
+
+.chip-menu h2 {
+  margin: 0 0 token(space.space8) 20px;
+  color: token(color.textMuted);
+  font-size: token(type.small);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 20px;
+  background: none;
+  font-size: token(type.body);
+  font-weight: 600;
+  text-align: left;
+}
+
+.option:focus {
+  background: token(color.surfaceRaised);
+}
+
+.option.selected {
+  color: token(color.accentHover);
+  font-weight: 700;
+}
+
+.option-tick {
+  display: flex;
+  width: 26px;
   margin-right: token(space.space16);
 }
 
-.player-buttons .spacer {
-  flex: 1 1 0;
+.option-note {
+  margin-left: token(space.space16);
+  color: token(color.textMuted);
+  font-size: token(type.small);
+  font-weight: 600;
 }
 
-.player-buttons button:last-child {
-  margin-right: 0;
+.how-playing {
+  margin: token(space.space8) 20px 0;
+  color: token(color.textMuted);
+  font-size: token(type.small);
 }
 
 /* Subtitles, drawn here because a track from another origin isn't reliable on old TVs. */
@@ -1119,91 +1382,152 @@ input:focus {
   bottom: 340px;
 }
 
-/* Up next */
+/* Up next: a card bottom right, over a shade from that side. */
 
-.up-next {
-  position: absolute;
-  right: token(layout.safeSide);
-  bottom: 300px;
-  width: 720px;
-  box-sizing: border-box;
-  padding: token(space.space32);
-  background: rgba(15, 17, 21, 0.95);
-  border-radius: token(radius.cardTv);
-}
-
-.up-next-label {
-  margin-bottom: token(space.space8);
-  color: token(color.textSecondary);
-  font-size: token(type.meta);
-}
-
-.up-next-title {
-  margin: 0;
-  font-weight: 700;
-}
-
-.up-next .actions {
-  margin-top: token(space.space24);
-  font-size: token(type.meta);
-}
-
-/* Audio, subtitles and versions */
-
-.tracks {
+.up-next-shade {
   position: absolute;
   top: 0;
   right: 0;
   bottom: 0;
-  width: 720px;
-  box-sizing: border-box;
-  padding: token(layout.safeTopBottom) token(space.space48);
+  width: 900px;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8));
+}
+
+.up-next {
+  position: absolute;
+  right: token(layout.safeSide);
+  bottom: token(layout.safeTopBottom);
+  width: 560px;
+}
+
+.up-next-still {
+  position: relative;
+  width: 560px;
+  height: 315px;
   overflow: hidden;
-  background: rgba(15, 17, 21, 0.97);
+  background: token(color.surfaceRaised);
+  border-radius: token(radius.cardTv);
 }
 
-.tracks h2 {
-  margin: token(space.space32) 0 token(space.space12);
-  color: token(color.textSecondary);
-  font-size: token(type.meta);
-  font-weight: 700;
-}
-
-.tracks h2:first-child {
-  margin-top: 0;
-}
-
-.option {
+.up-next-still img {
   display: block;
   width: 100%;
-  margin-bottom: token(space.space8);
-  padding: token(space.space12) token(space.space24);
-  background: none;
-  font-size: token(type.meta);
-  text-align: left;
+  height: 100%;
+  object-fit: cover;
 }
 
-.option:focus {
-  background: token(color.surfaceRaised);
+.up-next-wait {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 6px;
+  background: rgba(15, 17, 21, 0.6);
 }
 
-.option.selected {
+.up-next-wait div,
+.up-next-progress div {
+  height: 100%;
+  background: token(color.accent);
+}
+
+.up-next-label {
+  margin: 18px 0 0;
   color: token(color.accentHover);
+  font-size: token(type.meta);
   font-weight: 700;
 }
 
-.option.selected::after {
-  content: '';
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-left: token(space.space16);
-  background: token(color.accent);
-  border-radius: 50%;
+.up-next-title {
+  margin: 6px 0 0;
+  font-size: token(type.section);
+  font-weight: 800;
 }
 
-.how-playing {
-  margin: 0 0 token(space.space8);
+.up-next .actions {
+  margin-top: token(space.space24);
+}
+
+.up-next-progress {
+  position: absolute;
+  right: token(layout.safeSide);
+  bottom: token(space.space24);
+  left: token(layout.safeSide);
+  height: 4px;
+  overflow: hidden;
+  background: rgba(232, 230, 225, 0.2);
+  border-radius: 2px;
+}
+
+/* Loading and errors cover the screen, over the show's backdrop. */
+
+.player-cover {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: token(color.bg);
+}
+
+.player-backdrop {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.25;
+}
+
+.player-cover .player-header {
+  height: auto;
+  background: none;
+}
+
+.player-cover .center {
+  position: relative;
+}
+
+.player-cover h1 {
+  margin: token(space.space24) 0 token(space.space16);
+}
+
+.player-cover .muted {
+  max-width: 1100px;
+}
+
+.player-mode {
   color: token(color.textMuted);
-  font-size: token(type.small);
+  font-size: token(type.meta);
+}
+
+.player-cover .center > svg {
+  color: token(color.accent);
+}
+
+.player-cover [role='alert'] > svg {
+  color: token(color.stateMissingText);
+}
+
+/* Waiting partway through, such as for a stream to start further on. */
+.player-busy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  color: token(color.accent);
+  pointer-events: none;
+}
+
+.spinner {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

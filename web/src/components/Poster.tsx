@@ -34,7 +34,7 @@ export function Poster({ series: s, mode }: { series: SeriesSummary; mode: Mode 
         : `${c.present} episodes ready`
   const width = (n: number) => `${c.total ? (n / c.total) * 100 : 0}%`
   return (
-    <Link to={itemPath('series', s.id, s.library_id)} className={styles.poster}>
+    <Link to={itemPath(s.id, s.library_id)} className={styles.poster}>
       <div className={styles.art} style={{ background: seriesTone(s.title) }}>
         <CoverImage src={artworkUrl(s, 'poster')} alt={s.title} />
         {badge && <span className={styles.badge}>{badge}</span>}
@@ -58,7 +58,7 @@ export function MoviePoster({ movie: m, mode }: { movie: MovieSummary; mode: Mod
       : [m.year, runtime(m.runtime_seconds)].filter(Boolean).join(' · ')
   const available = m.presence === 'present'
   return (
-    <Link to={itemPath('movie', m.id, m.library_id)} className={styles.poster}>
+    <Link to={itemPath(m.id, m.library_id)} className={styles.poster}>
       <div className={styles.art} style={{ background: seriesTone(m.title) }}>
         <CoverImage src={artworkUrl(m, 'poster') ?? artworkUrl(m, 'thumbnail')} alt={m.title} />
         {m.watch?.played && <span className={styles.badge}>Watched</span>}

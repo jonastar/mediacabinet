@@ -5,7 +5,7 @@ A library of kind `folders` is for videos no metadata provider knows about: home
 ## How it works
 
 - **One item per video.** Each file gets its own item, named after the file without its extension. Nothing is parsed: `trailer.mkv` is a video like any other, and `The.Matrix.1999.mkv` keeps that name. Nothing is searched for or queued for review, and no provider needs to be configured (`matcher/folders.rs`).
-- **The item is a `movie` with no provider.** That's what makes playback, resume, watch state, editing and search work without their own code paths. It's also why the places that list movies must say which they mean: `list_movies` without a library leaves folder libraries out, so `/movies` and Home show only real movies.
+- **The item is a `movie` with no provider.** That's what makes playback, resume, watch state, editing and search work without their own code paths. It's also why the places that list movies must say which they mean: `list_movies` without a library leaves folder libraries out, so `GET /api/movies` with no library lists only real movies; Home asks for each library's on its own.
 - **The tree is derived.** Folders aren't stored; `GET /api/libraries/{id}/browse?path=` reads them from file paths (`catalog/folders.rs`). A folder with the same path on two roots shows as one.
 - **Files stay the source of truth.** Each scan updates an item's title and runtime from its file, unless those fields are locked (edit a title with the lock on to keep it). A moved or renamed file keeps its item and watch history, as the scanner recognises it. A deleted file's item stays, so its history survives if the file returns: Watch mode hides it, Manage mode shows it as missing.
 

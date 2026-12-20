@@ -285,6 +285,20 @@ async fn a_folder_library_is_not_listed_with_movies_or_announced() {
 }
 
 #[tokio::test]
+async fn a_folder_library_has_its_own_section_on_home() {
+    let lib = Lib::new(&["a.mkv", "Holiday/b.mkv"]).await;
+    lib.scan().await;
+    let home = catalog::home(&lib.pool, None, 0).await.unwrap();
+    let section = home.libraries.iter().find(|l| l.id == lib.library).unwrap();
+    assert_eq!(
+        (section.name.as_str(), section.kind.as_str()),
+        ("Clips", "folders")
+    );
+    assert_eq!(section.movies.len(), 2);
+    assert!(section.series.is_empty());
+}
+
+#[tokio::test]
 async fn only_folder_libraries_can_be_browsed() {
     let lib = Lib::new(&[]).await;
     assert!(lib.browse("").await.videos.is_empty());

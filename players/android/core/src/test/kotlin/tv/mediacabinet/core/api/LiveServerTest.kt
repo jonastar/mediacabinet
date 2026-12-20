@@ -54,7 +54,7 @@ class LiveServerTest {
         }
         try {
             val home = api.home()
-            println("home: ${home.keepWatching.size} keep watching, ${home.shows.size} shows, ${home.movies.size} movies")
+            println("home: ${home.keepWatching.size} keep watching, ${home.libraries.size} libraries")
             val movies = api.movies()
             val shows = api.shows()
             var episodeCount = 0

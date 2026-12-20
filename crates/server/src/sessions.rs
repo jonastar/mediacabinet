@@ -213,6 +213,7 @@ impl Source {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PlayingItem {
     pub id: i64,
+    pub library_id: i64,
     /// `episode` or `movie`.
     pub kind: String,
     pub title: String,
@@ -227,6 +228,7 @@ impl From<&PlayContext> for PlayingItem {
     fn from(c: &PlayContext) -> Self {
         PlayingItem {
             id: c.item_id,
+            library_id: c.library_id,
             kind: c.kind.clone(),
             title: c.title.clone(),
             year: c.year,
@@ -597,6 +599,7 @@ mod tests {
     fn context(item: i64) -> PlayContext {
         PlayContext {
             item_id: item,
+            library_id: 1,
             kind: "movie".into(),
             title: "A film".into(),
             year: None,

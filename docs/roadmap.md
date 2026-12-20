@@ -68,6 +68,7 @@ Real API, seeded data. Seeing and testing the design early.
 - [x] Series page: hero (Watch and Manage), ordering switch, wording per mode
 - [x] Series page, Manage: counts per state, technical lines, monitor checkboxes, gaps
 - [x] Home: hero, keep watching, coming this week, TV shows; needs attention is the Manage overview
+- [x] Home has a section per library; series and movies live only under their library (`/library/:id/...`), no `/tv` or `/movies` pages
 - [x] Responsive layout down to phone width; focus states
 
 ## Phase 3 — Library management

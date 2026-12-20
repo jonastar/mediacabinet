@@ -7,14 +7,10 @@ import { CalendarPage } from './pages/CalendarPage'
 import { EpisodePage } from './pages/EpisodePage'
 import { HomePage } from './pages/HomePage'
 import { LibraryItemPage, LibraryPage } from './pages/LibraryPage'
-import { MoviePage } from './pages/MoviePage'
 import { ManagePage } from './pages/manage/ManagePage'
-import { MoviesPage } from './pages/MoviesPage'
 import { SearchPage } from './pages/SearchPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PersonPage } from './pages/PersonPage'
-import { SeriesPage } from './pages/SeriesPage'
-import { ShowsPage } from './pages/ShowsPage'
 import { holdPairCode, takeHeldPairPath } from './lib/pairCode'
 import { match, navigate, usePath } from './lib/router'
 import { checkSession, useSession } from './lib/session'
@@ -40,13 +36,6 @@ function Page({ path, admin }: { path: string; admin: boolean }) {
   }
   if (path === '/') {
     return <HomePage />
-  }
-  if (path === '/movies') {
-    return <MoviesPage />
-  }
-  const movie = match('/movies/:id', path)
-  if (movie && /^\d+$/.test(movie.id)) {
-    return <MoviePage key={movie.id} id={Number(movie.id)} />
   }
   if (path === '/activity') {
     return <ActivityPage />
@@ -77,20 +66,6 @@ function Page({ path, admin }: { path: string; admin: boolean }) {
         seriesId={Number(libraryEpisode.series)}
         id={Number(libraryEpisode.id)}
       />
-    )
-  }
-  if (path === '/tv') {
-    return <ShowsPage />
-  }
-  const series = match('/tv/:id', path)
-  if (series && /^\d+$/.test(series.id)) {
-    // Keyed so switching series starts from a clean state.
-    return <SeriesPage key={series.id} id={Number(series.id)} />
-  }
-  const episode = match('/tv/:series/:id', path)
-  if (episode && /^\d+$/.test(episode.series) && /^\d+$/.test(episode.id)) {
-    return (
-      <EpisodePage key={episode.id} seriesId={Number(episode.series)} id={Number(episode.id)} />
     )
   }
   return <NotFoundPage />

@@ -65,7 +65,7 @@ function titlePath(f: FlaggedItem) {
   if (f.kind === 'episode' && f.series_id != null) {
     return episodePath(f.series_id, f.item_id, f.library_id)
   }
-  return itemPath('movie', f.item_id, f.library_id)
+  return itemPath(f.item_id, f.library_id)
 }
 
 /** Every reason given, the latest first. */

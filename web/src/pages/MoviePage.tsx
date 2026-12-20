@@ -67,7 +67,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   const about = useApi(`about:${id}`, () => api.about(id))
   const versions = useApi(`versions:${id}`, () => api.versions(id))
   const libraries = useLibraryList()
-  useCanonicalPath(movie.data ? itemPath('movie', id, movie.data.library_id) : null)
+  useCanonicalPath(movie.data ? itemPath(id, movie.data.library_id) : null)
   useLiveEvents(['flag.created', 'flag.reported', 'flag.resolved', 'flag.dismissed'], () =>
     movie.reload(),
   )
@@ -152,7 +152,6 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
       back={
         <LibraryBack
           libraryId={m.library_id}
-          fallback={{ to: '/movies', label: 'Movies' }}
           folder={folderVideo ? folder : undefined}
           className={detail.back}
         />

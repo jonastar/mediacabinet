@@ -239,7 +239,13 @@ async fn home_matches_the_mockup() {
         coming,
         ["Harbor Lights", "Lowland", "Kitsune Road", "The Quiet Year"]
     );
-    assert_eq!(home.shows.len(), 8);
+    let series: Vec<_> = home.libraries.iter().flat_map(|l| &l.series).collect();
+    assert_eq!(series.len(), 8);
+    for library in &home.libraries {
+        assert!(library.series.iter().all(|s| s.library_id == library.id));
+        assert!(library.movies.iter().all(|m| m.library_id == library.id));
+        assert!(library.kind == "tv" || library.series.is_empty());
+    }
 
     let a = home.attention;
     assert_eq!((a.missing_files, a.wanted, a.in_progress), (7, 21, 1));
@@ -344,7 +350,7 @@ async fn series_stay_in_their_library() {
     let all = catalog::list_series(&pool, None, catalog::now(), None)
         .await
         .unwrap();
-    assert!(all.iter().all(|s| s.library_id == Some(1)));
+    assert!(all.iter().all(|s| s.library_id == 1));
     sqlx::raw_sql(
         "INSERT INTO library (id, name, kind) VALUES (2, 'Anime', 'tv');
          INSERT INTO library_root (id, library_id, path, read_only, layout_top, layout_file)

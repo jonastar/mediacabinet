@@ -7,6 +7,7 @@ import { useInitialFocus } from '../focus'
 import { Rail } from './Rail'
 
 type ContinueItem = Home['keep_watching'][number]
+type SeriesSummary = Home['libraries'][number]['series'][number]
 
 function Card({
   title,
@@ -50,6 +51,11 @@ function Card({
 }
 
 /** What's on the server: keep watching, shows and movies. */
+/** Every library's series, in one list. */
+function allSeries(home: Home) {
+  return home.libraries.reduce<SeriesSummary[]>((all, l) => all.concat(l.series), [])
+}
+
 export function Browse({
   open,
   onChangeServer,
@@ -96,12 +102,15 @@ export function Browse({
     if (episode.artwork?.length) {
       return artwork(episode.item_id, episode.artwork, ['still'])
     }
-    const show = home?.shows.filter((s) => s.id === series_id)[0]
+    const show = home && allSeries(home).filter((s) => s.id === series_id)[0]
     return show ? artwork(show.id, show.artwork, ['backdrop', 'poster']) : null
   }
 
   const leaveLabel = hosted ? 'Leave TV mode' : 'Change server'
-  const empty = home && !home.keep_watching.length && !home.shows.length && !home.movies.length
+  const empty =
+    home &&
+    !home.keep_watching.length &&
+    home.libraries.every((l) => !l.series.length && !l.movies.length)
 
   return (
     <main className="browse">
@@ -138,32 +147,31 @@ export function Browse({
           ))}
         </Rail>
       )}
-      {home && home.shows.length > 0 && (
-        <Rail name="shows" title="Shows">
-          {home.shows.map((show) => (
-            <Card
-              key={show.id}
-              focusKey={`series-${show.id}`}
-              title={show.title}
-              image={poster(show.id, show.artwork)}
-              onSelect={() => open({ name: 'series', seriesId: show.id, title: show.title })}
-            />
+      {home &&
+        home.libraries
+          .filter((l) => l.series.length > 0 || l.movies.length > 0)
+          .map((library) => (
+            <Rail key={library.id} name={`library-${library.id}`} title={library.name}>
+              {library.series.map((show) => (
+                <Card
+                  key={show.id}
+                  focusKey={`series-${show.id}`}
+                  title={show.title}
+                  image={poster(show.id, show.artwork)}
+                  onSelect={() => open({ name: 'series', seriesId: show.id, title: show.title })}
+                />
+              ))}
+              {library.movies.map((movie) => (
+                <Card
+                  key={movie.id}
+                  focusKey={`movie-${movie.id}`}
+                  title={movie.title}
+                  image={poster(movie.id, movie.artwork)}
+                  onSelect={() => open({ name: 'player', itemId: movie.id, title: movie.title })}
+                />
+              ))}
+            </Rail>
           ))}
-        </Rail>
-      )}
-      {home && home.movies.length > 0 && (
-        <Rail name="movies" title="Movies">
-          {home.movies.map((movie) => (
-            <Card
-              key={movie.id}
-              focusKey={`movie-${movie.id}`}
-              title={movie.title}
-              image={poster(movie.id, movie.artwork)}
-              onSelect={() => open({ name: 'player', itemId: movie.id, title: movie.title })}
-            />
-          ))}
-        </Rail>
-      )}
       {home && (
         <div className="actions">
           <button data-key="about" onClick={() => open({ name: 'diagnostics' })}>

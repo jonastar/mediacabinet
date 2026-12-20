@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- Home has a row for each library, named after it, instead of one for shows and one for movies.
 ## 2026.1.0 (2026-12-13)
 
 - The first release.

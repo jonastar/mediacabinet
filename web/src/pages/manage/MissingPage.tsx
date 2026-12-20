@@ -17,7 +17,7 @@ function itemLink(f: MissingFile) {
   const to =
     f.series_id != null
       ? episodePath(f.series_id, f.item_id, f.library_id)
-      : itemPath('movie', f.item_id, f.library_id)
+      : itemPath(f.item_id, f.library_id)
   return <Link to={to}>{f.series_title ? `${f.series_title} · ${f.title}` : f.title}</Link>
 }
 

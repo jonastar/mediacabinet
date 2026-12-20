@@ -7,7 +7,7 @@ import { Failed, Loading } from '../components/Status'
 import { episodeLabel } from '../lib/format'
 import { useMode } from '../lib/prefs'
 import { REQUESTS_TODO } from '../lib/reports'
-import { navigate, useQueryParam } from '../lib/router'
+import { episodePath, navigate, useQueryParam } from '../lib/router'
 import styles from './Page.module.css'
 
 export function SearchPage() {
@@ -89,7 +89,7 @@ export function SearchPage() {
           <ul className={styles.hits}>
             {r.episodes.map((e) => (
               <li key={e.item_id}>
-                <Link to={`/tv/${e.series_id}/${e.item_id}`} className={styles.hit}>
+                <Link to={episodePath(e.series_id, e.item_id, e.library_id)} className={styles.hit}>
                   <b>{e.title}</b>
                   <span className={styles.muted}>
                     {e.series_title} · {episodeLabel(e.number)}

@@ -4,26 +4,24 @@ import { folderPath } from '../lib/router'
 import { Link } from './Link'
 
 /**
- * The back link on a series or movie page: to its library, or to all
- * `fallback` items when it has none. With `folder`, to that folder of a folder library.
+ * The back link on a series or movie page: to its library. With `folder`, to
+ * that folder of a folder library.
  */
 export function LibraryBack({
   libraryId,
-  fallback,
   folder,
   className,
 }: {
-  libraryId: number | null | undefined
-  fallback: { to: string; label: string }
+  libraryId: number
   folder?: string
   className?: string
 }) {
   const libraries = useLibraryList()
-  const library = libraryId ? libraries.data?.find((l) => l.id === libraryId) : undefined
+  const library = libraries.data?.find((l) => l.id === libraryId)
   return (
-    <Link to={library ? folderPath(library.id, folder ?? '') : fallback.to} className={className}>
+    <Link to={folderPath(libraryId, folder ?? '')} className={className}>
       <BackIcon />
-      {folder?.split('/').pop() || library?.name || fallback.label}
+      {folder?.split('/').pop() || library?.name || 'Library'}
     </Link>
   )
 }

@@ -123,7 +123,7 @@ export function FolderLibraryPage({ library }: { library: Library }) {
                   <CoverImage src={artworkUrl(v, 'thumbnail')} />
                 </span>
               )}
-              <Link to={itemPath('movie', v.id, v.library_id)} className={styles.name}>
+              <Link to={itemPath(v.id, v.library_id)} className={styles.name}>
                 {v.title}
               </Link>
               <span className={styles.meta}>

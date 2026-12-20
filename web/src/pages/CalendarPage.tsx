@@ -26,7 +26,7 @@ import {
 } from '../lib/calendar'
 import { episodeLabel, seriesTone, time } from '../lib/format'
 import { useMode } from '../lib/prefs'
-import { navigate, useQueryParam } from '../lib/router'
+import { episodePath, itemPath, navigate, useQueryParam } from '../lib/router'
 import { stateOf, type Badge as BadgeValue } from '../lib/wording'
 import agenda from './Agenda.module.css'
 import styles from './CalendarPage.module.css'
@@ -98,7 +98,9 @@ const LEGEND: Record<'watch' | 'manage', BadgeValue[]> = {
 
 const name = (e: CalendarEntry) => e.series_title ?? e.title
 const link = (e: CalendarEntry) =>
-  e.series_id ? `/tv/${e.series_id}/${e.item_id}` : `/movies/${e.item_id}`
+  e.series_id
+    ? episodePath(e.series_id, e.item_id, e.library_id)
+    : itemPath(e.item_id, e.library_id)
 /** `S02E05`, `Release` for a movie, or null when the episode's number isn't known. */
 function number(e: CalendarEntry): string | null {
   if (e.kind === 'movie') {

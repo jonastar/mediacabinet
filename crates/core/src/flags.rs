@@ -284,8 +284,8 @@ pub struct FlaggedItem {
     pub series_title: Option<String>,
     /// Number in the series' default ordering.
     pub number: Option<EpisodeNumber>,
-    pub library_id: Option<i64>,
-    pub library_name: Option<String>,
+    pub library_id: i64,
+    pub library_name: String,
     pub state: FlagState,
     pub created_at: i64,
     pub closed_at: Option<i64>,
@@ -307,8 +307,8 @@ struct FlagRow {
     series_title: Option<String>,
     season: Option<i64>,
     number: Option<i64>,
-    library_id: Option<i64>,
-    library_name: Option<String>,
+    library_id: i64,
+    library_name: String,
     state: FlagState,
     created_at: i64,
     closed_at: Option<i64>,
@@ -353,7 +353,7 @@ pub async fn list(pool: &SqlitePool, state: FlagState) -> Result<Vec<FlaggedItem
          FROM flag f
          JOIN item i ON i.id = f.item_id
          LEFT JOIN item s ON s.id = i.parent_id
-         LEFT JOIN library l ON l.id = i.library_id
+         JOIN library l ON l.id = i.library_id
          LEFT JOIN app_user u ON u.id = f.closed_by
          WHERE f.state = ?
          ORDER BY (SELECT max(r.created_at) FROM flag_report r WHERE r.flag_id = f.id) DESC, f.id DESC

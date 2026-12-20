@@ -110,6 +110,8 @@ pub struct WantedFilter {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct WantedItem {
     pub item_id: i64,
+    /// The library of the movie or the episode's series.
+    pub library_id: i64,
     /// `episode` or `movie`.
     pub kind: String,
     pub title: String,
@@ -142,6 +144,7 @@ pub struct WantedPage {
 #[derive(sqlx::FromRow)]
 struct WantedRow {
     item_id: i64,
+    library_id: i64,
     kind: String,
     title: String,
     series_id: Option<i64>,
@@ -192,7 +195,7 @@ pub async fn list(
     .fetch_one(pool)
     .await?;
     let rows: Vec<WantedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT w.item_id, w.kind, i.title, s.id AS series_id, s.title AS series_title,
+        "SELECT w.item_id, i.library_id, w.kind, i.title, s.id AS series_id, s.title AS series_title,
                 os.number AS season, oe.episode_number AS number, i.airs_at, i.airs_tz,
                 w.presence, w.release, w.reason, qp.name AS quality_profile, w.best_height, w.cutoff_height
          FROM item_wanted w
@@ -229,6 +232,7 @@ pub async fn list(
             .fetch_all(pool)
             .await?,
             item_id: r.item_id,
+            library_id: r.library_id,
             kind: r.kind,
             title: r.title,
             series_id: r.series_id,
@@ -252,6 +256,8 @@ pub async fn list(
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct CalendarEntry {
     pub item_id: i64,
+    /// The library of the movie or the episode's series.
+    pub library_id: i64,
     /// `episode` or `movie`.
     pub kind: String,
     pub title: String,
@@ -269,6 +275,7 @@ pub struct CalendarEntry {
 #[derive(sqlx::FromRow)]
 struct CalendarRow {
     item_id: i64,
+    library_id: i64,
     kind: String,
     title: String,
     series_id: Option<i64>,
@@ -295,7 +302,7 @@ pub async fn calendar(
         ));
     }
     let rows: Vec<CalendarRow> = sqlx::query_as(
-        "SELECT i.id AS item_id, i.kind, i.title, s.id AS series_id, s.title AS series_title,
+        "SELECT i.id AS item_id, i.library_id, i.kind, i.title, s.id AS series_id, s.title AS series_title,
                 os.number AS season, oe.episode_number AS number, i.airs_at, i.airs_tz,
                 st.presence, st.release, st.monitored,
                 EXISTS (SELECT 1 FROM item_wanted w WHERE w.item_id = i.id) AS wanted
@@ -317,6 +324,7 @@ pub async fn calendar(
         .into_iter()
         .map(|r| CalendarEntry {
             item_id: r.item_id,
+            library_id: r.library_id,
             kind: r.kind,
             title: r.title,
             series_id: r.series_id,

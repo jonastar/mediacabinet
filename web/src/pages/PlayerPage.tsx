@@ -16,7 +16,7 @@ import { clock } from '../core/labels'
 import { requestPlan } from '../core/session'
 import { needsNewStream } from '../core/tracks'
 import { episodeLabel } from '../lib/format'
-import { navigate, useQueryParam } from '../lib/router'
+import { itemPath, navigate, useQueryParam } from '../lib/router'
 import { EpisodeDrawer } from './player/EpisodeDrawer'
 import * as Icon from './player/icons'
 import { Meter } from './player/meter'
@@ -414,10 +414,8 @@ export function PlayerPage({ id }: { id: number }) {
 
   const back = () => {
     const c = plan?.context
-    if (c?.series_id) {
-      navigate(`/tv/${c.series_id}`)
-    } else if (c) {
-      navigate(`/movies/${c.item_id}`)
+    if (c) {
+      navigate(itemPath(c.series_id ?? c.item_id, c.library_id))
     } else {
       window.history.back()
     }

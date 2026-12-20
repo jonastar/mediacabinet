@@ -4336,7 +4336,7 @@
           {
             "name": "library",
             "in": "query",
-            "description": "Only items in this library (and items not in any library yet).",
+            "description": "Only items in this library.",
             "required": false,
             "schema": {
               "type": [
@@ -5398,7 +5398,7 @@
           {
             "name": "library",
             "in": "query",
-            "description": "Only items in this library (and items not in any library yet).",
+            "description": "Only items in this library.",
             "required": false,
             "schema": {
               "type": [
@@ -7839,6 +7839,7 @@
         "type": "object",
         "required": [
           "item_id",
+          "library_id",
           "kind",
           "title",
           "airs_at",
@@ -7863,6 +7864,11 @@
           "kind": {
             "type": "string",
             "description": "`episode` or `movie`."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The library of the movie or the episode's series."
           },
           "monitored": {
             "type": "boolean"
@@ -8185,6 +8191,7 @@
       "ComingUp": {
         "type": "object",
         "required": [
+          "library_id",
           "series_id",
           "series_title",
           "episode"
@@ -8192,6 +8199,10 @@
         "properties": {
           "episode": {
             "$ref": "#/components/schemas/EpisodeRef"
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
           },
           "series_id": {
             "type": "integer",
@@ -8248,6 +8259,7 @@
       "ContinueItem": {
         "type": "object",
         "required": [
+          "library_id",
           "series_id",
           "series_title",
           "episode",
@@ -8259,6 +8271,10 @@
             "$ref": "#/components/schemas/EpisodeRef"
           },
           "last_played_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "library_id": {
             "type": "integer",
             "format": "int64"
           },
@@ -8576,10 +8592,15 @@
           {
             "type": "object",
             "required": [
+              "library_id",
               "series_id",
               "series_title"
             ],
             "properties": {
+              "library_id": {
+                "type": "integer",
+                "format": "int64"
+              },
               "series_id": {
                 "type": "integer",
                 "format": "int64"
@@ -9028,6 +9049,8 @@
           "item_id",
           "kind",
           "title",
+          "library_id",
+          "library_name",
           "state",
           "created_at",
           "reports"
@@ -9070,17 +9093,11 @@
             "description": "`episode` or `movie`."
           },
           "library_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "format": "int64"
           },
           "library_name": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "number": {
             "oneOf": [
@@ -9361,6 +9378,7 @@
         "required": [
           "series_id",
           "title",
+          "library_id",
           "episodes"
         ],
         "properties": {
@@ -9372,10 +9390,7 @@
             "description": "The missing episodes, in the default ordering."
           },
           "library_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": "integer",
             "format": "int64"
           },
           "series_id": {
@@ -9497,8 +9512,7 @@
           "keep_watching",
           "coming_up",
           "recently_aired",
-          "shows",
-          "movies",
+          "libraries",
           "attention"
         ],
         "properties": {
@@ -9528,11 +9542,12 @@
               "$ref": "#/components/schemas/ContinueItem"
             }
           },
-          "movies": {
+          "libraries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MovieSummary"
-            }
+              "$ref": "#/components/schemas/HomeLibrary"
+            },
+            "description": "Every library, in the sidebar's order, with what's in it."
           },
           "recently_aired": {
             "type": "array",
@@ -9540,12 +9555,44 @@
               "$ref": "#/components/schemas/ComingUp"
             },
             "description": "Episodes that aired in the last two days, oldest first."
+          }
+        }
+      },
+      "HomeLibrary": {
+        "type": "object",
+        "description": "A library and everything in it, for its section of the home screen.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "series",
+          "movies"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
           },
-          "shows": {
+          "kind": {
+            "type": "string",
+            "description": "`tv`, `movies` or `folders`."
+          },
+          "movies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MovieSummary"
+            },
+            "description": "Movie and folder libraries: their movies or videos, by title."
+          },
+          "name": {
+            "type": "string"
+          },
+          "series": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SeriesSummary"
-            }
+            },
+            "description": "TV libraries: their series, by title."
           }
         }
       },
@@ -11590,6 +11637,7 @@
         "type": "object",
         "required": [
           "id",
+          "library_id",
           "title",
           "presence",
           "release",
@@ -11618,12 +11666,8 @@
             "format": "int64"
           },
           "library_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "The library it belongs to; null only if it predates having one."
+            "type": "integer",
+            "format": "int64"
           },
           "monitored": {
             "type": "boolean"
@@ -12750,6 +12794,7 @@
         "description": "Where an episode or movie sits, for the player.",
         "required": [
           "item_id",
+          "library_id",
           "kind",
           "title"
         ],
@@ -12761,6 +12806,11 @@
           "kind": {
             "type": "string",
             "description": "`episode` or `movie`."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The library of the movie or the episode's series."
           },
           "next": {
             "oneOf": [
@@ -12965,6 +13015,7 @@
         "description": "The item a stream plays, as the API shows it.",
         "required": [
           "id",
+          "library_id",
           "kind",
           "title"
         ],
@@ -12976,6 +13027,10 @@
           "kind": {
             "type": "string",
             "description": "`episode` or `movie`."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
           },
           "number": {
             "oneOf": [
@@ -14462,6 +14517,7 @@
         "type": "object",
         "required": [
           "id",
+          "library_id",
           "title",
           "counts",
           "new_episodes",
@@ -14490,12 +14546,8 @@
             "format": "int64"
           },
           "library_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "The library it belongs to; null only if it predates having one."
+            "type": "integer",
+            "format": "int64"
           },
           "new_episodes": {
             "type": "integer",
@@ -16724,6 +16776,7 @@
         "type": "object",
         "required": [
           "item_id",
+          "library_id",
           "kind",
           "title",
           "airs_time_known",
@@ -16789,6 +16842,11 @@
           "kind": {
             "type": "string",
             "description": "`episode` or `movie`."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The library of the movie or the episode's series."
           },
           "number": {
             "oneOf": [

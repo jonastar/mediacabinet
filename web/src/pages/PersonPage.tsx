@@ -45,8 +45,7 @@ function lifeLine(p: PersonDetail) {
 }
 
 function CreditRow({ credit: c }: { credit: PersonCredit }) {
-  const kind = c.kind === 'movie' ? 'movie' : 'series'
-  const to = itemPath(kind, c.item_id, c.library_id)
+  const to = itemPath(c.item_id, c.library_id)
   const count = c.episode_count ?? (c.episodes.length > 0 ? c.episodes.length : null)
   const line = [
     c.roles.join(', '),

@@ -46,7 +46,7 @@ export function GapsPage() {
     >
       {gaps.data.length === 0 && <div className={ui.empty}>No series is missing episodes.</div>}
       {gaps.data.map((s) => {
-        const path = itemPath('series', s.series_id, s.library_id)
+        const path = itemPath(s.series_id, s.library_id)
         const season = s.episodes[0].number?.season
         const shown = s.episodes.slice(0, SHOWN)
         return (

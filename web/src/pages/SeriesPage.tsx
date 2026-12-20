@@ -134,7 +134,7 @@ export function SeriesPage({ id }: { id: number }) {
   const series = useApi(`series:${id}`, () => api.seriesDetail(id))
   const about = useApi(`about:${id}`, () => api.about(id))
   const libraries = useLibraryList()
-  useCanonicalPath(series.data ? itemPath('series', id, series.data.library_id) : null)
+  useCanonicalPath(series.data ? itemPath(id, series.data.library_id) : null)
   // The view the user picked on this page; until then, their saved one.
   const [pickedView, setPickedView] = useState<string | null>(null)
   const [pendingMonitor, setPendingMonitor] = useState(new Map<number, boolean>())
@@ -361,13 +361,7 @@ export function SeriesPage({ id }: { id: number }) {
       titleId="series-title"
       backdrop={artworkUrl(s, 'backdrop')}
       tone={tone}
-      back={
-        <LibraryBack
-          libraryId={s.library_id}
-          fallback={{ to: '/tv', label: 'TV Shows' }}
-          className={detail.back}
-        />
-      }
+      back={<LibraryBack libraryId={s.library_id} className={detail.back} />}
       barActions={
         manage && (
           <>

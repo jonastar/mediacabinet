@@ -70,7 +70,8 @@ fun HomeScreen(model: AppModel) {
         )
         is Load.Ready -> {
             val home = state.value
-            val empty = home.keepWatching.isEmpty() && home.shows.isEmpty() && home.movies.isEmpty()
+            val shows = home.libraries.flatMap { it.series }
+            val empty = home.keepWatching.isEmpty() && home.libraries.all { it.series.isEmpty() && it.movies.isEmpty() }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Tokens.Space.space32.dp)) {
                 item(key = "top") {
                     TopBar(model)
@@ -86,7 +87,7 @@ fun HomeScreen(model: AppModel) {
                 }
                 rail("Keep watching", home.keepWatching, key = { it.episode.itemId }) { item ->
                     // The episode's own picture, or else the show's.
-                    val show = home.shows.firstOrNull { it.id == item.seriesId }
+                    val show = shows.firstOrNull { it.id == item.seriesId }
                     val image = api.artwork(item.episode.itemId, item.episode.artwork, "still")
                         ?: show?.let { api.artwork(it.id, it.artwork, "backdrop", "poster") }
                     LandscapeCard(
@@ -97,14 +98,17 @@ fun HomeScreen(model: AppModel) {
                         onClick = { model.open(Screen.Player(item.episode.itemId, item.seriesTitle)) },
                     )
                 }
-                rail("Shows", home.shows, key = { it.id }) { show ->
-                    Poster(show.title, api.artwork(show.id, show.artwork, "poster")) {
-                        model.open(Screen.Series(show.id, show.title))
+                for (library in home.libraries) {
+                    // A library holds series or movies, never both.
+                    rail(library.name, library.series, key = { it.id }, railKey = "series-${library.id}") { show ->
+                        Poster(show.title, api.artwork(show.id, show.artwork, "poster")) {
+                            model.open(Screen.Series(show.id, show.title))
+                        }
                     }
-                }
-                rail("Movies", home.movies, key = { it.id }) { movie ->
-                    Poster(movie.title, api.artwork(movie.id, movie.artwork, "poster")) {
-                        model.open(Screen.Player(movie.id, movie.title))
+                    rail(library.name, library.movies, key = { it.id }, railKey = "movies-${library.id}") { movie ->
+                        Poster(movie.title, api.artwork(movie.id, movie.artwork, "poster")) {
+                            model.open(Screen.Player(movie.id, movie.title))
+                        }
                     }
                 }
                 item(key = "inset") {

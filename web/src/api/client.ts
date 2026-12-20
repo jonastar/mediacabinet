@@ -3,6 +3,7 @@ import type { components } from './schema'
 type Schemas = components['schemas']
 export type Health = Schemas['Health']
 export type Home = Schemas['Home']
+export type HomeLibrary = Schemas['HomeLibrary']
 export type SeriesSummary = Schemas['SeriesSummary']
 export type SeriesDetail = Schemas['SeriesDetail']
 export type EpisodeList = Schemas['EpisodeList']

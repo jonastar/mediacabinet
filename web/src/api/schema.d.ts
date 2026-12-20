@@ -2858,6 +2858,11 @@ export interface components {
             item_id: number;
             /** @description `episode` or `movie`. */
             kind: string;
+            /**
+             * Format: int64
+             * @description The library of the movie or the episode's series.
+             */
+            library_id: number;
             monitored: boolean;
             number?: components["schemas"]["EpisodeNumber"] | null;
             presence: components["schemas"]["Presence"];
@@ -2995,6 +3000,8 @@ export interface components {
         ComingUp: {
             episode: components["schemas"]["EpisodeRef"];
             /** Format: int64 */
+            library_id: number;
+            /** Format: int64 */
             series_id: number;
             series_title: string;
         };
@@ -3017,6 +3024,8 @@ export interface components {
             episode: components["schemas"]["EpisodeRef"];
             /** Format: int64 */
             last_played_at: number;
+            /** Format: int64 */
+            library_id: number;
             /** Format: double */
             position_seconds: number;
             /** Format: int64 */
@@ -3115,6 +3124,8 @@ export interface components {
             watch?: components["schemas"]["WatchState"] | null;
         };
         EpisodeHit: components["schemas"]["EpisodeRef"] & {
+            /** Format: int64 */
+            library_id: number;
             /** Format: int64 */
             series_id: number;
             series_title: string;
@@ -3276,8 +3287,8 @@ export interface components {
             /** @description `episode` or `movie`. */
             kind: string;
             /** Format: int64 */
-            library_id?: number | null;
-            library_name?: string | null;
+            library_id: number;
+            library_name: string;
             number?: components["schemas"]["EpisodeNumber"] | null;
             /** @description Newest first. */
             reports: components["schemas"]["FlagReport"][];
@@ -3361,7 +3372,7 @@ export interface components {
             /** @description The missing episodes, in the default ordering. */
             episodes: components["schemas"]["EpisodeRef"][];
             /** Format: int64 */
-            library_id?: number | null;
+            library_id: number;
             /** Format: int64 */
             series_id: number;
             title: string;
@@ -3402,10 +3413,22 @@ export interface components {
             coming_up: components["schemas"]["ComingUp"][];
             hero?: components["schemas"]["ContinueItem"] | null;
             keep_watching: components["schemas"]["ContinueItem"][];
-            movies: components["schemas"]["MovieSummary"][];
+            /** @description Every library, in the sidebar's order, with what's in it. */
+            libraries: components["schemas"]["HomeLibrary"][];
             /** @description Episodes that aired in the last two days, oldest first. */
             recently_aired: components["schemas"]["ComingUp"][];
-            shows: components["schemas"]["SeriesSummary"][];
+        };
+        /** @description A library and everything in it, for its section of the home screen. */
+        HomeLibrary: {
+            /** Format: int64 */
+            id: number;
+            /** @description `tv`, `movies` or `folders`. */
+            kind: string;
+            /** @description Movie and folder libraries: their movies or videos, by title. */
+            movies: components["schemas"]["MovieSummary"][];
+            name: string;
+            /** @description TV libraries: their series, by title. */
+            series: components["schemas"]["SeriesSummary"][];
         };
         IdentifyFolder: {
             folder_path: string;
@@ -4106,11 +4129,8 @@ export interface components {
             genres: string[];
             /** Format: int64 */
             id: number;
-            /**
-             * Format: int64
-             * @description The library it belongs to; null only if it predates having one.
-             */
-            library_id?: number | null;
+            /** Format: int64 */
+            library_id: number;
             monitored: boolean;
             presence: components["schemas"]["Presence"];
             release: components["schemas"]["ReleaseState"];
@@ -4470,6 +4490,11 @@ export interface components {
             item_id: number;
             /** @description `episode` or `movie`. */
             kind: string;
+            /**
+             * Format: int64
+             * @description The library of the movie or the episode's series.
+             */
+            library_id: number;
             next?: components["schemas"]["EpisodeRef"] | null;
             number?: components["schemas"]["EpisodeNumber"] | null;
             /** Format: int64 */
@@ -4549,6 +4574,8 @@ export interface components {
             id: number;
             /** @description `episode` or `movie`. */
             kind: string;
+            /** Format: int64 */
+            library_id: number;
             number?: components["schemas"]["EpisodeNumber"] | null;
             /** Format: int64 */
             series_id?: number | null;
@@ -5045,11 +5072,8 @@ export interface components {
             genres: string[];
             /** Format: int64 */
             id: number;
-            /**
-             * Format: int64
-             * @description The library it belongs to; null only if it predates having one.
-             */
-            library_id?: number | null;
+            /** Format: int64 */
+            library_id: number;
             /**
              * Format: int64
              * @description Available, unplayed episodes whose file arrived in the last 7 days.
@@ -5835,6 +5859,11 @@ export interface components {
             item_id: number;
             /** @description `episode` or `movie`. */
             kind: string;
+            /**
+             * Format: int64
+             * @description The library of the movie or the episode's series.
+             */
+            library_id: number;
             number?: components["schemas"]["EpisodeNumber"] | null;
             presence: components["schemas"]["Presence"];
             quality_profile?: string | null;
@@ -9096,7 +9125,7 @@ export interface operations {
     list_movies: {
         parameters: {
             query?: {
-                /** @description Only items in this library (and items not in any library yet). */
+                /** @description Only items in this library. */
                 library?: number | null;
             };
             header?: never;
@@ -9930,7 +9959,7 @@ export interface operations {
     list_series: {
         parameters: {
             query?: {
-                /** @description Only items in this library (and items not in any library yet). */
+                /** @description Only items in this library. */
                 library?: number | null;
             };
             header?: never;

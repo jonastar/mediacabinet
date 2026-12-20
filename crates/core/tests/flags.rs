@@ -95,7 +95,7 @@ async fn reports_on_one_item_share_a_flag() {
     assert_eq!(open.len(), 1);
     let flag = &open[0];
     assert_eq!((flag.item_id, flag.title.as_str()), (4, "Film"));
-    assert_eq!(flag.library_name.as_deref(), Some("Movies"));
+    assert_eq!(flag.library_name, "Movies");
     assert_eq!(flag.reports.len(), 2);
     let robin = &flag.reports[1];
     assert_eq!(robin.user.as_deref(), Some("robin"));

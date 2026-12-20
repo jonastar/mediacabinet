@@ -6,11 +6,12 @@ import {
   type ComingUp,
   type ContinueItem,
   type Home,
+  type HomeLibrary,
   type ItemRef,
 } from '../api/client'
 import { heroBackground } from '../lib/artwork'
 import { useLiveEvents } from '../lib/live'
-import { itemPath } from '../lib/router'
+import { episodePath, folderPath, itemPath } from '../lib/router'
 import { useApi } from '../api/useApi'
 import { PlayIcon } from '../components/Icons'
 import { CoverImage } from '../components/Artwork'
@@ -18,7 +19,7 @@ import { MoviePoster, Poster } from '../components/Poster'
 import { Progress } from '../components/Progress'
 import { Failed, Loading } from '../components/Status'
 import { ago, airDay, minutesLeft, progress, seriesTone } from '../lib/format'
-import { useMode } from '../lib/prefs'
+import { type Mode, useMode } from '../lib/prefs'
 import { Link } from '../components/Link'
 import { ActivityList } from '../components/ActivityFeed'
 import { useUser } from '../lib/session'
@@ -72,48 +73,51 @@ export function HomePage() {
       {showCalendar && <ThisWeek home={data} />}
       <RecentlyAdded home={data} />
       <FriendsWatching />
-      {data.movies.length > 0 && (
-        <section aria-labelledby="home-movies" className={styles.section}>
-          <div className={styles.sectionHead}>
-            <h2 id="home-movies">Movies</h2>
-            {data.movies.length > RAIL_LIMIT && (
-              <Link to="/movies" className={styles.seeAll}>
-                See all {data.movies.length}
-              </Link>
-            )}
-          </div>
-          <div className={`${styles.rail} ${styles.posterRail}`}>
-            {data.movies.slice(0, RAIL_LIMIT).map((m) => (
-              <MoviePoster key={m.id} movie={m} mode={mode} />
-            ))}
-          </div>
-        </section>
+      {data.libraries.map((l) => (
+        <LibraryRail key={l.id} library={l} mode={mode} />
+      ))}
+      {data.libraries.length === 0 && (
+        <p className={styles.empty}>No libraries yet. Add one to get started.</p>
       )}
-      <section aria-labelledby="home-tv" className={styles.section}>
-        <div className={styles.sectionHead}>
-          <h2 id="home-tv">TV Shows</h2>
-          {data.shows.length > RAIL_LIMIT && (
-            <Link to="/tv" className={styles.seeAll}>
-              See all {data.shows.length}
-            </Link>
-          )}
-        </div>
-        {data.shows.length === 0 ? (
-          <p className={styles.empty}>No shows yet. Add a library to get started.</p>
-        ) : (
-          <div className={`${styles.rail} ${styles.posterRail}`}>
-            {data.shows.slice(0, RAIL_LIMIT).map((s) => (
-              <Poster key={s.id} series={s} mode={mode} />
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   )
 }
 
+/** One library's section: the first of its series or movies, and a link to all of them. */
+function LibraryRail({ library: l, mode }: { library: HomeLibrary; mode: Mode }) {
+  const count = l.series.length + l.movies.length
+  const heading = `home-library-${l.id}`
+  return (
+    <section aria-labelledby={heading} className={styles.section}>
+      <div className={styles.sectionHead}>
+        <h2 id={heading}>{l.name}</h2>
+        {count > RAIL_LIMIT && (
+          <Link to={folderPath(l.id, '')} className={styles.seeAll}>
+            See all {count}
+          </Link>
+        )}
+      </div>
+      {count === 0 ? (
+        <p className={styles.empty}>Nothing here yet.</p>
+      ) : (
+        <div className={`${styles.rail} ${styles.posterRail}`}>
+          {l.series.slice(0, RAIL_LIMIT).map((s) => (
+            <Poster key={s.id} series={s} mode={mode} />
+          ))}
+          {l.movies.slice(0, RAIL_LIMIT).map((m) => (
+            <MoviePoster key={m.id} movie={m} mode={mode} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+const allSeries = (home: Home) => home.libraries.flatMap((l) => l.series)
+const allMovies = (home: Home) => home.libraries.flatMap((l) => l.movies)
+
 function backdropOf(home: Home, seriesId: number) {
-  const show = home.shows.find((s) => s.id === seriesId)
+  const show = allSeries(home).find((s) => s.id === seriesId)
   return show ? artworkUrl(show, 'backdrop') : null
 }
 
@@ -140,7 +144,7 @@ function UpNextCard({ item: c, home }: { item: ContinueItem; home: Home }) {
   return (
     <div className={styles.upNextCard}>
       <Link
-        to={`/tv/${c.series_id}/${c.episode.item_id}`}
+        to={episodePath(c.series_id, c.episode.item_id, c.library_id)}
         className={styles.upNextLink}
         aria-label={`${c.series_title} · ${episodeLine(c.episode)}`}
       >
@@ -221,7 +225,7 @@ function ThisWeek({ home }: { home: Home }) {
             {d.episodes.map((u) => (
               <Link
                 key={u.episode.item_id}
-                to={`/tv/${u.series_id}/${u.episode.item_id}`}
+                to={episodePath(u.series_id, u.episode.item_id, u.library_id)}
                 className={styles.weekEpisode}
               >
                 <b>{u.series_title}</b>
@@ -281,13 +285,13 @@ function RecentlyAdded({ home }: { home: Home }) {
         {additions.map(({ item, at, episodes }) => {
           const movie = item.kind === 'movie'
           const summary = movie
-            ? home.movies.find((m) => m.id === item.id)
-            : home.shows.find((s) => s.id === item.id)
+            ? allMovies(home).find((m) => m.id === item.id)
+            : allSeries(home).find((s) => s.id === item.id)
           const poster = summary ? artworkUrl(summary, 'poster') : null
           return (
             <Link
               key={`${item.kind}:${item.id}`}
-              to={itemPath(movie ? 'movie' : 'series', item.id, item.library_id)}
+              to={itemPath(item.id, item.library_id)}
               className={styles.added}
             >
               <span className={styles.addedArt} style={{ background: seriesTone(item.title) }}>

@@ -141,8 +141,7 @@ fn episode_artwork(has_still: bool) -> Vec<String> {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct SeriesSummary {
     pub id: i64,
-    /// The library it belongs to; null only if it predates having one.
-    pub library_id: Option<i64>,
+    pub library_id: i64,
     pub title: String,
     pub year: Option<i64>,
     /// `continuing`, `ended` or `cancelled`.
@@ -311,6 +310,7 @@ pub struct EpisodeList {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ContinueItem {
+    pub library_id: i64,
     pub series_id: i64,
     pub series_title: String,
     /// The ordering or playlist up next follows, when it isn't the series' default.
@@ -322,6 +322,7 @@ pub struct ContinueItem {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ComingUp {
+    pub library_id: i64,
     pub series_id: i64,
     pub series_title: String,
     pub episode: EpisodeRef,
@@ -333,7 +334,7 @@ pub struct GapSeries {
     pub series_id: i64,
     pub title: String,
     pub year: Option<i64>,
-    pub library_id: Option<i64>,
+    pub library_id: i64,
     /// The missing episodes, in the default ordering.
     pub episodes: Vec<EpisodeRef>,
 }
@@ -392,9 +393,22 @@ pub struct Home {
     pub coming_up: Vec<ComingUp>,
     /// Episodes that aired in the last two days, oldest first.
     pub recently_aired: Vec<ComingUp>,
-    pub shows: Vec<SeriesSummary>,
-    pub movies: Vec<movies::MovieSummary>,
+    /// Every library, in the sidebar's order, with what's in it.
+    pub libraries: Vec<HomeLibrary>,
     pub attention: Attention,
+}
+
+/// A library and everything in it, for its section of the home screen.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct HomeLibrary {
+    pub id: i64,
+    pub name: String,
+    /// `tv`, `movies` or `folders`.
+    pub kind: String,
+    /// TV libraries: their series, by title.
+    pub series: Vec<SeriesSummary>,
+    /// Movie and folder libraries: their movies or videos, by title.
+    pub movies: Vec<movies::MovieSummary>,
 }
 
 // ── Loading ────────────────────────────────────────────────────────────────
@@ -402,7 +416,7 @@ pub struct Home {
 #[derive(sqlx::FromRow)]
 struct SeriesRow {
     id: i64,
-    library_id: Option<i64>,
+    library_id: i64,
     title: String,
     year: Option<i64>,
     overview: Option<String>,
@@ -1234,6 +1248,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
         if let (Some(last_played_at), Some(i)) = (last_played, rules::up_next(&played)) {
             let e = rows[i];
             keep_watching.push(ContinueItem {
+                library_id: summary.library_id,
                 series_id: id,
                 series_title: loaded.series.title.clone(),
                 view_name: resolved
@@ -1259,6 +1274,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
                 continue;
             };
             list.push(ComingUp {
+                library_id: summary.library_id,
                 series_id: id,
                 series_title: loaded.series.title.clone(),
                 episode: loaded.episode_ref(e, numbers.get(&e.id).cloned()),
@@ -1317,14 +1333,34 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
     attention.in_progress_sources.sort();
 
     drop(conn);
-    let movies = movies::list_movies(pool, user, None).await?;
+    let rows: Vec<(i64, String, String)> =
+        sqlx::query_as("SELECT id, name, kind FROM library ORDER BY name COLLATE NOCASE, id")
+            .fetch_all(pool)
+            .await?;
+    let mut libraries = Vec::with_capacity(rows.len());
+    for (id, name, kind) in rows {
+        let (series, rest): (Vec<_>, Vec<_>) = shows.into_iter().partition(|s| s.library_id == id);
+        shows = rest;
+        // Folder libraries' videos are movies too, but only listed by library.
+        let movies = if kind == "tv" {
+            Vec::new()
+        } else {
+            movies::list_movies(pool, user, Some(id)).await?
+        };
+        libraries.push(HomeLibrary {
+            id,
+            name,
+            kind,
+            series,
+            movies,
+        });
+    }
     Ok(Home {
-        movies,
         hero: keep_watching.first().cloned(),
         keep_watching,
         coming_up,
         recently_aired,
-        shows,
+        libraries,
         attention,
     })
 }
@@ -1408,6 +1444,8 @@ pub async fn set_monitored(
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct PlayContext {
     pub item_id: i64,
+    /// The library of the movie or the episode's series.
+    pub library_id: i64,
     /// `episode` or `movie`.
     pub kind: String,
     pub title: String,
@@ -1426,14 +1464,15 @@ pub async fn play_context(
     user: Option<i64>,
     now: i64,
 ) -> Result<PlayContext, CatalogError> {
-    let (kind, title, year, parent): (String, String, Option<i64>, Option<i64>) =
-        sqlx::query_as("SELECT kind, title, year, parent_id FROM item WHERE id = ?")
+    let (kind, library_id, title, year, parent): (String, i64, String, Option<i64>, Option<i64>) =
+        sqlx::query_as("SELECT kind, library_id, title, year, parent_id FROM item WHERE id = ?")
             .bind(item)
             .fetch_optional(pool)
             .await?
             .ok_or(CatalogError::NotFound)?;
     let mut context = PlayContext {
         item_id: item,
+        library_id,
         kind,
         title,
         year,

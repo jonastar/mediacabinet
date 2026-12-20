@@ -217,6 +217,8 @@ data class CalendarEntry(
     @SerialName("item_id") val itemId: Long,
     /** `episode` or `movie`. */
     val kind: String,
+    /** The library of the movie or the episode's series. */
+    @SerialName("library_id") val libraryId: Long,
     val monitored: Boolean = false,
     val number: EpisodeNumber? = null,
     val presence: Presence,
@@ -344,6 +346,7 @@ data class CloseFlag(
 @Serializable
 data class ComingUp(
     val episode: EpisodeRef,
+    @SerialName("library_id") val libraryId: Long,
     @SerialName("series_id") val seriesId: Long,
     @SerialName("series_title") val seriesTitle: String,
 )
@@ -371,6 +374,7 @@ data class Confirmation(
 data class ContinueItem(
     val episode: EpisodeRef,
     @SerialName("last_played_at") val lastPlayedAt: Long,
+    @SerialName("library_id") val libraryId: Long,
     @SerialName("position_seconds") val positionSeconds: Double,
     @SerialName("series_id") val seriesId: Long,
     @SerialName("series_title") val seriesTitle: String,
@@ -513,6 +517,7 @@ data class EpisodeHit(
     val number: EpisodeNumber? = null,
     @SerialName("runtime_seconds") val runtimeSeconds: Long? = null,
     val title: String,
+    @SerialName("library_id") val libraryId: Long,
     @SerialName("series_id") val seriesId: Long,
     @SerialName("series_title") val seriesTitle: String,
 )
@@ -694,8 +699,8 @@ data class FlaggedItem(
     @SerialName("item_id") val itemId: Long,
     /** `episode` or `movie`. */
     val kind: String,
-    @SerialName("library_id") val libraryId: Long? = null,
-    @SerialName("library_name") val libraryName: String? = null,
+    @SerialName("library_id") val libraryId: Long,
+    @SerialName("library_name") val libraryName: String,
     /** Number in the series' default ordering. */
     val number: EpisodeNumber? = null,
     /** Newest first. */
@@ -788,8 +793,7 @@ data class FolderVideo(
     val artwork: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val id: Long,
-    /** The library it belongs to; null only if it predates having one. */
-    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
     val monitored: Boolean = false,
     val presence: Presence,
     val release: ReleaseState,
@@ -810,7 +814,7 @@ data class FolderVideo(
 data class GapSeries(
     /** The missing episodes, in the default ordering. */
     val episodes: List<EpisodeRef> = emptyList(),
-    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
     @SerialName("series_id") val seriesId: Long,
     val title: String,
     val year: Long? = null,
@@ -854,10 +858,23 @@ data class Home(
     /** The most recently watched series' next episode. */
     val hero: ContinueItem? = null,
     @SerialName("keep_watching") val keepWatching: List<ContinueItem> = emptyList(),
-    val movies: List<MovieSummary> = emptyList(),
+    /** Every library, in the sidebar's order, with what's in it. */
+    val libraries: List<HomeLibrary> = emptyList(),
     /** Episodes that aired in the last two days, oldest first. */
     @SerialName("recently_aired") val recentlyAired: List<ComingUp> = emptyList(),
-    val shows: List<SeriesSummary> = emptyList(),
+)
+
+/** A library and everything in it, for its section of the home screen. */
+@Serializable
+data class HomeLibrary(
+    val id: Long,
+    /** `tv`, `movies` or `folders`. */
+    val kind: String,
+    /** Movie and folder libraries: their movies or videos, by title. */
+    val movies: List<MovieSummary> = emptyList(),
+    val name: String,
+    /** TV libraries: their series, by title. */
+    val series: List<SeriesSummary> = emptyList(),
 )
 
 @Serializable
@@ -1611,8 +1628,7 @@ data class MovieDetail(
     val artwork: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val id: Long,
-    /** The library it belongs to; null only if it predates having one. */
-    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
     val monitored: Boolean = false,
     val presence: Presence,
     val release: ReleaseState,
@@ -1646,8 +1662,7 @@ data class MovieSummary(
     val artwork: List<String> = emptyList(),
     val genres: List<String> = emptyList(),
     val id: Long,
-    /** The library it belongs to; null only if it predates having one. */
-    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
     val monitored: Boolean = false,
     val presence: Presence,
     val release: ReleaseState,
@@ -2074,6 +2089,8 @@ data class PlayContext(
     @SerialName("item_id") val itemId: Long,
     /** `episode` or `movie`. */
     val kind: String,
+    /** The library of the movie or the episode's series. */
+    @SerialName("library_id") val libraryId: Long,
     /** The next available episode there. */
     val next: EpisodeRef? = null,
     /** The episode's number in the user's ordering or playlist. */
@@ -2173,6 +2190,7 @@ data class PlayingItem(
     val id: Long,
     /** `episode` or `movie`. */
     val kind: String,
+    @SerialName("library_id") val libraryId: Long,
     /** In the viewer's ordering. */
     val number: EpisodeNumber? = null,
     @SerialName("series_id") val seriesId: Long? = null,
@@ -2659,8 +2677,7 @@ data class SeriesDetail(
     val counts: StateCounts,
     val genres: List<String> = emptyList(),
     val id: Long,
-    /** The library it belongs to; null only if it predates having one. */
-    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
     /** Available, unplayed episodes whose file arrived in the last 7 days. */
     @SerialName("new_episodes") val newEpisodes: Long,
     @SerialName("next_airing") val nextAiring: EpisodeRef? = null,
@@ -2696,8 +2713,7 @@ data class SeriesSummary(
     val counts: StateCounts,
     val genres: List<String> = emptyList(),
     val id: Long,
-    /** The library it belongs to; null only if it predates having one. */
-    @SerialName("library_id") val libraryId: Long? = null,
+    @SerialName("library_id") val libraryId: Long,
     /** Available, unplayed episodes whose file arrived in the last 7 days. */
     @SerialName("new_episodes") val newEpisodes: Long,
     @SerialName("next_airing") val nextAiring: EpisodeRef? = null,
@@ -3528,6 +3544,8 @@ data class WantedItem(
     @SerialName("item_id") val itemId: Long,
     /** `episode` or `movie`. */
     val kind: String,
+    /** The library of the movie or the episode's series. */
+    @SerialName("library_id") val libraryId: Long,
     /** Number in the series' default ordering. */
     val number: EpisodeNumber? = null,
     val presence: Presence,

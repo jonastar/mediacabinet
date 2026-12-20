@@ -62,11 +62,17 @@ fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> 
 val CardShape = RoundedCornerShape(Tokens.Radius.card.dp)
 
 /** A titled row that scrolls sideways. */
-fun <T> LazyListScope.rail(title: String, items: List<T>, key: (T) -> Any, item: @Composable (T) -> Unit) {
+fun <T> LazyListScope.rail(
+    title: String,
+    items: List<T>,
+    key: (T) -> Any,
+    railKey: String = "rail-$title",
+    item: @Composable (T) -> Unit,
+) {
     if (items.isEmpty()) {
         return
     }
-    item(key = "rail-$title") {
+    item(key = railKey) {
         Column(Modifier.padding(top = Tokens.Space.space24.dp)) {
             Text(
                 title,

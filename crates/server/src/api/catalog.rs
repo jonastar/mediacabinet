@@ -33,7 +33,7 @@ pub async fn home(
 
 #[derive(Deserialize, IntoParams)]
 pub struct LibraryQuery {
-    /// Only items in this library (and items not in any library yet).
+    /// Only items in this library.
     pub library: Option<i64>,
 }
 

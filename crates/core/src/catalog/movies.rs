@@ -13,8 +13,7 @@ use super::{
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MovieSummary {
     pub id: i64,
-    /// The library it belongs to; null only if it predates having one.
-    pub library_id: Option<i64>,
+    pub library_id: i64,
     pub title: String,
     pub year: Option<i64>,
     pub runtime_seconds: Option<i64>,
@@ -61,6 +60,7 @@ struct MovieExtra {
 
 #[derive(sqlx::FromRow)]
 struct EpisodeHitRow {
+    library_id: i64,
     series_id: i64,
     series_title: String,
     id: i64,
@@ -76,7 +76,7 @@ struct EpisodeHitRow {
 #[derive(sqlx::FromRow)]
 pub(super) struct MovieRow {
     id: i64,
-    library_id: Option<i64>,
+    library_id: i64,
     title: String,
     year: Option<i64>,
     runtime_seconds: Option<i64>,
@@ -204,6 +204,7 @@ pub async fn movie_detail(
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct EpisodeHit {
+    pub library_id: i64,
     pub series_id: i64,
     pub series_title: String,
     #[serde(flatten)]
@@ -268,7 +269,7 @@ pub async fn search(
     }
 
     let hits: Vec<EpisodeHitRow> = sqlx::query_as(
-            "SELECT s.id AS series_id, s.title AS series_title, e.id, e.title, e.airs_at, e.airs_tz,
+            "SELECT s.library_id, s.id AS series_id, s.title AS series_title, e.id, e.title, e.airs_at, e.airs_tz,
                     e.runtime_seconds, os.number AS season, oe.episode_number AS number,
                     (EXISTS (SELECT 1 FROM item_artwork a WHERE a.item_id = e.id AND a.kind = 'still')
                      OR EXISTS (SELECT 1 FROM file_link l
@@ -289,6 +290,7 @@ pub async fn search(
         .into_iter()
         .map(
             |EpisodeHitRow {
+                 library_id,
                  series_id,
                  series_title,
                  id,
@@ -301,6 +303,7 @@ pub async fn search(
                  has_still,
              }| {
                 EpisodeHit {
+                    library_id,
                     series_id,
                     series_title,
                     episode: EpisodeRef {

@@ -141,12 +141,10 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
     season == null ? 'More episodes' : season === 0 ? 'More specials' : `More from Season ${season}`
 
   const library = libraries.data?.find((l) => l.id === show.library_id)
-  const seriesLink = itemPath('series', seriesId, show.library_id)
+  const seriesLink = itemPath(seriesId, show.library_id)
   const seasonLink = season == null ? seriesLink : seasonPath(seriesLink, season)
   const crumbs = [
-    library
-      ? { to: folderPath(library.id, ''), label: library.name }
-      : { to: '/tv', label: 'TV Shows' },
+    { to: folderPath(show.library_id, ''), label: library?.name ?? 'Library' },
     { to: seriesLink, label: show.title },
     ...(season == null ? [] : [{ to: seasonLink, label: seasonName(season) }]),
   ]

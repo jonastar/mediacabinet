@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Home has a section for each library, in the sidebar's order, instead of one for all movies and one for all shows (in TV mode too); the `/tv` and `/movies` pages are gone, and every series and movie page is under its library.
+- API: `GET /home` returns `libraries`, each with its `series` or `movies`, in place of `shows` and `movies`; `library_id` is always set on series and movies, and is also on up next, coming up, search episodes, the calendar, wanted items, the player's context and now playing.
 - One folder picker, a dialog, for library folders, inboxes and the import tool: the full path, which can be typed in, places to start from (the volumes mounted into a container, or the disks, with free space), library folders and inboxes marked; the import tool can take a single video.
 - The import tool is a sheet: choosing a folder checks it straight away and lists every file under its series or movie, with the folder it goes to, its episode (a dropdown), and what needs a look; filter by what needs a look or is ready, and import the ready files while the rest stay. A new series or movie is added when the import runs.
 - In the import sheet, choose another series or movie for a group (Change show…), or select files and move them to one (Move to show…); their episodes are worked out again, except those chosen by hand.

@@ -48,8 +48,7 @@ function ItemLink({ entry }: { entry: ActivityEntry }) {
       </Link>
     )
   }
-  const kind = item.kind === 'movie' ? 'movie' : 'series'
-  return <Link to={itemPath(kind, item.id, item.library_id)}>{item.title}</Link>
+  return <Link to={itemPath(item.id, item.library_id)}>{item.title}</Link>
 }
 
 function added(entry: ActivityEntry, p: Payload): ReactNode {

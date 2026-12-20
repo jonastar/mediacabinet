@@ -58,7 +58,7 @@ function groups(items: WantedItem[]) {
       out.push({
         key,
         title: i.series_title ?? i.title,
-        link: i.series_id ? itemPath('series', i.series_id) : itemPath('movie', i.item_id),
+        link: itemPath(i.series_id ?? i.item_id, i.library_id),
         items: [i],
       })
     }

@@ -39,12 +39,9 @@ export function useCanonicalPath(path: string | null) {
   }, [path, current])
 }
 
-/** Where a series or movie's page is: under its library when it has one. */
-export function itemPath(kind: 'series' | 'movie', id: number, libraryId?: number | null) {
-  if (libraryId) {
-    return `/library/${libraryId}/${id}`
-  }
-  return kind === 'series' ? `/tv/${id}` : `/movies/${id}`
+/** Where a series or movie's page is: under its library. */
+export function itemPath(id: number, libraryId: number) {
+  return `/library/${libraryId}/${id}`
 }
 
 /** A folder of a folder library; an empty `path` is the library's top. */
@@ -53,8 +50,8 @@ export function folderPath(libraryId: number, path: string) {
 }
 
 /** Where an episode's page is: under its series' page. */
-export function episodePath(seriesId: number, episodeId: number, libraryId?: number | null) {
-  return `${itemPath('series', seriesId, libraryId)}/${episodeId}`
+export function episodePath(seriesId: number, episodeId: number, libraryId: number) {
+  return `${itemPath(seriesId, libraryId)}/${episodeId}`
 }
 
 /** A series' page with one of its seasons showing. */
@@ -62,7 +59,7 @@ export function seasonPath(seriesPath: string, season: number) {
   return `${seriesPath}?season=${season}`
 }
 
-/** Matches `/tv/:id`-style patterns. Returns the params, or null (also for a malformed `%` escape). */
+/** Matches `/library/:id`-style patterns. Returns the params, or null (also for a malformed `%` escape). */
 export function match(pattern: string, path: string): Record<string, string> | null {
   const want = pattern.split('/')
   const have = path.replace(/\/+$/, '').split('/')

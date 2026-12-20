@@ -797,6 +797,185 @@ input:focus {
   margin: 0;
 }
 
+/*
+ * Settings: a menu of sections on the left, and the one focused on the right,
+ * scrolled by focus. A setting is a row: its name, its state, and a switch.
+ */
+
+.settings-screen {
+  display: flex;
+  height: 100%;
+}
+
+.settings-menu {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 560px;
+  box-sizing: border-box;
+  padding: token(layout.safeTopBottom) token(space.space32) token(layout.safeTopBottom)
+    token(layout.safeSide);
+  background: token(color.surface);
+}
+
+.settings-menu h1 {
+  margin-bottom: token(space.space32);
+}
+
+.settings-menu button {
+  display: flex;
+  align-items: center;
+  margin-bottom: token(space.space8);
+  padding: token(space.space16) token(space.space24);
+  background: none;
+  color: token(color.textSecondary);
+  text-align: left;
+}
+
+.settings-menu button svg {
+  width: 32px;
+  height: 32px;
+  margin-right: token(space.space16);
+}
+
+.settings-menu button.current {
+  background: token(color.surfaceRaised);
+  color: token(color.text);
+  font-weight: 700;
+}
+
+.settings-menu button:focus,
+.setting-row:focus {
+  transform: scale(1.02);
+}
+
+.settings-menu .muted {
+  font-size: token(type.small);
+}
+
+.menu-end {
+  flex: 1 1 auto;
+}
+
+.settings-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  box-sizing: border-box;
+  padding: token(layout.safeTopBottom) token(layout.safeSide) token(layout.safeTopBottom) 72px;
+  overflow: hidden;
+}
+
+.settings-pane h2 {
+  margin-bottom: token(space.space8);
+}
+
+.settings-pane .muted {
+  font-size: token(type.meta);
+}
+
+.settings-pane h3 {
+  margin: token(space.space24) 0 token(space.space8);
+  color: token(color.textMuted);
+  font-size: token(type.small);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-bottom: token(space.space4);
+  padding: token(space.space8) token(space.space24);
+  background: none;
+  text-align: left;
+}
+
+.setting-row:focus {
+  background: token(color.surfaceRaised);
+}
+
+.setting-name {
+  flex: 1 1 auto;
+  font-weight: 700;
+}
+
+.setting-row.off .setting-name,
+.setting-row.failed .setting-name {
+  color: token(color.textSecondary);
+  font-weight: 600;
+}
+
+/* Disabled rows are greyed by the button rule; always-on keeps its name lit. */
+.setting-row.always {
+  color: token(color.text);
+}
+
+.setting-row.unsupported .setting-name {
+  font-weight: 600;
+}
+
+.setting-status {
+  margin-right: token(space.space24);
+  color: token(color.textMuted);
+  font-size: token(type.small);
+}
+
+.setting-row.failed .setting-status {
+  color: token(color.stateAttentionText);
+}
+
+.switch,
+.switch-space {
+  flex: 0 0 72px;
+  height: 38px;
+}
+
+.switch {
+  position: relative;
+  box-sizing: border-box;
+  border-radius: token(radius.pill);
+  background: token(color.borderControl);
+}
+
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: token(color.textMuted);
+}
+
+.switch.on {
+  background: token(color.accent);
+}
+
+.switch.on::after {
+  left: 38px;
+  background: token(color.accentInk);
+}
+
+.switch.locked {
+  border: 2px solid token(color.borderControl);
+  background: token(color.stateNeutralBg);
+  text-align: center;
+}
+
+.switch.locked::after {
+  content: none;
+}
+
+.switch.locked svg {
+  width: 22px;
+  height: 22px;
+  margin-top: 6px;
+  color: token(color.textSecondary);
+}
+
 /* Player */
 
 .player {

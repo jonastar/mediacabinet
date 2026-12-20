@@ -1,5 +1,7 @@
 import type { components } from '../api/schema.d.ts'
 
+import { HDR_FORMATS } from './formats.ts'
+
 type ClientCaps = components['schemas']['ClientCaps']
 type PlayPlan = components['schemas']['PlayPlan']
 
@@ -14,15 +16,13 @@ export interface Failure {
   value: string
 }
 
-const HDR_FORMATS = ['hdr10', 'hlg', 'dolby_vision']
-
 /** Too basic to rule out for every file because one of them failed. */
 const BASELINE = ['h264', 'aac']
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /** The HDR formats these capabilities cover; `hdr` alone means all of them. */
-function hdrFormats(caps: ClientCaps): string[] {
+export function hdrFormats(caps: ClientCaps): string[] {
   if (caps.hdr_formats?.length) {
     return caps.hdr_formats
   }

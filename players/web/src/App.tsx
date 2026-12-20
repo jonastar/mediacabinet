@@ -4,13 +4,13 @@ import { currentPlace, returnTo, screenHandledBack, useRemote, type Place } from
 import { Browse } from './screens/Browse'
 import { Connect } from './screens/Connect'
 import type { GoUp } from './screens/Crumbs'
-import { Diagnostics } from './screens/Diagnostics'
 import { Library } from './screens/Library'
 import { Movie } from './screens/Movie'
 import { Pair } from './screens/Pair'
 import { Player } from './screens/Player'
 import { Search } from './screens/Search'
 import { Series } from './screens/Series'
+import { Settings } from './screens/Settings'
 import { Sidebar, focusSidebar, sectionOf } from './screens/Sidebar'
 
 export type Screen =
@@ -23,7 +23,7 @@ export type Screen =
   /** With `folder`, a video of a folder library, opened from that folder. */
   | { name: 'movie'; movieId: number; title: string; folder?: string }
   | { name: 'player'; itemId: number; title: string }
-  | { name: 'diagnostics' }
+  | { name: 'settings' }
 
 /** A screen in the stack, and where focus was when the next one opened over it. */
 type Entry = Screen & { place?: Place | null }
@@ -235,8 +235,8 @@ export function App() {
     case 'player':
       shown = <Player key={screen.itemId} screen={screen} onLeave={back} onReplace={replace} />
       break
-    case 'diagnostics':
-      shown = <Diagnostics onClose={back} />
+    case 'settings':
+      shown = <Settings onClose={back} />
       break
     default:
       shown = <Browse open={open} onChangeServer={changeServer} />

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Screen } from '../App'
-import { hosted, type Library } from '../api'
+import type { Library } from '../api'
 import { usingPointer } from '../focus'
-import { HomeIcon, InfoIcon, LibraryIcon, SearchIcon, SignOutIcon } from '../icons'
+import { GearIcon, HomeIcon, LibraryIcon, SearchIcon, SignOutIcon } from '../icons'
 
 /** Which top-level screen a stack is in, to light it in the sidebar. */
 export function sectionOf(screen: Screen): string | null {
@@ -56,7 +56,7 @@ export function Sidebar({
       const aside = asideRef.current
       const target = event.target as HTMLElement
       const inside = !!aside && aside.contains(target)
-      // Focus put here by code, as when coming back from About, stays where it's put.
+      // Focus put here by code, as when coming back from Settings, stays where it's put.
       const from = event.relatedTarget as HTMLElement | null
       const cameFromScreen = !!from && !aside?.contains(from)
       if (!inside) {
@@ -120,9 +120,7 @@ export function Sidebar({
         ),
       )}
       <span className="side-end" />
-      {item('about', hosted ? 'About this browser' : 'About this TV', <InfoIcon />, () =>
-        open({ name: 'diagnostics' }),
-      )}
+      {item('settings', 'Settings', <GearIcon />, () => open({ name: 'settings' }))}
       {item('leave', leaveLabel, <SignOutIcon />, onLeave)}
     </nav>
   )

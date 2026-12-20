@@ -52,6 +52,31 @@ export const InfoIcon = () => (
   </svg>
 )
 
+/** The web UI's settings cog. */
+export const GearIcon = () => (
+  <svg {...line}>
+    <path
+      stroke-linejoin="round"
+      d="M15.8 7.82l2.01.43v3.5l-2.01.43-.15.38 1.11 1.73-2.47 2.47-1.73-1.11-.38.15-.43 2.01h-3.5l-.43-2.01-.38-.15-1.73 1.11-2.47-2.47 1.11-1.73-.15-.38-2.01-.43v-3.5l2.01-.43.15-.38-1.11-1.73 2.47-2.47 1.73 1.11.38-.15.43-2.01h3.5l.43 2.01.38.15 1.73-1.11 2.47 2.47-1.11 1.73z"
+    />
+    <circle cx="10" cy="10" r="2.6" />
+  </svg>
+)
+
+export const PlayIcon = () => (
+  <svg {...line}>
+    <rect x="2.5" y="4" width="15" height="12" rx="2" />
+    <path d="M8.5 7.5v5l4-2.5z" />
+  </svg>
+)
+
+export const LockIcon = () => (
+  <svg {...line}>
+    <rect x="4" y="9" width="12" height="8.5" rx="1.5" />
+    <path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9" />
+  </svg>
+)
+
 export const SignOutIcon = () => (
   <svg {...line}>
     <path d="M8 3.5H5a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 5 16.5h3M12.5 6.5L16 10l-3.5 3.5M16 10H8" />

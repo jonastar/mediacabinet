@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { PlayPlan } from '../../api/client'
 import { bytes } from '../../lib/format'
 import { describeFailure } from '../../core/fallback'
-import { clientCaps, forgetFailures, rememberedFailures } from '../../core/caps'
+import { clientCaps, deviceSettings, forgetFailures, rememberedFailures } from '../../core/caps'
 import { audioLabel, bitrate, channelLayout, clock, codecName, MODE_NAMES } from '../../core/labels'
 import type { Step } from './meter'
 import { fileBitrate, type Snapshot } from './useStats'
@@ -26,6 +26,14 @@ const size = (s: { width: number; height: number } | null) => (s ? `${s.width}×
 /** HDR the browser converts to SDR itself, e.g. `hdr10, hlg converted here`. */
 const hdrConverted = (formats: string[] | null | undefined) =>
   formats?.length ? `${formats.join(', ')} converted here` : 'Converted by the server'
+
+function turnedOff(): string {
+  const { off, stereo } = deviceSettings()
+  return (
+    [...off.map(describeFailure), stereo && 'surround (stereo only)'].filter(Boolean).join(', ') ||
+    'Nothing'
+  )
+}
 
 const STEPS: Record<Step, string> = {
   planned: 'Server answered',
@@ -229,6 +237,7 @@ function sections(plan: PlayPlan, s: Snapshot): Section[] {
       ['Containers', (caps.containers ?? []).join(', ') || 'None'],
       ['HDR', caps.hdr ? 'Shown as HDR' : hdrConverted(caps.hdr_formats)],
       ['Found not to play', rememberedFailures().map(describeFailure).join(', ') || 'Nothing'],
+      ['Turned off here', turnedOff()],
       ['User agent', navigator.userAgent],
     ],
   })

@@ -5,6 +5,7 @@ import { Failed, Loading } from '../components/Status'
 import { Link } from '../components/Link'
 import { ago } from '../lib/format'
 import { signedIn, signOut, useUser } from '../lib/session'
+import { DevicePlayback } from './DevicePlayback'
 import styles from './Settings.module.css'
 
 /** What linking an account left in the URL; read once, then removed. */
@@ -48,6 +49,7 @@ function GuestAccount() {
             this guest.
           </p>
         </section>
+        <DevicePlayback />
         <section className={styles.panel} aria-labelledby="leave">
           <h2 id="leave">Sign out</h2>
           <div className={styles.row}>
@@ -61,7 +63,7 @@ function GuestAccount() {
   )
 }
 
-/** Your own name, email, password, linked accounts, devices and privacy. */
+/** Your own name, email, password, linked accounts, devices, playback here and privacy. */
 function OwnAccount() {
   const user = useUser()
   const [name, setName] = useState(user.name)
@@ -327,6 +329,7 @@ function OwnAccount() {
             </>
           )}
         </section>
+        <DevicePlayback />
         {/* TODO: list them, with where each has got to. */}
         <section className={styles.panel} aria-labelledby="requests">
           <h2 id="requests">My requests</h2>

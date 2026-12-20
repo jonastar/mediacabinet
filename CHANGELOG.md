@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Account has playback settings for this device: every format, with what this browser plays; turn off a codec, MKV or an HDR format that plays badly here so the server converts it, try again one that didn't play, or convert surround sound to stereo.
 - TV mode has a sidebar with search, Home and each library, a page for each library and each movie, and marks episodes and movies watched.
 - API: operation IDs in the OpenAPI document are unique: `list_activity`, `list_flags`, `list_playlists`, `list_tasks`, `list_wanted` and `search_metadata` were each `list` or `search`, which made generated clients mix them up.
 - Home has a section for each library, in the sidebar's order, instead of one for all movies and one for all shows (in TV mode too); the `/tv` and `/movies` pages are gone, and every series and movie page is under its library.

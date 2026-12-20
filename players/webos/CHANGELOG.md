@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- Settings, in the sidebar, in place of About: Playback lists every format with what this TV plays, to turn off one that plays badly so the server converts it, try again one that didn't play, or convert surround sound to stereo; About this TV is the other section.
 - Home has a row for each library, named after it, instead of one for shows and one for movies.
 - A sidebar for search, Home and each library: press Left to open it.
 - Search for shows, movies and episodes.

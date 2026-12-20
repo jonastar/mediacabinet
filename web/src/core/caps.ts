@@ -1,33 +1,10 @@
 import type { components } from '../api/schema.d.ts'
 import { without, worthRemembering, type Failure } from './fallback.ts'
+import { AUDIO_TYPES, CONTAINER_TYPES, VIDEO_TYPES } from './formats.ts'
 import { openGopCodecs } from './opengop.ts'
+import { withSettings, type DeviceSettings } from './settings.ts'
 
 type ClientCaps = components['schemas']['ClientCaps']
-
-/** Codec names as the server knows them, with a MIME type to test each. */
-const VIDEO: [string, string][] = [
-  ['h264', 'video/mp4; codecs="avc1.640028"'],
-  // Main 10: most HEVC files are 10-bit, and browsers that only decode 8-bit
-  // would otherwise be sent a copy they can't play.
-  ['hevc', 'video/mp4; codecs="hvc1.2.4.L153.B0"'],
-  ['av1', 'video/mp4; codecs="av01.0.08M.08"'],
-  ['vp9', 'video/mp4; codecs="vp09.00.10.08"'],
-]
-
-const AUDIO: [string, string][] = [
-  ['aac', 'audio/mp4; codecs="mp4a.40.2"'],
-  ['mp3', 'audio/mpeg'],
-  ['opus', 'audio/mp4; codecs="opus"'],
-  ['flac', 'audio/mp4; codecs="flac"'],
-  ['ac3', 'audio/mp4; codecs="ac-3"'],
-  ['eac3', 'audio/mp4; codecs="ec-3"'],
-]
-
-const CONTAINERS: [string, string][] = [
-  ['mp4', 'video/mp4'],
-  ['webm', 'video/webm'],
-  ['mkv', 'video/x-matroska'],
-]
 
 function supported(type: string, video: HTMLVideoElement): boolean {
   // Where Media Source exists, HLS (fMP4) goes through it, so it has the final
@@ -59,10 +36,10 @@ export function clientCaps(): ClientCaps {
   const video = document.createElement('video')
   const pick = (list: [string, string][]) =>
     list.filter(([, type]) => supported(type, video)).map(([name]) => name)
-  const containers = CONTAINERS.filter(([, type]) => video.canPlayType(type) !== '').map(
+  const containers = CONTAINER_TYPES.filter(([, type]) => video.canPlayType(type) !== '').map(
     ([name]) => name,
   )
-  const videoCodecs = pick(VIDEO)
+  const videoCodecs = pick(VIDEO_TYPES)
   const hdrScreen = window.matchMedia?.('(dynamic-range: high)').matches ?? false
   // HDR plays correctly with a codec that carries it, and either a screen that
   // shows it or a browser that converts it to SDR. Dolby Vision needs both.
@@ -70,7 +47,7 @@ export function clientCaps(): ClientCaps {
   cached = {
     containers,
     video_codecs: videoCodecs,
-    audio_codecs: pick(AUDIO),
+    audio_codecs: pick(AUDIO_TYPES),
     hdr: hdrCodec && hdrScreen,
     hdr_formats: hdrCodec && !hdrScreen && tonemapsHdr() ? ['hdr10', 'hlg'] : [],
     open_gop: openGopCodecs(videoCodecs, navigator.userAgent),
@@ -106,6 +83,17 @@ export function rememberFailures(failures: Failure[]) {
   }
 }
 
+/** Forgets that one thing didn't play, to try it again. */
+export function forgetFailure(failure: Failure) {
+  const same = (f: Failure) =>
+    f.kind === failure.kind && f.value.toLowerCase() === failure.value.toLowerCase()
+  try {
+    localStorage.setItem(FAILURES_KEY, JSON.stringify(rememberedFailures().filter((f) => !same(f))))
+  } catch {
+    // Without storage, nothing was remembered.
+  }
+}
+
 export function forgetFailures() {
   try {
     localStorage.removeItem(FAILURES_KEY)
@@ -114,7 +102,35 @@ export function forgetFailures() {
   }
 }
 
-/** What to ask the server for: what this browser says, less what's failed here. */
+const SETTINGS_KEY = 'mc-playback-settings'
+
+const NO_SETTINGS: DeviceSettings = { off: [], stereo: false }
+
+export function deviceSettings(): DeviceSettings {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null')
+    if (!stored || typeof stored !== 'object') {
+      return NO_SETTINGS
+    }
+    const { off, stereo } = stored as Partial<DeviceSettings>
+    return { off: Array.isArray(off) ? off : [], stereo: stereo === true }
+  } catch {
+    return NO_SETTINGS
+  }
+}
+
+export function saveDeviceSettings(settings: DeviceSettings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+  } catch {
+    // Without storage, settings can't be kept.
+  }
+}
+
+/**
+ * What to ask the server for: what this browser says, less what's failed here
+ * and what's been turned off.
+ */
 export function playbackCaps(): ClientCaps {
-  return rememberedFailures().reduce(without, clientCaps())
+  return withSettings(rememberedFailures().reduce(without, clientCaps()), deviceSettings())
 }

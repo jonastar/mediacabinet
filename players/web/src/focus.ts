@@ -401,7 +401,7 @@ export function useInitialFocus(ready: unknown) {
     }
     const everything = controls()
     const own = everything.filter((el) => !holder(el, 'data-aside'))
-    // The place being returned to may be beside the screen, as after the sidebar's About.
+    // The place being returned to may be beside the screen, as after the sidebar's Settings.
     const back = find(everything, returningTo)
     if (!back && !ready) {
       return

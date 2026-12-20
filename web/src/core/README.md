@@ -2,7 +2,9 @@
 
 Plain TypeScript shared by the web UI and the TV app in `players/web`. So far it has:
 
-- `caps.ts`: what this device can play, and what's been found not to
+- `caps.ts`: what this device can play, what's been found not to, and what's been turned off here
+- `formats.ts`: every codec, container and HDR format the apps check for
+- `settings.ts`: the playback settings chosen for this device: what they list, and what they take away
 - `opengop.ts`: which browsers start playing on open-GOP keyframes
 - `episode.ts`: how an episode's number is written, and which season it's in
 - `progress.ts`: how far through something someone is, and whether it resumes

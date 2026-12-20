@@ -14,6 +14,9 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Libraries open as a grid of posters, and folder libraries can be browsed by folder.
 - Movies have their own page, with Play or Resume, Mark watched, and who made and stars in them.
 - A show's page lists every episode, including ones not in the library yet, with a tick beside each to mark it watched.
+- Rows slide smoothly as you move along them, and the pointer's arrows at their ends are bigger and easier to hit.
+- Show and movie pages, and folders, say where they are at the top, such as the library a show is in: choose it to go there.
+- About this TV has a Close button.
 ## 2026.1.0 (2026-12-13)
 
 - The first release.

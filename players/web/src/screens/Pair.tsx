@@ -18,7 +18,7 @@ export function Pair({
   const [attempt, setAttempt] = useState(0)
   const [guests, setGuests] = useState(false)
   const restart = useCallback(() => setAttempt((n) => n + 1), [])
-  useInitialFocus(null)
+  useInitialFocus(true)
 
   useEffect(() => {
     let current = true

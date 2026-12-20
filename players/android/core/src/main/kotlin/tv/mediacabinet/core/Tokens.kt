@@ -81,7 +81,7 @@ object Tokens {
         const val cardHeight = 225
         const val focusRing = 4
         const val focusScale = 1.08
-        const val sidebarWidth = 96
+        const val sidebarWidth = 128
         const val sidebarOpenWidth = 420
     }
 }

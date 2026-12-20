@@ -8,7 +8,7 @@ export function Connect({ onConnected }: { onConnected: (address: string) => voi
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  useInitialFocus(null)
+  useInitialFocus(true)
 
   const connect = async (e: Event) => {
     e.preventDefault()

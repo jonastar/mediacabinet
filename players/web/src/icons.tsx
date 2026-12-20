@@ -68,3 +68,9 @@ export function LibraryIcon({ kind }: { kind: string }) {
   }
   return <TvIcon />
 }
+
+export const BackIcon = () => (
+  <svg {...line}>
+    <path d="M12.5 4.5L7 10l5.5 5.5" />
+  </svg>
+)

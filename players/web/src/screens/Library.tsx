@@ -1,10 +1,18 @@
 import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '@core/wording'
 import { useRef, useState } from 'preact/hooks'
 import type { Screen } from '../App'
-import { api, mediaToken, type FolderPage, type MovieSummary, type SeriesSummary } from '../api'
+import {
+  api,
+  mediaToken,
+  type FolderPage,
+  type Library as LibraryInfo,
+  type MovieSummary,
+  type SeriesSummary,
+} from '../api'
 import { returningKey, useInitialFocus } from '../focus'
 import { useLoad } from '../load'
 import { Card, pickArtwork } from './Card'
+import { Crumbs, libraryCrumbs, type GoUp } from './Crumbs'
 
 /** Posters across the safe area: 6 × (240 + 32) fits in 1728. */
 const COLUMNS = 6
@@ -44,10 +52,14 @@ function fetchShelf(screen: LibraryScreen): Promise<Shelf> {
 /** Everything in a library, as a grid of posters; a folder library a folder at a time. */
 export function Library({
   screen,
+  libraries,
   open,
+  up,
 }: {
   screen: LibraryScreen
+  libraries: LibraryInfo[]
   open: (screen: Screen) => void
+  up: GoUp
 }) {
   const loaded = useLoad(
     () => Promise.all([fetchShelf(screen), mediaToken()]),
@@ -96,7 +108,13 @@ export function Library({
       detail: moviePosterLine(movie),
       badge: movie.watch?.played ? 'Watched' : null,
       image: poster(movie.id, movie.artwork),
-      onSelect: () => open({ name: 'movie', movieId: movie.id, title: movie.title }),
+      onSelect: () =>
+        open({
+          name: 'movie',
+          movieId: movie.id,
+          title: movie.title,
+          folder: shelf?.kind === 'folder' ? screen.path : undefined,
+        }),
     })
   }
 
@@ -144,6 +162,17 @@ export function Library({
     screen.kind === 'folders' ? 'Nothing in this folder.' : 'Nothing in this library yet.'
   return (
     <main className="library" onScroll={onScroll}>
+      {screen.path && (
+        <Crumbs
+          crumbs={libraryCrumbs(
+            libraries,
+            screen.libraryId,
+            screen.path.split('/').slice(0, -1).join('/'),
+            `folder-${screen.path}`,
+          )}
+          up={up}
+        />
+      )}
       <h1>{screen.title}</h1>
       {loaded.problem && (
         <div>

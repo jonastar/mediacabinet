@@ -3,6 +3,7 @@ import { api, hosted, session, type Library as LibraryInfo } from './api'
 import { currentPlace, returnTo, screenHandledBack, useRemote, type Place } from './focus'
 import { Browse } from './screens/Browse'
 import { Connect } from './screens/Connect'
+import type { GoUp } from './screens/Crumbs'
 import { Diagnostics } from './screens/Diagnostics'
 import { Library } from './screens/Library'
 import { Movie } from './screens/Movie'
@@ -19,12 +20,48 @@ export type Screen =
   | { name: 'library'; libraryId: number; kind: string; title: string; path: string }
   /** With `episodeId`, focus starts on that episode rather than the one up next. */
   | { name: 'series'; seriesId: number; title: string; episodeId?: number }
-  | { name: 'movie'; movieId: number; title: string }
+  /** With `folder`, a video of a folder library, opened from that folder. */
+  | { name: 'movie'; movieId: number; title: string; folder?: string }
   | { name: 'player'; itemId: number; title: string }
   | { name: 'diagnostics' }
 
 /** A screen in the stack, and where focus was when the next one opened over it. */
 type Entry = Screen & { place?: Place | null }
+
+/** Which place a screen shows, the same however it was reached. */
+function placeOf(screen: Screen): string {
+  switch (screen.name) {
+    case 'library':
+      return `library-${screen.libraryId}/${screen.path}`
+    case 'series':
+      return `series-${screen.seriesId}`
+    case 'movie':
+      return `movie-${screen.movieId}`
+    case 'player':
+      return `player-${screen.itemId}`
+    default:
+      return screen.name
+  }
+}
+
+/**
+ * The stack a place opens as when it isn't below: a folder over the folders it's
+ * in, so Back goes up through them as it would have on the way down.
+ */
+function stackFor(screen: Screen, libraries: LibraryInfo[]): Entry[] {
+  if (screen.name !== 'library' || !screen.path) {
+    return [screen]
+  }
+  const library = libraries.filter((l) => l.id === screen.libraryId)[0]
+  const levels = screen.path.split('/')
+  const above: Entry[] = levels.slice(0, -1).map((_, depth) => ({
+    ...screen,
+    title: depth === 0 ? (library?.name ?? '') : levels[depth - 1],
+    path: levels.slice(0, depth).join('/'),
+    place: { key: `folder-${levels.slice(0, depth + 1).join('/')}`, rail: 'grid' },
+  }))
+  return above.concat([screen])
+}
 
 /**
  * Connect, then pair, then a stack of screens, with Back going down it. Hosted by
@@ -80,6 +117,23 @@ export function App() {
       return [...s.slice(0, -1), screen]
     })
   }, [])
+  /**
+   * To a level above, from a screen's crumbs: back down the stack if it's there,
+   * keeping where focus was, or else in place of everything, landing on `focus`.
+   */
+  const up = useCallback<GoUp>(
+    (to, focus) => {
+      const at = stack.map(placeOf).lastIndexOf(placeOf(to))
+      if (at >= 0) {
+        returnTo(stack[at].place ?? focus)
+        setStack(stack.slice(0, at + 1))
+        return
+      }
+      returnTo(focus)
+      setStack(stackFor(to, libraries))
+    },
+    [stack, libraries],
+  )
   const section = sectionOf(stack[0])
   const top = stack[stack.length - 1]
   const showsSidebar = section !== null && sectionOf(top) !== null
@@ -158,19 +212,31 @@ export function App() {
       shown = <Search open={open} />
       break
     case 'library':
-      shown = <Library key={`${screen.libraryId}/${screen.path}`} screen={screen} open={open} />
+      shown = (
+        <Library
+          key={`${screen.libraryId}/${screen.path}`}
+          screen={screen}
+          libraries={libraries}
+          open={open}
+          up={up}
+        />
+      )
       break
     case 'series':
-      shown = <Series key={screen.seriesId} screen={screen} open={open} />
+      shown = (
+        <Series key={screen.seriesId} screen={screen} libraries={libraries} open={open} up={up} />
+      )
       break
     case 'movie':
-      shown = <Movie key={screen.movieId} screen={screen} open={open} />
+      shown = (
+        <Movie key={screen.movieId} screen={screen} libraries={libraries} open={open} up={up} />
+      )
       break
     case 'player':
       shown = <Player key={screen.itemId} screen={screen} onLeave={back} onReplace={replace} />
       break
     case 'diagnostics':
-      shown = <Diagnostics />
+      shown = <Diagnostics onClose={back} />
       break
     default:
       shown = <Browse open={open} onChangeServer={changeServer} />

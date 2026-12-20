@@ -9,9 +9,11 @@ import {
   mediaToken,
   type Episode,
   type EpisodeList,
+  type Library,
   type SeriesDetail,
 } from '../api'
 import { returnTo, returningKey, useInitialFocus, usingPointer } from '../focus'
+import { Crumbs, libraryCrumbs, type GoUp } from './Crumbs'
 import { Rail } from './Rail'
 
 /** A row and the space under it; `.episode-row` has the height without the space. */
@@ -121,10 +123,14 @@ function EpisodeRow({
 /** A show: what it is, the way to carry on with it, and its episodes by season. */
 export function Series({
   screen,
+  libraries,
   open,
+  up,
 }: {
   screen: { seriesId: number; title: string; episodeId?: number }
+  libraries: Library[]
   open: (screen: Screen) => void
+  up: GoUp
 }) {
   // Opened at an episode, as from search: focus goes there rather than to Play.
   useState(() => {
@@ -219,6 +225,12 @@ export function Series({
       <header className="series-hero">
         {detail && detail.artwork.length > 0 && (
           <img className="series-backdrop" src={media(detail.id, backdrop) ?? undefined} alt="" />
+        )}
+        {(detail || problem) && (
+          <Crumbs
+            crumbs={libraryCrumbs(libraries, detail?.library_id, '', `series-${screen.seriesId}`)}
+            up={up}
+          />
         )}
         <h1>{screen.title}</h1>
         {detail && <p className="series-meta">{facts.filter(Boolean).join(' · ')}</p>}

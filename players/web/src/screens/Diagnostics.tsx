@@ -3,6 +3,7 @@ import { rememberedFailures } from '@core/caps'
 import { describeFailure } from '@core/fallback'
 import { hasMediaSource } from '@core/stream'
 import { session } from '../api'
+import { useInitialFocus } from '../focus'
 import { loadHls } from '../hls'
 import { platform } from '../platform'
 
@@ -11,9 +12,13 @@ function chromium() {
   return found ? found[1] : 'unknown'
 }
 
-/** What this TV can do, for finding how far back the app runs. */
-export function Diagnostics() {
+/**
+ * What this TV can do, for finding how far back the app runs. Close is there as
+ * well as Back, which not everyone thinks of.
+ */
+export function Diagnostics({ onClose }: { onClose: () => void }) {
   const [hls, setHls] = useState('Checking…')
+  useInitialFocus('ready')
   useEffect(() => {
     loadHls().then(
       (Hls) => setHls(Hls.isSupported() ? 'Works' : 'Not supported'),
@@ -49,6 +54,11 @@ export function Diagnostics() {
           </div>
         ))}
       </dl>
+      <div className="actions">
+        <button data-first="" onClick={onClose}>
+          Close
+        </button>
+      </div>
     </main>
   )
 }

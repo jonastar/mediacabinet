@@ -78,7 +78,7 @@ public enum Tokens {
         public static let cardHeight: Double = 225
         public static let focusRing: Double = 4
         public static let focusScale: Double = 1.08
-        public static let sidebarWidth: Double = 96
+        public static let sidebarWidth: Double = 128
         public static let sidebarOpenWidth: Double = 420
     }
 }

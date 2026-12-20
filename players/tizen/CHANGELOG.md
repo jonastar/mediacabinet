@@ -15,6 +15,9 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Libraries open as a grid of posters, and folder libraries can be browsed by folder.
 - Movies have their own page, with Play or Resume, Mark watched, and who made and stars in them.
 - A show's page lists every episode, including ones not in the library yet, with a tick beside each to mark it watched.
+- Rows slide smoothly as you move along them.
+- Show and movie pages, and folders, say where they are at the top, such as the library a show is in: choose it to go there.
+- About this TV has a Close button.
 - Preview frames while skipping with left and right.
 - Chapters in the player: marks on the timeline, the chapter playing next to the time, and previous and next chapter buttons.
 - Each release is on GitHub as an unsigned `.wgt`, to sign for your own TV.

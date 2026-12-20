@@ -136,6 +136,48 @@ input:focus {
   overflow: hidden;
 }
 
+/*
+ * Where a screen is: a button per level above it, at the top left, quieter than
+ * the screen's own actions. On a hero or a message they sit in its top corner
+ * (with the series hero, below).
+ */
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  margin: 0 0 token(space.space16) -16px;
+  font-size: token(type.meta);
+}
+
+.crumbs button {
+  display: flex;
+  align-items: center;
+  padding: token(space.space8) token(space.space16);
+  background: transparent;
+  color: token(color.textSecondary);
+}
+
+.crumbs button:focus {
+  background: token(color.surfaceRaised);
+  color: token(color.text);
+}
+
+.crumbs svg {
+  width: 28px;
+  height: 28px;
+  margin-right: token(space.space8);
+}
+
+.crumb {
+  display: flex;
+  align-items: center;
+}
+
+.crumb-between {
+  margin: 0 token(space.space8);
+  color: token(color.textMuted);
+}
+
 /* Rails */
 
 .rail {
@@ -221,7 +263,12 @@ input:focus {
   font-size: token(type.small);
 }
 
-/* The arrows on a rail, only when there's a pointer to use them. */
+/*
+ * The arrows on a rail, only when there's a pointer to use them. Each is a strip
+ * the rail's whole height, so it's easy to hit, reaching only 16px into the rail:
+ * on the left just clear of the sidebar's items, over the strip's empty edge,
+ * and on the right out to the screen's edge. The card cut off under it fades.
+ */
 
 .rail-body {
   position: relative;
@@ -230,15 +277,10 @@ input:focus {
 .rail-arrow {
   display: none;
   position: absolute;
-  top: 50%;
-  width: 72px;
-  height: 72px;
-  margin-top: -36px;
-  background: rgba(15, 17, 21, 0.9);
-  border-radius: 50%;
-  font-size: token(type.section);
-  line-height: 64px;
-  text-align: center;
+  top: 0;
+  bottom: 0;
+  /* Over the closed sidebar's empty edge, and under the open one. */
+  z-index: 11;
 }
 
 .pointer .rail-arrow {
@@ -246,11 +288,66 @@ input:focus {
 }
 
 .rail-before {
-  left: -84px;
+  left: -32px;
+  width: 48px;
 }
 
 .rail-after {
-  right: -84px;
+  right: -96px;
+  width: 112px;
+}
+
+/* The fade, over the 48px of the rail beyond its title. */
+.rail-arrow:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 48px;
+  pointer-events: none;
+}
+
+.rail-before:before {
+  left: -16px;
+  background: linear-gradient(to right, rgba(15, 17, 21, 0.95), rgba(15, 17, 21, 0));
+}
+
+.rail-after:before {
+  left: 16px;
+  background: linear-gradient(to left, rgba(15, 17, 21, 0.95), rgba(15, 17, 21, 0));
+}
+
+.rail-arrow span {
+  position: absolute;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  margin-top: -32px;
+  box-sizing: border-box;
+  border: 1px solid token(color.borderControl);
+  border-radius: 50%;
+  background: token(color.surfaceRaised);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+  font-size: token(type.section);
+  line-height: 56px;
+  text-align: center;
+  transition:
+    background-color token(duration.focus),
+    color token(duration.focus);
+}
+
+.rail-before span {
+  left: -16px;
+}
+
+.rail-after span {
+  left: 0;
+}
+
+.rail-arrow:hover span {
+  background: token(color.accent);
+  border-color: token(color.accent);
+  color: token(color.accentInk);
 }
 
 /* A series */
@@ -296,6 +393,14 @@ input:focus {
 .series-hero > :not(.series-backdrop) {
   position: relative;
   z-index: 2;
+}
+
+/* Crumbs at the top of a hero or a message, whatever is under them. After the above. */
+.series-hero > .crumbs,
+.center > .crumbs {
+  position: absolute;
+  top: token(layout.safeTopBottom);
+  left: token(layout.safeSide);
 }
 
 .series-hero h1 {
@@ -496,6 +601,8 @@ input:focus {
 }
 
 .sidebar.open {
+  /* Over a rail's arrows, which are over the closed strip. */
+  z-index: 12;
   width: 516px;
   background: linear-gradient(to right, rgba(15, 17, 21, 0.97) 70%, rgba(15, 17, 21, 0));
 }
@@ -541,16 +648,14 @@ input:focus {
   height: 100%;
 }
 
-/* Screens beside it start after the strip: 6 posters still fit. */
+/*
+ * Screens beside it start after the strip, with a gap so a scrolled rail stays
+ * clear of the icons: 6 posters still fit.
+ */
 .with-sidebar .browse,
 .with-sidebar .library,
 .with-sidebar .search {
   margin-left: token(layout.sidebarWidth);
-}
-
-/* A pointer's rail arrow would sit under the strip. */
-.with-sidebar .rail-before {
-  left: -40px;
 }
 
 /* Cards without a picture, and what sits on one */

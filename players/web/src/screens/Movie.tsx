@@ -3,10 +3,11 @@ import { resolution } from '@core/labels'
 import { isStarted, minutesLeft, progress } from '@core/progress'
 import { useState } from 'preact/hooks'
 import type { Screen } from '../App'
-import { api, mediaToken, type About, type MovieDetail } from '../api'
+import { api, mediaToken, type About, type Library, type MovieDetail } from '../api'
 import { useInitialFocus } from '../focus'
 import { useLoad } from '../load'
 import { pickArtwork } from './Card'
+import { Crumbs, libraryCrumbs, type GoUp } from './Crumbs'
 
 /** The crew in these jobs, each name once. */
 function crew(about: About | null, jobs: string[]): string | null {
@@ -28,10 +29,14 @@ function versionName(f: MovieDetail['files'][number]): string {
 /** A movie, or a video of a folder library: what it is, and playing it. */
 export function Movie({
   screen,
+  libraries,
   open,
+  up,
 }: {
-  screen: { movieId: number; title: string }
+  screen: { movieId: number; title: string; folder?: string }
+  libraries: Library[]
   open: (screen: Screen) => void
+  up: GoUp
 }) {
   const loaded = useLoad(
     () =>
@@ -47,12 +52,24 @@ export function Movie({
   const [notice, setNotice] = useState<string | null>(null)
   // Once per movie: after Mark watched, focus stays on that button.
   useInitialFocus(movie ? movie.id : loaded.problem)
+  const crumbs = (
+    <Crumbs
+      crumbs={libraryCrumbs(
+        libraries,
+        movie?.library_id,
+        screen.folder ?? '',
+        `movie-${screen.movieId}`,
+      )}
+      up={up}
+    />
+  )
 
   if (!movie) {
     return (
       <main className="center">
         {loaded.problem ? (
           <>
+            {crumbs}
             <h1>Couldn't load this movie</h1>
             <p className="problem" role="alert">
               {loaded.problem}
@@ -106,6 +123,7 @@ export function Movie({
     <main className="series movie">
       <header className="series-hero movie-hero">
         {backdrop && <img className="series-backdrop" src={backdrop} alt="" />}
+        {crumbs}
         <h1>{movie.title}</h1>
         {facts.length > 0 && <p className="series-meta">{facts.join(' · ')}</p>}
         {about?.tagline && <p className="series-tagline">{about.tagline}</p>}

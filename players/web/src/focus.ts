@@ -46,8 +46,59 @@ function distance(from: ClientRect, to: ClientRect, way: string): number | null 
   }
 }
 
+/** How long a rail takes to slide sideways. */
+const SLIDE_MS = 250
+
+type Slide = { from: number; to: number; start: number }
+
+/** Rails sliding sideways, until they get there. */
+const slides = new WeakMap<HTMLElement, Slide>()
+
+const reducedMotion = () =>
+  window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** Where `el` is scrolled sideways to, or will be once it stops sliding. */
+export function scrollLeftGoal(el: HTMLElement): number {
+  const slide = slides.get(el)
+  return slide ? slide.to : el.scrollLeft
+}
+
+/**
+ * Scrolls `el` sideways to `to`, slowing as it gets there, or at once if not
+ * `smooth`. By hand, as `scroll-behavior` needs Chromium 61. A new goal on the
+ * way starts from wherever it has got to.
+ */
+export function slideTo(el: HTMLElement, to: number, smooth = true) {
+  const goal = Math.max(0, Math.min(to, el.scrollWidth - el.clientWidth))
+  if (!smooth || reducedMotion()) {
+    slides.delete(el)
+    el.scrollLeft = goal
+    return
+  }
+  const moving = slides.has(el)
+  slides.set(el, { from: el.scrollLeft, to: goal, start: performance.now() })
+  if (moving) {
+    return
+  }
+  const step = () => {
+    const slide = slides.get(el)
+    if (!slide) {
+      return
+    }
+    const done = Math.min(1, (performance.now() - slide.start) / SLIDE_MS)
+    const eased = 1 - Math.pow(1 - done, 3)
+    el.scrollLeft = Math.round(slide.from + (slide.to - slide.from) * eased)
+    if (done < 1) {
+      requestAnimationFrame(step)
+    } else {
+      slides.delete(el)
+    }
+  }
+  requestAnimationFrame(step)
+}
+
 /** Scrolls whatever holds `el` until it's on screen, with room around it. */
-function reveal(el: HTMLElement) {
+function reveal(el: HTMLElement, smooth: boolean) {
   const ROOM = 96
   let parent = el.parentElement
   while (parent) {
@@ -55,10 +106,15 @@ function reveal(el: HTMLElement) {
     const rect = el.getBoundingClientRect()
     const box = parent.getBoundingClientRect()
     if (style.overflowX === 'hidden' && parent.scrollWidth > parent.clientWidth) {
-      if (rect.right + ROOM > box.right) {
-        parent.scrollLeft += rect.right + ROOM - box.right
-      } else if (rect.left - ROOM < box.left) {
-        parent.scrollLeft -= box.left - rect.left + ROOM
+      // Measured from where a slide on its way will leave it, so holding a key
+      // carries on rather than pulling back.
+      const goal = scrollLeftGoal(parent)
+      const left = rect.left - (goal - parent.scrollLeft)
+      const right = rect.right - (goal - parent.scrollLeft)
+      if (right + ROOM > box.right) {
+        slideTo(parent, goal + right + ROOM - box.right, smooth)
+      } else if (left - ROOM < box.left) {
+        slideTo(parent, goal - (box.left - left + ROOM), smooth)
       }
     }
     if (style.overflowY === 'hidden' && parent.scrollHeight > parent.clientHeight) {
@@ -72,9 +128,10 @@ function reveal(el: HTMLElement) {
   }
 }
 
-function focus(el: HTMLElement) {
+/** Focuses `el`, sliding rails to it, or jumping when a screen opens. */
+function focus(el: HTMLElement, smooth = true) {
   el.focus()
-  reveal(el)
+  reveal(el, smooth)
 }
 
 /** The nearest container of `el`, itself included, with this attribute. */
@@ -293,8 +350,9 @@ function find(all: HTMLElement[], place: Place | null) {
 
 /**
  * Something is always focused: where the person was when coming back to a screen,
- * or else the control marked `data-first`, or else the first. Until `ready`, a
- * screen still loading waits rather than settle for something beside it.
+ * or else the control marked `data-first`, or else the first. Until `ready`
+ * (truthy), a screen still loading waits rather than settle for something beside
+ * it or showing early, such as its crumbs.
  */
 export function useInitialFocus(ready: unknown) {
   /** Done for this screen: later calls leave focus be while it's still on something. */
@@ -308,7 +366,7 @@ export function useInitialFocus(ready: unknown) {
     const own = everything.filter((el) => !holder(el, 'data-aside'))
     // The place being returned to may be beside the screen, as after the sidebar's About.
     const back = find(everything, returningTo)
-    if (!back && own.length === 0 && !ready) {
+    if (!back && !ready) {
       return
     }
     const all = own.length > 0 ? own : everything
@@ -318,7 +376,7 @@ export function useInitialFocus(ready: unknown) {
     }
     returningTo = null
     doneRef.current = true
-    focus(first)
+    focus(first, false)
   }, [ready])
 }
 

@@ -10,6 +10,7 @@ import kotlinx.serialization.serializer
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -23,10 +24,15 @@ import kotlin.coroutines.resumeWithException
 /** A request the server turned down, with its `error` message when it gave one. */
 class ApiException(val status: Int, message: String) : IOException(message)
 
-/** The JSON settings every call uses: responses may have fields this app doesn't know yet. */
+/**
+ * The JSON settings every call uses: responses may have fields this app doesn't
+ * know yet. Requests send every field but nulls: the generated models give required
+ * booleans and lists a default, and leaving those out would drop `false` and `[]`.
+ */
 val ApiJson = Json {
     ignoreUnknownKeys = true
     explicitNulls = false
+    encodeDefaults = true
 }
 
 /**
@@ -58,9 +64,30 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
 
     suspend fun home(): Home = get("/api/home")
 
-    suspend fun movies(): List<MovieSummary> = get("/api/movies")
+    suspend fun libraries(): List<Library> = get("/api/libraries")
 
-    suspend fun shows(): List<SeriesSummary> = get("/api/series")
+    /** A movie library's movies, or every movie the viewer can see. */
+    suspend fun movies(library: Long? = null): List<MovieSummary> =
+        get("/api/movies" + (library?.let { "?library=$it" } ?: ""))
+
+    /** A TV library's series, or every series the viewer can see. */
+    suspend fun shows(library: Long? = null): List<SeriesSummary> =
+        get("/api/series" + (library?.let { "?library=$it" } ?: ""))
+
+    /** A folder of a folder library; an empty `path` is its top. */
+    suspend fun browse(library: Long, path: String): FolderPage =
+        get("/api/libraries/$library/browse?path=${encode(path)}")
+
+    suspend fun movie(id: Long): MovieDetail = get("/api/movies/$id")
+
+    /** Cast, crew, ratings and tagline of a movie, series or episode. */
+    suspend fun about(id: Long): About = get("/api/items/$id/about")
+
+    suspend fun search(query: String): SearchResults = get("/api/search?q=${encode(query)}")
+
+    /** Marks a movie, episode or whole series watched or not. */
+    suspend fun setPlayed(itemId: Long, played: Boolean): PlayedChanged =
+        send("PUT", "/api/items/$itemId/played", SetPlayed(played = played))
 
     suspend fun series(id: Long): SeriesDetail = get("/api/series/$id")
 
@@ -149,6 +176,10 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
 
     companion object {
         private val JSON = "application/json".toMediaType()
+
+        /** A value for a query string, encoded the way OkHttp encodes query parameters. */
+        private fun encode(value: String): String =
+            "http://x/".toHttpUrl().newBuilder().addQueryParameter("v", value).build().encodedQuery!!.removePrefix("v=")
 
         /** `tv.local:8420` as `http://tv.local:8420/`, or null if it can't be an address. */
         fun normaliseAddress(typed: String): HttpUrl? {

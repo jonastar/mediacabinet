@@ -34,6 +34,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tv.mediacabinet.core.Tokens
+import tv.mediacabinet.core.api.Api
+import tv.mediacabinet.core.api.MovieSummary
+import tv.mediacabinet.core.api.SeriesSummary
+import tv.mediacabinet.core.api.WatchState
+import tv.mediacabinet.core.minutesLeft
+import tv.mediacabinet.core.moviePosterLine
+import tv.mediacabinet.core.progress
+import tv.mediacabinet.core.seriesPosterBadge
+import tv.mediacabinet.core.seriesPosterLine
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl
@@ -61,12 +83,13 @@ fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> 
 
 val CardShape = RoundedCornerShape(Tokens.Radius.card.dp)
 
-/** A titled row that scrolls sideways. */
+/** A titled row that scrolls sideways. With `onMore`, the title opens everything in it. */
 fun <T> LazyListScope.rail(
     title: String,
     items: List<T>,
     key: (T) -> Any,
     railKey: String = "rail-$title",
+    onMore: (() -> Unit)? = null,
     item: @Composable (T) -> Unit,
 ) {
     if (items.isEmpty()) {
@@ -74,11 +97,27 @@ fun <T> LazyListScope.rail(
     }
     item(key = railKey) {
         Column(Modifier.padding(top = Tokens.Space.space24.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(horizontal = Tokens.Space.space16.dp, vertical = Tokens.Space.space8.dp),
-            )
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(
+                        when {
+                            onMore != null -> Modifier.clickable(onClick = onMore)
+                            else -> Modifier
+                        },
+                    )
+                    .padding(horizontal = Tokens.Space.space16.dp, vertical = Tokens.Space.space8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge)
+                if (onMore != null) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = "See all",
+                        tint = Palette.textMuted,
+                    )
+                }
+            }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = Tokens.Space.space16.dp),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.Space.space12.dp),
@@ -122,13 +161,184 @@ fun Artwork(url: HttpUrl?, modifier: Modifier) {
     }
 }
 
-/** 2:3, title below it. */
+/** 2:3, title below it, and a line under that such as the year. `badge` sits on the picture. */
 @Composable
-fun Poster(title: String, image: HttpUrl?, width: Dp = 120.dp, onClick: () -> Unit) {
-    Column(Modifier.width(width).clickable(onClick = onClick)) {
-        Artwork(image, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+fun Poster(
+    title: String,
+    image: HttpUrl?,
+    width: Dp? = 120.dp,
+    line: String? = null,
+    badge: String? = null,
+    onClick: () -> Unit,
+) {
+    val sized = when (width) {
+        null -> Modifier.fillMaxWidth()
+        else -> Modifier.width(width)
+    }
+    Column(sized.clickable(onClick = onClick)) {
+        Box {
+            Artwork(image, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+            if (image == null) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Palette.textSecondary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(Tokens.Space.space8.dp),
+                )
+            }
+            if (badge != null) {
+                Text(
+                    badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Palette.accentInk,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(Tokens.Space.space4.dp)
+                        .clip(RoundedCornerShape(Tokens.Radius.pill.dp))
+                        .background(Palette.accent)
+                        .padding(horizontal = Tokens.Space.space8.dp, vertical = 2.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(Tokens.Space.space8.dp))
         Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (!line.isNullOrEmpty()) {
+            Text(
+                line,
+                style = MaterialTheme.typography.labelSmall,
+                color = Palette.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** A series poster, with its episode count and what's new. */
+@Composable
+fun SeriesPoster(api: Api, series: SeriesSummary, width: Dp? = 120.dp, onClick: () -> Unit) {
+    Poster(
+        series.title,
+        api.artwork(series.id, series.artwork, "poster"),
+        width = width,
+        line = seriesPosterLine(series.counts),
+        badge = seriesPosterBadge(series),
+        onClick = onClick,
+    )
+}
+
+/** A movie poster, or a frame from the video when there's none; marked once watched. */
+@Composable
+fun MoviePoster(api: Api, movie: MovieSummary, width: Dp? = 120.dp, onClick: () -> Unit) {
+    Poster(
+        movie.title,
+        api.artwork(movie.id, movie.artwork, "poster", "thumbnail"),
+        width = width,
+        line = moviePosterLine(movie.year, movie.runtimeSeconds),
+        badge = when {
+            movie.watch?.played == true -> "Watched"
+            else -> null
+        },
+        onClick = onClick,
+    )
+}
+
+/** A screen's top row: back, its title, and room for actions. */
+@Composable
+fun PageBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        actions()
+    }
+}
+
+/**
+ * Play, or Resume with how much is left once started, and the watched switch
+ * beside it. The page reloads after `onPlayedChanged`.
+ */
+@Composable
+fun WatchActions(
+    api: Api,
+    itemId: Long,
+    watch: WatchState?,
+    runtimeSeconds: Long?,
+    onPlay: () -> Unit,
+    onPlayedChanged: () -> Unit,
+) {
+    val played = watch?.played ?: false
+    val position = watch?.positionSeconds ?: 0.0
+    val resuming = position > 0 && !played
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf<String?>(null) }
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.space12.dp)) {
+            Button(onClick = onPlay) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                Spacer(Modifier.width(Tokens.Space.space4.dp))
+                val left = minutesLeft(runtimeSeconds?.toDouble(), position)
+                Text(
+                    when {
+                        resuming && left != null -> "Resume · $left min left"
+                        resuming -> "Resume"
+                        else -> "Play"
+                    },
+                )
+            }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    failed = null
+                    scope.launch {
+                        try {
+                            api.setPlayed(itemId, !played)
+                            onPlayedChanged()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed = "Couldn't change it: ${e.message}"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+            ) {
+                Text(
+                    when {
+                        played -> "Mark unwatched"
+                        else -> "Mark watched"
+                    },
+                )
+            }
+        }
+        if (resuming) {
+            Spacer(Modifier.height(Tokens.Space.space8.dp))
+            ProgressBar(progress(runtimeSeconds?.toDouble(), position, false))
+        }
+        failed?.let {
+            Spacer(Modifier.height(Tokens.Space.space8.dp))
+            Text(it, color = Palette.missing, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+/** `2020 · Drama · 1 h 52 min`, skipping what isn't known. */
+@Composable
+fun MetaLine(vararg parts: String?) {
+    val shown = parts.filterNot { it.isNullOrEmpty() }
+    if (shown.isNotEmpty()) {
+        Text(shown.joinToString(" · "), color = Palette.textMuted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

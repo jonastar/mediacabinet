@@ -310,7 +310,7 @@ Samsung and LG TVs, Android, Android TV, iOS and Apple TV, for browsing and watc
 - [x] Project in `players/android`: API client, data layer, playback logic
 - [ ] Connect to a server, including plain HTTP on a home network
 - [ ] Sign in: password, pairing through the browser
-- [ ] Phone: home, shows, movies, series and episode pages, search
+- [x] Phone: home, shows, movies, series and episode pages, search
 - [ ] Phone: player with custom controls, versions, tracks, subtitles, resume, next episode
 - [x] Phone: a media session for headset, Bluetooth and Assistant controls, and picture in picture
 - [ ] Recover from ended sessions and lost connections

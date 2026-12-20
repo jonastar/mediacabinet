@@ -8,6 +8,11 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- Movies and episodes have their own pages, with Play or Resume, Mark watched, and the cast.
+- Search for shows, movies and episodes.
+- Tapping a library's name on Home shows everything in it, and folder libraries can be browsed by folder.
+- The series page has a button for the next episode, and a tick on each episode to mark it watched.
+- Going back returns to the same place in a list.
 - Home has a row for each library, named after it, instead of one for shows and one for movies.
 - A download that failed shows as failed on the episode, in the warning colour.
 

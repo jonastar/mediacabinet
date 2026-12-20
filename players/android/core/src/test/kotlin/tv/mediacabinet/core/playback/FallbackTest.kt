@@ -34,7 +34,7 @@ class FallbackTest {
     )
 
     private fun plan(mode: Mode, output: StreamOutput?, hdr: String? = null) = PlayPlan(
-        context = PlayContext(itemId = 1, kind = "movie", title = "Film"),
+        context = PlayContext(itemId = 1, kind = "movie", libraryId = 1, title = "Film"),
         encoder = "software",
         mode = mode,
         offsetSeconds = 0.0,

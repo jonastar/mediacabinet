@@ -2,7 +2,7 @@
 
 Kotlin, Compose (Compose for TV on TV) and Media3. See [`docs/clients.md`](../../docs/clients.md). This may be ready for 1.0, but 1.0 doesn't wait for it.
 
-**Status:** the phone app connects, signs in (password, browser, guest), shows Home and series pages, and plays with custom controls. It builds and its core is tested, and `LiveServerTest` has played plans from a real library (direct, and transcoded to HLS) with the token, but the app hasn't run on a device yet. The TV app isn't started.
+**Status:** the phone app connects, signs in (password, browser, guest), has Home, library, series, movie, episode and search screens, and plays with custom controls. It builds and its core is tested, and `LiveServerTest` has played plans from a real library (direct, and transcoded to HLS) with the token, but the app hasn't run on a device yet. The TV app isn't started.
 
 ## Layout
 

@@ -93,3 +93,29 @@ fun meetsMinimum(version: String, minimum: String): Boolean {
     }
     return true
 }
+
+/**
+ * The size as people say it: `4K`, `1080p`. A wide film cropped to 3840×1600 is
+ * still 4K, so the width counts as much as the height. From `web/src/core/labels.ts`.
+ */
+fun resolution(height: Long?, width: Long? = null): String? {
+    if (height == null || height == 0L) {
+        return null
+    }
+    // Portrait video counts by its short side, like landscape.
+    val short = when {
+        width != null && width > 0 -> minOf(width, height)
+        else -> height
+    }
+    val long = when {
+        width != null && width > 0 -> maxOf(width, height)
+        else -> 0L
+    }
+    val step = listOf(2160L, 1440L, 1080L, 720L, 576L, 480L)
+        .firstOrNull { short >= it * 0.9 || long >= it * 16.0 / 9.0 * 0.9 }
+    return when (step) {
+        2160L -> "4K"
+        null -> "${short}p"
+        else -> "${step}p"
+    }
+}

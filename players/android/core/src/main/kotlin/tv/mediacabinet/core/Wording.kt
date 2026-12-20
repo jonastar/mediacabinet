@@ -5,6 +5,8 @@ import tv.mediacabinet.core.api.AcquisitionState
 import tv.mediacabinet.core.api.Episode
 import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.ReleaseState
+import tv.mediacabinet.core.api.SeriesSummary
+import tv.mediacabinet.core.api.StateCounts
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
@@ -84,3 +86,57 @@ fun airDay(seconds: Long, timeKnown: Boolean): LocalDate = when {
 
 /** `Fri 30 Oct`. */
 fun airShortDay(seconds: Long, timeKnown: Boolean): String = dayFormat.format(airDay(seconds, timeKnown))
+
+private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
+private val dayTimeFormat = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.getDefault())
+
+/** `12 Mar 2024` once it has aired; `Fri 30 Oct, 17:30` or `Fri 30 Oct` before. */
+fun airDate(seconds: Long?, timeKnown: Boolean, now: Long = Instant.now().epochSecond): String {
+    if (seconds == null) {
+        return "No air date yet"
+    }
+    if (seconds <= now) {
+        return dateFormat.format(airDay(seconds, timeKnown))
+    }
+    if (timeKnown) {
+        return dayTimeFormat.format(Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()))
+    }
+    return airShortDay(seconds, false)
+}
+
+/** `45 min`, `1 h 52 min` or `Under 1 min`; null when the length isn't known. */
+fun runtimeLabel(seconds: Long?): String? {
+    if (seconds == null || seconds == 0L) {
+        return null
+    }
+    val minutes = (seconds / 60.0).roundToInt()
+    return when {
+        minutes == 0 -> "Under 1 min"
+        minutes >= 60 -> "${minutes / 60} h ${minutes % 60} min"
+        else -> "$minutes min"
+    }
+}
+
+/** Under a series poster: `24 episodes`, or `20 episodes ready` while some aren't there. */
+fun seriesPosterLine(counts: StateCounts): String = when (counts.present) {
+    counts.total -> "${counts.total} episodes"
+    else -> "${counts.present} episodes ready"
+}
+
+/** Under a movie poster: `1999 · 2 h 16 min`. */
+fun moviePosterLine(year: Long?, runtimeSeconds: Long?): String =
+    listOfNotNull(year?.toString(), runtimeLabel(runtimeSeconds)).joinToString(" · ")
+
+/** On a series poster: `2 new`, or `New season Wed` when a premiere airs this week. */
+fun seriesPosterBadge(series: SeriesSummary, now: Long = Instant.now().epochSecond): String? {
+    val next = series.nextAiring
+    val airsAt = next?.airsAt
+    if (airsAt != null && airsAt - now < 7 * 24 * 3600 && next.number?.number == 1L && next.number?.season != null) {
+        val weekday = DateTimeFormatter.ofPattern("EEE", Locale.getDefault()).format(airDay(airsAt, next.airsTimeKnown))
+        return "New season $weekday"
+    }
+    return when {
+        series.newEpisodes > 0 -> "${series.newEpisodes} new"
+        else -> null
+    }
+}

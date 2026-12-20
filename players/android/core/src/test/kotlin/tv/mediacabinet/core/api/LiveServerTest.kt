@@ -64,6 +64,38 @@ class LiveServerTest {
             }
             println("decoded ${movies.size} movies, ${shows.size} shows, $episodeCount episodes")
 
+            // What the library, movie, episode and search screens read.
+            for (library in api.libraries()) {
+                val size = when (library.kind) {
+                    "movies" -> api.movies(library.id).size
+                    "folders" -> api.browse(library.id, "").let { it.folders.size + it.videos.size }
+                    else -> api.shows(library.id).size
+                }
+                println("library ${library.name} (${library.kind}): $size")
+            }
+            for (movie in movies.take(3)) {
+                val detail = api.movie(movie.id)
+                val about = api.about(movie.id)
+                println("movie ${detail.title}: ${detail.files.size} files, ${about.cast.size} cast")
+            }
+            shows.firstOrNull()?.let { show ->
+                api.episodes(show.id).entries.firstOrNull { !it.isGap }?.let { api.about(it.itemId) }
+            }
+            val word = (movies.firstOrNull()?.title ?: shows.firstOrNull()?.title)?.split(" ")?.first()
+            if (word != null) {
+                val found = api.search("$word &")
+                println("search \"$word &\": ${found.series.size} shows, ${found.movies.size} movies, ${found.episodes.size} episodes")
+                val hits = api.search(word)
+                assertTrue("a title finds itself", hits.series.size + hits.movies.size > 0)
+            }
+            // Marking watched and back leaves it as it was.
+            movies.firstOrNull { it.presence == Presence.Present }?.let { movie ->
+                val was = movie.watch?.played ?: false
+                api.setPlayed(movie.id, !was)
+                assertEquals(!was, api.movie(movie.id).watch?.played ?: false)
+                api.setPlayed(movie.id, was)
+            }
+
             val items = (home.keepWatching.map { it.episode.itemId } +
                 movies.filter { it.presence == Presence.Present }.map { it.id }).distinct().take(2)
             for (itemId in items) {

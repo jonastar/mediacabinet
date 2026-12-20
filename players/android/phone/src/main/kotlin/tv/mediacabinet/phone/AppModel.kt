@@ -16,7 +16,12 @@ sealed interface Screen {
     data object Connect : Screen
     data object SignIn : Screen
     data object Home : Screen
+    data object Search : Screen
+    /** A library's series or movies, or for a folder library one of its folders (`""` is the top). */
+    data class Library(val id: Long, val name: String, val kind: String, val path: String = "") : Screen
     data class Series(val id: Long, val title: String) : Screen
+    data class Movie(val id: Long, val title: String) : Screen
+    data class Episode(val seriesId: Long, val itemId: Long, val seriesTitle: String) : Screen
     data class Player(val itemId: Long, val title: String) : Screen
 }
 

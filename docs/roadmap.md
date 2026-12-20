@@ -22,6 +22,7 @@ UI first, then the players, so the players are ported once.
 - [ ] Hide unfinished features behind one feature flag (on in dev, off in builds) instead of showing them disabled; update the rule in `CLAUDE.md`. Hide the Requests and Flagged placeholders first
 - [ ] A short wording guide in `CLAUDE.md` from real examples, then a pass over the UI text (`lib/wording.ts` and the screens), changelogs and docs to drop text that sounds machine-written
 - [ ] Media states and schema cleanup, part A (`docs/media-states.md`): before the players are ported further, since it renames what they read
+- [ ] Schema refactor (`docs/schema-refactor.md`): watch position per file, then one review queue for library files, folders and inbox files
 - [ ] Players at parity with the web UI's Watch mode (Manage stays web-only): Android phone, then the TV app (`players/web`, packaged for Tizen and webOS). See Device players below
 - [ ] Start Samsung and LG seller registration now; review is slow
 

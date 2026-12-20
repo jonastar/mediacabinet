@@ -1,5 +1,5 @@
 import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '@core/wording'
-import { useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import {
   api,
@@ -11,11 +11,12 @@ import {
 } from '../api'
 import { returningKey, useInitialFocus } from '../focus'
 import { useLoad } from '../load'
+import { layout, space } from '../tokens'
 import { Card, pickArtwork } from './Card'
 import { Crumbs, libraryCrumbs, type GoUp } from './Crumbs'
 
-/** Posters across the safe area: 6 × (240 + 32) fits in 1728. */
-const COLUMNS = 6
+/** A poster and the space after it; the last in a row needs no space after. */
+const COLUMN_WIDTH = layout.posterWidth + space.space32
 /** A row of posters with their two lines, and the space under it. */
 const ROW_HEIGHT = 520
 /** How many rows exist around the ones in use, on the way past the screen's edges. */
@@ -71,6 +72,22 @@ export function Library({
   /** The row at the top of the screen, for a pointer scrolling away from focus. */
   const [topRow, setTopRow] = useState(0)
   const gridRef = useRef<HTMLDivElement>(null)
+  /**
+   * As many posters across as fit, so none is ever cut off: 6 beside the sidebar
+   * at 1920 wide, and fewer in a narrower window that isn't zoomed to fit.
+   */
+  const [columns, setColumns] = useState(6)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const width = gridRef.current?.clientWidth ?? 0
+      if (width > 0) {
+        setColumns(Math.max(1, Math.floor((width + space.space32) / COLUMN_WIDTH)))
+      }
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
   useInitialFocus(shelf ?? loaded.problem)
 
   const poster = (id: number, kinds: string[]) =>
@@ -119,12 +136,12 @@ export function Library({
   }
 
   // Coming back, the row of the poster focus returns to has to be there to take it.
-  const rows = Math.ceil(tiles.length / COLUMNS)
+  const rows = Math.ceil(tiles.length / columns)
   let around = focusRow
   if (around === null) {
     const returning = returningKey()
     const index = tiles.findIndex((t) => t.key === returning)
-    around = index >= 0 ? Math.floor(index / COLUMNS) : 0
+    around = index >= 0 ? Math.floor(index / columns) : 0
   }
   const near = (row: number, at: number) => row >= at - ROWS_BEFORE && row <= at + ROWS_AFTER
 
@@ -138,7 +155,7 @@ export function Library({
     if (!near(row, around) && !near(row, topRow)) {
       continue
     }
-    const inRow = tiles.slice(row * COLUMNS, (row + 1) * COLUMNS)
+    const inRow = tiles.slice(row * columns, (row + 1) * columns)
     shown.push(
       <div key={row} className="grid-row" style={{ top: `${row * ROW_HEIGHT}px` }}>
         {inRow.map((tile, column) => (

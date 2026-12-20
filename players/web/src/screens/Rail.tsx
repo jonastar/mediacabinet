@@ -24,7 +24,7 @@ export function Rail({
   const measure = () => {
     const items = itemsRef.current
     if (items) {
-      setBefore(items.scrollLeft > 0)
+      setBefore(items.scrollLeft > 1)
       setAfter(items.scrollLeft + items.clientWidth < items.scrollWidth - 1)
     }
   }
@@ -65,7 +65,7 @@ export function Rail({
     <section className={className ?? 'rail'} data-rail={name}>
       {title && <h2>{title}</h2>}
       <div className="rail-body">
-        <div className="rail-items" ref={itemsRef} onScroll={measure}>
+        <div className="rail-items" ref={itemsRef} data-slides="" onScroll={measure}>
           {children}
         </div>
         {before && (

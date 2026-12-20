@@ -13,6 +13,8 @@ import { platform, type RemoteAction } from './platform'
  * - `data-default`: where focus lands in a rail with nothing to return to
  * - `data-aside`, on a container: beside every screen, like the sidebar, so it
  *   isn't where a screen's focus starts while there's anything else
+ * - `data-slides`, on a rail's row: it scrolls sideways to what's focused in it,
+ *   and nothing else does
  */
 
 const SELECTOR = 'button:not([disabled]), input'
@@ -105,7 +107,13 @@ function reveal(el: HTMLElement, smooth: boolean) {
     const style = window.getComputedStyle(parent)
     const rect = el.getBoundingClientRect()
     const box = parent.getBoundingClientRect()
-    if (style.overflowX === 'hidden' && parent.scrollWidth > parent.clientWidth) {
+    if (!parent.hasAttribute('data-slides')) {
+      // Only rails go sideways. A browser focusing something cut off at a
+      // screen's edge scrolls the whole screen over, so that goes back.
+      if (parent.scrollLeft) {
+        parent.scrollLeft = 0
+      }
+    } else if (parent.scrollWidth > parent.clientWidth) {
       // Measured from where a slide on its way will leave it, so holding a key
       // carries on rather than pulling back.
       const goal = scrollLeftGoal(parent)
@@ -130,7 +138,19 @@ function reveal(el: HTMLElement, smooth: boolean) {
 
 /** Focuses `el`, sliding rails to it, or jumping when a screen opens. */
 function focus(el: HTMLElement, smooth = true) {
+  // A browser scrolls a rail to whatever is focused in it, at once, so a second
+  // key pressed while the rail slides would jump it on and slide it back. The
+  // rail stays where it is, and slides from there.
+  const rails: Array<{ el: HTMLElement; left: number }> = []
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    if (at.hasAttribute('data-slides')) {
+      rails.push({ el: at, left: at.scrollLeft })
+    }
+  }
   el.focus()
+  for (const rail of rails) {
+    rail.el.scrollLeft = rail.left
+  }
   reveal(el, smooth)
 }
 
@@ -187,14 +207,31 @@ function move(way: string) {
   const inAside = !!holder(current, 'data-aside')
   const reachable = (el: HTMLElement) =>
     way === 'left' || way === 'right' || !!holder(el, 'data-aside') === inAside
+  // Sideways, the rest of a rail comes first. Its cards may still be sliding in,
+  // so a key held down can get ahead of them, and then the sidebar can be nearer
+  // than the next card. Another rail is never sideways: at a rail's end, a key
+  // held down stops there rather than dropping into the row below.
+  const rail = way === 'left' || way === 'right' ? railOf(current) : null
+  const otherRail = (el: HTMLElement) => {
+    const its = railOf(el)
+    return !!rail && !!its && its !== rail && !holder(el, 'data-aside')
+  }
   let best: HTMLElement | null = null
   let bestDistance = Infinity
+  let bestInRail = false
   for (const el of all) {
-    if (el !== current && reachable(el) && (way !== 'right' || !holder(el, 'data-aside'))) {
+    if (
+      el !== current &&
+      reachable(el) &&
+      !otherRail(el) &&
+      (way !== 'right' || !holder(el, 'data-aside'))
+    ) {
       const d = distance(from, el.getBoundingClientRect(), way)
-      if (d !== null && d < bestDistance) {
+      const inRail = !!rail && railOf(el) === rail
+      if (d !== null && ((inRail && !bestInRail) || (inRail === bestInRail && d < bestDistance))) {
         best = el
         bestDistance = d
+        bestInRail = inRail
       }
     }
   }

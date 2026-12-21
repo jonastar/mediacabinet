@@ -46,8 +46,13 @@ data class PlaybackState(
     val choice: Choice = Choice(),
     /** A request is out, or a seek is waiting to become one. */
     val loading: Boolean = true,
+    /** Why playback stopped, such as `no picture after 8 seconds`; the app says that it stopped. */
     val error: String? = null,
     val playing: Boolean = false,
+    /** Something has shown, so loading after that is a pause, not the start. */
+    val shown: Boolean = false,
+    /** Played to the end. */
+    val ended: Boolean = false,
     /** Ruled out while playing this item, for the stats panel. */
     val ruledOut: List<Failure> = emptyList(),
     val cues: List<Cue> = emptyList(),
@@ -127,7 +132,21 @@ class PlaybackSession(
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            mutableState.update { it.copy(playing = isPlaying) }
+            mutableState.update { it.copy(playing = isPlaying, shown = it.shown || isPlaying) }
+        }
+
+        override fun onRenderedFirstFrame() {
+            mutableState.update { it.copy(shown = true) }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val ended = playbackState == Player.STATE_ENDED
+            if (ended != state.value.ended) {
+                mutableState.update { it.copy(ended = ended) }
+                if (ended) {
+                    report()
+                }
+            }
         }
     }
 
@@ -451,7 +470,7 @@ class PlaybackSession(
 
     private fun giveUp(message: String) {
         player.stop()
-        mutableState.update { it.copy(error = "Playback stopped: $message", loading = false) }
+        mutableState.update { it.copy(error = message, loading = false) }
     }
 
     private fun loadSubtitles() {

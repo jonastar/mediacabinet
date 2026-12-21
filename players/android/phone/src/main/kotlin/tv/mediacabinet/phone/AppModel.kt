@@ -17,6 +17,8 @@ sealed interface Screen {
     data object SignIn : Screen
     data object Home : Screen
     data object Search : Screen
+    /** This phone's playback settings, and about it. */
+    data object Settings : Screen
     /** A library's series or movies, or for a folder library one of its folders (`""` is the top). */
     data class Library(val id: Long, val name: String, val kind: String, val path: String = "") : Screen
     data class Series(val id: Long, val title: String) : Screen
@@ -57,6 +59,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun open(screen: Screen) {
         stack.add(screen)
+    }
+
+    /** Puts this screen in place of the one showing, as the next episode does the player. */
+    fun replace(screen: Screen) {
+        stack[stack.lastIndex] = screen
     }
 
     /** Starts again from this screen, as after signing in or out. */

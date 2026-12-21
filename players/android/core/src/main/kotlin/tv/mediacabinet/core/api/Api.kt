@@ -95,6 +95,9 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
     suspend fun episodes(seriesId: Long): EpisodeList = get("/api/series/$seriesId/episodes")
 
     /** Starts a playback session, ending the one this device had. */
+    /** The files an item has, for the player's version choice. */
+    suspend fun versions(itemId: Long): List<Version> = get("/api/items/$itemId/versions")
+
     suspend fun play(itemId: Long, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan =
         post("/api/items/$itemId/play", playRequest(choice, caps, startSeconds))
 

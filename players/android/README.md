@@ -11,7 +11,7 @@ One Gradle build:
 - `core`: the API client, account and HTTP client, capabilities, the fallback rules, the playback session, and wording. Used by both apps.
   - `api/Models.kt` is generated from `web/src/api/openapi.json` by `scripts/generate-api-clients.mjs`, which `pnpm api:types` in `web/` runs. Don't edit it. Calls are written by hand in `api/Api.kt`, like `players/web/src/api.ts`.
   - `Tokens.kt` is generated from `design/tokens.json` (`pnpm tokens`).
-  - `playback/`, `Labels.kt` and `Wording.kt` are ports of `web/src/core/` and `web/src/lib/wording.ts`, which stay the reference. Keep them in step; the unit tests repeat the web's cases.
+  - `playback/`, `Labels.kt`, `TrackLabels.kt` and `Wording.kt` are ports of `web/src/core/` and `web/src/lib/wording.ts`, which stay the reference. Keep them in step; the unit tests repeat the web's cases.
 - `phone`: phone and tablet screens.
 - `tv`: Android TV screens with D-pad focus. Not there yet.
 
@@ -63,6 +63,8 @@ An Android TV device works the same way, or with **Network debugging** and `adb 
 - **Plain HTTP and own certificates:** both are allowed in the network security config, for servers on a home network or behind a private certificate authority.
 - **System controls:** a Media3 media session (`SystemPlayer` in `core`, made in `PlayerScreen`) gives headsets, Bluetooth, the Assistant and the picture-in-picture window play, pause and seeking, which go through the playback session. Picture in picture starts when leaving the app while a video plays. There's no notification or lock-screen controls, which would need a `MediaSessionService` (`docs/clients.md`).
 - **Subtitles:** drawn by the app from the server's WebVTT, like the TV app. The server shifts cues by the plan's `offset_seconds`, so they're timed against the stream, not the file.
+- **Player layout:** design D (`docs/design-language.md`), by width: from 840 dp, as on tablets and Android TV's 960 dp, everything is in one row along the bottom; below it the transport moves to the middle of the picture, and below 720 dp the audio and subtitle chips show only their icons.
+- **Playback settings** are per device, kept with the remembered failures by `Caps`, and applied to what every play request asks for.
 - **Sizes:** Android TV lays out at 960×540 dp, so TV values in `docs/design-language.md` are halved here.
 - **TV screens:** follow the layouts and focus behaviour of [`players/web/`](../web/), and use what Compose for TV does well on top.
 - **One app ID:** phone and TV both use `tv.mediacabinet`. Google Play takes a separate build for its Android TV track.

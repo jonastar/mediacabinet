@@ -119,6 +119,7 @@ The same on every platform, so a person never has to relearn it. The TV player i
 - **Up next:** 30 seconds before the end, a card bottom right with the episode's picture, `Up next in N` and a bar counting down to it, the episode line, and Play now (focused) and Keep watching. It plays 10 seconds after the end unless turned down.
 - **Loading:** the title, the episode line with where it starts (`from 0:41`) and how it plays, over the show's backdrop, with a focused back button top left. Waiting partway through shows only a spinner over the picture.
 - **Failure:** try the fallback steps in `docs/clients.md` before showing an error. Then "Playback stopped", what didn't play (`S01E01 · Bars didn't play here, even converted for this TV.`), the reason in small text, and Try again (focused) and Back.
+- **Touch (phones):** below 840 dp wide, the transport moves to the middle of the picture and the chips stay under the timeline; below 720 dp the audio and subtitle chips show only their icons. Tapping the picture shows or hides the controls (or closes an open list), and dragging the timeline seeks, with the same preview, time and chapter over it, and the same grey and teal.
 - **Pointers:** moving it shows the controls, clicking the timeline seeks there, and clicking the picture puts away what's over it.
 
 ## Motion

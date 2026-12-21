@@ -157,9 +157,9 @@ private fun TopBar(model: AppModel) {
                     menu = false
                     model.changeServer()
                 })
-                DropdownMenuItem(text = { Text("Forget playback problems") }, onClick = {
+                DropdownMenuItem(text = { Text("Settings") }, onClick = {
                     menu = false
-                    model.caps.forget()
+                    model.open(Screen.Settings)
                 })
             }
         }

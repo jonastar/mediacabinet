@@ -23,8 +23,30 @@ class Caps(private val context: Context) {
     private val prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
     private val detected by lazy { detect() }
 
-    /** What to ask the server for: what the device says, less what's failed here. */
-    fun forPlayback(): ClientCaps = remembered().fold(detected) { caps, failure -> caps.without(failure) }
+    /**
+     * What to ask the server for: what the device says, less what's failed here
+     * and what's been turned off in Settings.
+     */
+    fun forPlayback(): ClientCaps =
+        remembered().fold(detected) { caps, failure -> caps.without(failure) }.withSettings(settings())
+
+    /** What the device says it plays, before anything's taken away. */
+    fun device(): ClientCaps = detected
+
+    /** Every format checked for here, for Settings to list. */
+    val known = KnownFormats(
+        video = VIDEO.map { it.first },
+        audio = AUDIO.map { it.first } + PASSTHROUGH.map { it.first },
+        containers = CONTAINERS,
+    )
+
+    fun settings(): DeviceSettings = runCatching {
+        ApiJson.decodeFromString<DeviceSettings>(prefs.getString(SETTINGS, null) ?: "{}")
+    }.getOrDefault(DeviceSettings())
+
+    fun saveSettings(settings: DeviceSettings) {
+        prefs.edit().putString(SETTINGS, ApiJson.encodeToString(settings)).apply()
+    }
 
     /** What's been found not to play here. */
     fun remembered(): List<Failure> = runCatching {
@@ -42,6 +64,12 @@ class Caps(private val context: Context) {
 
     fun forget() {
         prefs.edit().remove(FAILURES).apply()
+    }
+
+    /** Forgets that one thing didn't play, to try it again. */
+    fun forget(failure: Failure) {
+        val rest = remembered().filterNot { it.kind == failure.kind && it.value.equals(failure.value, ignoreCase = true) }
+        prefs.edit().putString(FAILURES, ApiJson.encodeToString(rest)).apply()
     }
 
     private fun detect(): ClientCaps {
@@ -103,6 +131,7 @@ class Caps(private val context: Context) {
 
     private companion object {
         const val FAILURES = "failures"
+        const val SETTINGS = "settings"
         const val H264 = "video/avc"
         const val HEVC = "video/hevc"
         const val DOLBY_VISION = "video/dolby-vision"

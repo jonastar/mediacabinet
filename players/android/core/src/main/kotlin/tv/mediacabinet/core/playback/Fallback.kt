@@ -33,11 +33,12 @@ data class Failure(val kind: Kind, val value: String) {
     fun worthRemembering() = BASELINE.none { it.equals(value, ignoreCase = true) }
 }
 
-private val HDR_FORMATS = listOf("hdr10", "hlg", "dolby_vision")
+/** Every HDR format the server knows. */
+val HDR_FORMATS = listOf("hdr10", "hlg", "dolby_vision")
 private val BASELINE = listOf("h264", "aac")
 
 /** The HDR formats these capabilities cover; `hdr` alone means all of them. */
-private fun ClientCaps.coveredHdr(): List<String> = when {
+fun ClientCaps.coveredHdr(): List<String> = when {
     !hdrFormats.isNullOrEmpty() -> hdrFormats
     hdr == true -> HDR_FORMATS
     else -> emptyList()

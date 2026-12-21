@@ -22,6 +22,7 @@ import tv.mediacabinet.phone.ui.LibraryScreen
 import tv.mediacabinet.phone.ui.MovieScreen
 import tv.mediacabinet.phone.ui.PlayerScreen
 import tv.mediacabinet.phone.ui.SearchScreen
+import tv.mediacabinet.phone.ui.SettingsScreen
 import tv.mediacabinet.phone.ui.SeriesScreen
 import tv.mediacabinet.phone.ui.SignInScreen
 
@@ -67,6 +68,7 @@ private fun Current(model: AppModel) {
         Screen.SignIn -> SignInScreen(model)
         Screen.Home -> HomeScreen(model)
         Screen.Search -> SearchScreen(model)
+        Screen.Settings -> SettingsScreen(model)
         is Screen.Library -> LibraryScreen(model, screen)
         is Screen.Series -> SeriesScreen(model, screen.id, screen.title)
         is Screen.Movie -> MovieScreen(model, screen.id, screen.title)

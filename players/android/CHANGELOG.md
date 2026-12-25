@@ -6,7 +6,7 @@ releases work is in `docs/releasing.md`.
 
 Keep entries brief: one line each, saying what changed for the user, not how.
 
-## 2026.2.0 (unreleased)
+## 2026.2.0 (2026-12-25)
 
 - Fixed: Settings closed the app when scrolled to Dolby Digital on devices that can pass it through.
 - The audio chip says Stereo when surround sound is converted to stereo.

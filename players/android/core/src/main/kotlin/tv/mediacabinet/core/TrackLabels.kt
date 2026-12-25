@@ -71,14 +71,18 @@ fun audioName(track: AudioTrack, i: Int): String = language(track.language) ?: "
 
 fun subtitleName(track: SubtitleTrack, i: Int): String = language(track.language) ?: "Track ${i + 1}"
 
-/** The audio chip's text: the track playing, e.g. `English Stereo`. */
+/**
+ * The audio chip's text: the track playing, e.g. `English Stereo`, with the
+ * channels sent, so 5.1 converted to stereo says Stereo.
+ */
 fun audioLabel(plan: PlayPlan): String {
     val audio = plan.version.audio
     val i = audio.indexOfFirst { it.index == plan.audioStream }
     if (i < 0) {
         return audio.firstOrNull()?.let { audioName(it, 0) } ?: "No audio"
     }
-    return listOfNotNull(audioName(audio[i], i), channelLayout(audio[i].channels)).joinToString(" ")
+    val channels = plan.output?.audioChannels ?: audio[i].channels
+    return listOfNotNull(audioName(audio[i], i), channelLayout(channels)).joinToString(" ")
 }
 
 /** The subtitles chip's text: the track shown, or `Off`. */

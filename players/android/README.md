@@ -2,7 +2,9 @@
 
 Kotlin, Compose (Compose for TV on TV) and Media3. See [`docs/clients.md`](../../docs/clients.md). This may be ready for 1.0, but 1.0 doesn't wait for it.
 
-**Status:** the phone app connects, signs in (password, browser, guest), has Home, library, series, movie, episode and search screens, and plays with custom controls. It builds and its core is tested, and `LiveServerTest` has played plans from a real library (direct, and transcoded to HLS) with the token, but the app hasn't run on a device yet. The TV app isn't started.
+**Status:** the phone app connects, signs in (password, browser, guest), has Home, library, series, movie, episode and search screens, and plays with custom controls. It builds and its core is tested, and `LiveServerTest` has played plans from a real library (direct, and transcoded to HLS) with the token, but the app hasn't run on a device yet.
+
+The TV app connects, pairs with a code (or as a guest), and has the sidebar, Home, library grids (folder libraries by folder), search, series and movie pages, Settings, and the player with remote seeking, chips and their lists, up next, and the loading and failure screens. It builds and passes lint, but hasn't run on a device yet either, so focus behaviour in particular is untested. Not yet: a QR code for pairing, and the release workflow builds only the phone app.
 
 ## Layout
 
@@ -13,7 +15,7 @@ One Gradle build:
   - `Tokens.kt` is generated from `design/tokens.json` (`pnpm tokens`).
   - `playback/`, `Labels.kt`, `TrackLabels.kt` and `Wording.kt` are ports of `web/src/core/` and `web/src/lib/wording.ts`, which stay the reference. Keep them in step; the unit tests repeat the web's cases.
 - `phone`: phone and tablet screens.
-- `tv`: Android TV screens with D-pad focus. Not there yet.
+- `tv`: Android TV screens with D-pad focus, following [`players/web/`](../web/). Compose without the `tv-material` library: `ui/Focus.kt` draws the focus effect and remembers where focus was on each screen, so Back lands on what was chosen. Same app ID, version and signing as the phone app; its Play version code ends in 1.
 
 ## Building
 
@@ -21,8 +23,9 @@ Needs JDK 17 or later and the Android SDK (`sdk.dir` in `local.properties`, whic
 
 ```sh
 ./gradlew :phone:assembleDebug      # phone/build/outputs/apk/debug/phone-debug.apk
+./gradlew :tv:assembleDebug         # tv/build/outputs/apk/debug/tv-debug.apk
 ./gradlew :core:testDebugUnitTest   # the core's unit tests
-./gradlew :phone:lintDebug
+./gradlew :phone:lintDebug :tv:lintDebug
 ```
 
 ### Release signing
@@ -53,7 +56,13 @@ Over Wi-Fi, from the machine that builds:
 2. `adb connect <ip>:<port>`, with the address on the Wireless debugging screen (not the pairing one).
 3. `./gradlew :phone:installDebug`, then open Media Cabinet.
 
-An Android TV device works the same way, or with **Network debugging** and `adb connect <ip>:5555` on older ones. `scrcpy` shows the device's screen on a computer. The emulator needs KVM, so it doesn't run on a machine without it.
+An Android TV device works the same way, or with **Network debugging** and `adb connect <ip>:5555` on older ones such as the NVIDIA Shield:
+
+1. Settings → Device Preferences → About, and select **Build** seven times. Then in Device Preferences → Developer options, turn on **Network debugging**.
+2. `adb connect <ip>:5555`, and allow it on the TV.
+3. `./gradlew :tv:installDebug`. Media Cabinet Dev shows in the TV's app row.
+
+`scrcpy` shows the device's screen on a computer. The emulator needs KVM, so it doesn't run on a machine without it.
 
 ## Things to know
 

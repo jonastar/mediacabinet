@@ -16,4 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "media-cabinet"
 
-include(":core", ":phone")
+include(":core", ":phone", ":tv")

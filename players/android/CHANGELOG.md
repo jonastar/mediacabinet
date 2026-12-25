@@ -8,6 +8,10 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- Fixed: Settings closed the app when scrolled to Dolby Digital on devices that can pass it through.
+- The audio chip says Stereo when surround sound is converted to stereo.
+- When the server sends a stream the player can't read, the error screen offers to convert it instead.
+- An app for Android TV: sign in with a code, browse with the remote, and watch with the same player as on Samsung and LG TVs.
 - New player controls: play and the 10 second and chapter skips in the middle, chips for chapters, the next episode, quality, audio and subtitles that open their list, the next episode offered near the end, and new loading and error screens.
 - Settings, in the Home menu in place of Forget playback problems: every format with what this phone plays, to turn off one that plays badly so the server converts it, try again one that didn't play, or convert surround sound to stereo.
 - Movies and episodes have their own pages, with Play or Resume, Mark watched, and the cast.

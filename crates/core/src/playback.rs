@@ -1287,6 +1287,14 @@ impl HwAccel {
 /// The bitrate of audio converted to stereo AAC, in kbit/s.
 const AUDIO_KBPS: u32 = 192;
 
+/// Audio cut from the very start of a file when it's converted to AAC, in
+/// seconds. The encoder's first packet is timed 1024 samples before its input,
+/// so a stream from 0 would start at a negative time, which Media3 refuses in an
+/// fMP4 fragment. This is 1024 samples at 7350 Hz, AAC's lowest rate. Only for
+/// piped runs, which keep the file's times, so a run that starts later loses
+/// nothing; the HLS muxer shifts its own times instead.
+const AAC_PRIMING_TRIM: &str = "0.140";
+
 /// What an HLS stream is made of, for the player to show beside the source.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct StreamOutput {
@@ -1587,6 +1595,9 @@ pub fn hls_args(
     if let Some((index, convert)) = decision.audio {
         args.extend(["-map".into(), format!("0:{index}")]);
         if convert {
+            if piped {
+                args.extend(["-af".into(), format!("atrim=start={AAC_PRIMING_TRIM}")]);
+            }
             args.extend(["-c:a", "aac", "-ac", "2", "-b:a"].map(String::from));
             args.push(format!("{AUDIO_KBPS}k"));
         } else {
@@ -2226,6 +2237,11 @@ mod tests {
         .join(" ");
         // Two keyframes back, at 2 s.
         assert!(args.contains("-ss 2.000 -i /media/f.mkv"), "{args}");
+        // AAC from the encoder would start before 0 in the first fragment.
+        assert!(
+            args.contains("-af atrim=start=0.140 -c:a aac -ac 2"),
+            "{args}"
+        );
         assert!(
             args.contains("-copyts -avoid_negative_ts disabled -sn -dn"),
             "{args}"

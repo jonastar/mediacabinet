@@ -14,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.Loader
 import tv.mediacabinet.core.api.Api
 import tv.mediacabinet.core.api.ApiException
 import tv.mediacabinet.core.api.Choice
@@ -53,6 +54,11 @@ data class PlaybackState(
     val shown: Boolean = false,
     /** Played to the end. */
     val ended: Boolean = false,
+    /**
+     * Stopped on a stream the player couldn't read, and the server could convert
+     * more of it. The app offers that; the session doesn't do it on its own.
+     */
+    val canConvert: Boolean = false,
     /** Ruled out while playing this item, for the stats panel. */
     val ruledOut: List<Failure> = emptyList(),
     val cues: List<Cue> = emptyList(),
@@ -112,6 +118,14 @@ class PlaybackSession(
         override fun onPlayerError(error: PlaybackException) {
             // 1xxx are general (timeouts, behind the live window) and 2xxx are
             // input and output: worth asking again. The rest are about the media.
+            if (unreadable(error)) {
+                // The server sent something broken, such as a negative start
+                // time. That says nothing about this device, and converting may
+                // or may not get around it, so it's offered rather than done.
+                val plan = state.value.plan
+                giveUp(UNREADABLE, canConvert = plan != null && nextFailure(plan, asking) != null)
+                return
+            }
             val network = error.errorCode in 1000..2999
             onFatal(error.errorCodeName.removePrefix("ERROR_CODE_").lowercase().replace('_', ' '), network)
         }
@@ -252,6 +266,20 @@ class PlaybackSession(
         load(position())
     }
 
+    /**
+     * Asks for a stream converted further, after one the player couldn't read
+     * (`canConvert`). Only for this item: it's not remembered as something this
+     * device can't play.
+     */
+    fun convertInstead() {
+        val plan = state.value.plan ?: return
+        val failure = nextFailure(plan, asking) ?: return
+        asking = asking.without(failure)
+        retries = 0
+        mutableState.update { it.copy(error = null, canConvert = false, ruledOut = it.ruledOut + failure) }
+        load(position())
+    }
+
     /** Reports the position and ends the stream, when leaving. */
     fun release() {
         report(PlayerState.Stopped)
@@ -376,6 +404,7 @@ class PlaybackSession(
                 choice = it.choice.copy(fileId = plan.version.fileId, audioStream = plan.audioStream),
                 loading = false,
                 error = null,
+                canConvert = false,
             )
         }
         player.setMediaItem(item.build(), startMs)
@@ -468,9 +497,10 @@ class PlaybackSession(
         load(position())
     }
 
-    private fun giveUp(message: String) {
+    private fun giveUp(message: String, canConvert: Boolean = false) {
         player.stop()
-        mutableState.update { it.copy(error = message, loading = false) }
+        watchJob?.cancel()
+        mutableState.update { it.copy(error = message, loading = false, canConvert = canConvert) }
     }
 
     private fun loadSubtitles() {
@@ -498,6 +528,7 @@ class PlaybackSession(
     }
 
     private companion object {
+        const val UNREADABLE = "the server sent a stream this player can't read"
         const val REPORT_EVERY_MS = 15_000L
         const val SKIP_MS = 10_000L
         /** Waits for more presses, so seeking doesn't start a stream per press. */
@@ -511,4 +542,21 @@ class PlaybackSession(
         /** Played this much, so it's really playing, and not just a first frame. */
         const val PLAYED_MS = 200L
     }
+}
+
+/**
+ * A stream Media3 couldn't read. A parser that throws something other than a
+ * `ParserException` (such as a negative `tfdt` in an HLS fragment) comes out as
+ * an `UnexpectedLoaderException`, under an input and output error code.
+ */
+@OptIn(UnstableApi::class)
+private fun unreadable(error: PlaybackException): Boolean {
+    var cause: Throwable? = error.cause
+    while (cause != null) {
+        if (cause is Loader.UnexpectedLoaderException) {
+            return true
+        }
+        cause = cause.cause
+    }
+    return false
 }

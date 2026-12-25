@@ -37,7 +37,9 @@ export function audioLabel(plan: PlayPlan): string {
   if (i < 0) {
     return audio.length > 0 ? audioName(audio[0], 0) : 'No audio'
   }
-  return [audioName(audio[i], i), channelLayout(audio[i].channels)].filter(Boolean).join(' ')
+  // The channels sent, so 5.1 converted to stereo says Stereo.
+  const channels = plan.output?.audio_channels ?? audio[i].channels
+  return [audioName(audio[i], i), channelLayout(channels)].filter(Boolean).join(' ')
 }
 
 /** The subtitles button's text: the track shown, or `Off`. */

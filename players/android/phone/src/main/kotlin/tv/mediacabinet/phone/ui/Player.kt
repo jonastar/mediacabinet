@@ -422,6 +422,7 @@ fun PlayerScreen(model: AppModel, itemId: Long, title: String) {
                         converted = plan?.mode == Mode.Transcode,
                         reason = error.capitalised(),
                         onRetry = session::retry,
+                        onConvert = session::convertInstead.takeIf { state.canConvert },
                         onBack = { model.back() },
                     )
                     else -> Starting(
@@ -953,7 +954,14 @@ private fun Starting(title: String, detail: String, mode: String?, onBack: () ->
 }
 
 @Composable
-private fun Failed(what: String, converted: Boolean, reason: String, onRetry: () -> Unit, onBack: () -> Unit) {
+private fun Failed(
+    what: String,
+    converted: Boolean,
+    reason: String,
+    onRetry: () -> Unit,
+    onConvert: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().padding(Tokens.Space.space24.dp),
         verticalArrangement = Arrangement.spacedBy(Tokens.Space.space8.dp, Alignment.CenterVertically),
@@ -979,6 +987,14 @@ private fun Failed(what: String, converted: Boolean, reason: String, onRetry: ()
                 colors = ButtonDefaults.buttonColors(containerColor = Palette.text, contentColor = Palette.bg),
             ) {
                 Text("Try again", fontWeight = FontWeight.Bold)
+            }
+            if (onConvert != null) {
+                Button(
+                    onClick = onConvert,
+                    colors = ButtonDefaults.buttonColors(containerColor = Palette.surfaceRaised, contentColor = Color.White),
+                ) {
+                    Text("Convert instead")
+                }
             }
             Button(
                 onClick = onBack,

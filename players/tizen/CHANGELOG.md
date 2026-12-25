@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.1.0 (unreleased)
 
+- The audio chip says Stereo when surround sound is converted to stereo.
 - New player controls: play and the 10 second and chapter skips in the middle, chips for chapters, the next episode, quality, audio and subtitles that open their list above them, seeking that previews where it'll land before playing from there, and new loading, up next and error screens.
 - Settings, in the sidebar, in place of About: Playback lists every format with what this TV plays, to turn off one that plays badly so the server converts it, try again one that didn't play, or convert surround sound to stereo; About this TV is the other section.
 - The first release.

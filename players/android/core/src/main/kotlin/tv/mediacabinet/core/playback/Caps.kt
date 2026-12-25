@@ -36,7 +36,8 @@ class Caps(private val context: Context) {
     /** Every format checked for here, for Settings to list. */
     val known = KnownFormats(
         video = VIDEO.map { it.first },
-        audio = AUDIO.map { it.first } + PASSTHROUGH.map { it.first },
+        // Dolby Digital and Dolby Digital Plus are in both: decoded here or passed through.
+        audio = (AUDIO.map { it.first } + PASSTHROUGH.map { it.first }).distinct(),
         containers = CONTAINERS,
     )
 

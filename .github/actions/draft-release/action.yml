@@ -39,7 +39,7 @@ runs:
           found
         ' "$CHANGELOG" > "$RUNNER_TEMP/changes.md"
         if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/changes.md"; then
-          echo "::error::$CHANGELOG has no section for $VERSION"
+          echo "::error::$CHANGELOG has no entries for $VERSION"
           exit 1
         fi
         {

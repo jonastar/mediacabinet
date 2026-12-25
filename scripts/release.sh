@@ -73,6 +73,12 @@ if ! grep -q '^## .* (unreleased)$' "$changelog"; then
     echo "release: $changelog has no \"(unreleased)\" section" >&2
     exit 1
 fi
+# The section becomes the GitHub release's notes, and CI refuses an empty one.
+if ! awk '/^## / { if (found) { exit } if (/ \(unreleased\)$/) { found = 1; next } } found' "$changelog" |
+    grep '[^[:space:]]' >/dev/null; then
+    echo "release: the \"(unreleased)\" section in $changelog is empty; say what changed first" >&2
+    exit 1
+fi
 
 scripts/set-version.sh "$app" "$release"
 # The heading said what main was working toward; the release may be a new year's.

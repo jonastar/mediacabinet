@@ -8,7 +8,11 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.4.0 (unreleased)
 
+- The Android TV app is on GitHub as an APK with each release, next to the phone app's.
+
 ## 2026.3.0 (2026-12-25)
+
+- Never published; its changes are in 2026.4.0.
 
 ## 2026.2.0 (2026-12-25)
 

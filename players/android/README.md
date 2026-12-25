@@ -4,7 +4,7 @@ Kotlin, Compose (Compose for TV on TV) and Media3. See [`docs/clients.md`](../..
 
 **Status:** the phone app connects, signs in (password, browser, guest), has Home, library, series, movie, episode and search screens, and plays with custom controls. It builds and its core is tested, and `LiveServerTest` has played plans from a real library (direct, and transcoded to HLS) with the token, but the app hasn't run on a device yet.
 
-The TV app connects, pairs with a code (or as a guest), and has the sidebar, Home, library grids (folder libraries by folder), search, series and movie pages, Settings, and the player with remote seeking, chips and their lists, up next, and the loading and failure screens. It builds and passes lint, but hasn't run on a device yet either, so focus behaviour in particular is untested. Not yet: a QR code for pairing, and the release workflow builds only the phone app.
+The TV app connects, pairs with a code (or as a guest), and has the sidebar, Home, library grids (folder libraries by folder), search, series and movie pages, Settings, and the player with remote seeking, chips and their lists, up next, and the loading and failure screens. It builds and passes lint, but hasn't run on a device yet either, so focus behaviour in particular is untested. Not yet: a QR code for pairing.
 
 ## Layout
 
@@ -30,7 +30,7 @@ Needs JDK 17 or later and the Android SDK (`sdk.dir` in `local.properties`, whic
 
 ### Release signing
 
-A release build (`./gradlew :phone:assembleRelease :phone:bundleRelease`) is signed when `CABINET_KEYSTORE` points at a keystore, with `CABINET_KEYSTORE_PASSWORD`, `CABINET_KEY_ALIAS` and, if it differs from the keystore's, `CABINET_KEY_PASSWORD`. Without them it's unsigned. Make the keystore once, and keep it and its password safe: every update has to be signed with the same key.
+A release build (`./gradlew :phone:assembleRelease :phone:bundleRelease`, and the same for `:tv`) is signed when `CABINET_KEYSTORE` points at a keystore, with `CABINET_KEYSTORE_PASSWORD`, `CABINET_KEY_ALIAS` and, if it differs from the keystore's, `CABINET_KEY_PASSWORD`. Without them it's unsigned. Make the keystore once, and keep it and its password safe: every update has to be signed with the same key.
 
 ```sh
 keytool -genkeypair -v -keystore release.jks -alias media-cabinet -keyalg RSA -keysize 4096 -validity 10000

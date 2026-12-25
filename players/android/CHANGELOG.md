@@ -6,7 +6,7 @@ releases work is in `docs/releasing.md`.
 
 Keep entries brief: one line each, saying what changed for the user, not how.
 
-## 2026.4.0 (unreleased)
+## 2026.4.0 (2026-12-25)
 
 - The Android TV app is on GitHub as an APK with each release, next to the phone app's.
 

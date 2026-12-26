@@ -13,7 +13,7 @@ import { playbackCaps } from '../core/caps'
 import { chapterAt, chapterName, nextChapter, previousChapter } from '../core/chapters'
 import { sheetUrls } from '../core/trickplay'
 import { clock } from '../core/labels'
-import { requestPlan } from '../core/session'
+import { NETWORK_RETRIES, requestPlan, RETRIES_FORGIVEN_AFTER_MS } from '../core/session'
 import { needsNewStream } from '../core/tracks'
 import { episodeLabel } from '../lib/format'
 import { itemPath, navigate, useQueryParam } from '../lib/router'
@@ -114,6 +114,7 @@ export function PlayerPage({ id }: { id: number }) {
   const firstRef = useRef<{ choice: PlayChoice; at?: number }>({ choice: {} })
   const requestRef = useRef(0)
   const retriesRef = useRef(0)
+  const lastRetryRef = useRef(0)
   const capsRef = useRef(playbackCaps())
   /** A seek waiting to restart the stream, and where it goes. */
   const restartTimer = useRef<number | undefined>(undefined)
@@ -187,13 +188,8 @@ export function PlayerPage({ id }: { id: number }) {
   // Save the position and end the session when leaving, however that happens,
   // and when moving on to another item (`id`).
   useEffect(() => {
-    const leave = () => {
-      report(undefined, 'stopped')
-      const session = planRef.current?.session_id
-      if (session) {
-        api.stopPlay(session).catch(() => undefined)
-      }
-    }
+    // `stopped` ends the session; ending it separately could win and lose the position.
+    const leave = () => report(undefined, 'stopped')
     window.addEventListener('pagehide', leave)
     return () => {
       window.removeEventListener('pagehide', leave)
@@ -232,8 +228,15 @@ export function PlayerPage({ id }: { id: number }) {
         return
       }
       // A stream that ended on the server (idle too long) restarts where it was.
-      if (retriesRef.current < 2) {
+      // Retries are forgiven by a quiet spell, not by starting to play: a stream
+      // that breaks at the same spot each time would otherwise restart forever.
+      const now = Date.now()
+      if (now - lastRetryRef.current > RETRIES_FORGIVEN_AFTER_MS) {
+        retriesRef.current = 0
+      }
+      if (retriesRef.current < NETWORK_RETRIES) {
         retriesRef.current += 1
+        lastRetryRef.current = now
         restart()
       } else {
         giveUp(message)
@@ -549,9 +552,6 @@ export function PlayerPage({ id }: { id: number }) {
           positionRef.current = offset + v.currentTime
           if (v.seekable.length > 0) {
             setReady(v.seekable.end(v.seekable.length - 1))
-          }
-          if (v.currentTime > 5) {
-            retriesRef.current = 0
           }
         }}
         onProgress={(e) => setBuffered(bufferedEnd(e.currentTarget))}

@@ -293,10 +293,9 @@ class PlaybackSession(
         load(position())
     }
 
-    /** Reports the position and ends the stream, when leaving. */
+    /** Reports the position when leaving; `Stopped` also ends the server's session. */
     fun release() {
         report(PlayerState.Stopped)
-        stopServerSide(state.value.plan)
         scope.cancel()
         player.removeListener(listener)
         player.release()

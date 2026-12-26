@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.5.0 (unreleased)
 
+- Fixed: leaving a video always saves where you were.
 - Fixed: Try again after a video that couldn't start no longer loses your place.
 
 ## 2026.4.0 (2026-12-25)

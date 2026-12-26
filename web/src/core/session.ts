@@ -83,8 +83,8 @@ export interface SessionOptions extends Pick<
 const REPORT_EVERY_MS = 15000
 /** Waits for more presses, so seeking doesn't start a stream per press. */
 const SEEK_SETTLE_MS = 600
-const NETWORK_RETRIES = 2
-const RETRIES_FORGIVEN_AFTER_MS = 5 * 60 * 1000
+export const NETWORK_RETRIES = 2
+export const RETRIES_FORGIVEN_AFTER_MS = 5 * 60 * 1000
 
 /**
  * Playing one item: asks the server how, attaches the stream, recovers from
@@ -223,7 +223,7 @@ export class PlaybackSession {
     this.load(this.resumeAt())
   }
 
-  /** Reports the position and ends the stream, when leaving. */
+  /** Reports the position when leaving; `stopped` also ends the server's session. */
   destroy() {
     this.request++
     this.report('stopped')
@@ -231,7 +231,6 @@ export class PlaybackSession {
     window.clearInterval(this.reportTimer)
     this.unwatch()
     this.detach()
-    this.stopServerSide(this.plan)
     this.plan = null
   }
 

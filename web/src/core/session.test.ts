@@ -120,3 +120,13 @@ test('trying again later continues where playback was, while the video has nothi
   await settled()
   assert.equal(last('replan')?.at, 450)
 })
+
+test('leaving saves the position, and leaves ending the session to that report', async () => {
+  session.start()
+  await settled()
+  video.readyState = 4
+  video.currentTime = 450
+  session.destroy()
+  assert.deepEqual(last('progress')?.args, ['s1', 450, 1200, 'stopped'])
+  assert.equal(last('stop'), undefined)
+})

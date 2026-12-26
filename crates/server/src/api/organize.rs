@@ -112,6 +112,18 @@ fn layout() -> Naming {
     Naming::Layout
 }
 
+/// Runs work that changes files on disk and then the database to its end, also
+/// when the client leaves and its request is dropped.
+pub(super) async fn to_the_end<T: Send + 'static>(
+    work: impl Future<Output = T> + Send + 'static,
+) -> T {
+    match tokio::spawn(work).await {
+        Ok(done) => done,
+        // Never aborted, so it panicked: go on as if it had run here.
+        Err(e) => std::panic::resume_unwind(e.into_panic()),
+    }
+}
+
 /// Imports one file by hand, as the import tool does: into the series' folder,
 /// or the library's folder for new items, with its sidecars.
 #[utoipa::path(
@@ -139,25 +151,28 @@ pub async fn import_file(
             "That file is already in a library folder. Use Organise to move it.".into(),
         ));
     }
-    let result = organize::import_file(
-        &state.db,
-        &state.prober,
-        &source,
-        &body.items,
-        ImportOptions {
-            mode: body.mode,
-            naming: Some(body.naming),
-            replace: body.replace,
-            dry_run: body.dry_run,
-            subtitles: body.subtitles,
-            part: body.part,
-        },
-    )
-    .await?;
-    if !body.dry_run {
-        cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
-    }
-    Ok(Json(result))
+    to_the_end(async move {
+        let result = organize::import_file(
+            &state.db,
+            &state.prober,
+            &source,
+            &body.items,
+            ImportOptions {
+                mode: body.mode,
+                naming: Some(body.naming),
+                replace: body.replace,
+                dry_run: body.dry_run,
+                subtitles: body.subtitles,
+                part: body.part,
+            },
+        )
+        .await?;
+        if !body.dry_run {
+            cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
+        }
+        Ok(Json(result))
+    })
+    .await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -237,24 +252,27 @@ pub async fn import(
             vec![top]
         }
     };
-    let result = organize::import_file(
-        &state.db,
-        &state.prober,
-        &PathBuf::from(&body.path),
-        &items,
-        ImportOptions {
-            mode: body.mode,
-            naming: body.naming,
-            replace: body.replace,
-            dry_run: body.dry_run,
-            ..Default::default()
-        },
-    )
-    .await?;
-    if !body.dry_run {
-        cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
-    }
-    Ok(Json(result))
+    to_the_end(async move {
+        let result = organize::import_file(
+            &state.db,
+            &state.prober,
+            &PathBuf::from(&body.path),
+            &items,
+            ImportOptions {
+                mode: body.mode,
+                naming: body.naming,
+                replace: body.replace,
+                dry_run: body.dry_run,
+                ..Default::default()
+            },
+        )
+        .await?;
+        if !body.dry_run {
+            cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
+        }
+        Ok(Json(result))
+    })
+    .await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -277,7 +295,8 @@ pub async fn organize_item(
     Path(id): Path<i64>,
     Json(body): Json<DryRun>,
 ) -> Result<Json<MovePlan>, ApiError> {
-    Ok(Json(organize::organize(&state.db, id, body.dry_run).await?))
+    let done = to_the_end(async move { organize::organize(&state.db, id, body.dry_run).await });
+    Ok(Json(done.await?))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -341,9 +360,8 @@ pub async fn apply_organize(
             "Apply at most 500 moves at a time.".into(),
         ));
     }
-    Ok(Json(
-        organize::apply_organize(&state.db, &body.moves).await?,
-    ))
+    let done = to_the_end(async move { organize::apply_organize(&state.db, &body.moves).await });
+    Ok(Json(done.await?))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -367,9 +385,10 @@ pub async fn move_series(
     Path(id): Path<i64>,
     Json(body): Json<MoveSeries>,
 ) -> Result<Json<MovePlan>, ApiError> {
-    Ok(Json(
-        organize::move_series(&state.db, id, body.root_id, body.dry_run).await?,
-    ))
+    let done = to_the_end(async move {
+        organize::move_series(&state.db, id, body.root_id, body.dry_run).await
+    });
+    Ok(Json(done.await?))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -401,9 +420,9 @@ pub async fn fix_folder_ids(
     Path(id): Path<i64>,
     Json(body): Json<FixFolderIds>,
 ) -> Result<Json<FolderRename>, ApiError> {
-    Ok(Json(
-        organize::fix_folder_ids(&state.db, id, body.root_id).await?,
-    ))
+    let done =
+        to_the_end(async move { organize::fix_folder_ids(&state.db, id, body.root_id).await });
+    Ok(Json(done.await?))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -574,4 +593,25 @@ pub async fn add_for_import(
     Ok(Json(
         imports::guess_as(&state.db, item, &body.relative_path).await?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn work_goes_on_when_the_request_is_dropped() {
+        let done = Arc::new(AtomicBool::new(false));
+        let flag = done.clone();
+        let request = super::to_the_end(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            flag.store(true, Ordering::SeqCst);
+        });
+        let dropped = tokio::time::timeout(Duration::from_millis(10), request).await;
+        assert!(dropped.is_err());
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(done.load(Ordering::SeqCst));
+    }
 }

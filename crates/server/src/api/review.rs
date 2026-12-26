@@ -13,6 +13,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
 use super::error::ErrorBody;
+use super::organize::to_the_end;
 use crate::AppState;
 
 impl From<ReviewError> for ApiError {
@@ -328,10 +329,13 @@ pub async fn import_inbox_file(
     Path(id): Path<i64>,
     Json(body): Json<ImportWaiting>,
 ) -> Result<Json<ImportResult>, ApiError> {
-    let done =
-        inbox::import_waiting(&state.db, &state.prober, id, &body.items, body.replace).await?;
-    cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
-    Ok(Json(done))
+    to_the_end(async move {
+        let done =
+            inbox::import_waiting(&state.db, &state.prober, id, &body.items, body.replace).await?;
+        cabinet_core::index::request_due(&state.tasks, None, Trigger::Added).await;
+        Ok(Json(done))
+    })
+    .await
 }
 
 /// Marks an inbox file that waits in the review queue as dealt with, without

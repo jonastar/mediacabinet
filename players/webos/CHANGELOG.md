@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- Change server signs this TV out, so it leaves Account → Devices.
 - Fixed: leaving a video always saves where you were.
 - Fixed: Try again after a video that couldn't start no longer loses your place.
 - The audio chip says Stereo when surround sound is converted to stereo.

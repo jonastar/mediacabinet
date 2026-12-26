@@ -186,6 +186,10 @@ export function App() {
       location.assign('/')
       return
     }
+    if (session.token()) {
+      // Sent with the token before it's forgotten below.
+      api.signOut().catch(() => undefined)
+    }
     session.setToken(null)
     session.setServer(null)
     setToken(null)

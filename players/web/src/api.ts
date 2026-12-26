@@ -106,7 +106,8 @@ async function send(method: string, path: string, body?: unknown, base = server)
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (res.status === 401 && (token || hosted)) {
+  // Not for a token that has been forgotten or replaced meanwhile.
+  if (res.status === 401 && (token || hosted) && auth === authorization()) {
     session.setToken(null)
     onSignedOut()
   }
@@ -202,6 +203,7 @@ export const api = {
   /** Marks a movie or episode watched or not. */
   setPlayed: (id: number, played: boolean) =>
     call('put', '/api/items/{id}/played', { path: { id }, body: { played } }),
+  /** Ends this TV's session, so it leaves Account → Devices. */
   signOut: () => call('post', '/api/auth/logout'),
   /** Subtitles as WebVTT, from the URL in a play plan. */
   subtitles: (url: string) => send('GET', url).then((res) => res.text()),

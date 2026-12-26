@@ -332,6 +332,7 @@ async fn measure_with(
         ["-progress", "pipe:1", "-stats_period", "0.25"].map(String::from),
     );
 
+    let started = Instant::now();
     let mut child = Command::new(&bench.ffmpeg)
         .args(&args)
         .stdin(Stdio::null())
@@ -388,6 +389,8 @@ async fn measure_with(
         }
         // Too slow to get past the first second of video in the time allowed.
         _ if !finished => Ok(0.0),
+        // Done before a second report: its whole run, starting up included.
+        (_, Some((t1, v1))) if v1 > 0.0 => Ok(v1 / (t1 - started).as_secs_f64().max(f64::EPSILON)),
         _ => Err("ffmpeg reported no progress".into()),
     }
 }

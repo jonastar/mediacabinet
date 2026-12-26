@@ -46,9 +46,9 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 
 - [x] **M: Stop scans overwriting imports and moves made while they run** (*not confirmed*). Proposed: `apply` (`crates/core/src/scan/mod.rs:136`) rechecks rows that changed since the scan read them. A lock per folder would make imports wait for long scans.
 - [x] **S: Lift the inbox limit.** Only the first 1,000 videos are seen, handled ones included. Skip handled files before the limit. `crates/core/src/imports.rs:523`, `crates/core/src/inbox.rs`.
-- [ ] **S: Android: save the address a server redirects to** (*not confirmed*), so sign-in works when HTTP redirects to HTTPS. `Api.kt:188`; test against a real proxy.
-- [ ] **S: Android: don't start playback in the background** (*not confirmed*). `PlaybackSession.kt:410`; test on a phone.
-- [ ] **S: Fix the intermittent benchmark test.** `measures_each_preset_on_a_file_of_each_kind` failed in 2 of 9 runs under load with "ffmpeg reported no progress". The cause isn't known. `crates/core/tests/benchmark.rs:124`.
+- [ ] **S: Android: save the address a server redirects to** (*not confirmed*), so sign-in works when HTTP redirects to HTTPS. `Api.kt:188`. Tested with a mock server; still to try against a real proxy.
+- [ ] **S: Android: don't start playback in the background** (*not confirmed*). `PlaybackSession.kt:410`. Builds; still to try on a phone and a TV.
+- [x] **S: Fix the intermittent benchmark test.** `measures_each_preset_on_a_file_of_each_kind` failed in 2 of 9 runs under load with "ffmpeg reported no progress". ffmpeg could finish before its second progress report; the whole run is measured then. 12 of 12 runs under the same load pass since. `crates/core/tests/benchmark.rs:124`.
 - [ ] **S: Write session use to the database less often.** Every signed-in request writes, which may slow pages during a large scan (not measured). Every few minutes is enough. `session_user` in `crates/core/src/accounts.rs:543`.
 - [ ] **S: Don't let polling discard slow answers.** Skip a poll while the last one is still running. `web/src/lib/poll.ts`, `web/src/api/useApi.ts`.
 - [ ] **S: Reload after the event stream reconnects.** After an error response, `web/src/lib/live.ts:80` starts a new stream and misses the events in between.

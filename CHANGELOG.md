@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Fixed: the transcoding benchmark no longer fails on videos that convert in under half a second.
 - Fixed: an inbox with more than 1,000 videos already dealt with still imports new ones.
 - Fixed: a file imported, moved or renamed while a scan runs is no longer put back as the scan first saw it.
 - Fixed: importing after Change show can't use the previous show, a sign-in provider that can't be reached can be turned off, and a move preview always matches what's applied.

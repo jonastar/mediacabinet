@@ -6,7 +6,7 @@ use axum::extract::{Path, State};
 use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use cabinet_core::accounts::{self, AccountError, Role, User, UserStatus};
+use cabinet_core::accounts::{self, AccountError, Changes, Role, User, UserStatus};
 use cabinet_core::activity::{self, NewEntry};
 use cabinet_core::catalog::now;
 use cabinet_core::guests;
@@ -85,12 +85,17 @@ fn signed_in(headers: &HeaderMap, user: User, token: &str) -> Response {
 pub async fn status(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<AuthStatus>, ApiError> {
+) -> Result<Response, ApiError> {
     let user = match auth::session_token(&headers) {
         Some(token) => accounts::session_user(&state.db, &token).await?,
         None => None,
     };
-    Ok(Json(AuthStatus {
+    // The session lasts longer each time it's used, so the cookie has to as well.
+    // The web UI asks for this whenever it opens.
+    let renewed = auth::browser_token(&headers)
+        .filter(|_| user.is_some())
+        .map(|token| session_cookie(&headers, &token, accounts::SESSION_DAYS * 86400));
+    let status = Json(AuthStatus {
         server_name: Some(super::server::name(&state).await?),
         setup_needed: accounts::setup_needed(&state.db).await?,
         user,
@@ -98,7 +103,11 @@ pub async fn status(
         password_sign_in: providers::password_sign_in(&state.db, state.sign_in.password_env())
             .await?,
         guest_access: guest_access(&state).await?,
-    }))
+    });
+    Ok(match renewed {
+        Some(cookie) => ([(SET_COOKIE, cookie)], status).into_response(),
+        None => status.into_response(),
+    })
 }
 
 /// Whether people may continue as a guest: it's turned on, and the server has
@@ -363,17 +372,14 @@ pub async fn update_user(
             before.name
         )));
     }
-    if let Some(email) = &body.email {
-        accounts::set_email(&state.db, id, email).await?;
-    }
-    let user = accounts::update(
-        &state.db,
-        id,
-        body.name.as_deref(),
-        body.password.as_deref(),
-        body.role,
-    )
-    .await?;
+    let changes = Changes {
+        name: body.name.as_deref(),
+        password: body.password.as_deref(),
+        role: body.role,
+        email: body.email.as_deref(),
+        ..Changes::default()
+    };
+    let user = accounts::change(&state.db, id, changes).await?;
     let changed = [
         ("name", user.name != before.name),
         ("email", user.email != before.email),

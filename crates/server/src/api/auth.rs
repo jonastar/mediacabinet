@@ -147,6 +147,12 @@ pub fn session_token(headers: &HeaderMap) -> Option<String> {
     bearer.or_else(|| cookie(headers, SESSION_COOKIE))
 }
 
+/// The session cookie's token, unless the request is a device's.
+pub fn browser_token(headers: &HeaderMap) -> Option<String> {
+    let token = cookie(headers, SESSION_COOKIE);
+    token.filter(|_| session_token(headers) == cookie(headers, SESSION_COOKIE))
+}
+
 fn api_key(headers: &HeaderMap, uri: &Uri) -> Option<String> {
     let header = headers
         .get("x-api-key")
@@ -508,6 +514,18 @@ mod tests {
             ]))
             .as_deref(),
             Some("abc")
+        );
+        // Only a browser's cookie is renewed, not a device's token.
+        assert_eq!(
+            browser_token(&headers(&[("cookie", "mc_session=def")])).as_deref(),
+            Some("def")
+        );
+        assert_eq!(
+            browser_token(&headers(&[
+                ("authorization", "Bearer abc"),
+                ("cookie", "mc_session=def")
+            ])),
+            None
         );
         // Another scheme, such as a proxy's own password, isn't a device token.
         assert_eq!(

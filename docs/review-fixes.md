@@ -31,7 +31,7 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 - [x] **XS: Find a renamed ordering on refresh.** On a name clash `write_ordering` stores `name (source)` but looks up the plain name, so later refreshes fail. `crates/core/src/metadata/import.rs:749`.
 - [ ] **XS: Forget the added title in `reassign`**, or an import can go under the previous title after "Change show". `web/src/pages/libraries/ImportPage.tsx:331`.
 - [ ] **XS: Let an unreachable sign-in provider be turned off.** Test the issuer only if the provider is on or its address changed. `web/src/pages/manage/ProviderForm.tsx:392`.
-- [ ] **XS: Renew the browser cookie** (*reproduced*). It ends 30 days after sign-in, not after last use as `docs/decisions.md` says. Send it again from `/auth/status`, only to cookie sessions. `crates/server/src/api/accounts.rs:78`.
+- [x] **XS: Renew the browser cookie** (*reproduced*). It ends 30 days after sign-in, not after last use as `docs/decisions.md` says. Send it again from `/auth/status`, only to cookie sessions. `crates/server/src/api/accounts.rs:78`.
 - [ ] **XS: Ignore outdated move previews**, so the plan shown is the one that runs. `web/src/pages/series/LocationActions.tsx:34`.
 - [x] **XS: Fix the web player's retry limit.** It resets whenever the position is past 5 seconds, so a resumed video that fails at one spot restarts forever. `web/src/pages/PlayerPage.tsx:545`.
 - [ ] **XS: Refuse to release from other branches** than `main` and `release/<app>/*`. `scripts/release.sh:56`.
@@ -40,7 +40,7 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 - [ ] **S: Sign out on "Change server" in the web TV app.** `players/web/src/App.tsx:184`; `signOut` in `players/web/src/api.ts:205` has no callers.
 - [x] **S: Forget the Android token at once** on "Change server". It's kept until the sign-out request ends, so it could be sent to the new server. `endSession` in the phone's `AppModel.kt:105`; check the TV app's too.
 - [x] **S: Block preview frames and subtitles of unlinked files.** Do it with the subtitle item in `docs/security.md`, and cover `file_trickplay` and sidecar subtitles. `crates/server/src/api/playback.rs:693`.
-- [ ] **S: Save an admin's change to a user all or nothing.** `update_user` in `crates/server/src/api/accounts.rs` saves the email before the rest is checked.
+- [x] **S: Save an admin's change to a user all or nothing.** `update_user` in `crates/server/src/api/accounts.rs` saves the email before the rest is checked.
 
 ## Step 3: Needs more care
 

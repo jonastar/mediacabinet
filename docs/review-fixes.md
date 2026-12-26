@@ -8,7 +8,7 @@ Findings are from reading the code unless marked *reproduced* or *not confirmed*
 
 ## Step 1: Stop losing data (before the test release)
 
-- [ ] **S: Keep the resume position.** Three places to fix:
+- [x] **S: Keep the resume position.** Three places to fix:
   - "Try again" after a failed first load sends 0 as the start, and the next progress report saves it. Leave the start out when nothing has loaded yet, so the server uses the saved position; keep a start the viewer asked for. `web/src/pages/PlayerPage.tsx:945`, `retry` in `web/src/core/session.ts:207`, `retry` in `PlaybackSession.kt:261`.
   - `onTimeUpdate` in `PlayerPage.tsx:540` sets the position to 0 while the stream is being changed. Ignore it when `readyState` is 0, as `session.ts` does.
 - [x] **S: Clean up abandoned ffmpeg jobs** (*reproduced*). When a play request is dropped before the stream is ready, its ffmpeg job stays until the server restarts, and holds back heavy tasks and automatic updates. Add a guard in `attempt` (`crates/server/src/transcode.rs:763`) that stops the job unless it's handed over. Test: abort a start, then expect no jobs or folders.

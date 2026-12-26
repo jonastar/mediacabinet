@@ -114,6 +114,9 @@ class PlaybackSession(
     private var subtitleJob: Job? = null
     private var lastPosition = 0.0
 
+    /** Where `start` was asked to begin; null is where the viewer left off. */
+    private var startAt: Double? = null
+
     private val listener = object : Player.Listener {
         override fun onPlayerError(error: PlaybackException) {
             // 1xxx are general (timeouts, behind the live window) and 2xxx are
@@ -170,6 +173,7 @@ class PlaybackSession(
 
     /** Starts playing, at `at` seconds or from where the viewer left off. */
     fun start(at: Double? = null) {
+        startAt = at
         reportJob = scope.launch {
             while (true) {
                 delay(REPORT_EVERY_MS)
@@ -188,6 +192,15 @@ class PlaybackSession(
         }
         lastPosition = player.currentPosition / 1000.0 + plan.offsetSeconds
         return lastPosition
+    }
+
+    /**
+     * Where a new stream continues. Until one has loaded there's no position,
+     * and asking for 0 would lose the viewer's place.
+     */
+    private fun resumeAt(): Double? = when (state.value.plan) {
+        null -> startAt
+        else -> position()
     }
 
     fun duration(): Double = state.value.plan?.version?.durationSeconds ?: 0.0
@@ -251,7 +264,7 @@ class PlaybackSession(
         val restart = current.plan == null || needsNewStream(current.plan, current.choice, next)
         mutableState.update { it.copy(choice = next) }
         if (restart) {
-            load(position())
+            load(resumeAt())
         } else {
             loadSubtitles()
         }
@@ -263,7 +276,7 @@ class PlaybackSession(
         unproven.clear()
         retries = 0
         lastRetryAt = 0
-        load(position())
+        load(resumeAt())
     }
 
     /**

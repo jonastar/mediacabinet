@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Fixed: Try again in the player, after a video that couldn't start, no longer loses your place, and neither does changing quality at the wrong moment.
 - Imports and moves finish when the browser tab is closed halfway.
 - Fixed: leaving a video while it's still starting no longer leaves its conversion behind, which held back updates and heavy tasks until a restart.
 - Fixed: replacing a file on import no longer deletes files that also hold other episodes, a movie's other parts, anything in a read-only folder, or the subtitles just imported.

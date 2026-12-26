@@ -1,8 +1,8 @@
 import type { components } from '../api/schema.d.ts'
-import { nextFailure, without, type Failure } from './fallback'
-import { attachStream, startPlaying, type StreamOptions } from './stream'
-import { needsNewStream, type PlayChoice } from './tracks'
-import { NO_PICTURE_SECONDS, watchForPicture } from './watchdog'
+import { nextFailure, without, type Failure } from './fallback.ts'
+import { attachStream, startPlaying, type StreamOptions } from './stream.ts'
+import { needsNewStream, type PlayChoice } from './tracks.ts'
+import { NO_PICTURE_SECONDS, watchForPicture } from './watchdog.ts'
 
 type ClientCaps = components['schemas']['ClientCaps']
 type PlayPlan = components['schemas']['PlayPlan']
@@ -116,6 +116,8 @@ export class PlaybackSession {
   private detach = () => {}
   private unwatch = () => {}
   private lastPosition = 0
+  /** Where `start` was asked to begin; undefined is where the viewer left off. */
+  private startAt: number | undefined
 
   constructor(options: SessionOptions) {
     this.options = options
@@ -124,6 +126,7 @@ export class PlaybackSession {
 
   /** Starts playing, at `at` or from where the viewer left off. */
   start(at?: number) {
+    this.startAt = at
     this.reportTimer = window.setInterval(() => this.report(), REPORT_EVERY_MS)
     this.load(at)
   }
@@ -141,6 +144,14 @@ export class PlaybackSession {
     }
     this.lastPosition = this.options.video.currentTime + this.plan.offset_seconds
     return this.lastPosition
+  }
+
+  /**
+   * Where a new stream continues. Until one has loaded there's no position, and
+   * asking for 0 would lose the viewer's place.
+   */
+  private resumeAt(): number | undefined {
+    return this.plan ? this.position() : this.startAt
   }
 
   duration(): number {
@@ -197,7 +208,7 @@ export class PlaybackSession {
     const restart = !this.plan || needsNewStream(this.plan, this.choice, next)
     this.choice = next
     if (restart) {
-      this.load(this.position())
+      this.load(this.resumeAt())
     } else {
       this.options.onChange()
     }
@@ -209,7 +220,7 @@ export class PlaybackSession {
     this.unproven = []
     this.retries = 0
     this.lastRetryAt = 0
-    this.load(this.position())
+    this.load(this.resumeAt())
   }
 
   /** Reports the position and ends the stream, when leaving. */

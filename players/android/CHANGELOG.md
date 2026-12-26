@@ -8,6 +8,8 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.5.0 (unreleased)
 
+- Fixed: Try again after a video that couldn't start no longer loses your place.
+
 ## 2026.4.0 (2026-12-25)
 
 - The Android TV app is on GitHub as an APK with each release, next to the phone app's.

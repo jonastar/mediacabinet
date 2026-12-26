@@ -110,6 +110,8 @@ export function PlayerPage({ id }: { id: number }) {
   const planRef = useRef<PlayPlan | null>(null)
   const choiceRef = useRef<PlayChoice>({})
   const positionRef = useRef(0)
+  /** What the page asked for first, to ask again if that fails. */
+  const firstRef = useRef<{ choice: PlayChoice; at?: number }>({ choice: {} })
   const requestRef = useRef(0)
   const retriesRef = useRef(0)
   const capsRef = useRef(playbackCaps())
@@ -168,7 +170,10 @@ export function PlayerPage({ id }: { id: number }) {
   useEffect(preloadHls, [])
 
   useEffect(() => {
-    load({ file_id: fileParam ? Number(fileParam) : undefined }, fromStart ? 0 : undefined)
+    const choice = { file_id: fileParam ? Number(fileParam) : undefined }
+    const at = fromStart ? 0 : undefined
+    firstRef.current = { choice, at }
+    load(choice, at)
   }, [load, fileParam, fromStart])
 
   const report = useCallback((position = positionRef.current, state?: PlayerState) => {
@@ -536,6 +541,10 @@ export function PlayerPage({ id }: { id: number }) {
         onDoubleClick={toggleFullscreen}
         onTimeUpdate={(e) => {
           const v = e.currentTarget
+          if (v.readyState === 0) {
+            // Between two streams the video says 0, which isn't where playback is.
+            return
+          }
           setTime(v.currentTime)
           positionRef.current = offset + v.currentTime
           if (v.seekable.length > 0) {
@@ -942,7 +951,13 @@ export function PlayerPage({ id }: { id: number }) {
                 capsRef.current = playbackCaps()
                 fallback.reset()
                 setError(null)
-                load(choiceRef.current, positionRef.current)
+                if (planRef.current?.context.item_id === id) {
+                  load(choiceRef.current, positionRef.current)
+                } else {
+                  // Nothing of this item loaded yet, so there's no position: the
+                  // server knows where the viewer left off.
+                  load(firstRef.current.choice, firstRef.current.at)
+                }
               }}
             >
               Try again

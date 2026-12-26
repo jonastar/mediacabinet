@@ -26,8 +26,8 @@ pub const SEGMENT_SECONDS: u32 = 4;
 pub const INITIAL_SEGMENT_SECONDS: u32 = 1;
 
 /// What the client says it can play. Codec names are ffprobe's (`h264`, `hevc`,
-/// `av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`); containers are
-/// `mp4`, `webm`, `mkv`.
+/// `av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`, `dts`, `truehd`);
+/// containers are `mp4`, `webm`, `mkv`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, ToSchema)]
 pub struct ClientCaps {
     #[serde(default)]
@@ -46,7 +46,8 @@ pub struct ClientCaps {
     /// one badly shouldn't list it. Other HDR video is tone-mapped.
     #[serde(default)]
     pub hdr_formats: Vec<String>,
-    /// Audio with more channels than this is converted to stereo. No limit if unset.
+    /// Audio with more channels than this is converted, to stereo when it's
+    /// under 6. No limit if unset.
     #[serde(default)]
     pub max_audio_channels: Option<i64>,
     /// Video codecs whose open-GOP keyframes this player can start playing
@@ -81,6 +82,32 @@ pub struct Choice {
     pub quality: Option<String>,
     /// Older clients' quality choice, e.g. 720: the best preset at or under it.
     pub max_height: Option<i64>,
+    /// One of `PlayPlan.audio_qualities`; none for what suits the video's
+    /// quality. One the track doesn't have counts as `original`.
+    pub audio_quality: Option<AudioQuality>,
+}
+
+/// How much of an audio track to send.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AudioQuality {
+    /// The track as it is, or converted as little as this player needs.
+    Original,
+    /// 5.1 in E-AC-3 or AC-3.
+    Surround,
+    /// Stereo AAC.
+    Stereo,
+}
+
+/// A choice for the audio quality menu.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct AudioQualityOption {
+    /// To send back as `audio_quality`.
+    pub id: AudioQuality,
+    /// `Original`, `5.1 · 640 kbps`.
+    pub label: String,
+    /// None for the original.
+    pub bitrate_kbps: Option<u32>,
 }
 
 impl Choice {
@@ -115,6 +142,13 @@ pub struct Preset {
     pub video_kbps: u32,
     /// Audio converted to stereo AAC; copied audio counts towards it too.
     pub audio_kbps: u32,
+}
+
+impl Preset {
+    /// Small enough that surround sound would be a large part of the stream.
+    fn stereo(&self) -> bool {
+        self.height <= 720
+    }
 }
 
 /// The presets, best first. Two at 1080p for watching away from home, where
@@ -442,6 +476,8 @@ const PICTURE_SUBTITLES: &[&str] = &["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_s
 /// Codecs HLS (fMP4) can carry as they are.
 const HLS_VIDEO: &[&str] = &["h264", "hevc", "av1", "vp9"];
 const HLS_AUDIO: &[&str] = &["aac", "mp3", "ac3", "eac3", "opus", "flac"];
+/// Codecs that are small already. Others are lossless, or as large as DTS.
+const COMPACT_AUDIO: &[&str] = &["aac", "mp3", "ac3", "eac3", "opus", "vorbis"];
 
 pub fn container_name(format: &str) -> String {
     if format.contains("mp4") || format.contains("mov") {
@@ -738,12 +774,158 @@ pub enum VideoPlan {
     },
 }
 
+/// What ffmpeg does to the audio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AudioPlan {
+    Copy,
+    Encode {
+        /// `eac3`, `ac3` or `aac`: ffmpeg's name for the codec and its encoder.
+        codec: &'static str,
+        channels: i64,
+        kbps: u32,
+    },
+}
+
+/// The bitrate of 5.1 converted to E-AC-3 or AC-3, in kbit/s: AC-3's highest,
+/// where both are hard to tell from the original.
+const SURROUND_KBPS: u32 = 640;
+/// The bitrate of stereo AAC when no preset sets it, in kbit/s.
+const STEREO_KBPS: u32 = 192;
+
+/// 5.1 for a client that takes it: E-AC-3, or else AC-3.
+fn surround(caps: &ClientCaps) -> Option<AudioPlan> {
+    if caps.max_audio_channels.is_some_and(|max| max < 6) {
+        return None;
+    }
+    let codec = ["eac3", "ac3"]
+        .into_iter()
+        .find(|c| has(&caps.audio_codecs, c))?;
+    Some(AudioPlan::Encode {
+        codec,
+        channels: 6,
+        kbps: SURROUND_KBPS,
+    })
+}
+
+/// How one audio track can be sent.
+struct AudioChoices {
+    plan: AudioPlan,
+    quality: AudioQuality,
+    options: Vec<AudioQualityOption>,
+}
+
+/// Decides how `track` is sent. `direct` when the file could otherwise be
+/// played as it is, which carries any codec the client plays; HLS doesn't.
+/// `preset` is the video quality picked, if any.
+fn decide_audio(
+    track: &AudioTrack,
+    picked: Option<AudioQuality>,
+    preset: Option<&Preset>,
+    caps: &ClientCaps,
+    direct: bool,
+) -> AudioChoices {
+    let codec = track.codec.as_deref().unwrap_or("unknown");
+    let compact = COMPACT_AUDIO.contains(&codec);
+    let many = track.channels.is_some_and(|c| c > 2);
+    let fits = !matches!(
+        (caps.max_audio_channels, track.channels),
+        (Some(max), Some(channels)) if channels > max
+    );
+    let stereo = AudioPlan::Encode {
+        codec: "aac",
+        channels: 2,
+        kbps: preset.map_or(STEREO_KBPS, |p| p.audio_kbps),
+    };
+    let surround = surround(caps).filter(|_| many);
+    let playable = has(&caps.audio_codecs, codec) && fits;
+    let original = if playable && (direct || HLS_AUDIO.contains(&codec)) {
+        AudioPlan::Copy
+    } else {
+        surround.unwrap_or(stereo)
+    };
+
+    let mut plans = vec![(AudioQuality::Original, original)];
+    if let Some(surround) = surround.filter(|s| !compact && *s != original) {
+        plans.push((AudioQuality::Surround, surround));
+    }
+    if (many || !compact) && stereo != original {
+        plans.push((AudioQuality::Stereo, stereo));
+    }
+    let offered = |quality| plans.iter().find(|(q, _)| *q == quality).copied();
+    let chosen = match (picked, preset) {
+        (Some(quality), _) => offered(quality),
+        (None, Some(p)) if p.stereo() => offered(AudioQuality::Stereo),
+        // Lossless sound is only kept with the original video.
+        (None, Some(_)) if !compact => offered(AudioQuality::Surround).or_else(|| match original {
+            AudioPlan::Copy => offered(AudioQuality::Stereo),
+            AudioPlan::Encode { .. } => None,
+        }),
+        _ => None,
+    };
+    let (quality, plan) = chosen.unwrap_or(plans[0]);
+    let options = plans
+        .iter()
+        .map(|(id, plan)| match plan {
+            AudioPlan::Encode { channels, kbps, .. } if *id != AudioQuality::Original => {
+                let layout = if *channels == 2 {
+                    "Stereo"
+                } else {
+                    "5.1"
+                };
+                AudioQualityOption {
+                    id: *id,
+                    label: format!("{layout} · {kbps} kbps"),
+                    bitrate_kbps: Some(*kbps),
+                }
+            }
+            _ => AudioQualityOption {
+                id: *id,
+                label: "Original".into(),
+                bitrate_kbps: None,
+            },
+        })
+        .collect();
+    AudioChoices {
+        plan,
+        quality,
+        options,
+    }
+}
+
+/// Why `track` is converted, for the player to explain.
+fn audio_reason(track: &AudioTrack, plan: AudioPlan, caps: &ClientCaps) -> Option<String> {
+    let AudioPlan::Encode {
+        codec: to,
+        channels: sent,
+        ..
+    } = plan
+    else {
+        return None;
+    };
+    let codec = track.codec.as_deref().unwrap_or("unknown");
+    let to = match sent {
+        6 => format!("5.1 {}", upper(to)),
+        _ if track.channels.is_some_and(|c| c > 2) => format!("stereo {}", upper(to)),
+        _ => upper(to),
+    };
+    Some(match (track.channels, caps.max_audio_channels) {
+        (Some(channels), Some(max)) if channels > max && has(&caps.audio_codecs, codec) => {
+            format!("{channels}-channel audio is converted to {to}.")
+        }
+        _ => format!("{} audio is converted to {to}.", upper(codec)),
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
     pub mode: Mode,
     pub video: VideoPlan,
-    /// The audio stream, and whether it's converted to stereo AAC.
-    pub audio: Option<(i64, bool)>,
+    /// The audio stream, and what's done to it.
+    pub audio: Option<(i64, AudioPlan)>,
+    /// The audio quality in effect, one of `audio_qualities`.
+    pub audio_quality: AudioQuality,
+    /// The audio quality menu: the original, then what makes the track smaller.
+    pub audio_qualities: Vec<AudioQualityOption>,
     /// Why it isn't played directly, for the player to explain.
     pub reasons: Vec<String>,
     /// The preset in effect; none for the original, also when the one picked
@@ -781,7 +963,7 @@ pub fn decide_within(
     caps: &ClientCaps,
     speeds: &Speeds,
 ) -> Decision {
-    let decision = decide_once(version, choice, caps);
+    let decision = decide_once(version, choice, caps, None);
     let VideoPlan::Encode { preset, .. } = decision.video else {
         return decision;
     };
@@ -797,11 +979,7 @@ pub fn decide_within(
     let Some(lower) = lower else {
         return decision;
     };
-    let stepped = Choice {
-        quality: Some(lower.id.into()),
-        ..choice.clone()
-    };
-    let mut decision = decide_once(version, &stepped, caps);
+    let mut decision = decide_once(version, choice, caps, Some(lower));
     decision
         .reasons
         .push("This server can't convert it any better in real time.".into());
@@ -826,7 +1004,8 @@ pub fn menu(
             max_height: None,
             ..choice.clone()
         };
-        let VideoPlan::Encode { preset, .. } = decide_once(version, &picked, caps).video else {
+        let VideoPlan::Encode { preset, .. } = decide_once(version, &picked, caps, None).video
+        else {
             continue;
         };
         if let Some(speed) = speeds.speed(version, preset)
@@ -842,7 +1021,14 @@ pub fn menu(
     options
 }
 
-fn decide_once(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decision {
+/// `step` is a preset the server steps down to because it can't keep up. The
+/// connection isn't the limit then, so the audio is left as it was.
+fn decide_once(
+    version: &Version,
+    choice: &Choice,
+    caps: &ClientCaps,
+    step: Option<&'static Preset>,
+) -> Decision {
     let mut reasons = Vec::new();
     let codec = version.video_codec.as_deref().unwrap_or("unknown");
 
@@ -870,11 +1056,12 @@ fn decide_once(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decisio
         copy_video = false;
         tonemap = true;
     }
-    let chosen_preset = choice
+    let picked_preset = choice
         .preset()
         .ok()
         .flatten()
         .filter(|p| version.reduced_by(p));
+    let chosen_preset = step.or(picked_preset);
     if let Some(p) = chosen_preset {
         if version.exceeds(p) {
             reasons.push(format!("Converted down to {}.", p.name));
@@ -912,26 +1099,19 @@ fn decide_once(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decisio
         .or_else(|| version.audio.iter().find(|a| a.is_default))
         .or(version.audio.first());
     let first_audio = version.audio.first().map(|a| a.index);
-    let mut convert_audio = false;
-    if let Some(track) = chosen {
-        let codec = track.codec.as_deref().unwrap_or("unknown");
-        if !has(&caps.audio_codecs, codec) || !HLS_AUDIO.contains(&codec) {
-            reasons.push(format!("{} audio is converted to AAC.", upper(codec)));
-            convert_audio = true;
-        } else if let (Some(max), Some(channels)) = (caps.max_audio_channels, track.channels)
-            && channels > max
-        {
-            reasons.push(format!(
-                "{channels}-channel audio is converted to stereo AAC."
-            ));
-            convert_audio = true;
-        }
-    }
-
     // Container: only for playing directly.
     let container = version.container.as_deref().unwrap_or("unknown");
     let container_ok = has(&caps.containers, container);
     let other_audio = chosen.map(|a| a.index) != first_audio;
+    let audio = chosen.map(|track| {
+        let direct = copy_video && container_ok && !other_audio;
+        let audio = decide_audio(track, choice.audio_quality, picked_preset, caps, direct);
+        reasons.extend(audio_reason(track, audio.plan, caps));
+        (track.index, audio)
+    });
+    let convert_audio = audio
+        .as_ref()
+        .is_some_and(|(_, a)| a.plan != AudioPlan::Copy);
     let mut repackaged = Vec::new();
     if !container_ok {
         repackaged.push(format!(
@@ -974,7 +1154,11 @@ fn decide_once(version: &Version, choice: &Choice, caps: &ClientCaps) -> Decisio
     Decision {
         mode,
         video,
-        audio: chosen.map(|a| (a.index, convert_audio)),
+        audio: audio.as_ref().map(|(index, a)| (*index, a.plan)),
+        audio_quality: audio
+            .as_ref()
+            .map_or(AudioQuality::Original, |(_, a)| a.quality),
+        audio_qualities: audio.map(|(_, a)| a.options).unwrap_or_default(),
         reasons,
         quality: chosen_preset,
     }
@@ -1301,16 +1485,14 @@ impl HwAccel {
     }
 }
 
-/// The bitrate of audio converted to stereo AAC, in kbit/s.
-const AUDIO_KBPS: u32 = 192;
-
-/// Audio cut from the very start of a file when it's converted to AAC, in
-/// seconds. The encoder's first packet is timed 1024 samples before its input,
+/// Audio cut from the very start of a file when it's converted, in seconds.
+/// The encoder's first packet is timed before its input (1024 samples for AAC,
+/// 256 for E-AC-3 and AC-3),
 /// so a stream from 0 would start at a negative time, which Media3 refuses in an
 /// fMP4 fragment. This is 1024 samples at 7350 Hz, AAC's lowest rate. Only for
 /// piped runs, which keep the file's times, so a run that starts later loses
 /// nothing; the HLS muxer shifts its own times instead.
-const AAC_PRIMING_TRIM: &str = "0.140";
+const PRIMING_TRIM: &str = "0.140";
 
 /// What an HLS stream is made of, for the player to show beside the source.
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
@@ -1332,7 +1514,8 @@ pub struct StreamOutput {
     pub gpu_decode: bool,
     /// A picture subtitle drawn onto the video.
     pub burned_subtitle: bool,
-    /// The audio codec sent: the track's own when copied, otherwise `aac`.
+    /// The audio codec sent: the track's own when copied, otherwise `eac3`,
+    /// `ac3` or `aac`.
     pub audio_codec: Option<String>,
     pub audio_channels: Option<i64>,
     /// Set when the audio is converted.
@@ -1345,12 +1528,19 @@ pub struct StreamOutput {
 /// What `hls_args` makes of `version` under `decision`.
 pub fn stream_output(version: &Version, decision: &Decision, accel: &Accel) -> StreamOutput {
     let hw = &accel.encoder;
-    let audio = decision.audio.and_then(|(index, convert)| {
-        Some((version.audio.iter().find(|a| a.index == index)?, convert))
-    });
+    let audio = decision
+        .audio
+        .and_then(|(index, plan)| Some((version.audio.iter().find(|a| a.index == index)?, plan)));
     let (audio_codec, audio_channels, audio_bitrate_kbps) = match audio {
-        Some((_, true)) => (Some("aac".to_string()), Some(2), Some(AUDIO_KBPS)),
-        Some((track, false)) => (track.codec.clone(), track.channels, None),
+        Some((
+            _,
+            AudioPlan::Encode {
+                codec,
+                channels,
+                kbps,
+            },
+        )) => (Some(codec.to_string()), Some(channels), Some(kbps)),
+        Some((track, AudioPlan::Copy)) => (track.codec.clone(), track.channels, None),
         None => (None, None, None),
     };
     let mut output = StreamOutput {
@@ -1423,8 +1613,8 @@ pub fn hls_variant(version: &Version, decision: &Decision, init: &[u8]) -> crate
         VideoPlan::Copy => version.bitrate_kbps().unwrap_or(0),
     };
     let (audio, audio_kbps) = match decision.audio {
-        Some((_, true)) => (Some("mp4a.40.2"), AUDIO_KBPS),
-        Some((index, false)) => {
+        Some((_, AudioPlan::Encode { codec, kbps, .. })) => (crate::hls::audio_codec(codec), kbps),
+        Some((index, AudioPlan::Copy)) => {
             let codec = version
                 .audio
                 .iter()
@@ -1609,14 +1799,20 @@ pub fn hls_args(
         _ => {}
     }
 
-    if let Some((index, convert)) = decision.audio {
+    if let Some((index, plan)) = decision.audio {
         args.extend(["-map".into(), format!("0:{index}")]);
-        if convert {
+        if let AudioPlan::Encode {
+            codec,
+            channels,
+            kbps,
+        } = plan
+        {
             if piped {
-                args.extend(["-af".into(), format!("atrim=start={AAC_PRIMING_TRIM}")]);
+                args.extend(["-af".into(), format!("atrim=start={PRIMING_TRIM}")]);
             }
-            args.extend(["-c:a", "aac", "-ac", "2", "-b:a"].map(String::from));
-            args.push(format!("{AUDIO_KBPS}k"));
+            args.extend(["-c:a".into(), codec.into()]);
+            args.extend(["-ac".into(), channels.to_string()]);
+            args.extend(["-b:a".into(), format!("{kbps}k")]);
         } else {
             args.extend(["-c:a".into(), "copy".into()]);
         }
@@ -1820,6 +2016,158 @@ pub fn shift_vtt(vtt: &str, offset: f64) -> String {
 mod tests {
     use super::*;
 
+    const STEREO: AudioPlan = AudioPlan::Encode {
+        codec: "aac",
+        channels: 2,
+        kbps: 192,
+    };
+    const SURROUND: AudioPlan = AudioPlan::Encode {
+        codec: "eac3",
+        channels: 6,
+        kbps: 640,
+    };
+
+    /// An Android TV box with a receiver.
+    fn receiver() -> ClientCaps {
+        let list = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
+        ClientCaps {
+            containers: list(&["mp4", "mkv"]),
+            video_codecs: list(&["h264", "hevc"]),
+            audio_codecs: list(&["aac", "flac", "ac3", "eac3", "dts", "truehd"]),
+            ..ClientCaps::default()
+        }
+    }
+
+    fn surround_file(codec: &str) -> Version {
+        let mut file = sized(1920, 1080, 30.0);
+        file.container = Some("mkv".into());
+        file.audio[0].codec = Some(codec.into());
+        file.audio[0].channels = Some(8);
+        file
+    }
+
+    fn audio_ids(d: &Decision) -> Vec<AudioQuality> {
+        d.audio_qualities.iter().map(|o| o.id).collect()
+    }
+
+    #[test]
+    fn lossless_surround_plays_directly() {
+        use AudioQuality::{Original, Stereo, Surround};
+        for codec in ["dts", "truehd"] {
+            let d = decide(&surround_file(codec), &Choice::default(), &receiver());
+            assert_eq!(
+                (d.mode, d.audio),
+                (Mode::Direct, Some((1, AudioPlan::Copy)))
+            );
+            assert_eq!(d.reasons, Vec::<String>::new());
+            assert_eq!(audio_ids(&d), [Original, Surround, Stereo]);
+        }
+        // HLS can't carry it.
+        let mut caps = receiver();
+        caps.containers.clear();
+        let d = decide(&surround_file("dts"), &Choice::default(), &caps);
+        assert_eq!((d.mode, d.audio), (Mode::Remux, Some((1, SURROUND))));
+        assert_eq!(d.reasons[0], "DTS audio is converted to 5.1 E-AC-3.");
+        // Already as good as 5.1 gets, so that isn't offered twice.
+        assert_eq!(
+            (d.audio_quality, audio_ids(&d)),
+            (Original, vec![Original, Stereo])
+        );
+    }
+
+    #[test]
+    fn surround_is_converted_to_what_the_client_takes() {
+        let mut caps = receiver();
+        caps.containers.clear();
+        let audio = |caps: &ClientCaps| {
+            decide(&surround_file("truehd"), &Choice::default(), caps)
+                .audio
+                .unwrap()
+                .1
+        };
+        caps.max_audio_channels = Some(6);
+        assert_eq!(audio(&caps), SURROUND);
+        caps.max_audio_channels = Some(2);
+        assert_eq!(audio(&caps), STEREO);
+        caps.max_audio_channels = None;
+        caps.audio_codecs = vec!["aac".into(), "ac3".into()];
+        assert!(matches!(
+            audio(&caps),
+            AudioPlan::Encode {
+                codec: "ac3",
+                channels: 6,
+                ..
+            }
+        ));
+        caps.audio_codecs = vec!["aac".into()];
+        assert_eq!(audio(&caps), STEREO);
+        // A stereo track isn't made into surround.
+        let mut file = surround_file("dts");
+        file.audio[0].channels = Some(2);
+        let d = decide(
+            &file,
+            &Choice::default(),
+            &ClientCaps {
+                containers: Vec::new(),
+                ..receiver()
+            },
+        );
+        assert_eq!(d.audio, Some((1, STEREO)));
+    }
+
+    #[test]
+    fn a_smaller_audio_quality_can_be_picked() {
+        let pick = |file: &Version, quality| {
+            let choice = Choice {
+                audio_quality: Some(quality),
+                ..Choice::default()
+            };
+            decide(file, &choice, &receiver())
+        };
+        let d = pick(&surround_file("truehd"), AudioQuality::Surround);
+        assert_eq!((d.mode, d.audio), (Mode::Remux, Some((1, SURROUND))));
+        assert_eq!(d.audio_quality, AudioQuality::Surround);
+        let d = pick(&surround_file("truehd"), AudioQuality::Stereo);
+        assert_eq!((d.mode, d.audio), (Mode::Remux, Some((1, STEREO))));
+        // AC-3 has nothing to gain from being converted to 5.1.
+        let d = pick(&surround_file("ac3"), AudioQuality::Surround);
+        assert_eq!(
+            (d.mode, d.audio_quality),
+            (Mode::Direct, AudioQuality::Original)
+        );
+        assert_eq!(
+            audio_ids(&d),
+            [AudioQuality::Original, AudioQuality::Stereo]
+        );
+    }
+
+    #[test]
+    fn audio_follows_the_video_quality() {
+        let at = |codec: &str, quality: &str, audio_quality| {
+            let choice = Choice {
+                quality: Some(quality.into()),
+                audio_quality,
+                ..Choice::default()
+            };
+            decide(&surround_file(codec), &choice, &receiver())
+        };
+        assert_eq!(at("flac", "1080p", None).audio, Some((1, SURROUND)));
+        assert_eq!(at("ac3", "1080p", None).audio, Some((1, AudioPlan::Copy)));
+        for (preset, rate) in [("720p", 160), ("480p", 128)] {
+            let d = at("ac3", preset, None);
+            assert_eq!(d.audio_quality, AudioQuality::Stereo);
+            assert!(matches!(
+                d.audio,
+                Some((1, AudioPlan::Encode { codec: "aac", channels: 2, kbps })) if kbps == rate
+            ));
+        }
+        // Unless it's picked.
+        let d = at("ac3", "720p", Some(AudioQuality::Original));
+        assert_eq!(d.audio, Some((1, AudioPlan::Copy)));
+        let d = at("dts", "720p", Some(AudioQuality::Original));
+        assert_eq!(d.audio, Some((1, SURROUND)));
+    }
+
     fn chrome() -> ClientCaps {
         ClientCaps {
             containers: vec!["mp4".into(), "webm".into()],
@@ -1879,11 +2227,11 @@ mod tests {
         );
         assert_eq!(d.mode, Mode::Remux);
         assert_eq!(d.video, VideoPlan::Copy);
-        assert_eq!(d.audio, Some((1, true)));
+        assert_eq!(d.audio, Some((1, STEREO)));
         assert!(d.reasons.iter().any(|r| r.contains("OPUS audio")));
         // AC-3 it can play, so that's copied as it is.
         let d = decide(&version("mkv", "hevc", &["ac3"]), &Choice::default(), &caps);
-        assert_eq!(d.audio, Some((1, false)));
+        assert_eq!(d.audio, Some((1, AudioPlan::Copy)));
     }
 
     #[test]
@@ -1901,7 +2249,7 @@ mod tests {
         caps.max_audio_channels = Some(2);
         let d = decide(&file, &Choice::default(), &caps);
         assert_eq!(d.mode, Mode::Remux);
-        assert_eq!(d.audio, Some((1, true)));
+        assert_eq!(d.audio, Some((1, STEREO)));
         assert_eq!(d.reasons, ["6-channel audio is converted to stereo AAC."]);
     }
 
@@ -1945,7 +2293,7 @@ mod tests {
         );
         assert_eq!(
             (d.mode, d.video, d.audio),
-            (Mode::Direct, VideoPlan::Copy, Some((1, false)))
+            (Mode::Direct, VideoPlan::Copy, Some((1, AudioPlan::Copy)))
         );
         assert!(d.reasons.is_empty());
     }
@@ -1963,7 +2311,7 @@ mod tests {
             &Choice::default(),
             &chrome(),
         );
-        assert_eq!((d.mode, d.audio), (Mode::Remux, Some((1, true))));
+        assert_eq!((d.mode, d.audio), (Mode::Remux, Some((1, STEREO))));
         assert_eq!(d.reasons, ["E-AC-3 audio is converted to AAC."]);
         // A second audio track can't be picked in a plain <video>.
         let choice = Choice {
@@ -1971,7 +2319,7 @@ mod tests {
             ..Default::default()
         };
         let d = decide(&version("mp4", "h264", &["aac", "aac"]), &choice, &chrome());
-        assert_eq!((d.mode, d.audio), (Mode::Remux, Some((2, false))));
+        assert_eq!((d.mode, d.audio), (Mode::Remux, Some((2, AudioPlan::Copy))));
     }
 
     #[test]

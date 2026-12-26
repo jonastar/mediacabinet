@@ -22,7 +22,7 @@ function plan(mode: PlayPlan['mode'], output: Output | null, hdr: string | null 
   return {
     mode,
     output,
-    version: { container: 'mkv', hdr_format: hdr },
+    version: { container: 'mkv', hdr_format: hdr, audio: [] as unknown },
   } as PlayPlan
 }
 
@@ -35,6 +35,28 @@ const caps: ClientCaps = {
 
 test('direct play gives up the container first', () => {
   assert.deepEqual(nextFailure(plan('direct', null), caps), { kind: 'containers', value: 'mkv' })
+})
+
+test('direct play gives up DTS and TrueHD before the container', () => {
+  const direct = (codec: string) => {
+    const p = plan('direct', null)
+    return { ...p, audio_stream: 1, version: { ...p.version, audio: [{ index: 1, codec }] } }
+  }
+  for (const codec of ['dts', 'truehd']) {
+    assert.deepEqual(nextFailure(direct(codec) as PlayPlan, caps), {
+      kind: 'audio_codecs',
+      value: codec,
+    })
+  }
+  assert.equal(nextFailure(direct('ac3') as PlayPlan, caps)?.kind, 'containers')
+})
+
+test('converted surround is given up before the video', () => {
+  const surround = { ...copied, audio_codec: 'eac3', audio_bitrate_kbps: 640 }
+  assert.deepEqual(nextFailure(plan('remux', surround), caps), {
+    kind: 'audio_codecs',
+    value: 'eac3',
+  })
 })
 
 test('steps down one thing at a time, to what the server encodes itself', () => {

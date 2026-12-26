@@ -2,7 +2,7 @@
 
 Nov 30, 2026 · Jonas
 
-Named quality presets in place of a bare `max_height`; a benchmark that measures which of them the server keeps up with; HDR handled by the cheapest path that still looks right; and audio that follows the video preset. Status: presets, `hdr_formats` as "plays correctly" (per-device checks still to do), the benchmark, and hardware found by trying it, with GPU tone mapping and decoding, are built (`crates/core/src/playback.rs`, `crates/core/src/benchmark.rs`, `crates/server/src/transcode.rs`); the rest is design.
+Named quality presets in place of a bare `max_height`; a benchmark that measures which of them the server keeps up with; HDR handled by the cheapest path that still looks right; and audio that follows the video preset. Status: presets, `hdr_formats` as "plays correctly" (per-device checks still to do), the benchmark, hardware found by trying it, with GPU tone mapping and decoding, and audio but for the downmix, are built (`crates/core/src/playback.rs`, `crates/core/src/benchmark.rs`, `crates/server/src/transcode.rs`); the rest is design.
 
 ## Why
 
@@ -40,9 +40,9 @@ The same clip with jellyfin-ffmpeg 8.1, the build the image and release archives
 | Id | Output | Video cap | Audio |
 | --- | --- | --- | --- |
 | `original` | The file, sent directly or repackaged | — | Copied when the client plays it |
-| `2160p` | 2160p | 20 Mbps | Copied, or stereo at 192 kbps |
-| `1080p_high` | 1080p | 12 Mbps | Copied, or stereo at 192 kbps |
-| `1080p` | 1080p | 8 Mbps | Copied, or stereo at 192 kbps |
+| `2160p` | 2160p | 20 Mbps | Copied, 5.1 at 640 kbps, or stereo at 192 kbps |
+| `1080p_high` | 1080p | 12 Mbps | Copied, 5.1 at 640 kbps, or stereo at 192 kbps |
+| `1080p` | 1080p | 8 Mbps | Copied, 5.1 at 640 kbps, or stereo at 192 kbps |
 | `720p` | 720p | 4 Mbps | Stereo, 160 kbps |
 | `480p` | 480p | 1.5 Mbps | Stereo, 128 kbps |
 
@@ -98,16 +98,24 @@ Measured end to end on the test server with this: 4K HDR to 4K at 4.8× real tim
 
 ## Audio
 
-Kept simple for now. Converting audio costs almost no CPU, so it isn't benchmarked and has no presets of its own:
+Converting audio costs almost no CPU, so it isn't benchmarked. `decide_audio` in `playback.rs` picks, in this order:
 
-- **Copy** when the client plays the codec, HLS can carry it (AAC, AC-3, E-AC-3, FLAC, Opus) and it fits the preset: lossless audio is only kept at `original`.
-- **Stereo AAC** otherwise, at the preset's rate (as today, but the rate follows the preset).
-- **Downmixing** uses the RFC 7845 matrix, which keeps the front channels dominant, instead of ffmpeg's default `-ac 2`, which makes dialogue quiet. Jellyfin offers the same.
-- **Stereo** option per device: sets `max_audio_channels` to 2, for headphones.
+- **As it is**, when the client plays the codec and the file is played directly, or HLS can carry it (AAC, MP3, AC-3, E-AC-3, FLAC, Opus). DTS and TrueHD only arrive untouched when played directly.
+- **5.1 at 640 kbps** for a track with more than two channels, on a client that plays E-AC-3 or else AC-3, and takes six channels. 7.1 becomes 5.1, and Atmos is lost.
+- **Stereo AAC** otherwise, at 192 kbps or the preset's rate.
+
+A video preset picked by the viewer changes the audio too: lossless and DTS tracks are converted, and at 720p and below everything with more than two channels becomes stereo. When the server steps down by itself because it can't keep up, the audio is left alone, as the connection isn't the problem.
+
+**Audio quality** (`audio_quality` in the choice, `audio_qualities` in the plan) is the viewer's own pick, in the audio menu: Original, 5.1 or Stereo, listing only what makes the track smaller. It wins over the video preset, and turns direct play into repackaging. The **Stereo** setting per device sets `max_audio_channels` to 2.
+
+If converted 5.1 doesn't play, the player gives up E-AC-3, then AC-3, and gets stereo AAC (`docs/clients.md`).
 
 ### Later
 
-Surround over a stream is its own project: which codecs each client and receiver accept, passthrough, TrueHD and DTS (HLS can't carry them, so Atmos is lost over a stream), and 7.1. Until then a client that can't take the original surround track gets stereo. Also later: converting to 5.1 (E-AC-3, AC-3 or AAC), Night mode (dynamic range compression), and loudness levelling measured by a task, as Plex does.
+- **Downmixing** to stereo uses ffmpeg's `-ac 2`. The RFC 7845 matrix was the plan, but it doesn't make dialogue clearer: measured with test tones, the centre is as far below the front channels (3 dB) as with ffmpeg's, 3 dB lower against the surrounds, and it adds the LFE. A mix of our own that raises the centre, with a limiter (loud 5.1 can peak 6 dB over full scale), should be judged by ear.
+- **Direct play can need more than the connection has:** a lossless track alone is often several Mbps. For now the viewer picks a lower audio or video quality. Automatic quality (item 6 below) should lower the audio before it converts the video, as that costs almost nothing. The scan doesn't store audio bitrates, which this needs.
+- **DTS and TrueHD copied into fMP4** on Android, so they survive when the video is converted. MP4 can hold both, but they aren't standard in HLS; try whether Media3 plays them, with a receiver.
+- 5.1 AAC for clients without E-AC-3 or AC-3, 7.1, Night mode (dynamic range compression), and loudness levelling measured by a task, as Plex does.
 
 ## Output codec (later)
 
@@ -125,7 +133,7 @@ Not started; noted so the design is in one place. Everything converted is H.264 
 2. `hdr_formats` as "plays correctly", and the per-client check of the HDR samples.
 3. Benchmark task, stored results, disabled presets, Manage → Transcoding. Neither Plex nor Jellyfin measures this, and a stall is what users get without it.
 4. Hardware found by trying it; libplacebo tone mapping and Vulkan decode, with self-tests and a per-stream fallback.
-5. Audio: the RFC 7845 downmix, rate by preset, the Stereo option.
+5. Audio: 5.1 conversion, audio quality, rate by preset and the Stereo option (built); a better stereo downmix.
 6. Automatic quality by the client's bandwidth.
 7. 10-bit HEVC output for clients that tone map but can't decode the source.
 8. HEVC output to save bandwidth, then AV1 where the encoder makes it in hardware (Output codec, above).

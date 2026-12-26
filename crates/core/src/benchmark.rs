@@ -14,7 +14,10 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::Command;
 use utoipa::ToSchema;
 
-use crate::playback::{self, Accel, Decision, Mode, PRESETS, Preset, Speeds, Version, VideoPlan};
+use crate::playback::{
+    self, Accel, AudioPlan, AudioQuality, Decision, Mode, PRESETS, Preset, Speeds, Version,
+    VideoPlan,
+};
 use crate::tasks::{Ended, Finished, Handle};
 
 /// Seconds of video converted per measurement.
@@ -309,7 +312,16 @@ async fn measure_with(
             tonemap: version.hdr_format.is_some(),
             burn_subtitle: None,
         },
-        audio: version.audio.first().map(|a| (a.index, true)),
+        audio: version.audio.first().map(|a| {
+            let stereo = AudioPlan::Encode {
+                codec: "aac",
+                channels: 2,
+                kbps: preset.audio_kbps,
+            };
+            (a.index, stereo)
+        }),
+        audio_quality: AudioQuality::Stereo,
+        audio_qualities: Vec::new(),
         reasons: Vec::new(),
         quality: Some(preset),
     };

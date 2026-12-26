@@ -1259,6 +1259,8 @@ mod tests {
             mode: Mode::Remux,
             video: VideoPlan::Copy,
             audio: None,
+            audio_quality: cabinet_core::playback::AudioQuality::Original,
+            audio_qualities: Vec::new(),
             reasons: Vec::new(),
             quality: None,
         };

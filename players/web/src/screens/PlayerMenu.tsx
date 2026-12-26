@@ -91,8 +91,8 @@ function groups(
           })),
         },
       ]
-    case 'audio':
-      return [
+    case 'audio': {
+      const tracks: Group[] = [
         {
           title: 'Audio',
           entries: version.audio.map((track, i) => ({
@@ -106,6 +106,21 @@ function groups(
           })),
         },
       ]
+      // A server older than this menu sends none.
+      const qualities = plan.audio_qualities ?? []
+      if (qualities.length < 2) {
+        return tracks
+      }
+      return tracks.concat({
+        title: 'Audio quality',
+        entries: qualities.map((q) => ({
+          key: `quality-${q.id}`,
+          label: q.label,
+          selected: q.id === plan.audio_quality,
+          pick: () => onChoose({ ...choice, audio_quality: q.id }),
+        })),
+      })
+    }
     case 'subtitles':
       return [
         {
@@ -155,6 +170,7 @@ function groups(
                 file_id: option.file_id,
                 quality: choice.quality,
                 max_height: choice.max_height,
+                audio_quality: choice.audio_quality,
               }),
           })),
         },

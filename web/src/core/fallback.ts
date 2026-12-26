@@ -16,6 +16,9 @@ export interface Failure {
   value: string
 }
 
+/** Sound only a file played directly carries: HLS has no room for it. */
+const DIRECT_ONLY_AUDIO = ['dts', 'truehd']
+
 /** Too basic to rule out for every file because one of them failed. */
 const BASELINE = ['h264', 'aac']
 
@@ -32,19 +35,27 @@ export function hdrFormats(caps: ClientCaps): string[] {
 /**
  * What to rule out next, after `plan` failed, or null if there's nothing left
  * to try. The least costly goes first: a file that can be repackaged shouldn't
- * be converted, and the audio can change without touching the video.
+ * be converted, and the audio can change without touching the video. A file
+ * played directly with DTS or TrueHD gives that up before its container, which
+ * most files share and is seldom at fault.
  */
 export function nextFailure(plan: PlayPlan, caps: ClientCaps): Failure | null {
   if (plan.mode === 'direct') {
+    const track = plan.version.audio.filter((a) => a.index === plan.audio_stream)[0]
+    const codec = track?.codec
+    if (codec && DIRECT_ONLY_AUDIO.some((c) => same(c, codec))) {
+      return { kind: 'audio_codecs', value: codec }
+    }
     return plan.version.container ? { kind: 'containers', value: plan.version.container } : null
   }
   const output = plan.output
   if (!output) {
     return null
   }
-  const audioCopied = output.audio_codec && !output.audio_bitrate_kbps
-  if (audioCopied) {
-    return { kind: 'audio_codecs', value: output.audio_codec as string }
+  // Copied, or converted to surround: only AAC the server made is sure to play.
+  const audio = output.audio_codec
+  if (audio && (!output.audio_bitrate_kbps || !same(audio, 'aac'))) {
+    return { kind: 'audio_codecs', value: audio }
   }
   if (output.video_encoder) {
     return null

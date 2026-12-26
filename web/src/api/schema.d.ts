@@ -2819,6 +2819,23 @@ export interface components {
          * @enum {string}
          */
         Audience: "everyone" | "admins" | "subject";
+        /**
+         * @description How much of an audio track to send.
+         * @enum {string}
+         */
+        AudioQuality: "original" | "surround" | "stereo";
+        /** @description A choice for the audio quality menu. */
+        AudioQualityOption: {
+            /**
+             * Format: int32
+             * @description None for the original.
+             */
+            bitrate_kbps?: number | null;
+            /** @description To send back as `audio_quality`. */
+            id: components["schemas"]["AudioQuality"];
+            /** @description `Original`, `5.1 · 640 kbps`. */
+            label: string;
+        };
         AudioTrack: {
             /** Format: int64 */
             channels?: number | null;
@@ -2930,6 +2947,7 @@ export interface components {
         };
         /** @description The parts of a request that shape the decision. */
         Choice: {
+            audio_quality?: components["schemas"]["AudioQuality"] | null;
             /**
              * Format: int64
              * @description An audio stream index; defaults to the file's default audio.
@@ -2959,8 +2977,8 @@ export interface components {
         };
         /**
          * @description What the client says it can play. Codec names are ffprobe's (`h264`, `hevc`,
-         *     `av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`); containers are
-         *     `mp4`, `webm`, `mkv`.
+         *     `av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`, `dts`, `truehd`);
+         *     containers are `mp4`, `webm`, `mkv`.
          */
         ClientCaps: {
             audio_codecs?: string[];
@@ -2979,7 +2997,8 @@ export interface components {
             hdr_formats?: string[];
             /**
              * Format: int64
-             * @description Audio with more channels than this is converted to stereo. No limit if unset.
+             * @description Audio with more channels than this is converted, to stereo when it's
+             *     under 6. No limit if unset.
              */
             max_audio_channels?: number | null;
             /**
@@ -4506,6 +4525,13 @@ export interface components {
             year?: number | null;
         };
         PlayPlan: {
+            /**
+             * @description The audio quality menu for the track playing: the original, then what
+             *     makes it smaller.
+             */
+            audio_qualities: components["schemas"]["AudioQualityOption"][];
+            /** @description The audio quality in effect. */
+            audio_quality: components["schemas"]["AudioQuality"];
             /** Format: int64 */
             audio_stream?: number | null;
             context: components["schemas"]["PlayContext"];
@@ -5339,7 +5365,10 @@ export interface components {
             audio_bitrate_kbps?: number | null;
             /** Format: int64 */
             audio_channels?: number | null;
-            /** @description The audio codec sent: the track's own when copied, otherwise `aac`. */
+            /**
+             * @description The audio codec sent: the track's own when copied, otherwise `eac3`,
+             *     `ac3` or `aac`.
+             */
             audio_codec?: string | null;
             /** @description A picture subtitle drawn onto the video. */
             burned_subtitle: boolean;

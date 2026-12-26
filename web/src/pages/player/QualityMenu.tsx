@@ -132,7 +132,13 @@ export function QualityMenu({
               label={versionLabel(option)}
               detail={option.file_name}
               // Tracks differ between files; start from the new file's defaults.
-              onSelect={() => onChange({ file_id: option.file_id, quality: plan.quality })}
+              onSelect={() =>
+                onChange({
+                  file_id: option.file_id,
+                  quality: plan.quality,
+                  audio_quality: choice.audio_quality,
+                })
+              }
             />
           ))}
         </div>

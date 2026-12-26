@@ -91,6 +91,11 @@ pub struct PlayPlan {
     /// The quality menu for this file: the original, then the presets that
     /// make it smaller.
     qualities: Vec<playback::QualityOption>,
+    /// The audio quality in effect.
+    audio_quality: playback::AudioQuality,
+    /// The audio quality menu for the track playing: the original, then what
+    /// makes it smaller.
+    audio_qualities: Vec<playback::AudioQualityOption>,
     /// What the HLS stream carries; none when playing directly.
     output: Option<playback::StreamOutput>,
     /// The video encoder in use when transcoding: `software`, `vaapi`, `nvenc` or `qsv`.
@@ -241,6 +246,8 @@ async fn start_plan(
     Ok(PlayPlan {
         quality: c.decision.quality.map_or("original", |p| p.id).into(),
         qualities: c.qualities,
+        audio_quality: c.decision.audio_quality,
+        audio_qualities: c.decision.audio_qualities,
         mode: c.decision.mode,
         output,
         reasons: c.decision.reasons,

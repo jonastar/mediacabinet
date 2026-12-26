@@ -10,6 +10,11 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Fixed: DTS and TrueHD play as they are on devices that support them, instead of always being converted to stereo.
+- Surround sound that has to be converted stays 5.1 where the player takes Dolby Digital or Dolby Digital+, instead of becoming stereo.
+- The audio menu has an audio quality: the original, 5.1 or stereo, for a slow connection.
+- Picking 720p or 480p also makes the sound stereo, and lossless sound is only kept at Original.
+- API: `audio_quality` when asking to play, and `audio_quality` and `audio_qualities` on the play response.
 - Fixed: seeking back stops the Up next countdown, and seeking while the quality changes goes where you asked.
 - Fixed: on a slow connection, pages that refresh by themselves keep updating, and they catch up after the server was unreachable.
 - Fixed: the transcoding benchmark no longer fails on videos that convert in under half a second.

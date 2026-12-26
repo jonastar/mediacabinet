@@ -4,7 +4,10 @@ import { RememberForShow } from './RememberForShow'
 import { audioDetail, audioName } from '../../core/trackLabels'
 import styles from './Player.module.css'
 
-/** The audio tracks, a single one shown picked like any other. */
+/**
+ * The audio tracks, a single one shown picked like any other, and how much of
+ * the track playing to send, when it can be made smaller.
+ */
 export function AudioMenu({
   plan,
   choice,
@@ -28,6 +31,20 @@ export function AudioMenu({
           />
         ))}
       </div>
+      {plan.audio_qualities.length > 1 && (
+        <div className={styles.menuCol} role="group" aria-label="Audio quality">
+          <div className={styles.menuLabel}>Audio quality</div>
+          {plan.audio_qualities.map((option) => (
+            <Option
+              key={option.id}
+              selected={option.id === plan.audio_quality}
+              label={option.label}
+              detail={option.id === 'original' ? null : 'Converted by the server'}
+              onSelect={() => onChange({ ...choice, audio_quality: option.id })}
+            />
+          ))}
+        </div>
+      )}
       <div className={styles.menuFooter}>
         <RememberForShow />
       </div>

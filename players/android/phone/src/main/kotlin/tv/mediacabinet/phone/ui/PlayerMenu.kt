@@ -87,7 +87,7 @@ private fun groups(
                 },
             ),
         )
-        PlayerMenu.Audio -> listOf(
+        PlayerMenu.Audio -> listOfNotNull(
             Group(
                 "Audio",
                 version.audio.mapIndexed { i, track ->
@@ -99,6 +99,12 @@ private fun groups(
                     ) { onChoose(choice.copy(audioStream = track.index)) }
                 },
             ),
+            Group(
+                "Audio quality",
+                plan.audioQualities.map { q ->
+                    Entry("quality-${q.id}", q.label, null, q.id == plan.audioQuality) { onChoose(choice.copy(audioQuality = q.id)) }
+                },
+            ).takeIf { plan.audioQualities.size > 1 },
         )
         PlayerMenu.Subtitles -> listOf(
             Group(
@@ -138,7 +144,14 @@ private fun groups(
                         versions.map { option ->
                             Entry("${option.fileId}", versionLabel(option), null, option.fileId == version.fileId) {
                                 // Tracks differ between files; start from the new file's defaults.
-                                onChoose(Choice(fileId = option.fileId, quality = choice.quality, maxHeight = choice.maxHeight))
+                                onChoose(
+                                    Choice(
+                                        audioQuality = choice.audioQuality,
+                                        fileId = option.fileId,
+                                        maxHeight = choice.maxHeight,
+                                        quality = choice.quality,
+                                    ),
+                                )
                             }
                         },
                     ),

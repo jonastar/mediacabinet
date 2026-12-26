@@ -25,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import tv.mediacabinet.core.api.AudioQuality
 import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.ClientCaps
 import tv.mediacabinet.core.api.ItemWatch
@@ -242,6 +243,7 @@ class PlaybackSessionTest {
 
         /** A direct-played file. */
         fun direct(start: Double) = PlayPlan(
+            audioQuality = AudioQuality.Original,
             context = PlayContext(itemId = ITEM, kind = "movie", libraryId = 1, title = "The Quiet Meridian"),
             encoder = "software",
             mode = Mode.Direct,

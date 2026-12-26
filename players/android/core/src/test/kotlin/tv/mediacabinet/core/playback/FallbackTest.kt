@@ -1,5 +1,7 @@
 package tv.mediacabinet.core.playback
 
+import tv.mediacabinet.core.api.AudioQuality
+import tv.mediacabinet.core.api.AudioTrack
 import tv.mediacabinet.core.api.ClientCaps
 import tv.mediacabinet.core.api.ItemWatch
 import tv.mediacabinet.core.api.Mode
@@ -34,6 +36,7 @@ class FallbackTest {
     )
 
     private fun plan(mode: Mode, output: StreamOutput?, hdr: String? = null) = PlayPlan(
+        audioQuality = AudioQuality.Original,
         context = PlayContext(itemId = 1, kind = "movie", libraryId = 1, title = "Film"),
         encoder = "software",
         mode = mode,
@@ -60,6 +63,25 @@ class FallbackTest {
     @Test
     fun `direct play gives up the container first`() {
         assertEquals(Failure(Kind.Containers, "mkv"), nextFailure(plan(Mode.Direct, null), caps))
+    }
+
+    @Test
+    fun `direct play gives up DTS and TrueHD before the container`() {
+        fun direct(codec: String): PlayPlan {
+            val plan = plan(Mode.Direct, null)
+            val track = AudioTrack(index = 1, codec = codec, isDefault = true)
+            return plan.copy(audioStream = 1, version = plan.version.copy(audio = listOf(track)))
+        }
+        for (codec in listOf("dts", "truehd")) {
+            assertEquals(Failure(Kind.AudioCodecs, codec), nextFailure(direct(codec), caps))
+        }
+        assertEquals(Kind.Containers, nextFailure(direct("ac3"), caps)?.kind)
+    }
+
+    @Test
+    fun `converted surround is given up before the video`() {
+        val surround = copied.copy(audioCodec = "eac3", audioBitrateKbps = 640)
+        assertEquals(Failure(Kind.AudioCodecs, "eac3"), nextFailure(plan(Mode.Remux, surround), caps))
     }
 
     @Test

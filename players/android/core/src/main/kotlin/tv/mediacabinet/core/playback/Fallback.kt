@@ -35,6 +35,8 @@ data class Failure(val kind: Kind, val value: String) {
 
 /** Every HDR format the server knows. */
 val HDR_FORMATS = listOf("hdr10", "hlg", "dolby_vision")
+/** Sound only a file played directly carries: HLS has no room for it. */
+private val DIRECT_ONLY_AUDIO = listOf("dts", "truehd")
 private val BASELINE = listOf("h264", "aac")
 
 /** The HDR formats these capabilities cover; `hdr` alone means all of them. */
@@ -47,16 +49,22 @@ fun ClientCaps.coveredHdr(): List<String> = when {
 /**
  * What to rule out next, after `plan` failed, or null if there's nothing left to
  * try. The least costly goes first: a file that can be repackaged shouldn't be
- * converted, and the audio can change without touching the video.
+ * converted, and the audio can change without touching the video. A file played
+ * directly with DTS or TrueHD gives that up before its container, which most
+ * files share and is seldom at fault.
  */
 fun nextFailure(plan: PlayPlan, caps: ClientCaps): Failure? {
     if (plan.mode == Mode.Direct) {
+        val codec = plan.version.audio.firstOrNull { it.index == plan.audioStream }?.codec
+        if (codec != null && DIRECT_ONLY_AUDIO.any { it.equals(codec, ignoreCase = true) }) {
+            return Failure(Failure.Kind.AudioCodecs, codec)
+        }
         return plan.version.container?.let { Failure(Failure.Kind.Containers, it) }
     }
     val output = plan.output ?: return null
     val audioCodec = output.audioCodec
-    if (audioCodec != null && output.audioBitrateKbps == null) {
-        // Copied as it is, so it's the device's to decode.
+    if (audioCodec != null && (output.audioBitrateKbps == null || !audioCodec.equals("aac", ignoreCase = true))) {
+        // Copied, or converted to surround: only AAC the server made is sure to play.
         return Failure(Failure.Kind.AudioCodecs, audioCodec)
     }
     if (output.videoEncoder != null) {

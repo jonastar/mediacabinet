@@ -208,7 +208,7 @@ Devices sometimes claim to play things they can't, and a dead-end error is the u
 3. Repeat until the plan is H.264 and AAC in HLS, the safest thing the server can send. Only then show an error.
 4. Remember what failed on this device, so the next file skips the failed attempt. The player's stats say what happened.
 
-The play API already takes capabilities on each call, so this needs no server change. The steps are in `web/src/core/fallback.ts`, and the web player uses them, cheapest first: the container, then the audio, then HDR, then the video codec. Two details matter for other players:
+The play API already takes capabilities on each call, so this needs no server change. The steps are in `web/src/core/fallback.ts`, and the web player uses them, cheapest first: the container (or the audio first, when DTS or TrueHD is played directly), then the audio, copied or converted to 5.1, then HDR, then the video codec. Two details matter for other players:
 
 - **Only a step that worked is remembered.** A broken file fails every step, so it teaches nothing about the device. Neither does a failure partway through a file. H.264 and AAC can be ruled out for one file, which forces 10-bit H.264 through the encoder, but are never remembered.
 - **"No frames" means data is there and nothing plays:** not paused, at least 2 seconds buffered and nothing played for 8 seconds. A slow network or a blocked autoplay isn't a failure.
@@ -216,7 +216,7 @@ The play API already takes capabilities on each call, so this needs no server ch
 Capabilities a client reports:
 
 - `hdr_formats` lists formats (`hdr10`, `hlg`, `dolby_vision`), and others are tone-mapped. It wins over `hdr`, the older yes or no the web still sends.
-- `max_audio_channels` converts audio with more channels to stereo AAC. Without a limit, surround is copied if `audio_codecs` lists its codec.
+- `max_audio_channels` converts audio with more channels, to stereo AAC when it's under 6. Audio that has to be converted becomes 5.1 E-AC-3 or AC-3 if `audio_codecs` lists either. Without a limit, surround is copied if `audio_codecs` lists its codec.
 - Remuxing honours `audio_codecs`, so a client just leaves out what it can't play in HLS, as AVPlayer may with Opus and FLAC.
 - Still to do: check Dolby Vision files on real devices, particularly profiles without an HDR10 base layer. The scan records `dolby_vision` without a profile, so a client that lists it claims all of them.
 

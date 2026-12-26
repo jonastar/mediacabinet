@@ -174,6 +174,28 @@ value class Audience(val value: String) {
     }
 }
 
+/** How much of an audio track to send. */
+@Serializable
+@JvmInline
+value class AudioQuality(val value: String) {
+    companion object {
+        val Original = AudioQuality("original")
+        val Surround = AudioQuality("surround")
+        val Stereo = AudioQuality("stereo")
+    }
+}
+
+/** A choice for the audio quality menu. */
+@Serializable
+data class AudioQualityOption(
+    /** None for the original. */
+    @SerialName("bitrate_kbps") val bitrateKbps: Int? = null,
+    /** To send back as `audio_quality`. */
+    val id: AudioQuality,
+    /** `Original`, `5.1 · 640 kbps`. */
+    val label: String,
+)
+
 @Serializable
 data class AudioTrack(
     val channels: Long? = null,
@@ -282,6 +304,11 @@ data class CheckTemplate(
 /** The parts of a request that shape the decision. */
 @Serializable
 data class Choice(
+    /**
+     * One of `PlayPlan.audio_qualities`; none for what suits the video's
+     * quality. One the track doesn't have counts as `original`.
+     */
+    @SerialName("audio_quality") val audioQuality: AudioQuality? = null,
     /** An audio stream index; defaults to the file's default audio. */
     @SerialName("audio_stream") val audioStream: Long? = null,
     /** Which file; defaults to the best present one. */
@@ -304,8 +331,8 @@ data class Cleared(
 
 /**
  * What the client says it can play. Codec names are ffprobe's (`h264`, `hevc`,
- * `av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`); containers are
- * `mp4`, `webm`, `mkv`.
+ * `av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`, `dts`, `truehd`);
+ * containers are `mp4`, `webm`, `mkv`.
  */
 @Serializable
 data class ClientCaps(
@@ -323,7 +350,10 @@ data class ClientCaps(
      * one badly shouldn't list it. Other HDR video is tone-mapped.
      */
     @SerialName("hdr_formats") val hdrFormats: List<String>? = null,
-    /** Audio with more channels than this is converted to stereo. No limit if unset. */
+    /**
+     * Audio with more channels than this is converted, to stereo when it's
+     * under 6. No limit if unset.
+     */
     @SerialName("max_audio_channels") val maxAudioChannels: Long? = null,
     /**
      * Video codecs whose open-GOP keyframes this player can start playing
@@ -2104,6 +2134,13 @@ data class PlayContext(
 
 @Serializable
 data class PlayPlan(
+    /**
+     * The audio quality menu for the track playing: the original, then what
+     * makes it smaller.
+     */
+    @SerialName("audio_qualities") val audioQualities: List<AudioQualityOption> = emptyList(),
+    /** The audio quality in effect. */
+    @SerialName("audio_quality") val audioQuality: AudioQuality,
     @SerialName("audio_stream") val audioStream: Long? = null,
     val context: PlayContext,
     /** The video encoder in use when transcoding: `software`, `vaapi`, `nvenc` or `qsv`. */
@@ -2151,6 +2188,11 @@ data class PlayPlan(
 
 @Serializable
 data class PlayRequest(
+    /**
+     * One of `PlayPlan.audio_qualities`; none for what suits the video's
+     * quality. One the track doesn't have counts as `original`.
+     */
+    @SerialName("audio_quality") val audioQuality: AudioQuality? = null,
     /** An audio stream index; defaults to the file's default audio. */
     @SerialName("audio_stream") val audioStream: Long? = null,
     /** Which file; defaults to the best present one. */
@@ -2959,7 +3001,10 @@ data class StreamOutput(
     /** Set when the audio is converted. */
     @SerialName("audio_bitrate_kbps") val audioBitrateKbps: Int? = null,
     @SerialName("audio_channels") val audioChannels: Long? = null,
-    /** The audio codec sent: the track's own when copied, otherwise `aac`. */
+    /**
+     * The audio codec sent: the track's own when copied, otherwise `eac3`,
+     * `ac3` or `aac`.
+     */
     @SerialName("audio_codec") val audioCodec: String? = null,
     /** A picture subtitle drawn onto the video. */
     @SerialName("burned_subtitle") val burnedSubtitle: Boolean = false,

@@ -146,6 +146,7 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) : PlaybackApi {
         send("PUT", "/api/sessions/$sessionId/plan", playRequest(choice, caps, startSeconds))
 
     private fun playRequest(choice: Choice, caps: ClientCaps, startSeconds: Double?) = PlayRequest(
+        audioQuality = choice.audioQuality,
         audioStream = choice.audioStream,
         fileId = choice.fileId,
         maxHeight = choice.maxHeight,

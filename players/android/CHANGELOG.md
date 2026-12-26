@@ -8,6 +8,9 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.5.0 (unreleased)
 
+- Fixed: DTS and TrueHD reach a TV or receiver that supports them, instead of always being converted to stereo.
+- Surround sound that has to be converted stays 5.1 where the player takes Dolby Digital or Dolby Digital+, instead of becoming stereo.
+- The audio menu has an audio quality: the original, 5.1 or stereo, for a slow connection.
 - Fixed: seeking while the quality changes goes where you asked, and leaving before a video starts no longer leaves its stream open on the server.
 - Fixed: signing in works when the server's address redirects to HTTPS, and a video still loading when you leave the app waits until you're back.
 - Fixed: after Change server, the old sign-in is never sent to the new server.

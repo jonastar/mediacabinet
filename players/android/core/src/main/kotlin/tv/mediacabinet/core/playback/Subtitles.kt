@@ -62,7 +62,8 @@ fun needsNewStream(plan: PlayPlan, from: Choice, to: Choice): Boolean {
         to.fileId == from.fileId &&
             to.audioStream == from.audioStream &&
             to.maxHeight == from.maxHeight &&
-            to.quality == from.quality
+            to.quality == from.quality &&
+            to.audioQuality == from.audioQuality
     val track = plan.version.subtitles.firstOrNull { it.id == to.subtitle }
     val burning = plan.subtitles.any { it.url == null }
     return !sameStream || !(track?.text ?: true) || burning

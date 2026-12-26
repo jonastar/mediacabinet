@@ -7733,6 +7733,42 @@
           "subject"
         ]
       },
+      "AudioQuality": {
+        "type": "string",
+        "description": "How much of an audio track to send.",
+        "enum": [
+          "original",
+          "surround",
+          "stereo"
+        ]
+      },
+      "AudioQualityOption": {
+        "type": "object",
+        "description": "A choice for the audio quality menu.",
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "bitrate_kbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "None for the original.",
+            "minimum": 0
+          },
+          "id": {
+            "$ref": "#/components/schemas/AudioQuality",
+            "description": "To send back as `audio_quality`."
+          },
+          "label": {
+            "type": "string",
+            "description": "`Original`, `5.1 · 640 kbps`."
+          }
+        }
+      },
       "AudioTrack": {
         "type": "object",
         "required": [
@@ -8066,6 +8102,17 @@
         "type": "object",
         "description": "The parts of a request that shape the decision.",
         "properties": {
+          "audio_quality": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AudioQuality",
+                "description": "One of `PlayPlan.audio_qualities`; none for what suits the video's\nquality. One the track doesn't have counts as `original`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "audio_stream": {
             "type": [
               "integer",
@@ -8121,7 +8168,7 @@
       },
       "ClientCaps": {
         "type": "object",
-        "description": "What the client says it can play. Codec names are ffprobe's (`h264`, `hevc`,\n`av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`); containers are\n`mp4`, `webm`, `mkv`.",
+        "description": "What the client says it can play. Codec names are ffprobe's (`h264`, `hevc`,\n`av1`, `vp9`, `aac`, `mp3`, `opus`, `flac`, `ac3`, `eac3`, `dts`, `truehd`);\ncontainers are `mp4`, `webm`, `mkv`.",
         "properties": {
           "audio_codecs": {
             "type": "array",
@@ -8152,7 +8199,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Audio with more channels than this is converted to stereo. No limit if unset."
+            "description": "Audio with more channels than this is converted, to stereo when it's\nunder 6. No limit if unset."
           },
           "open_gop": {
             "type": "array",
@@ -12873,11 +12920,24 @@
           "subtitles",
           "quality",
           "qualities",
+          "audio_quality",
+          "audio_qualities",
           "encoder",
           "watch",
           "context"
         ],
         "properties": {
+          "audio_qualities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AudioQualityOption"
+            },
+            "description": "The audio quality menu for the track playing: the original, then what\nmakes it smaller."
+          },
+          "audio_quality": {
+            "$ref": "#/components/schemas/AudioQuality",
+            "description": "The audio quality in effect."
+          },
           "audio_stream": {
             "type": [
               "integer",
@@ -15290,7 +15350,7 @@
               "string",
               "null"
             ],
-            "description": "The audio codec sent: the track's own when copied, otherwise `aac`."
+            "description": "The audio codec sent: the track's own when copied, otherwise `eac3`,\n`ac3` or `aac`."
           },
           "burned_subtitle": {
             "type": "boolean",

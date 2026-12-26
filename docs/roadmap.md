@@ -177,8 +177,10 @@ Design: `docs/transcoding.md`.
 - [ ] Decode and scale SDR video on the GPU too
 - [x] Tone mapping and decoding on the GPU with libplacebo (Vulkan), with self-tests; `tonemapx` on the CPU where ffmpeg has it
 - [ ] The image: `mesa-vulkan-drivers` (and VA drivers) for tone mapping on Intel and AMD GPUs
-- [ ] Audio: RFC 7845 stereo downmix, rate by preset, a Stereo option (surround conversion later)
-- [ ] Automatic quality by the client's measured bandwidth
+- [x] Audio: DTS and TrueHD played directly, conversion to 5.1 (E-AC-3 or AC-3), an audio quality choice, rate by preset, a Stereo option
+- [ ] A stereo downmix with clearer dialogue
+- [ ] Automatic quality by the client's measured bandwidth, lowering the audio before the video, also for direct play
+- [ ] Try DTS and TrueHD copied into fMP4 on Android, with a receiver
 - [ ] 10-bit HEVC output with HDR tags for clients that tone map but can't decode the source
 - [ ] HEVC output to save bandwidth, picked from the client's codecs; presets with a bitrate factor per codec, speeds measured per codec
 - [ ] AV1 output where the encoder makes it in hardware, for tight bandwidth

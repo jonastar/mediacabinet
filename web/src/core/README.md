@@ -17,7 +17,7 @@ Plain TypeScript shared by the web UI and the TV app in `players/web`. So far it
 - `fallback.ts`: what to rule out when playback fails
 - `stream.ts`: attaching a plan's stream to a `<video>`
 - `watchdog.ts`: telling whether a stream really started
-- `session.ts`: playing one item from start to finish. The TV app uses it; `pages/PlayerPage.tsx` still does the same work itself, and should move onto it.
+- `session.ts`: playing one item from start to finish, for the web UI's player page and the TV app. `PlaybackSession.kt` is its Android port.
 
 The rest is still in `api/` and `lib/`. The plan is in `docs/clients.md`. Tests sit beside the code and run with `pnpm test`.
 

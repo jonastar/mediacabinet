@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, mock, test } from 'node:test'
-import { PlaybackSession, type SessionApi } from './session.ts'
+import { PlaybackSession, type SessionApi, type SessionOptions } from './session.ts'
 
 type Plan = NonNullable<PlaybackSession['plan']>
 
 const calls: { name: string; at?: number; args: unknown[] }[] = []
 let failing = false
+let nextPlan: (at: number) => Plan
 
 /** A direct-played file, so nothing but the video element is needed. */
 function plan(start: number, session = 's1'): Plan {
@@ -16,7 +17,8 @@ function plan(start: number, session = 's1'): Plan {
     offset_seconds: 0,
     start_seconds: start,
     full_length: false,
-    version: { file_id: 7, duration_seconds: 1200 },
+    version: { file_id: 7, duration_seconds: 1200, subtitles: [] },
+    subtitles: [],
     context: { item_id: 5 },
   } as unknown as Plan
 }
@@ -24,7 +26,7 @@ function plan(start: number, session = 's1'): Plan {
 function answer(name: string, at: number | undefined, args: unknown[]) {
   calls.push({ name, at, args })
   // Without a start, the server continues where the viewer left off.
-  return failing ? Promise.reject(new Error('offline')) : Promise.resolve(plan(at ?? 300))
+  return failing ? Promise.reject(new Error('offline')) : Promise.resolve(nextPlan(at ?? 300))
 }
 
 const api: SessionApi = {
@@ -65,11 +67,16 @@ const last = (name: string) => calls.findLast((c) => c.name === name)
 
 beforeEach(() => {
   mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
-  Object.assign(globalThis, { window: globalThis })
+  Object.assign(globalThis, { window: globalThis, document: { hidden: false } })
   calls.length = 0
   failing = false
+  nextPlan = (at) => plan(at)
   video = new Video()
-  session = new PlaybackSession({
+  session = new PlaybackSession(options())
+})
+
+function options(): SessionOptions {
+  return {
     video: video as unknown as HTMLVideoElement,
     itemId: 5,
     api,
@@ -77,8 +84,8 @@ beforeEach(() => {
     loadHls: () => Promise.reject(new Error('not used')),
     remember: () => undefined,
     onChange: () => undefined,
-  })
-})
+  }
+}
 
 afterEach(() => {
   session.destroy()
@@ -129,4 +136,114 @@ test('leaving saves the position, and leaves ending the session to that report',
   session.destroy()
   assert.deepEqual(last('progress')?.args, ['s1', 450, 1200, 'stopped'])
   assert.equal(last('stop'), undefined)
+})
+
+/** Plays a stream that grows, converted from 300 s on, 60 s so far. */
+async function growing() {
+  nextPlan = (at) => ({ ...plan(at), mode: 'transcode', offset_seconds: at }) as Plan
+  session.start()
+  await settled()
+  video.readyState = 4
+  video.seekable = { length: 1, end: () => 60 } as never
+  video.currentTime = 20
+  calls.length = 0
+}
+
+test('seeking within what is converted moves the video', async () => {
+  await growing()
+  session.seekTo(350)
+  assert.equal(video.currentTime, 50)
+  mock.timers.tick(1000)
+  assert.equal(last('replan'), undefined)
+})
+
+test('seeks past what is converted add up, and ask once they stop', async () => {
+  await growing()
+  session.seekBy(100)
+  mock.timers.tick(300)
+  session.seekBy(100)
+  assert.equal(session.position(), 520)
+  mock.timers.tick(300)
+  assert.equal(last('replan'), undefined)
+  mock.timers.tick(300)
+  await settled()
+  assert.deepEqual(
+    calls.filter((c) => c.name === 'replan').map((c) => c.at),
+    [520],
+  )
+  assert.equal(session.loading, false)
+})
+
+test('seeking back before the new stream is asked for stays with this one', async () => {
+  await growing()
+  session.seekTo(900)
+  assert.equal(session.loading, true)
+  session.seekTo(310)
+  assert.equal(session.loading, false)
+  mock.timers.tick(1000)
+  assert.equal(last('replan'), undefined)
+  assert.equal(session.position(), 310)
+})
+
+test('seeking back while the new stream is on its way ends up there', async () => {
+  await growing()
+  session.seekTo(900)
+  mock.timers.tick(600)
+  // The server is already replacing the stream playing here.
+  session.seekTo(310)
+  await settled()
+  mock.timers.tick(600)
+  await settled()
+  assert.equal(last('replan')?.at, 310)
+  assert.equal(session.loading, false)
+})
+
+test('another quality goes where a seek was going', async () => {
+  await growing()
+  session.seekTo(900)
+  session.choose({ ...session.choice, quality: '480p' })
+  await settled()
+  mock.timers.tick(1000)
+  await settled()
+  assert.deepEqual(
+    calls.filter((c) => c.name === 'replan').map((c) => c.at),
+    [900],
+  )
+})
+
+test('a stream that keeps breaking is given up on, and can be tried again', async () => {
+  session.start()
+  await settled()
+  video.readyState = 4
+  video.currentTime = 450
+  Object.assign(video, { error: { code: 2 } })
+  for (let i = 0; i < 3; i++) {
+    session.videoFailed()
+    await settled()
+    video.currentTime = 450
+  }
+  assert.deepEqual(
+    calls.filter((c) => c.name === 'replan').map((c) => c.at),
+    [450, 450],
+  )
+  assert.equal(session.broke, true)
+  session.retry({} as never)
+  assert.equal(session.error, null)
+  await settled()
+  assert.equal(last('replan')?.at, 450)
+})
+
+test('a plan that arrives after leaving is ended', async () => {
+  session.start()
+  session.destroy()
+  await settled()
+  assert.deepEqual(last('stop')?.args, ['s1'])
+})
+
+test('starts with the version asked for', async () => {
+  const other = new PlaybackSession({ ...options(), choice: { file_id: 9 } })
+  other.start()
+  await settled()
+  assert.deepEqual(last('play')?.args[1], { file_id: 9 })
+  other.destroy()
 })

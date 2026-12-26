@@ -84,7 +84,7 @@ The current UI can't simply be reused: it's built around a sidebar and the point
 - **Reference for other TV apps.** This app is what Android TV and tvOS follow for layout and focus (see `docs/design-language.md`).
 
 - **Focus:** a small spatial navigation module of our own, following the rules in `docs/design-language.md`. Use a library if that turns out harder than it looks.
-- **Player:** the playback session is in `src/core/session.ts`, and each UI has its own controls. The TV app uses it; `PlayerPage.tsx` shares the parts below it (`stream.ts`, `watchdog.ts`, `fallback.ts`, `caps.ts`) and still has to move onto it. `hls.light` works for direct, remuxed and seeking so far, since the server sends one rendition and the player draws subtitles itself.
+- **Player:** the playback session is in `src/core/session.ts`, and each UI has its own controls. The TV app and the web UI's `PlayerPage.tsx` both use it. `hls.light` works for direct, remuxed and seeking so far, since the server sends one rendition and the player draws subtitles itself.
 - **Remote:** Back is key code 461 on webOS and 10009 on Tizen. Tizen media keys have to be registered through `tizen.tvinputdevice`. The platform adapter maps these to common actions.
 - **Trying it:** `pnpm dev` in `players/web`, and a desktop browser's arrow keys stand in for a remote.
 - **Memory:** TVs have little to spare, so rails render only what's near the screen, images are requested at display size, and hls.js gets a buffer limit.

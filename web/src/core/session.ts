@@ -43,14 +43,11 @@ function sessionGone(err: unknown): boolean {
  * the same item, else a new session. A session the server no longer has (it
  * restarted, or the session went quiet) is replaced by a new one.
  */
-export function requestPlan<Choice>(
-  api: {
-    play: (itemId: number, choice: Choice, caps: ClientCaps, at?: number) => Promise<PlayPlan>
-    replan: (sessionId: string, choice: Choice, caps: ClientCaps, at?: number) => Promise<PlayPlan>
-  },
+function requestPlan(
+  api: SessionApi,
   itemId: number,
   current: PlayPlan | null,
-  choice: Choice,
+  choice: PlayChoice,
   caps: ClientCaps,
   startSeconds?: number,
 ): Promise<PlayPlan> {
@@ -67,15 +64,19 @@ export function requestPlan<Choice>(
 
 export interface SessionOptions extends Pick<
   StreamOptions,
-  'loadHls' | 'hlsConfig' | 'fileUrl' | 'playlistUrl'
+  'loadHls' | 'hlsConfig' | 'onPlayer' | 'fileUrl' | 'playlistUrl'
 > {
   video: HTMLVideoElement
   itemId: number
   api: SessionApi
   /** What to ask for first. */
   caps: ClientCaps
+  /** What to play first, such as one version; the server picks the rest. */
+  choice?: PlayChoice
   /** Called with what turned out not to play, once something else did. */
   remember: (failures: Failure[]) => void
+  /** Called when a stream is asked for, and when its plan is in place. */
+  onStep?: (step: 'asked' | 'planned') => void
   /** Called whenever there's something new to show. */
   onChange: () => void
 }
@@ -83,8 +84,8 @@ export interface SessionOptions extends Pick<
 const REPORT_EVERY_MS = 15000
 /** Waits for more presses, so seeking doesn't start a stream per press. */
 const SEEK_SETTLE_MS = 600
-export const NETWORK_RETRIES = 2
-export const RETRIES_FORGIVEN_AFTER_MS = 5 * 60 * 1000
+const NETWORK_RETRIES = 2
+const RETRIES_FORGIVEN_AFTER_MS = 5 * 60 * 1000
 
 /**
  * Playing one item: asks the server how, attaches the stream, recovers from
@@ -100,8 +101,12 @@ export class PlaybackSession {
   choice: PlayChoice = {}
   /** Why playback stopped, such as `no picture after 8 seconds`; the app says that it stopped. */
   error: string | null = null
+  /** The error came from playing, not from asking the server. */
+  broke = false
   /** A request is out, or a seek is waiting to become one. */
   loading = true
+  /** A request is out: the server replaces the stream playing now. */
+  private requesting = false
 
   private readonly options: SessionOptions
   private caps: ClientCaps
@@ -122,6 +127,7 @@ export class PlaybackSession {
   constructor(options: SessionOptions) {
     this.options = options
     this.caps = options.caps
+    this.choice = options.choice ?? {}
   }
 
   /** Starts playing, at `at` or from where the viewer left off. */
@@ -186,15 +192,15 @@ export class PlaybackSession {
     const end = this.duration() || target
     const to = Math.min(Math.max(target, 0), end)
     const inStream = to - plan.offset_seconds
-    if (plan.mode === 'direct' || plan.full_length) {
-      // The whole file is there to seek in.
-      video.currentTime = to
+    const wholeFile = plan.mode === 'direct' || plan.full_length
+    const converted = inStream >= 0 && inStream <= this.convertedUntil()
+    if (!this.requesting && (wholeFile || converted)) {
+      video.currentTime = wholeFile ? to : inStream
       this.cancelPendingSeek()
-    } else if (inStream >= 0 && inStream <= this.convertedUntil()) {
-      video.currentTime = inStream
-      this.cancelPendingSeek()
+      this.loading = false
     } else {
-      // Past what's converted: a new stream starts there, once the presses stop.
+      // Past what's converted, or in a stream about to be replaced, which would
+      // start where it was asked to: a new one starts there, once the presses stop.
       this.seekTarget = to
       this.loading = true
       window.clearTimeout(this.seekTimer)
@@ -220,6 +226,7 @@ export class PlaybackSession {
     this.unproven = []
     this.retries = 0
     this.lastRetryAt = 0
+    this.error = null
     this.load(this.resumeAt())
   }
 
@@ -263,6 +270,10 @@ export class PlaybackSession {
   private load(at?: number) {
     const { api, itemId, onChange } = this.options
     const request = ++this.request
+    // This one goes where the seek was going.
+    window.clearTimeout(this.seekTimer)
+    this.requesting = true
+    this.options.onStep?.('asked')
     this.loading = true
     onChange()
     requestPlan(api, itemId, this.plan, this.choice, this.caps, at).then(
@@ -279,9 +290,11 @@ export class PlaybackSession {
       },
       (err: Error) => {
         if (request === this.request) {
+          this.requesting = false
           this.loading = false
           this.seekTarget = null
           this.error = err.message
+          this.broke = false
           onChange()
         }
       },
@@ -289,12 +302,14 @@ export class PlaybackSession {
   }
 
   private attach(plan: PlayPlan) {
-    const { video, loadHls, hlsConfig, fileUrl, playlistUrl, onChange } = this.options
+    const { video, loadHls, hlsConfig, onPlayer, fileUrl, playlistUrl, onChange } = this.options
+    this.options.onStep?.('planned')
     this.unwatch()
     this.detach()
     if (this.plan && this.plan.session_id !== plan.session_id) {
       this.stopServerSide(this.plan)
     }
+    this.requesting = false
     this.plan = plan
     this.choice = { ...this.choice, file_id: plan.version.file_id, audio_stream: plan.audio_stream }
     this.lastPosition = plan.start_seconds
@@ -304,6 +319,7 @@ export class PlaybackSession {
     this.detach = attachStream(video, plan, {
       loadHls,
       hlsConfig,
+      onPlayer,
       fileUrl,
       playlistUrl,
       onFatal: (message, cause) => this.onFatal(message, cause),
@@ -360,6 +376,7 @@ export class PlaybackSession {
 
   private giveUp(message: string) {
     this.error = message
+    this.broke = true
     this.options.onChange()
   }
 

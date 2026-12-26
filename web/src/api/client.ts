@@ -163,14 +163,7 @@ export type MissingFiles = Schemas['MissingFiles']
 export type MissingFile = Schemas['MissingFile']
 export type Attention = Schemas['Attention']
 
-export interface PlayChoice {
-  file_id?: number
-  audio_stream?: number
-  subtitle?: string | null
-  /** `original` or a preset's id, from `PlayPlan.qualities`. */
-  quality?: string | null
-  max_height?: number | null
-}
+export type PlayChoice = components['schemas']['Choice']
 
 export interface WebhookInput {
   name?: string

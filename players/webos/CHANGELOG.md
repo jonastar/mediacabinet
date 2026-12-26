@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- Fixed: seeking while the quality changes goes where you asked.
 - Fixed: a film that runs for hours no longer stops when its access runs out.
 - Change server signs this TV out, so it leaves Account → Devices.
 - Fixed: leaving a video always saves where you were.

@@ -1,20 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import {
-  api,
-  type ClientCaps,
-  type PlayChoice,
-  type PlayerState,
-  type PlayPlan,
-} from '../api/client'
+import { api, type PlayChoice, type PlayPlan } from '../api/client'
 import { useApi } from '../api/useApi'
 import { ReportDialog } from '../components/ReportProblem'
-import { playbackCaps } from '../core/caps'
+import { playbackCaps, rememberFailures } from '../core/caps'
 import { chapterAt, chapterName, nextChapter, previousChapter } from '../core/chapters'
 import { sheetUrls } from '../core/trickplay'
 import { clock } from '../core/labels'
-import { NETWORK_RETRIES, requestPlan, RETRIES_FORGIVEN_AFTER_MS } from '../core/session'
-import { needsNewStream } from '../core/tracks'
+import { PlaybackSession, type SessionApi } from '../core/session'
 import { episodeLabel } from '../lib/format'
 import { itemPath, navigate, useQueryParam } from '../lib/router'
 import { EpisodeDrawer } from './player/EpisodeDrawer'
@@ -28,16 +21,20 @@ import { SubtitlesMenu } from './player/SubtitlesMenu'
 import { ShortcutsMenu } from './player/ShortcutsMenu'
 import { StatsPanel } from './player/StatsPanel'
 import { audioLabel, qualityLabel, subtitlesLabel } from '../core/trackLabels'
-import { useFallback } from './player/useFallback'
-import { preloadHls, useSource } from './player/useSource'
+import { loadHls, preloadHls } from './player/hls'
 import { bufferedEnd, useServerStats, useStats } from './player/useStats'
 import { useSubtitleDelay } from './player/useSubtitleDelay'
 import { useVolume } from './player/useVolume'
 import styles from './player/Player.module.css'
 import { ScrubPreview } from './player/ScrubPreview'
 
-/** How often progress is saved, and the server told the player is still open. */
-const REPORT_EVERY_MS = 10_000
+const sessionApi: SessionApi = {
+  play: api.play,
+  replan: api.replan,
+  stop: api.stopPlay,
+  progress: api.progress,
+}
+
 const UP_NEXT_SECONDS = 10
 const STATS_KEY = 'mc:player-stats'
 
@@ -79,9 +76,9 @@ export function PlayerPage({ id }: { id: number }) {
   const controlsRef = useRef<HTMLDivElement>(null)
   const versions = useApi(`versions:${id}`, () => api.versions(id))
 
-  const [plan, setPlan] = useState<PlayPlan | null>(null)
-  const [choice, setChoice] = useState<PlayChoice>({})
-  const [error, setError] = useState<string | null>(null)
+  const [session, setSession] = useState<PlaybackSession | null>(null)
+  /** The session changes in place; this draws it again when it says so. */
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
   /** The video's own time; add the plan's offset for the file's. */
   const [time, setTime] = useState(0)
   /** How far the stream can be seeked without restarting, in the video's time. */
@@ -89,7 +86,6 @@ export function PlayerPage({ id }: { id: number }) {
   /** How far a direct-played file is buffered, in its time. */
   const [buffered, setBuffered] = useState(0)
   const [videoDuration, setVideoDuration] = useState(0)
-  const [restartingAt, setRestartingAt] = useState<number | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
   // Where the pointer is over the timeline, in seconds.
   const [hover, setHover] = useState<number | null>(null)
@@ -106,145 +102,50 @@ export function PlayerPage({ id }: { id: number }) {
   const [statsOpen, setStatsOpen] = useState(statsWereOpen)
   const [meter] = useState(() => new Meter())
 
-  // Latest values for callbacks that outlive a render (unmount, timers).
-  const planRef = useRef<PlayPlan | null>(null)
-  const choiceRef = useRef<PlayChoice>({})
-  const positionRef = useRef(0)
-  /** What the page asked for first, to ask again if that fails. */
-  const firstRef = useRef<{ choice: PlayChoice; at?: number }>({ choice: {} })
-  const requestRef = useRef(0)
-  const retriesRef = useRef(0)
-  const lastRetryRef = useRef(0)
-  const capsRef = useRef(playbackCaps())
-  /** A seek waiting to restart the stream, and where it goes. */
-  const restartTimer = useRef<number | undefined>(undefined)
-  const restartTarget = useRef<number | null>(null)
-
-  const load = useCallback(
-    (next: PlayChoice, at?: number) => {
-      const request = ++requestRef.current
-      meter.begin()
-      return requestPlan(api, id, planRef.current, next, capsRef.current, at).then(
-        (p) => {
-          if (request !== requestRef.current) {
-            // Overtaken by a later request. A new plan of the same session is
-            // the server's to replace; a new session is ours to end.
-            if (p.session_id !== planRef.current?.session_id) {
-              api.stopPlay(p.session_id).catch(() => undefined)
-            }
-            return
-          }
-          meter.mark('planned')
-          const old = planRef.current
-          if (old && old.session_id !== p.session_id) {
-            api.stopPlay(old.session_id).catch(() => undefined)
-          }
-          const settled = {
-            ...next,
-            file_id: p.version.file_id,
-            audio_stream: p.audio_stream ?? undefined,
-          }
-          planRef.current = p
-          choiceRef.current = settled
-          restartTarget.current = null
-          positionRef.current = p.start_seconds
-          setPlan(p)
-          setChoice(settled)
-          setTime(0)
-          setReady(0)
-          setBuffered(0)
-          setRestartingAt(null)
-          setError(null)
-          setCountdown(null)
-        },
-        (e: Error) => {
-          if (request === requestRef.current) {
-            setRestartingAt(null)
-            setError(e.message)
-          }
-        },
-      )
-    },
-    [id, meter],
-  )
-
   useEffect(preloadHls, [])
 
+  // One session per item. Leaving it saves the position and ends it, however
+  // that happens, also when moving on to another item (`id`).
   useEffect(() => {
-    const choice = { file_id: fileParam ? Number(fileParam) : undefined }
-    const at = fromStart ? 0 : undefined
-    firstRef.current = { choice, at }
-    load(choice, at)
-  }, [load, fileParam, fromStart])
-
-  const report = useCallback((position = positionRef.current, state?: PlayerState) => {
-    const p = planRef.current
-    if (p) {
-      const now = state ?? (videoRef.current?.paused === false ? 'playing' : 'paused')
-      api.progress(p.session_id, position, p.version.duration_seconds, now).catch(() => undefined)
+    const video = videoRef.current
+    if (!video) {
+      return
     }
-  }, [])
-
-  // Save the position and end the session when leaving, however that happens,
-  // and when moving on to another item (`id`).
-  useEffect(() => {
-    // `stopped` ends the session; ending it separately could win and lose the position.
-    const leave = () => report(undefined, 'stopped')
+    const playback = new PlaybackSession({
+      video,
+      itemId: id,
+      api: sessionApi,
+      caps: playbackCaps(),
+      choice: { file_id: fileParam ? Number(fileParam) : undefined },
+      remember: rememberFailures,
+      loadHls,
+      onPlayer: (player, Hls) => meter.attach(player, Hls.Events),
+      onStep: (step) => {
+        if (step === 'asked') {
+          meter.begin()
+          return
+        }
+        meter.mark('planned')
+        setTime(0)
+        setReady(0)
+        setBuffered(0)
+        setCountdown(null)
+      },
+      onChange: redraw,
+    })
+    setSession(playback)
+    playback.start(fromStart ? 0 : undefined)
+    const leave = () => playback.report('stopped')
     window.addEventListener('pagehide', leave)
     return () => {
       window.removeEventListener('pagehide', leave)
-      leave()
+      playback.destroy()
     }
-  }, [report, id])
+  }, [id, fileParam, fromStart, meter])
 
-  // Paused too, so what's playing now on Activity keeps showing it.
-  useEffect(() => {
-    const timer = window.setInterval(() => report(), REPORT_EVERY_MS)
-    return () => window.clearInterval(timer)
-  }, [report])
-
-  const restart = useCallback(() => {
-    setRestartingAt(positionRef.current)
-    load(choiceRef.current, positionRef.current)
-  }, [load])
-  const currentCaps = useCallback(() => capsRef.current, [])
-  const restartWith = useCallback(
-    (caps: ClientCaps) => {
-      capsRef.current = caps
-      restart()
-    },
-    [restart],
-  )
-  const giveUp = useCallback((message: string) => {
-    setError(`Playback stopped: ${message}`)
-  }, [])
-  const fallback = useFallback(videoRef, plan, currentCaps, restartWith, giveUp)
-  const { decodeFailed } = fallback
-
-  const onFatal = useCallback(
-    (message: string, cause: 'network' | 'decode') => {
-      if (cause === 'decode') {
-        decodeFailed(message)
-        return
-      }
-      // A stream that ended on the server (idle too long) restarts where it was.
-      // Retries are forgiven by a quiet spell, not by starting to play: a stream
-      // that breaks at the same spot each time would otherwise restart forever.
-      const now = Date.now()
-      if (now - lastRetryRef.current > RETRIES_FORGIVEN_AFTER_MS) {
-        retriesRef.current = 0
-      }
-      if (retriesRef.current < NETWORK_RETRIES) {
-        retriesRef.current += 1
-        lastRetryRef.current = now
-        restart()
-      } else {
-        giveUp(message)
-      }
-    },
-    [decodeFailed, restart, giveUp],
-  )
-  useSource(videoRef, plan, onFatal, meter)
+  const plan = session?.plan ?? null
+  const choice = session?.choice ?? {}
+  const error = session?.error ?? null
   const server = useServerStats(videoRef, plan, statsOpen || menu === 'quality')
   const snapshot = useStats(videoRef, plan, meter, statsOpen, server)
 
@@ -262,7 +163,7 @@ export function PlayerPage({ id }: { id: number }) {
 
   const offset = plan?.offset_seconds ?? 0
   const duration = plan?.version.duration_seconds ?? offset + videoDuration
-  const position = scrub ?? restartingAt ?? offset + time
+  const position = scrub ?? session?.position() ?? 0
   const chapters = plan?.version.chapters ?? []
   const chapter = chapterAt(chapters, position)
   const trickplay = plan?.version.trickplay ?? null
@@ -372,43 +273,15 @@ export function PlayerPage({ id }: { id: number }) {
 
   const volume = useVolume(videoRef, wake)
 
-  useEffect(() => () => window.clearTimeout(restartTimer.current), [])
-
   /** The current position in the file, including seeks not shown yet. */
-  const now = () =>
-    restartTarget.current ?? (plan?.offset_seconds ?? 0) + (videoRef.current?.currentTime ?? 0)
+  const now = () => session?.position() ?? 0
 
-  const seek = (target: number) => {
-    const video = videoRef.current
-    if (!video || !plan) {
-      return
-    }
-    const t = Math.min(Math.max(target, 0), Math.max(duration - 1, 0))
-    const local = t - plan.offset_seconds
-    if (plan.mode === 'direct' || plan.full_length || (local >= 0 && local <= ready)) {
-      window.clearTimeout(restartTimer.current)
-      restartTarget.current = null
-      setRestartingAt(null)
-      video.currentTime = Math.max(local, 0)
-      return
-    }
-    // Not converted yet (or before this stream's start): start again from
-    // there, once the seeking settles.
-    setRestartingAt(t)
-    restartTarget.current = t
-    window.clearTimeout(restartTimer.current)
-    restartTimer.current = window.setTimeout(() => load(choiceRef.current, t), 400)
-  }
+  /** Not quite to the end, so there's something left to play. */
+  const seek = (target: number) => session?.seekTo(Math.min(target, Math.max(duration - 1, 0)))
 
   const toggle = () => {
-    const video = videoRef.current
-    if (!video) {
-      return
-    }
-    if (video.paused) {
-      video.play().catch(() => undefined)
-    } else {
-      video.pause()
+    if (session?.plan) {
+      session.togglePause()
     }
   }
 
@@ -429,17 +302,10 @@ export function PlayerPage({ id }: { id: number }) {
     }
   }
 
-  const change = (nextChoice: PlayChoice) => {
-    if (!plan) {
-      return
+  const change = (next: PlayChoice) => {
+    if (plan) {
+      session?.choose(next)
     }
-    if (!needsNewStream(plan, choice, nextChoice)) {
-      choiceRef.current = nextChoice
-      setChoice(nextChoice)
-      return
-    }
-    setRestartingAt(position)
-    load(nextChoice, position)
   }
 
   const commitScrub = () => {
@@ -549,7 +415,6 @@ export function PlayerPage({ id }: { id: number }) {
             return
           }
           setTime(v.currentTime)
-          positionRef.current = offset + v.currentTime
           if (v.seekable.length > 0) {
             setReady(v.seekable.end(v.seekable.length - 1))
           }
@@ -562,10 +427,15 @@ export function PlayerPage({ id }: { id: number }) {
           meter.mark('metadata')
           e.currentTarget.playbackRate = speed
         }}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true)
+          // Watching on after the end, such as by seeking back.
+          setCountdown(null)
+        }}
+        onSeeking={() => setCountdown(null)}
         onPause={() => {
           setPlaying(false)
-          report()
+          session?.report()
         }}
         onWaiting={(e) => {
           setWaiting(true)
@@ -579,17 +449,12 @@ export function PlayerPage({ id }: { id: number }) {
         onVolumeChange={volume.onVolumeChange}
         onEnded={() => {
           setPlaying(false)
-          report(duration)
+          session?.report()
           if (next) {
             setCountdown(UP_NEXT_SECONDS)
           }
         }}
-        onError={(e) => {
-          if (plan?.mode === 'direct') {
-            const network = e.currentTarget.error?.code === MediaError.MEDIA_ERR_NETWORK
-            onFatal('the browser could not read the file', network ? 'network' : 'decode')
-          }
-        }}
+        onError={() => session?.videoFailed()}
       >
         {subtitle?.url && (
           <track
@@ -604,7 +469,7 @@ export function PlayerPage({ id }: { id: number }) {
         )}
       </video>
 
-      {(waiting || restartingAt !== null) && !error && (
+      {(waiting || session?.loading) && !error && (
         <div className={styles.spinner} role="status" aria-label="Loading" />
       )}
 
@@ -941,24 +806,12 @@ export function PlayerPage({ id }: { id: number }) {
 
       {error && (
         <div className={styles.error} role="alert">
-          <p>{error}</p>
+          <p>{session?.broke ? `Playback stopped: ${error}` : error}</p>
           <div className={styles.actions}>
             <button
               type="button"
               className={styles.action}
-              onClick={() => {
-                retriesRef.current = 0
-                capsRef.current = playbackCaps()
-                fallback.reset()
-                setError(null)
-                if (planRef.current?.context.item_id === id) {
-                  load(choiceRef.current, positionRef.current)
-                } else {
-                  // Nothing of this item loaded yet, so there's no position: the
-                  // server knows where the viewer left off.
-                  load(firstRef.current.choice, firstRef.current.at)
-                }
-              }}
+              onClick={() => session?.retry(playbackCaps())}
             >
               Try again
             </button>

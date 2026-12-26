@@ -802,6 +802,9 @@ impl Transcoder {
                 progress,
             },
         );
+        // Until it's ready nobody else knows of the job, so it ends with this
+        // call, also when the request is dropped because the client left.
+        let starting = Starting::new(self, &id);
 
         // Ready once the first segment is there (a full-length playlist's
         // own, or the first ffmpeg lists), or ffmpeg finished a short file.
@@ -845,6 +848,7 @@ impl Transcoder {
                         full.advance(&dir);
                         s.full = Some(full);
                     }
+                    starting.ready();
                     return Ok((id, first.is_some()));
                 }
                 exited
@@ -1117,6 +1121,44 @@ impl Transcoder {
     }
 }
 
+/// A job whose stream isn't ready yet: dropping this stops it.
+struct Starting {
+    jobs: Arc<Mutex<HashMap<String, Job>>>,
+    id: Option<String>,
+}
+
+impl Starting {
+    fn new(transcoder: &Transcoder, id: &str) -> Starting {
+        Starting {
+            jobs: transcoder.jobs.clone(),
+            id: Some(id.to_string()),
+        }
+    }
+
+    /// The caller has the job from here on, and stops it.
+    fn ready(mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        let Some(id) = self.id.take() else {
+            return;
+        };
+        let job = self
+            .jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id);
+        // Without a runtime the server is going down, and dropping the job
+        // kills ffmpeg.
+        if let (Some(job), Ok(runtime)) = (job, tokio::runtime::Handle::try_current()) {
+            runtime.spawn(finish(job));
+        }
+    }
+}
+
 async fn finish(mut job: Job) {
     // A stopped process still dies of SIGKILL.
     let _ = job.child.start_kill();
@@ -1162,6 +1204,76 @@ mod tests {
         };
         let choices = EnvChoices::default().choices(&odd);
         assert_eq!((choices.encoder, choices.tonemapper), (None, None));
+    }
+
+    /// As when the viewer closes the player before the stream is ready.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_start_that_is_dropped_stops_its_ffmpeg() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::{Arc, RwLock};
+        use std::time::Duration;
+
+        use cabinet_core::playback::{Accel, Decision, Mode, Version, VideoPlan};
+
+        let dir = tempfile::tempdir().unwrap();
+        // Runs, and never writes a segment.
+        let ffmpeg = dir.path().join("ffmpeg");
+        std::fs::write(&ffmpeg, "#!/bin/sh\nexec sleep 60\n").unwrap();
+        std::fs::set_permissions(&ffmpeg, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let accel = Accel::from(HwAccel::Software);
+        let transcoder = super::Transcoder {
+            dir: dir.path().join("jobs"),
+            ffmpeg,
+            setup: Arc::new(RwLock::new(Arc::new(super::Setup {
+                choices: EnvChoices::default().choices(&Transcode::default()),
+                fingerprint: Default::default(),
+                ladder: vec![accel],
+                gpu: None,
+            }))),
+            no_gpu_decode: Arc::default(),
+            jobs: Arc::default(),
+        };
+        let version = Version {
+            file_id: 1,
+            file_name: "a.mkv".into(),
+            size: 1,
+            container: Some("mkv".into()),
+            duration_seconds: Some(600.0),
+            video_stream: Some(0),
+            video_codec: Some("h264".into()),
+            width: Some(1920),
+            height: Some(1080),
+            hdr_format: None,
+            audio: Vec::new(),
+            subtitles: Vec::new(),
+            chapters: Vec::new(),
+            trickplay: None,
+            path: dir.path().join("a.mkv"),
+            frame_rate: None,
+            start_seconds: 0.0,
+            keyframes: None,
+            open_gop: false,
+        };
+        let decision = Decision {
+            mode: Mode::Remux,
+            video: VideoPlan::Copy,
+            audio: None,
+            reasons: Vec::new(),
+            quality: None,
+        };
+
+        let start = transcoder.start(&version, &decision, 0.0);
+        let left = tokio::time::timeout(Duration::from_millis(400), start).await;
+        assert!(left.is_err(), "it was still waiting for a segment");
+        assert!(!transcoder.active());
+        for _ in 0..100 {
+            if std::fs::read_dir(&transcoder.dir).unwrap().next().is_none() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the job's folder is still there");
     }
 
     #[test]

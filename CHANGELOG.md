@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Fixed: leaving a video while it's still starting no longer leaves its conversion behind, which held back updates and heavy tasks until a restart.
 - Fixed: replacing a file on import no longer deletes files that also hold other episodes, a movie's other parts, anything in a read-only folder, or the subtitles just imported.
 - Fixed: a crash or power cut while importing or moving a file between disks no longer leaves half a video, or loses the original.
 - The player's audio button says Stereo when surround sound is converted to stereo, not the track's own 5.1.

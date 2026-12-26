@@ -65,7 +65,7 @@ The web player, the TV web app and Android each have their own playback logic, a
 
 Reported in the review but not confirmed. Confirm, then size or drop.
 
-- [ ] Organise undoes names Import gives to movie parts and multi-episode files (`crates/core/src/organize.rs:1063`)
+- [x] Organise undoes names Import gives to movie parts and multi-episode files (`crates/core/src/organize.rs:1063`)
 - [ ] The "Up next" countdown keeps going after seeking back (`PlayerPage.tsx:346`, `:575`)
 - [ ] Some web actions fail without a message (`EpisodePage.tsx:122`, `SeriesPage.tsx:199`, `:226`, `:234`)
 - [ ] Seeking back while a new stream is requested jumps forward or leaves the spinner, in growing playlists (`PlaybackSession.kt:220`, `session.ts:178`)

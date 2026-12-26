@@ -1,17 +1,24 @@
 //! Imports that replace the file an episode or movie has: what goes, and what
-//! must stay.
+//! must stay. And that Organise agrees with the names an import gave.
 
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cabinet_core::library::{self, NewRoot};
+use cabinet_core::library::{self, NewRoot, RootChanges};
 use cabinet_core::metadata::Provider;
 use cabinet_core::metadata::fake::Catalog;
 use cabinet_core::organize::{self, ImportOptions, ImportResult, Naming, TransferMode};
 use cabinet_core::scan::Prober;
 use sqlx::SqlitePool;
 use tempfile::TempDir;
+
+fn prober() -> Prober {
+    Prober {
+        program: "/nonexistent/ffprobe".into(),
+        ..Prober::default()
+    }
+}
 
 struct Lib {
     _dir: TempDir,
@@ -107,10 +114,7 @@ impl Lib {
         }
         organize::import_file(
             &self.pool,
-            &Prober {
-                program: "/nonexistent/ffprobe".into(),
-                ..Prober::default()
-            },
+            &prober(),
             &source,
             items,
             ImportOptions {
@@ -231,4 +235,61 @@ async fn new_subtitles_take_the_place_of_old_ones() {
     assert_eq!(english, "new");
     assert!(!folder.join("nh.s01e01.fr.srt").exists());
     assert!(!folder.join("nh.s01e01.mp4").exists());
+}
+
+#[tokio::test]
+async fn organising_keeps_the_names_an_import_gave() {
+    let layouts = [
+        (
+            SERIES,
+            "tv",
+            "{series}/S{season:00}E{episode:00} {title}.{ext}",
+        ),
+        (MOVIE, "movies", "{movie}/{movie}.{ext}"),
+    ];
+    for (title, kind, layout) in layouts {
+        let (lib, top) = Lib::new(kind, title).await;
+        let root: i64 = sqlx::query_scalar("SELECT id FROM library_root")
+            .fetch_one(&lib.pool)
+            .await
+            .unwrap();
+        let changes = RootChanges {
+            layout_template: Some(layout),
+            ..Default::default()
+        };
+        library::update_root(&lib.pool, root, changes)
+            .await
+            .unwrap();
+        let files = if kind == "tv" {
+            let both = vec![lib.episode(1).await, lib.episode(2).await];
+            vec![("nh.s01e01e02.mkv", both, " (multi-episode).mkv")]
+        } else {
+            vec![
+                (
+                    "The Quiet Meridian (2014) CD1.mkv",
+                    vec![top],
+                    " - part1.mkv",
+                ),
+                (
+                    "The Quiet Meridian (2014) CD2.mkv",
+                    vec![top],
+                    " - part2.mkv",
+                ),
+            ]
+        };
+        for (name, items, ending) in files {
+            let source = lib.write(&format!("downloads/{name}"), name);
+            let options = ImportOptions {
+                naming: Some(Naming::Layout),
+                ..Default::default()
+            };
+            let r = organize::import_file(&lib.pool, &prober(), &source, &items, options)
+                .await
+                .unwrap();
+            assert!(r.path.ends_with(ending), "{}", r.path);
+        }
+        let plan = organize::organize(&lib.pool, top, true).await.unwrap();
+        assert!(plan.moves.is_empty(), "{:?}", plan.moves);
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+    }
 }

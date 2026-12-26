@@ -246,6 +246,22 @@ fn sidecar_destination(sidecar: &Path, old_video: &Path, new_video: &Path) -> Op
     Some(new_video.with_file_name(format!("{new_stem}{rest}")))
 }
 
+/// A file of several episodes is named after the first, as the layout allows.
+fn mark_multi_episode(values: &mut HashMap<&'static str, String>) {
+    values
+        .entry("title")
+        .and_modify(|t| t.push_str(" (multi-episode)"));
+}
+
+/// The layout names a movie, not its parts: adds the part, as in
+/// `Film (2020) - part1.mkv`, unless the name says it already (`{filename}`).
+fn keep_part(relative: String, part: Option<i64>) -> String {
+    match part {
+        Some(n) if parse(&file_name(&relative)).part != Some(n) => with_part(&relative, n),
+        _ => relative,
+    }
+}
+
 /// `relative` with ` - part{n}` after its name, before the extension.
 fn with_part(relative: &str, n: i64) -> String {
     let (folder, name) = relative
@@ -772,9 +788,7 @@ pub async fn import_file(
         chosen_subtitles.push((path, s));
     }
     if items.len() > 1 {
-        // A multi-episode file: name it after the first, as the template allows.
-        v.entry("title")
-            .and_modify(|t| t.push_str(" (multi-episode)"));
+        mark_multi_episode(&mut v);
     }
 
     let (location, sibling) = if kind == "episode" {
@@ -820,12 +834,8 @@ pub async fn import_file(
     let Some(mut relative) = placement.path.clone() else {
         return invalid("The destination root is read-only.");
     };
-    // The layout names a movie, not its parts: `Film (2020) - part1.mkv`,
-    // unless the name it gives says the part already (`{filename}`).
-    if let (Some(n), WritePolicy::Managed) = (part, policy)
-        && parse(file_name(&relative).as_str()).part != Some(n)
-    {
-        relative = with_part(&relative, n);
+    if policy == WritePolicy::Managed {
+        relative = keep_part(relative, part);
     }
     let destination = Path::new(&dest_root.path).join(&relative);
     if destination.exists() {
@@ -1051,12 +1061,16 @@ struct LinkedFileRow {
     id: i64,
     root_id: i64,
     relative_path: String,
+    /// The first of its items.
     item_id: i64,
+    items: i64,
+    part: Option<i64>,
 }
 
 async fn files_of(pool: &SqlitePool, top: i64) -> Result<Vec<LinkedFileRow>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT f.id, f.root_id, f.relative_path, min(l.item_id) AS item_id
+        "SELECT f.id, f.root_id, f.relative_path, min(l.item_id) AS item_id,
+                count(*) AS items, max(l.part) AS part
          FROM media_file f JOIN file_link l ON l.file_id = f.id JOIN item i ON i.id = l.item_id
          WHERE (i.id = ?1 OR i.parent_id = ?1) AND f.status = 'present'
          GROUP BY f.id ORDER BY f.relative_path",
@@ -1224,7 +1238,10 @@ async fn plan_item(
             _ => None,
         };
         let name = file_name(&f.relative_path);
-        let v = file_values(pool, f.item_id, &name).await?;
+        let mut v = file_values(pool, f.item_id, &name).await?;
+        if f.items > 1 {
+            mark_multi_episode(&mut v);
+        }
         let placed = layout::place(
             WritePolicy::Managed,
             &template,
@@ -1236,7 +1253,7 @@ async fn plan_item(
             },
         );
         let to = match placed {
-            Ok(layout::Placement { path: Some(to), .. }) => to,
+            Ok(layout::Placement { path: Some(to), .. }) => keep_part(to, f.part),
             Ok(_) => continue,
             Err(e) => {
                 group.skipped.push(format!(

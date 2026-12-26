@@ -34,8 +34,8 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 - [x] **XS: Renew the browser cookie** (*reproduced*). It ends 30 days after sign-in, not after last use as `docs/decisions.md` says. Send it again from `/auth/status`, only to cookie sessions. `crates/server/src/api/accounts.rs:78`.
 - [x] **XS: Ignore outdated move previews**, so the plan shown is the one that runs. `web/src/pages/series/LocationActions.tsx:34`.
 - [x] **XS: Fix the web player's retry limit.** It resets whenever the position is past 5 seconds, so a resumed video that fails at one spot restarts forever. `web/src/pages/PlayerPage.tsx:545`.
-- [ ] **XS: Refuse to release from other branches** than `main` and `release/<app>/*`. `scripts/release.sh:56`.
-- [ ] **XS: Run all Rust tests in CI even if one fails** (`cargo test --no-fail-fast`).
+- [x] **XS: Refuse to release from other branches** than `main` and `release/<app>/*`. `scripts/release.sh:56`.
+- [x] **XS: Run all Rust tests in CI even if one fails** (`cargo test --no-fail-fast`).
 - [x] **S: Send only "stopped" when leaving the player.** It already ends the session; the delete sent alongside can win and lose the last position. `leave` in `PlayerPage.tsx`, `destroy` in `session.ts:216`, `release` in `PlaybackSession.kt`.
 - [x] **S: Sign out on "Change server" in the web TV app.** `players/web/src/App.tsx:184`; `signOut` in `players/web/src/api.ts:205` has no callers.
 - [x] **S: Forget the Android token at once** on "Change server". It's kept until the sign-out request ends, so it could be sent to the new server. `endSession` in the phone's `AppModel.kt:105`; check the TV app's too.

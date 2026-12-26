@@ -64,7 +64,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - if: runner.os == 'Linux'
         run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo test --locked --no-fail-fast
       - if: runner.os == 'Linux'
         name: OpenAPI spec matches the handlers
         run: |

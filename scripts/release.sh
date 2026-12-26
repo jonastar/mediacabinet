@@ -57,6 +57,9 @@ if [[ $branch == release/$app/* ]]; then
     release=${current%-dev}
     IFS=. read -r year minor patch <<<"$release"
     next=$year.$minor.$((patch + 1))-dev
+elif [[ $branch != main ]]; then
+    echo "release: switch to main or a release/$app/* branch first (on ${branch:-no branch})" >&2
+    exit 1
 else
     year=$(date +%Y)
     last=$(git tag -l "$app/v$year.*" | sed "s|^$app/v$year\.\([0-9]*\)\..*|\1|" | sort -n | tail -1)

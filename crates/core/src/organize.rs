@@ -62,20 +62,84 @@ fn is_cross_device(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::CrossesDevices
 }
 
-/// Copies and checks the size, removing a partial copy on failure.
+/// Names of copies in progress start with this. Scans skip hidden files.
+const PARTIAL_PREFIX: &str = ".media-cabinet-";
+const PARTIAL_SUFFIX: &str = ".partial";
+/// A copy in progress keeps changing, so one untouched for this long was cut
+/// short, by a crash or a power cut.
+const PARTIAL_ABANDONED: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
+
+/// Copies under a temporary name and checks the size. `to` only appears once
+/// the whole copy is on disk, and an existing file there is never overwritten.
 fn copy_checked(from: &Path, to: &Path) -> io::Result<()> {
-    let expected = std::fs::metadata(from)?.len();
-    let result = std::fs::copy(from, to).and_then(|n| {
-        if n == expected && std::fs::metadata(to)?.len() == expected {
-            Ok(())
-        } else {
-            Err(io::Error::other("copy is incomplete"))
-        }
-    });
+    let dir = to
+        .parent()
+        .ok_or_else(|| io::Error::other("no folder to copy into"))?;
+    remove_abandoned(dir, PARTIAL_ABANDONED);
+    let id = crate::apikeys::random_secret().replacen("mc_", "", 1);
+    let partial = dir.join(format!("{PARTIAL_PREFIX}{}{PARTIAL_SUFFIX}", &id[..16]));
+    let result = copy_to_disk(from, &partial).and_then(|()| put_in_place(&partial, to));
     if result.is_err() {
-        let _ = std::fs::remove_file(to);
+        let _ = std::fs::remove_file(&partial);
     }
-    result
+    result?;
+    sync_folder(dir);
+    Ok(())
+}
+
+fn copy_to_disk(from: &Path, to: &Path) -> io::Result<()> {
+    let expected = std::fs::metadata(from)?.len();
+    let copied = std::fs::copy(from, to)?;
+    if copied != expected || std::fs::metadata(to)?.len() != expected {
+        return Err(io::Error::other("copy is incomplete"));
+    }
+    // Windows only flushes files opened for writing.
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(cfg!(windows))
+        .open(to)?
+        .sync_all()
+}
+
+/// Gives a finished copy its name, failing if that's taken.
+fn put_in_place(partial: &Path, to: &Path) -> io::Result<()> {
+    match std::fs::hard_link(partial, to) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(partial);
+            Ok(())
+        }
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+        // No hard links here (exFAT, some network shares).
+        Err(_) if to.exists() => Err(io::ErrorKind::AlreadyExists.into()),
+        Err(_) => std::fs::rename(partial, to),
+    }
+}
+
+/// Removes what copies that were cut short left in `dir`.
+fn remove_abandoned(dir: &Path, untouched_for: std::time::Duration) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t.elapsed().is_ok_and(|age| age >= untouched_for));
+        if old && name.starts_with(PARTIAL_PREFIX) && name.ends_with(PARTIAL_SUFFIX) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Makes new names in `dir` survive a power cut, where the system can.
+fn sync_folder(dir: &Path) {
+    if cfg!(unix)
+        && let Ok(dir) = std::fs::File::open(dir)
+    {
+        let _ = dir.sync_all();
+    }
 }
 
 /// Transfers one file, and says what was done: a hard link across filesystems
@@ -1685,6 +1749,40 @@ mod tests {
         let c = dir.path().join("c.mkv");
         transfer(&a, &c, TransferMode::Move).unwrap();
         assert!(!a.exists() && c.exists());
+    }
+
+    #[test]
+    fn a_copy_appears_whole_or_not_at_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = || {
+            let mut names: Vec<String> = std::fs::read_dir(dir.path())
+                .unwrap()
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        let a = dir.path().join("a.mkv");
+        let b = dir.path().join("b.mkv");
+        std::fs::write(&a, "video").unwrap();
+        copy_checked(&a, &b).unwrap();
+        assert_eq!(std::fs::read(&b).unwrap(), b"video");
+        assert_eq!(names(), ["a.mkv", "b.mkv"], "no temporary file left");
+
+        // Taken while copying: neither overwritten nor left half done.
+        std::fs::write(&b, "someone else's").unwrap();
+        let err = copy_checked(&a, &b).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read(&b).unwrap(), b"someone else's");
+        assert_eq!(names(), ["a.mkv", "b.mkv"]);
+
+        // What a crash left goes, but not a copy that may still be running.
+        let left = format!("{PARTIAL_PREFIX}x{PARTIAL_SUFFIX}");
+        std::fs::write(dir.path().join(&left), "vid").unwrap();
+        remove_abandoned(dir.path(), PARTIAL_ABANDONED);
+        assert_eq!(names().len(), 3);
+        remove_abandoned(dir.path(), std::time::Duration::ZERO);
+        assert_eq!(names(), ["a.mkv", "b.mkv"]);
     }
 
     #[test]

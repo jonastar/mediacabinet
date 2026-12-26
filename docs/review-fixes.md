@@ -13,7 +13,7 @@ Findings are from reading the code unless marked *reproduced* or *not confirmed*
   - `onTimeUpdate` in `PlayerPage.tsx:540` sets the position to 0 while the stream is being changed. Ignore it when `readyState` is 0, as `session.ts` does.
 - [ ] **S: Clean up abandoned ffmpeg jobs** (*reproduced*). When a play request is dropped before the stream is ready, its ffmpeg job stays until the server restarts, and holds back heavy tasks and automatic updates. Add a guard in `attempt` (`crates/server/src/transcode.rs:763`) that stops the job unless it's handed over. Test: abort a start, then expect no jobs or folders.
 - [ ] **S: Finish imports and moves when the request is dropped** (*not confirmed*). Run the work in its own task in `crates/server/src/api/organize.rs`, so closing the tab can't stop it between the disk and the database.
-- [ ] **S: Safe copying between disks.** `copy_checked` (`crates/core/src/organize.rs:66`) writes straight to the final name. Copy to a temporary name the scanner ignores, flush to disk, then rename without overwriting. Delete the source of a move only after that. Clean up leftover temporary files.
+- [x] **S: Safe copying between disks.** `copy_checked` (`crates/core/src/organize.rs:66`) writes straight to the final name. Copy to a temporary name the scanner ignores, flush to disk, then rename without overwriting. Delete the source of a move only after that. Clean up leftover temporary files.
 - [ ] **M: Safe "Replace"** (`import_file`, `crates/core/src/organize.rs:771` and `:846`). It deletes every file linked to the imported items. Needed:
   - [ ] Keep files that also hold other episodes (replacing E01 deletes E01+E02)
   - [ ] Keep other parts of the same movie (importing CD2 deletes CD1)

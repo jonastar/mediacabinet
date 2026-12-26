@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Fixed: a crash or power cut while importing or moving a file between disks no longer leaves half a video, or loses the original.
 - The player's audio button says Stereo when surround sound is converted to stereo, not the track's own 5.1.
 - Fixed: a file whose sound is converted for the player no longer fails to start from the beginning on Android.
 - Account has playback settings for this device: every format, with what this browser plays; turn off a codec, MKV or an HDR format that plays badly here so the server converts it, try again one that didn't play, or convert surround sound to stereo.

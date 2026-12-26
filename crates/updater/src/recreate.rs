@@ -73,6 +73,7 @@ pub fn spec(container: &Value, old_image: &Value, image: &str) -> Spec {
 
     let mut body = Value::Object(config);
     body["HostConfig"] = container["HostConfig"].clone();
+    keep_volumes(&mut body["HostConfig"], &container["Mounts"]);
 
     let mode = container["HostConfig"]["NetworkMode"]
         .as_str()
@@ -106,6 +107,36 @@ pub fn spec(container: &Value, old_image: &Value, image: &str) -> Spec {
         name,
         body,
         more_networks,
+    }
+}
+
+/// Adds the volumes Docker made by itself for folders the image declares, such as
+/// `/data` when nothing was mounted there. They're only in the container's
+/// `mounts`, and without them the new container would start with empty ones.
+fn keep_volumes(host: &mut Value, mounts: &Value) {
+    let mut binds = host["Binds"].as_array().cloned().unwrap_or_default();
+    let given = host["Mounts"].as_array().cloned().unwrap_or_default();
+    let before = binds.len();
+    for mount in mounts.as_array().into_iter().flatten() {
+        let (Some(name), Some(to)) = (mount["Name"].as_str(), mount["Destination"].as_str()) else {
+            continue;
+        };
+        let known = given.iter().any(|m| m["Target"] == to)
+            || binds
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|b| b.split(':').nth(1) == Some(to));
+        if mount["Type"] == "volume" && !known {
+            let mode = if mount["RW"] == false {
+                ":ro"
+            } else {
+                ""
+            };
+            binds.push(json!(format!("{name}:{to}{mode}")));
+        }
+    }
+    if binds.len() > before {
+        host["Binds"] = json!(binds);
     }
 }
 
@@ -228,6 +259,25 @@ mod tests {
                 json!({ "IPAMConfig": { "IPv4Address": "10.0.0.5" } })
             )]
         );
+    }
+
+    #[test]
+    fn a_volume_docker_made_goes_along() {
+        let mut c = container();
+        c["Mounts"] = json!([
+            { "Type": "bind", "Source": "/srv/data", "Destination": "/data", "RW": true },
+            { "Type": "volume", "Name": "3f9a", "Destination": "/config", "RW": true },
+            { "Type": "volume", "Name": "socket", "Destination": "/run/updater", "RW": true },
+        ]);
+        c["HostConfig"]["Mounts"] =
+            json!([{ "Type": "volume", "Source": "socket", "Target": "/run/updater" }]);
+        let binds = |c: &Value| spec(c, &image(), "x:latest").body["HostConfig"]["Binds"].clone();
+        assert_eq!(binds(&c), json!(["/srv/data:/data", "3f9a:/config"]));
+
+        // `docker run` without `-v`: the server's data is only in that volume.
+        c["HostConfig"]["Binds"] = Value::Null;
+        c["Mounts"] = json!([{ "Type": "volume", "Name": "77c1", "Destination": "/data" }]);
+        assert_eq!(binds(&c), json!(["77c1:/data"]));
     }
 
     #[test]

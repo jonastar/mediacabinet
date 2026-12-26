@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useLibraryList } from '../api/shared'
 import { api, artworkUrl, type Episode, type OrderingNumber } from '../api/client'
 import { useApi } from '../api/useApi'
@@ -75,6 +76,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const seriesAbout = useApi(`about:${seriesId}`, () => api.about(seriesId))
   const item = useApi(`item:${id}`, () => api.item(id))
   const libraries = useLibraryList()
+  const [notice, setNotice] = useState<string | null>(null)
   useCanonicalPath(series.data ? episodePath(seriesId, id, series.data.library_id) : null)
   useLiveEvents(
     [
@@ -120,8 +122,13 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const available = e.presence === 'present'
   const presentFiles = e.files.filter((f) => f.status === 'present')
   const setPlayed = async () => {
-    await api.setPlayed(e.item_id, !played)
-    await episodes.reload()
+    try {
+      await api.setPlayed(e.item_id, !played)
+      setNotice(null)
+      await episodes.reload()
+    } catch (err) {
+      setNotice(`Couldn't change watched state: ${(err as Error).message}`)
+    }
   }
   const still = artworkUrl({ id: e.item_id, artwork: e.artwork }, 'still')
   const aired = e.airs_at != null ? airDate(e.airs_at, e.airs_time_known) : null
@@ -274,6 +281,11 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
           />
         )}
       </div>
+      {notice && (
+        <p className={detail.notice} role="status">
+          {notice}
+        </p>
+      )}
       {e.problem && <ProblemNotice problem={e.problem} />}
 
       {manage && (

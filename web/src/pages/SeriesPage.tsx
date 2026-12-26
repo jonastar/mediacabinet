@@ -199,7 +199,9 @@ export function SeriesPage({ id }: { id: number }) {
   const pickView = (next: string) => {
     setPickedView(next)
     // Saving the view makes it drive "next up" everywhere, e.g. on Home.
-    api.setView(id, next).then(series.reload, () => undefined)
+    api
+      .setView(id, next)
+      .then(series.reload, (e: Error) => setNotice(`Couldn't save the order: ${e.message}`))
   }
 
   const toggleEpisodeMonitor = async (e: Episode) => {
@@ -224,10 +226,14 @@ export function SeriesPage({ id }: { id: number }) {
   const playlistId = () => Number(currentView?.id.replace('playlist:', ''))
 
   const editPlaylist = async () => {
-    const playlists = await api.playlists(id)
-    const playlist = playlists.find((p) => p.id === playlistId())
-    if (playlist) {
-      setEditor({ playlist })
+    try {
+      const playlists = await api.playlists(id)
+      const playlist = playlists.find((p) => p.id === playlistId())
+      if (playlist) {
+        setEditor({ playlist })
+      }
+    } catch (e) {
+      setNotice(`Couldn't open the playlist: ${(e as Error).message}`)
     }
   }
 
@@ -235,7 +241,12 @@ export function SeriesPage({ id }: { id: number }) {
     if (!currentView || !window.confirm(`Delete the ${currentView.name} playlist?`)) {
       return
     }
-    await api.deletePlaylist(playlistId())
+    try {
+      await api.deletePlaylist(playlistId())
+    } catch (e) {
+      setNotice(`Couldn't delete the playlist: ${(e as Error).message}`)
+      return
+    }
     setPickedView(null)
     await reloadAll()
   }

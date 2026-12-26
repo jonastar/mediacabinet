@@ -388,8 +388,13 @@ export function ProviderForm({
     try {
       const input = inputOf(d, preset)
       if (preset.kind === 'oidc') {
-        // Check the issuer first, so a typo fails here and not at someone's sign-in.
-        input.issuer = (await api.testIssuer(issuerOf(d, preset))).issuer
+        // Check the issuer first, so a typo fails here and not at someone's
+        // sign-in. Not to turn off one that can't be reached.
+        const unchanged = provider !== null && input.issuer === issuerOf(draftOf(provider), preset)
+        input.issuer =
+          unchanged && !d.enabled
+            ? provider.issuer
+            : (await api.testIssuer(issuerOf(d, preset))).issuer
       }
       if (provider) {
         await api.updateProvider(provider.key, input)

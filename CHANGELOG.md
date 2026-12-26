@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Fixed: importing after Change show can't use the previous show, a sign-in provider that can't be reached can be turned off, and a move preview always matches what's applied.
 - Fixed: browsers stay signed in for 30 days after the last visit, not after signing in, and a refused change to a user no longer saves half of it.
 - Subtitles and preview frames can only be read for files that belong to a movie or episode.
 - Fixed: refreshing a series no longer fails when two of its orderings have the same name.

@@ -355,6 +355,11 @@ function Sheet({ library, listing }: { library: Library; listing: ImportListing 
         next.push(planned)
       } else if (!same(next[target])) {
         next[target] = planned
+        // The place was another title's, which may have been added already.
+        setAdded((all) => {
+          const { [target]: _, ...rest } = all
+          return rest
+        })
       }
       setGroups(next)
       const waiting = (i: number) => listing.files[i].waiting

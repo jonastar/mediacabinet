@@ -29,10 +29,10 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 
 - [x] **XS: Limit sample counts from damaged MP4s**, which can use up memory. `crates/core/src/index/keyframes.rs:668`, `sample_ranges` in `crates/core/src/mp4.rs:201`.
 - [x] **XS: Find a renamed ordering on refresh.** On a name clash `write_ordering` stores `name (source)` but looks up the plain name, so later refreshes fail. `crates/core/src/metadata/import.rs:749`.
-- [ ] **XS: Forget the added title in `reassign`**, or an import can go under the previous title after "Change show". `web/src/pages/libraries/ImportPage.tsx:331`.
-- [ ] **XS: Let an unreachable sign-in provider be turned off.** Test the issuer only if the provider is on or its address changed. `web/src/pages/manage/ProviderForm.tsx:392`.
+- [x] **XS: Forget the added title in `reassign`**, or an import can go under the previous title after "Change show". `web/src/pages/libraries/ImportPage.tsx:331`.
+- [x] **XS: Let an unreachable sign-in provider be turned off.** Test the issuer only if the provider is on or its address changed. `web/src/pages/manage/ProviderForm.tsx:392`.
 - [x] **XS: Renew the browser cookie** (*reproduced*). It ends 30 days after sign-in, not after last use as `docs/decisions.md` says. Send it again from `/auth/status`, only to cookie sessions. `crates/server/src/api/accounts.rs:78`.
-- [ ] **XS: Ignore outdated move previews**, so the plan shown is the one that runs. `web/src/pages/series/LocationActions.tsx:34`.
+- [x] **XS: Ignore outdated move previews**, so the plan shown is the one that runs. `web/src/pages/series/LocationActions.tsx:34`.
 - [x] **XS: Fix the web player's retry limit.** It resets whenever the position is past 5 seconds, so a resumed video that fails at one spot restarts forever. `web/src/pages/PlayerPage.tsx:545`.
 - [ ] **XS: Refuse to release from other branches** than `main` and `release/<app>/*`. `scripts/release.sh:56`.
 - [ ] **XS: Run all Rust tests in CI even if one fails** (`cargo test --no-fail-fast`).

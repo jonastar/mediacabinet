@@ -1,5 +1,5 @@
 import { useLibraryList } from '../../api/shared'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, type MovePlan, type SeriesDetail } from '../../api/client'
 import styles from './ManagePanels.module.css'
 
@@ -18,6 +18,8 @@ export function LocationActions({
   const [plan, setPlan] = useState<MovePlan | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Counts previews, so only the last one asked for is shown. */
+  const asked = useRef(0)
 
   const current = new Set(series.locations.map((l) => l.root_id))
   const targets = (libraries.data ?? [])
@@ -32,13 +34,19 @@ export function LocationActions({
       : api.moveSeries(series.id, a.rootId, dryRun)
 
   const preview = async (a: Action) => {
+    const request = ++asked.current
     setAction(a)
     setPlan(null)
     setError(null)
     try {
-      setPlan(await run(a, true))
+      const planned = await run(a, true)
+      if (request === asked.current) {
+        setPlan(planned)
+      }
     } catch (e) {
-      setError((e as Error).message)
+      if (request === asked.current) {
+        setError((e as Error).message)
+      }
     }
   }
 
@@ -60,6 +68,7 @@ export function LocationActions({
   }
 
   const cancel = () => {
+    asked.current += 1
     setPlan(null)
     setAction(null)
   }

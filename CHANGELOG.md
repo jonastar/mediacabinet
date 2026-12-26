@@ -10,6 +10,10 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+## 2026.3.1 (2026-12-26)
+
+- The first published 2026.3 release: 2026.3.0 was tagged but never published, and everything listed under it in [the changelog](https://github.com/jonastar/mediacabinet/blob/main/CHANGELOG.md) is new since 2026.2.0.
+
 ## 2026.3.0 (2026-12-26)
 
 - Fixed: DTS and TrueHD play as they are on devices that support them, instead of always being converted to stereo.

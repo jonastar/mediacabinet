@@ -60,6 +60,9 @@ const HLS_LIMITS = { maxBufferLength: 30, maxMaxBufferLength: 60, backBufferLeng
  */
 type Overlay = 'hidden' | 'timeline' | 'seeking' | 'controls'
 
+/** How often the media token is checked, well within the hour it's renewed ahead. */
+const TOKEN_CHECK_MS = 20 * 60 * 1000
+
 /** What keys go to, from an error down. */
 type Layer = Overlay | 'menu' | 'upNext' | 'loading' | 'error'
 
@@ -179,8 +182,21 @@ export function Player({
     [hideLater],
   )
 
+  // A long film can outlast the token, which every range request sends. The next
+  // stream (or a retry, when the old one is refused) uses the newest.
+  const tokenRef = useRef('')
   useEffect(() => {
-    mediaToken().then(setToken, (err: Error) => window.showCrash(err.message))
+    const renew = () =>
+      mediaToken().then((fresh) => {
+        tokenRef.current = fresh
+        return fresh
+      })
+    const timer = window.setInterval(() => renew().catch(() => undefined), TOKEN_CHECK_MS)
+    renew().then(setToken, (err: Error) => window.showCrash(err.message))
+    return () => window.clearInterval(timer)
+  }, [screen.itemId])
+
+  useEffect(() => {
     api.versions(screen.itemId).then(setVersions, () => undefined)
   }, [screen.itemId])
 
@@ -205,7 +221,7 @@ export function Player({
           }
         },
       },
-      fileUrl: (url) => mediaUrl(url, token),
+      fileUrl: (url) => mediaUrl(url, tokenRef.current),
       playlistUrl: (url) => `${signIn.server()}${url}`,
     })
   }, [video, token, screen.itemId, redraw])

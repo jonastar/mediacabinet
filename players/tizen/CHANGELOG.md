@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.1.0 (unreleased)
 
+- Fixed: a film that runs for hours no longer stops when its access runs out.
 - Change server signs this TV out, so it leaves Account → Devices.
 - Fixed: leaving a video always saves where you were.
 - Fixed: Try again after a video that couldn't start no longer loses your place.

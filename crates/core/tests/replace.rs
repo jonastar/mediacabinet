@@ -2,7 +2,7 @@
 //! must stay. And that Organise agrees with the names an import gave.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cabinet_core::library::{self, NewRoot, RootChanges};
@@ -137,6 +137,11 @@ impl Lib {
     }
 }
 
+/// The files left in place, as paths: `/` and `\` are the same on Windows then.
+fn existing(result: &ImportResult) -> Vec<&Path> {
+    result.existing.iter().map(Path::new).collect()
+}
+
 const SERIES: (&str, &str) = ("series", "99010");
 const MOVIE: (&str, &str) = ("movie", "99020");
 
@@ -151,7 +156,7 @@ async fn a_file_with_other_episodes_stays() {
     assert!(both_path.exists(), "it's the second episode's only file");
     assert_eq!(lib.status(both.file_id).await, "present");
     assert!(better.replaced.is_empty());
-    assert_eq!(better.existing, [both_path.to_str().unwrap()]);
+    assert_eq!(existing(&better), [both_path.as_path()]);
 
     // One that covers both episodes takes its place, and the first's.
     let all = lib.import("nh.s01e01e02.2160p.mkv", &[first, second]).await;
@@ -210,7 +215,7 @@ async fn a_read_only_folder_is_left_alone() {
     let better = lib.import("nh.s01e01.1080p.mkv", &[first]).await;
     assert!(video.exists() && subtitle.exists());
     assert_eq!(lib.status(file).await, "present");
-    assert_eq!(better.existing, [video.to_str().unwrap()]);
+    assert_eq!(existing(&better), [video.as_path()]);
 }
 
 #[tokio::test]

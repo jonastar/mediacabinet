@@ -39,6 +39,12 @@ jobs:
         with:
           app: server
 
+  # The tagged commit has to pass everything a push does.
+  ci:
+    name: CI
+    if: github.event_name != 'release'
+    uses: ./.github/workflows/ci.yml
+
   # Built once, and embedded in every binary.
   web:
     name: Web UI and TV app
@@ -136,7 +142,7 @@ jobs:
 
   docker:
     name: Docker image
-    needs: [version, build]
+    needs: [version, ci, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -190,7 +196,7 @@ jobs:
 
   release:
     name: Draft release
-    needs: [version, build, docker]
+    needs: [version, ci, build, docker]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:

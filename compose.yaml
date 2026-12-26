@@ -19,7 +19,10 @@ services:
       - "8420:8420"
     volumes:
       - ./data:/data
-      - /path/to/media:/media:ro
+      # Replace these with your own library paths, or remove them if you don't want to add libraries yet.
+      - /path/to/library_1:/library_1
+      - /path/to/library_2:/library_2
+      # etc...
       - updater:/run/cabinet-updater
     # environment:
     #   TZ: Europe/Berlin

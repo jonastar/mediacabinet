@@ -37,6 +37,20 @@ UI first, then the players, so the players are ported once.
 - [ ] Google Play closed test: new personal accounts need 12 testers for 14 days before production, so start it early
 - [ ] Samsung and LG: no invite-only beta like TestFlight; testers use TV mode (`/tv-mode/`) in the TV's browser, or developer mode (Samsung certificates are tied to each TV) until the stores accept the apps
 
+### Before v1 — enough to switch from Plex or Jellyfin
+
+Set Dec 26, 2026. Needed for v1, not for the test release. In this order:
+
+- [ ] Use it as the main player at home for a few weeks, on a phone, a TV and in the browser, and fix what gets in the way
+- [ ] Import watch history from Jellyfin and Plex; after the schema refactor, which changes how progress is stored
+- [ ] Library access per user: which libraries each person sees. Checked in one shared place, and it covers search, home, people, playlists, activity, live events, artwork, subtitles and streams; a test tries every endpoint as a restricted user
+- [ ] Invite links: an account with chosen libraries, an expiry and a number of uses (needs library access)
+- [ ] Limits on streams, for the server and per user (`docs/security.md`)
+- [ ] Quality at home and away: a default for each per device, and a limit admins set for remote streams. First make telling them apart reliable: `X-Forwarded-For` can be forged behind proxies that append (`docs/security.md`), and Tailscale and public IPv6 addresses at home count as remote
+- [ ] Skip intro and credits, from chapters named so; finding them by sound can wait
+- [ ] Missing subtitles: search OpenSubtitles, or decide that Bazarr covers it
+- [ ] Servers behind a forward auth proxy (Authelia, Authentik): document letting `/api` past the proxy's login, once unauthenticated endpoints have rate limits, and have the apps recognise a proxy's login page and say what's wrong. Later, see whether the proxies' own support for bearer tokens is enough, rather than inventing a standard
+
 ## Phase 0 — Foundations
 
 - [x] Choose the stack (`docs/decisions.md`)
@@ -240,7 +254,7 @@ Design: `docs/sign-in.md`.
 - [x] Checking and trying a provider's settings before saving
 - [x] GitHub, Discord and other plain OAuth2 providers
 - [x] A list of known providers with setup steps for each, Sign in with Apple included
-- [ ] Library access from groups (waits for per-user library scoping)
+- [ ] Library access from groups (needs library access per user, see Before v1)
 
 ## Library management rework
 
@@ -400,5 +414,5 @@ States, monitoring, requests and flags: `docs/media-states.md`.
 - Optional AI matching (embeddings for fuzzy titles, a local LLM as tie-breaker)
 - Light theme
 - Music and books
-- Localized titles, collections, per-user library scoping
+- Localized titles, collections
 - A "work" identity built from external IDs, shared by the copies of a title in different libraries: watch history synced across libraries, and a stable key for third-party integrations. Watch history stays on `item_id` until then.

@@ -59,7 +59,7 @@ jobs:
         run: pnpm build
       - working-directory: players/web
         run: pnpm build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: web-dist
           path: |
@@ -96,7 +96,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: web-dist
 
@@ -134,7 +134,7 @@ jobs:
           else
             tar czf "$PACKAGE.tar.gz" "$PACKAGE"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: server-${{ matrix.name }}
           path: dist/${{ env.PACKAGE }}.*
@@ -151,7 +151,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: server-*-linux
           path: archives
@@ -169,7 +169,7 @@ jobs:
               "media-cabinet-$VERSION-${arch%:*}-linux/FFMPEG-COPYING.GPLv3.txt"
           done
           ls -lR context
-      - uses: docker/metadata-action@v5
+      - uses: docker/metadata-action@v6
         id: meta
         with:
           images: ${{ env.IMAGE }}
@@ -177,15 +177,15 @@ jobs:
           labels: |
             org.opencontainers.image.title=Media Cabinet
             org.opencontainers.image.version=${{ env.VERSION }}
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
       - if: needs.version.outputs.release == 'true'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: context
           file: Dockerfile.release
@@ -203,7 +203,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           pattern: server-*
           path: dist
@@ -259,9 +259,9 @@ jobs:
           echo "moves=$moves" >> "$GITHUB_OUTPUT"
           echo "Moving to $version:$moves"
       - if: steps.tags.outputs.moves != ''
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - if: steps.tags.outputs.moves != ''
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

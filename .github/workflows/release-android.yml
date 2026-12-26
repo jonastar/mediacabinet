@@ -82,7 +82,7 @@ jobs:
             gzip -c $out/mapping/release/mapping.txt > "dist/$base-mapping.txt.gz"
           done
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android-release
           path: dist
@@ -97,7 +97,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: android-release
           path: dist

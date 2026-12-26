@@ -39,7 +39,7 @@ jobs:
         run: |
           mkdir dist
           cp players/tizen/build/MediaCabinet-unsigned.wgt "dist/media-cabinet-tizen-$VERSION-unsigned.wgt"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tizen-release
           path: dist
@@ -54,7 +54,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: tizen-release
           path: dist

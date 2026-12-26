@@ -13,7 +13,10 @@ use sqlx::SqlitePool;
 use tempfile::TempDir;
 
 struct Lib {
-    dir: TempDir,
+    _dir: TempDir,
+    /// The folder's canonical path, as roots are stored: the temporary folder
+    /// is a link on macOS, and can be a short name (`RUNNER~1`) on Windows.
+    base: PathBuf,
     pool: SqlitePool,
     adaptive: i64,
     managed: i64,
@@ -44,7 +47,8 @@ fn prober() -> Prober {
 impl Lib {
     async fn new() -> Lib {
         let dir = tempfile::tempdir().unwrap();
-        let pool = cabinet_core::db::open(&dir.path().join("cabinet.db"))
+        let base = cabinet_core::scan::canonical(dir.path()).await.unwrap();
+        let pool = cabinet_core::db::open(&base.join("cabinet.db"))
             .await
             .unwrap();
         let tv = library::create(&pool, "TV", "tv").await.unwrap();
@@ -59,7 +63,7 @@ impl Lib {
             ("managed", "managed", MANAGED, false),
             ("readonly", "read_only", "{series}/{filename}", false),
         ] {
-            let path = dir.path().join(name);
+            let path = base.join(name);
             fs::create_dir_all(&path).unwrap();
             let root = library::add_root(
                 &pool,
@@ -89,12 +93,13 @@ impl Lib {
             managed: roots[1],
             read_only: roots[2],
             series,
-            dir,
+            _dir: dir,
+            base,
         }
     }
 
     fn path(&self, rel: &str) -> PathBuf {
-        self.dir.path().join(rel)
+        self.base.join(rel)
     }
 
     fn download(&self, name: &str) -> PathBuf {
@@ -671,7 +676,7 @@ async fn previews_a_library_and_applies_what_was_chosen() {
         lib.path("managed/Night Harbor/misc/nh 1x02.mkv").exists(),
         "not chosen"
     );
-    assert!(!lib.dir.path().join("outside.mkv").exists());
+    assert!(!lib.path("outside.mkv").exists());
 
     let after = organize::preview_organize(&lib.pool, OrganizeScope::Root(lib.managed))
         .await
@@ -993,8 +998,9 @@ async fn an_import_folder_is_grouped_by_title_without_adding_anything() {
     assert_eq!(glass.provider_id.as_deref(), Some("99001"));
     let adaptive = lib.path("adaptive");
     assert_eq!(
-        glass.folder.as_deref(),
-        Some(adaptive.join("Glass Orchard").to_str().unwrap())
+        glass.folder.as_deref().map(Path::new),
+        Some(adaptive.join("Glass Orchard").as_path()),
+        "compared as paths, as the folder has a `/` on Windows too"
     );
     assert!(!glass.folder_exists);
     assert!(

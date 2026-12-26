@@ -9,7 +9,7 @@ use cabinet_core::library::{self, NewRoot};
 #[tokio::test]
 async fn listings_mark_library_folders_and_inboxes_and_list_videos() {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().canonicalize().unwrap();
+    let base = cabinet_core::scan::canonical(dir.path()).await.unwrap();
     let pool = cabinet_core::db::open(&base.join("cabinet.db"))
         .await
         .unwrap();

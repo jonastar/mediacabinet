@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Fixed: a damaged MP4 can't make the server run out of memory.
 - Fixed: closing the player always saves where you were, and a video that keeps breaking at the same spot stops with an error instead of restarting forever.
 - Fixed: Try again in the player, after a video that couldn't start, no longer loses your place, and neither does changing quality at the wrong moment.
 - Imports and moves finish when the browser tab is closed halfway.

@@ -668,7 +668,10 @@ fn mp4_keyframes(moov: &[u8]) -> Option<(Vec<f64>, Vec<usize>)> {
     let mut dts: Vec<i64> = Vec::new();
     let mut t = 0i64;
     for row in stts {
-        let (count, delta) = (be32(row, 0)?, be32(row, 4)? as i64);
+        let (count, delta) = (be32(row, 0)? as usize, be32(row, 4)? as i64);
+        if count > mp4::MAX_SAMPLES - dts.len() {
+            return None;
+        }
         for _ in 0..count {
             dts.push(t);
             t += delta;
@@ -684,12 +687,9 @@ fn mp4_keyframes(moov: &[u8]) -> Option<(Vec<f64>, Vec<usize>)> {
         for row in ctts {
             // Version 0 says unsigned, but writers put signed offsets there too.
             let (count, offset) = (be32(row, 0)?, be32(row, 4)? as i32 as i64);
-            for _ in 0..count {
-                if let Some(o) = offsets.get_mut(i) {
-                    *o = offset;
-                }
-                i += 1;
-            }
+            let end = offsets.len().min(i + count as usize);
+            offsets[i..end].fill(offset);
+            i = end;
         }
     }
     let (shift, delay) = mp4::edit_start(trak, movie_scale)?;
@@ -1002,6 +1002,31 @@ mod tests {
             Some((vec![0.0, 2.0], vec![0, 50]))
         );
         assert_eq!(mp4_keyframes(&moov(false)).map(|t| t.0.len()), Some(100));
+    }
+
+    #[test]
+    fn a_damaged_sample_count_is_refused() {
+        // The first row's number of samples, for the times and their offsets.
+        let damaged = |table: &[u8; 4]| {
+            let mut moov = moov(true);
+            let at = moov.windows(4).position(|w| w == table).unwrap() + 12;
+            moov[at..at + 4].fill(0xFF);
+            moov
+        };
+        assert_eq!(mp4_keyframes(&damaged(b"stts")), None);
+        assert_eq!(
+            mp4_keyframes(&damaged(b"ctts")),
+            Some((vec![0.0, 2.0], vec![0, 50])),
+            "offsets for more samples than there are"
+        );
+        let mut sizes = moov(true);
+        let at = sizes.windows(4).position(|w| w == b"stsz").unwrap() + 12;
+        sizes[at..at + 4].fill(0xFF);
+        let stbl = child(
+            mp4::video_trak(&sizes).unwrap(),
+            &[b"mdia", b"minf", b"stbl"],
+        );
+        assert_eq!(mp4::sample_ranges(stbl.unwrap()), None);
     }
 
     /// [`moov`]'s file, its moov after the media, with the second keyframe

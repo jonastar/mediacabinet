@@ -195,13 +195,18 @@ pub fn sample_configs(entry: &[u8]) -> Option<&[u8]> {
     entry.get(78..)
 }
 
+/// More samples than any real file has: 46 hours at 60 frames a second. Tables
+/// can give a count without listing the samples, so a damaged one could ask for
+/// gigabytes of memory.
+pub const MAX_SAMPLES: usize = 10_000_000;
+
 /// Where each sample of a track is in the file, and its size, from its
 /// sample table (`stbl`): sizes from `stsz`, chunks from `stsc` and their
 /// offsets from `stco` or `co64`.
 pub fn sample_ranges(stbl: &[u8]) -> Option<Vec<(u64, u32)>> {
     let stsz = child(stbl, &[b"stsz"])?;
     let fixed = be32(stsz, 4)?;
-    let count = be32(stsz, 8)? as usize;
+    let count = Some(be32(stsz, 8)? as usize).filter(|n| *n <= MAX_SAMPLES)?;
     let sizes: Vec<u32> = if fixed != 0 {
         vec![fixed; count]
     } else {

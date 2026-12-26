@@ -1754,8 +1754,20 @@ async fn apply_moves(
             .bind(m.file_id)
             .execute(&mut *tx)
             .await?;
+        // A scan may have looked between the move and now: it saw the file gone
+        // from the old place, or new in this one.
+        sqlx::query(
+            "UPDATE media_file SET status = 'removed'
+             WHERE root_id = ? AND relative_path = ? AND id <> ? AND status <> 'removed'",
+        )
+        .bind(dest_root_id)
+        .bind(&m.to)
+        .bind(m.file_id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query(
             "UPDATE media_file SET root_id = ?, relative_path = ?, device_id = ?, inode = ?, mtime = ?,
+                 status = CASE status WHEN 'missing' THEN 'present' ELSE status END,
                  last_seen = unixepoch() WHERE id = ?",
         )
         .bind(dest_root_id)

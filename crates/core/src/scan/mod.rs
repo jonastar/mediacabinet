@@ -12,7 +12,7 @@ mod service;
 pub mod sidecar;
 mod walk;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use futures::StreamExt;
@@ -102,6 +102,7 @@ pub async fn scan_root_with_progress(
     .map(Existing::from)
     .collect();
     let known = existing.iter().filter(|r| r.status == "present").count();
+    let before: HashMap<i64, RowState> = existing.iter().map(|r| (r.id, r.into())).collect();
 
     let (plan, report, sidecars, unreadable) = tokio::task::spawn_blocking(move || {
         let mut walk = walk::walk_with_progress(&root, |found| progress(Phase::Walking, found, 0))
@@ -130,19 +131,91 @@ pub async fn scan_root_with_progress(
     })
     .await??;
 
-    apply(pool, root_id, plan, report, sidecars, unreadable).await
+    apply(pool, root_id, before, plan, report, sidecars, unreadable).await
+}
+
+/// What tells whether a file's row was changed by something else.
+#[derive(Debug, PartialEq, sqlx::FromRow)]
+struct RowState {
+    relative_path: String,
+    size: i64,
+    mtime: i64,
+    status: String,
+}
+
+impl From<&Existing> for RowState {
+    fn from(r: &Existing) -> RowState {
+        RowState {
+            relative_path: r.relative_path.clone(),
+            size: r.size,
+            mtime: r.mtime,
+            status: r.status.clone(),
+        }
+    }
+}
+
+/// Takes out of `plan` what an import, a move or a person changed since the
+/// scan read the rows (`before`): the walk may have seen those files as they
+/// were, and the rows are newer. The next scan looks at them again.
+async fn leave_out_changed(
+    tx: &mut sqlx::SqliteConnection,
+    root_id: i64,
+    before: &HashMap<i64, RowState>,
+    plan: &mut Plan,
+) -> Result<(), sqlx::Error> {
+    #[derive(sqlx::FromRow)]
+    struct Current {
+        id: i64,
+        #[sqlx(flatten)]
+        state: RowState,
+    }
+    let now: HashMap<i64, RowState> = sqlx::query_as::<_, Current>(
+        "SELECT id, relative_path, size, mtime, status FROM media_file
+         WHERE root_id = ? AND status <> 'removed'",
+    )
+    .bind(root_id)
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r.state))
+    .collect();
+    let same = |id: &i64| now.get(id).is_some_and(|row| before.get(id) == Some(row));
+    // Where files changed meanwhile were and are: what the walk saw there is stale.
+    let mut paths: HashSet<&str> = HashSet::new();
+    for (id, row) in before.iter().chain(&now) {
+        if !same(id) {
+            paths.insert(&row.relative_path);
+        }
+    }
+    let planned = plan.matched.len() + plan.missing.len() + plan.added.len();
+    plan.matched
+        .retain(|m| same(&m.id) && !paths.contains(m.found.relative_path.as_str()));
+    plan.missing.retain(|(id, _)| same(id));
+    plan.added
+        .retain(|(f, _)| !paths.contains(f.relative_path.as_str()));
+    let left_out = planned - plan.matched.len() - plan.missing.len() - plan.added.len();
+    if left_out > 0 {
+        tracing::info!(
+            root_id,
+            left_out,
+            "files changed during the scan are left as they are"
+        );
+    }
+    Ok(())
 }
 
 async fn apply(
     pool: &SqlitePool,
     root_id: i64,
-    plan: Plan,
+    before: HashMap<i64, RowState>,
+    mut plan: Plan,
     mut report: ScanReport,
     sidecars: Vec<String>,
     unreadable: Walk,
 ) -> Result<ScanReport, ScanError> {
     let now = chrono::Utc::now().timestamp();
     let mut tx = crate::db::begin_write(pool).await?;
+    leave_out_changed(&mut tx, root_id, &before, &mut plan).await?;
 
     // Missing first, then park moved rows on temporary paths, so swaps and files
     // moved onto a vanished file's path never collide on the unique path index.

@@ -680,3 +680,60 @@ async fn indexes_probed_files_and_again_when_they_change() {
     assert_eq!(index().await.unwrap().indexed, 1);
     assert_eq!(index_state(&lib, id).await, (true, INDEX_VERSION));
 }
+
+/// An import or a move that finishes while a scan is still looking.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_changes_during_a_scan_is_left_alone() {
+    use cabinet_core::scan::{Phase, scan_root_with_progress};
+
+    let lib = Lib::new().await;
+    for name in ["moved.mkv", "replaced.mkv", "stays.mkv", "gone.mkv"] {
+        lib.write(name, name);
+    }
+    scan_root(&lib.pool, 1).await.unwrap();
+    fs::remove_file(lib.path("gone.mkv")).unwrap();
+    lib.write("found.mkv", "found");
+
+    let (pool, root) = (lib.pool.clone(), lib.root.clone());
+    let runtime = tokio::runtime::Handle::current();
+    // Once the folders have been walked: the files are where the rows say.
+    let report = scan_root_with_progress(&lib.pool, 1, move |phase, done, _| {
+        if phase != Phase::Hashing || done != 0 {
+            return;
+        }
+        fs::rename(root.join("moved.mkv"), root.join("new name.mkv")).unwrap();
+        fs::remove_file(root.join("replaced.mkv")).unwrap();
+        runtime.block_on(async {
+            sqlx::raw_sql(
+                "UPDATE media_file SET relative_path = 'new name.mkv' WHERE relative_path = 'moved.mkv';
+                 UPDATE media_file SET status = 'removed' WHERE relative_path = 'replaced.mkv';",
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        });
+    })
+    .await
+    .unwrap();
+    assert_eq!((report.added, report.missing, report.unchanged), (1, 1, 1));
+
+    let state = || async {
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT relative_path, status FROM media_file ORDER BY relative_path",
+        )
+        .fetch_all(&lib.pool)
+        .await
+        .unwrap()
+    };
+    let expected = [
+        ("found.mkv", "present"),
+        ("gone.mkv", "missing"),
+        ("new name.mkv", "present"),
+        ("replaced.mkv", "removed"),
+        ("stays.mkv", "present"),
+    ]
+    .map(|(path, status)| (path.to_string(), status.to_string()));
+    assert_eq!(state().await, expected);
+    scan_root(&lib.pool, 1).await.unwrap();
+    assert_eq!(state().await, expected, "and the next scan agrees");
+}

@@ -45,7 +45,7 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 ## Step 3: Needs more care
 
 - [x] **M: Stop scans overwriting imports and moves made while they run** (*not confirmed*). Proposed: `apply` (`crates/core/src/scan/mod.rs:136`) rechecks rows that changed since the scan read them. A lock per folder would make imports wait for long scans.
-- [ ] **S: Lift the inbox limit.** Only the first 1,000 videos are seen, handled ones included. Skip handled files before the limit. `crates/core/src/imports.rs:523`, `crates/core/src/inbox.rs`.
+- [x] **S: Lift the inbox limit.** Only the first 1,000 videos are seen, handled ones included. Skip handled files before the limit. `crates/core/src/imports.rs:523`, `crates/core/src/inbox.rs`.
 - [ ] **S: Android: save the address a server redirects to** (*not confirmed*), so sign-in works when HTTP redirects to HTTPS. `Api.kt:188`; test against a real proxy.
 - [ ] **S: Android: don't start playback in the background** (*not confirmed*). `PlaybackSession.kt:410`; test on a phone.
 - [ ] **S: Fix the intermittent benchmark test.** `measures_each_preset_on_a_file_of_each_kind` failed in 2 of 9 runs under load with "ffmpeg reported no progress". The cause isn't known. `crates/core/tests/benchmark.rs:124`.

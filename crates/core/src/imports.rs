@@ -187,6 +187,20 @@ pub async fn list(
     folder: &str,
     settle: i64,
 ) -> Result<ImportListing, ImportsError> {
+    let (listing, _) = list_unhandled(pool, library_id, folder, settle, |_, _, _| false).await?;
+    Ok(listing)
+}
+
+/// [`list`] without the videos `handled` picks by path, size and modification
+/// time. They don't count towards the most that are listed, and their paths
+/// come second.
+pub(crate) async fn list_unhandled(
+    pool: &SqlitePool,
+    library_id: i64,
+    folder: &str,
+    settle: i64,
+    handled: impl Fn(&Path, i64, i64) -> bool,
+) -> Result<(ImportListing, Vec<String>), ImportsError> {
     let kind: String = sqlx::query_scalar("SELECT kind FROM library WHERE id = ?")
         .bind(library_id)
         .fetch_optional(pool)
@@ -225,7 +239,7 @@ pub async fn list(
         .collect();
 
     // One video, or the videos in a folder; relative paths are below its folder.
-    let (dir, found, subtitles, unfinished, truncated) = if dir.is_file() {
+    let (dir, found, subtitles, unfinished) = if dir.is_file() {
         if !scan::is_video(&dir) {
             return Err(ImportsError::Invalid(
                 "That isn't a video. Choose a video, or a folder of them.".into(),
@@ -242,26 +256,23 @@ pub async fn list(
             .map(Path::to_path_buf)
             .unwrap_or_else(|| dir.clone());
         let subtitles = subtitles_beside(&parent);
-        (
-            parent,
-            vec![(dir, meta.len() as i64, mtime)],
-            subtitles,
-            0,
-            false,
-        )
+        (parent, vec![(dir, meta.len() as i64, mtime)], subtitles, 0)
     } else {
         let walk_dir = dir.clone();
         let walked = tokio::task::spawn_blocking(move || walk(&walk_dir, &skip))
             .await
             .map_err(|e| ImportsError::Invalid(e.to_string()))?;
-        (
-            dir,
-            walked.videos,
-            walked.subtitles,
-            walked.unfinished,
-            walked.truncated,
-        )
+        (dir, walked.videos, walked.subtitles, walked.unfinished)
     };
+    let (done, mut found): (Vec<_>, Vec<_>) = found
+        .into_iter()
+        .partition(|(path, size, mtime)| handled(path, *size, *mtime));
+    let done = done
+        .into_iter()
+        .map(|(path, _, _)| path.to_string_lossy().into_owned())
+        .collect();
+    let truncated = found.len() > MAX_FILES;
+    found.truncate(MAX_FILES);
 
     let wanted_kind = if kind == "movies" {
         "movie"
@@ -305,7 +316,7 @@ pub async fn list(
         });
     }
     let subtitles = pair_subtitles(&dir, &files, subtitles);
-    Ok(ImportListing {
+    let listing = ImportListing {
         path: dir.to_string_lossy().into_owned(),
         files,
         unfinished,
@@ -319,7 +330,8 @@ pub async fn list(
                 name,
             })
             .collect(),
-    })
+    };
+    Ok((listing, done))
 }
 
 /// Each subtitle with the video it belongs to, as a scan pairs them; with a
@@ -437,8 +449,6 @@ struct Walked {
     subtitles: Vec<(PathBuf, i64)>,
     /// Files skipped as unfinished.
     unfinished: usize,
-    /// There were more than `MAX_FILES` videos.
-    truncated: bool,
 }
 
 /// The subtitles next to a single video: in its folder, and its `Subs` folder.
@@ -469,8 +479,7 @@ fn subtitles_beside(folder: &Path) -> Vec<(PathBuf, i64)> {
     found
 }
 
-/// Videos and subtitles under `dir`, how many were skipped as unfinished, and
-/// whether there were more than `MAX_FILES` videos.
+/// Videos and subtitles under `dir`, and how many were skipped as unfinished.
 fn walk(dir: &Path, skip: &[PathBuf]) -> Walked {
     let mut found = Vec::new();
     let mut subtitles = Vec::new();
@@ -519,13 +528,10 @@ fn walk(dir: &Path, skip: &[PathBuf]) -> Walked {
     }
     found.sort();
     subtitles.sort();
-    let truncated = found.len() > MAX_FILES;
-    found.truncate(MAX_FILES);
     Walked {
         videos: found,
         subtitles,
         unfinished,
-        truncated,
     }
 }
 
@@ -745,7 +751,7 @@ mod tests {
             .map(|(p, _)| scan::relative_path(dir.path(), p).unwrap())
             .collect();
         assert_eq!(subtitles, ["Show S01/Show.S01E04.en.srt"]);
-        assert_eq!((walked.unfinished, walked.truncated), (1, false));
+        assert_eq!(walked.unfinished, 1);
     }
 
     #[test]

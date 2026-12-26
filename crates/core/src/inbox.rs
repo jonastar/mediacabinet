@@ -199,18 +199,25 @@ struct Remembered {
 
 impl Remembered {
     /// The record of `f`: at its path, or the same file under another path.
-    fn of(&self, f: &ImportCandidate, identity: (Option<i64>, Option<i64>)) -> Option<&Seen> {
-        let at_path = self.by_path.get(&f.path).map(|&i| &self.rows[i]);
-        if let Some(s) = at_path.filter(|s| s.same_file(f, identity)) {
+    fn of(&self, f: &ImportCandidate) -> Option<&Seen> {
+        let path = Path::new(&f.path);
+        if let Some(s) = self.at(path, f.size, f.mtime) {
             return Some(s);
         }
+        let identity = identity(path);
         let (Some(device), Some(inode)) = identity else {
             return None;
         };
         self.by_identity
             .get(&(device, inode))
             .map(|&i| &self.rows[i])
-            .filter(|s| s.same_file(f, identity))
+            .filter(|s| s.same_file(f.size, f.mtime, identity))
+    }
+
+    /// The record of the file at `path`, if it's still the same file.
+    fn at(&self, path: &Path, size: i64, mtime: i64) -> Option<&Seen> {
+        let i = *self.by_path.get(path.to_str()?)?;
+        Some(&self.rows[i]).filter(|s| s.same_file(size, mtime, identity(path)))
     }
 }
 
@@ -274,8 +281,8 @@ fn identity(path: &Path) -> (Option<i64>, Option<i64>) {
 }
 
 impl Seen {
-    fn same_file(&self, f: &ImportCandidate, identity: (Option<i64>, Option<i64>)) -> bool {
-        (self.device, self.inode) == identity && self.size == f.size && self.mtime == f.mtime
+    fn same_file(&self, size: i64, mtime: i64, identity: (Option<i64>, Option<i64>)) -> bool {
+        (self.device, self.inode) == identity && self.size == size && self.mtime == mtime
     }
 }
 
@@ -285,16 +292,13 @@ pub async fn has_work(pool: &SqlitePool, library: i64, settle: i64) -> Result<bo
     let Some(path) = inbox_path(pool, library).await? else {
         return Ok(false);
     };
-    let Ok(listing) = imports::list(pool, library, &path, settle).await else {
+    let seen = remembered(pool, library).await?;
+    let handled = |path: &Path, size, mtime| seen.at(path, size, mtime).is_some();
+    let Ok((listing, _)) = imports::list_unhandled(pool, library, &path, settle, handled).await
+    else {
         return Ok(false);
     };
-    let seen = remembered(pool, library).await?;
-    Ok(listing.files.iter().any(|f| {
-        f.waiting.is_none()
-            && seen
-                .of(f, identity(Path::new(&f.path)))
-                .is_none_or(|s| s.path != f.path)
-    }))
+    Ok(listing.files.iter().any(|f| f.waiting.is_none()))
 }
 
 /// Looks at every library's inbox now and then, and starts a task for those
@@ -677,14 +681,21 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
         });
     };
     let settings = settings(pool, library).await?;
-    let listing = match imports::list(pool, library, &path, task.services().inbox_settle).await {
-        Ok(listing) => listing,
-        Err(ImportsError::Db(e)) => return Err(e),
-        Err(e) => return Ok(failed(format!("Can't look in the inbox {path}: {e}"))),
-    };
-    let provider = task.services().provider.name().to_string();
     let again = task.trigger() == Trigger::Manual;
     let seen = remembered(pool, library).await?;
+    // Left out of the listing, so however many there are, new ones are seen.
+    let handled = |path: &Path, size, mtime| {
+        seen.at(path, size, mtime)
+            .is_some_and(|s| !(s.state == "attention" && again))
+    };
+    let settle = task.services().inbox_settle;
+    let (listing, handled) =
+        match imports::list_unhandled(pool, library, &path, settle, handled).await {
+            Ok(found) => found,
+            Err(ImportsError::Db(e)) => return Err(e),
+            Err(e) => return Ok(failed(format!("Can't look in the inbox {path}: {e}"))),
+        };
+    let provider = task.services().provider.name().to_string();
     let (mut imported, mut attention, mut waiting, mut added) = (0, 0, 0, 0);
     let mut todo: Vec<&ImportCandidate> = Vec::new();
     for f in &listing.files {
@@ -692,12 +703,11 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
             waiting += 1;
             continue;
         }
-        match seen.of(f, identity(Path::new(&f.path))) {
+        match seen.of(f) {
             // Renamed or moved within the inbox: still the file dealt with.
             Some(s) if s.path != f.path && s.state != "attention" => {
                 record(pool, library, f, Outcome::Same(s), &provider).await?;
             }
-            Some(s) if s.path == f.path && !(s.state == "attention" && again) => {}
             _ => todo.push(f),
         }
     }
@@ -779,7 +789,8 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
     }
 
     // Forget what has left the inbox.
-    let present: Vec<&str> = listing.files.iter().map(|f| f.path.as_str()).collect();
+    let listed = listing.files.iter().map(|f| &f.path);
+    let present: Vec<&String> = listed.chain(&handled).collect();
     let present = serde_json::to_string(&present).expect("paths serialise");
     if !listing.truncated {
         sqlx::query(

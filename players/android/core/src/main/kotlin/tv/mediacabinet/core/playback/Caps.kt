@@ -19,7 +19,7 @@ import tv.mediacabinet.core.api.ClientCaps
  * What this device can play, for the server to decide how to send a file, and
  * what's been found not to play here despite that. Like the web's `caps.ts`.
  */
-class Caps(private val context: Context) {
+class Caps(private val context: Context) : PlaybackCaps {
     private val prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
     private val detected by lazy { detect() }
 
@@ -27,7 +27,7 @@ class Caps(private val context: Context) {
      * What to ask the server for: what the device says, less what's failed here
      * and what's been turned off in Settings.
      */
-    fun forPlayback(): ClientCaps =
+    override fun forPlayback(): ClientCaps =
         remembered().fold(detected) { caps, failure -> caps.without(failure) }.withSettings(settings())
 
     /** What the device says it plays, before anything's taken away. */
@@ -55,7 +55,7 @@ class Caps(private val context: Context) {
     }.getOrDefault(emptyList())
 
     /** Keeps failures for next time, so another file skips the failed attempt. */
-    fun remember(failures: List<Failure>) {
+    override fun remember(failures: List<Failure>) {
         val known = remembered()
         val fresh = failures.filter { it.worthRemembering() && it !in known }
         if (fresh.isNotEmpty()) {

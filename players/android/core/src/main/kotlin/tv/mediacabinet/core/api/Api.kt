@@ -35,13 +35,29 @@ val ApiJson = Json {
     encodeDefaults = true
 }
 
+/** What a playback session asks the server, apart from `Api` so tests can stand in for it. */
+interface PlaybackApi {
+    /** Starts a session for an item. Without a start, it continues where the viewer left off. */
+    suspend fun play(itemId: Long, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan
+
+    /** Changes how a session plays: version, quality, audio, or where it starts. */
+    suspend fun replan(sessionId: String, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan
+
+    suspend fun stopStream(sessionId: String)
+
+    suspend fun progress(sessionId: String, position: Double, duration: Double?, state: PlayerState? = null)
+
+    /** A server path such as a plan's `url` or an artwork path, as a full URL. */
+    fun url(path: String): HttpUrl
+}
+
 /**
  * The calls this app makes, typed with the generated models. Like
  * `players/web/src/api.ts`, it lists only what the app uses; add calls here as
  * screens need them. The bearer token is added by the client (`Http.client`), so
  * images and streams get it too.
  */
-class Api(val server: HttpUrl, private val http: OkHttpClient) {
+class Api(val server: HttpUrl, private val http: OkHttpClient) : PlaybackApi {
     suspend fun serverInfo(): ServerInfo = get(SERVER_INFO)
 
     /**
@@ -123,11 +139,10 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
     /** The files an item has, for the player's version choice. */
     suspend fun versions(itemId: Long): List<Version> = get("/api/items/$itemId/versions")
 
-    suspend fun play(itemId: Long, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan =
+    override suspend fun play(itemId: Long, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan =
         post("/api/items/$itemId/play", playRequest(choice, caps, startSeconds))
 
-    /** Changes how a session plays: version, quality, audio, or where it starts. */
-    suspend fun replan(sessionId: String, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan =
+    override suspend fun replan(sessionId: String, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan =
         send("PUT", "/api/sessions/$sessionId/plan", playRequest(choice, caps, startSeconds))
 
     private fun playRequest(choice: Choice, caps: ClientCaps, startSeconds: Double?) = PlayRequest(
@@ -141,16 +156,15 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
     )
 
     /** Ends a playback session. */
-    suspend fun stopStream(sessionId: String) {
+    override suspend fun stopStream(sessionId: String) {
         send<Unit, Unit>("DELETE", "/api/sessions/$sessionId", null)
     }
 
-    suspend fun progress(sessionId: String, position: Double, duration: Double?, state: PlayerState? = null) {
+    override suspend fun progress(sessionId: String, position: Double, duration: Double?, state: PlayerState?) {
         send<Progress, Unit>("PUT", "/api/sessions/$sessionId/progress", Progress(positionSeconds = position, durationSeconds = duration, state = state))
     }
 
-    /** A server path such as a plan's `url` or an artwork path, as a full URL. */
-    fun url(path: String): HttpUrl = server.resolve(path) ?: throw IllegalArgumentException("not a URL: $path")
+    override fun url(path: String): HttpUrl = server.resolve(path) ?: throw IllegalArgumentException("not a URL: $path")
 
     /** Artwork for an item, picking the first of `wanted` it has. */
     fun artwork(itemId: Long, kinds: List<String>, vararg wanted: String): HttpUrl? =

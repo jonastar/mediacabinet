@@ -59,7 +59,7 @@ The web player, the TV web app and Android each have their own playback logic, a
 
 - [x] **M: Tests for `web/src/core/session.ts`**: start, retry, seek, stream change, leaving. Do this first.
 - [x] **L: Move `PlayerPage.tsx` onto it.** Roughly 400–700 changed lines.
-- [ ] **M: The same cases as tests for Android's `PlaybackSession.kt`.**
+- [x] **M: The same cases as tests for Android's `PlaybackSession.kt`.**
 
 ## Check first
 
@@ -68,7 +68,7 @@ Reported in the review but not confirmed. Confirm, then size or drop.
 - [x] Organise undoes names Import gives to movie parts and multi-episode files (`crates/core/src/organize.rs:1063`)
 - [x] The "Up next" countdown keeps going after seeking back (`PlayerPage.tsx:346`, `:575`)
 - [x] Some web actions fail without a message (`EpisodePage.tsx:122`, `SeriesPage.tsx:199`, `:226`, `:234`)
-- [ ] Seeking back while a new stream is requested jumps forward or leaves the spinner, in growing playlists (`PlaybackSession.kt:220`, `session.ts:178`)
+- [x] Seeking back while a new stream is requested jumps forward or leaves the spinner, in growing playlists (`PlaybackSession.kt:220`, `session.ts:178`)
 - [x] The web TV app reuses a media token about to expire (`players/web/src/screens/Player.tsx:182`)
 - [x] Release workflows don't wait for CI, and the server's runs no tests
 - [x] The updater ignores a container's mounts, so one with `/data` only in an anonymous volume would restart empty (`crates/updater/src`)

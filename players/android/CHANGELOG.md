@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.5.0 (unreleased)
 
+- Fixed: seeking while the quality changes goes where you asked, and leaving before a video starts no longer leaves its stream open on the server.
 - Fixed: signing in works when the server's address redirects to HTTPS, and a video still loading when you leave the app waits until you're back.
 - Fixed: after Change server, the old sign-in is never sent to the new server.
 - Fixed: leaving a video always saves where you were.

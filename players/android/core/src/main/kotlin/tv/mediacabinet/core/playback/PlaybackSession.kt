@@ -21,14 +21,17 @@ import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.ClientCaps
 import tv.mediacabinet.core.api.Mode
 import tv.mediacabinet.core.api.PlayPlan
+import tv.mediacabinet.core.api.PlaybackApi
 import tv.mediacabinet.core.api.PlayerState
 import tv.mediacabinet.core.api.await
 import tv.mediacabinet.core.episodeLine
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +67,15 @@ data class PlaybackState(
     val cues: List<Cue> = emptyList(),
 )
 
+/** What a session needs to know about the device, apart from `Caps` so tests can stand in for it. */
+interface PlaybackCaps {
+    /** What to ask the server for. */
+    fun forPlayback(): ClientCaps
+
+    /** Keeps what didn't play here for next time. */
+    fun remember(failures: List<Failure>)
+}
+
 /**
  * Playing one item, as `web/src/core/session.ts` does in browsers, which is the
  * reference: asks the server how, plays the plan in Media3, recovers from
@@ -74,28 +86,20 @@ data class PlaybackState(
  * growing HLS playlist can start partway in. Must be used from the main thread.
  */
 @OptIn(UnstableApi::class)
-class PlaybackSession(
-    context: Context,
-    private val api: Api,
+class PlaybackSession internal constructor(
+    val player: ExoPlayer,
+    private val api: PlaybackApi,
     private val http: OkHttpClient,
     private val itemId: Long,
-    private val caps: Caps,
+    private val caps: PlaybackCaps,
+    background: CoroutineDispatcher,
 ) {
+    constructor(context: Context, api: Api, http: OkHttpClient, itemId: Long, caps: Caps) :
+        this(buildPlayer(context, http), api, http, itemId, caps, Dispatchers.IO)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     /** For the last report and stop, which outlive the session. */
-    private val leaving = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    val player: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(OkHttpDataSource.Factory(http)))
-        .setAudioAttributes(
-            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
-            true,
-        )
-        .setHandleAudioBecomingNoisy(true)
-        // The steps of the system's skip buttons, as the app's own.
-        .setSeekBackIncrementMs(SKIP_MS)
-        .setSeekForwardIncrementMs(SKIP_MS)
-        .build()
+    private val leaving = CoroutineScope(SupervisorJob() + background)
 
     private val mutableState = MutableStateFlow(PlaybackState())
     val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
@@ -249,20 +253,23 @@ class PlaybackSession(
         val end = duration().takeIf { it > 0 } ?: target
         val to = target.coerceIn(0.0, end)
         val inStream = to - plan.offsetSeconds
-        if (plan.mode == Mode.Direct || plan.fullLength) {
-            // The whole file is there to seek in.
+        val wholeFile = plan.mode == Mode.Direct || plan.fullLength
+        val converted = inStream >= 0 && inStream <= convertedUntil()
+        val requesting = request?.isActive == true
+        if (!requesting && (wholeFile || converted)) {
             cancelPendingSeek()
-            player.seekTo((to * 1000).toLong())
-        } else if (inStream >= 0 && inStream <= convertedUntil()) {
-            cancelPendingSeek()
-            player.seekTo((inStream * 1000).toLong())
+            mutableState.update { it.copy(loading = false) }
+            player.seekTo(((if (wholeFile) to else inStream) * 1000).toLong())
         } else {
-            // Past what's converted: a new stream starts there, once the presses stop.
+            // Past what's converted, or in a stream about to be replaced, which would
+            // start where it was asked to: a new one starts there, once the presses stop.
             seekTarget = to
             mutableState.update { it.copy(loading = true) }
             seekJob?.cancel()
             seekJob = scope.launch {
                 delay(SEEK_SETTLE_MS)
+                // Not this job's to cancel any more: `load` stops waiting seeks.
+                seekJob = null
                 load(to)
             }
         }
@@ -359,6 +366,8 @@ class PlaybackSession(
 
     private fun load(at: Double?) {
         request?.cancel()
+        // This one goes where the seek was going.
+        seekJob?.cancel()
         mutableState.update { it.copy(loading = true) }
         request = scope.launch {
             val plan = try {
@@ -383,7 +392,7 @@ class PlaybackSession(
         val current = state.value.plan
         val choice = state.value.choice
         if (current == null || current.context.itemId != itemId) {
-            return api.play(itemId, choice, asking, at)
+            return newSession(choice, at)
         }
         return try {
             api.replan(current.sessionId, choice, asking, at)
@@ -391,7 +400,24 @@ class PlaybackSession(
             if (e.status != 404) {
                 throw e
             }
-            api.play(itemId, choice, asking, at)
+            newSession(choice, at)
+        }
+    }
+
+    /**
+     * A new session. The server may have made it by the time the request is given
+     * up, on leaving or for another choice, so the answer is waited for to end it.
+     */
+    private suspend fun newSession(choice: Choice, at: Double?): PlayPlan {
+        val caps = asking
+        val answer = leaving.async { api.play(itemId, choice, caps, at) }
+        try {
+            return answer.await()
+        } catch (e: CancellationException) {
+            leaving.launch {
+                runCatching { api.stopStream(answer.await().sessionId) }
+            }
+            throw e
         }
     }
 
@@ -561,6 +587,18 @@ class PlaybackSession(
     }
 
     private companion object {
+        fun buildPlayer(context: Context, http: OkHttpClient): ExoPlayer = ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(OkHttpDataSource.Factory(http)))
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            // The steps of the system's skip buttons, as the app's own.
+            .setSeekBackIncrementMs(SKIP_MS)
+            .setSeekForwardIncrementMs(SKIP_MS)
+            .build()
+
         const val UNREADABLE = "the server sent a stream this player can't read"
         const val REPORT_EVERY_MS = 15_000L
         const val SKIP_MS = 10_000L

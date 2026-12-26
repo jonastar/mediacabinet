@@ -2,6 +2,7 @@
 //! marked, places, and importing a single video.
 
 use std::fs;
+use std::path::Path;
 
 use cabinet_core::browse;
 use cabinet_core::library::{self, NewRoot};
@@ -56,7 +57,7 @@ async fn listings_mark_library_folders_and_inboxes_and_list_videos() {
         (inbox.kind.as_str(), inbox.library_name.as_str()),
         ("inbox", "TV")
     );
-    assert_eq!(top.crumbs.last().unwrap().path, base.to_str().unwrap());
+    assert_eq!(Path::new(&top.crumbs.last().unwrap().path), base);
     assert!(top.within.is_none());
 
     let media = browse::list(&pool, base.join("media").to_str().unwrap(), false)
@@ -73,7 +74,8 @@ async fn listings_mark_library_folders_and_inboxes_and_list_videos() {
         .unwrap();
     assert_eq!(show.entries[0].kind, "video");
     assert_eq!(show.entries[0].size, Some(1));
-    assert_eq!(show.within.unwrap().path, tv_path.to_str().unwrap());
+    // As paths: `/` and `\` are the same on Windows then.
+    assert_eq!(Path::new(&show.within.unwrap().path), tv_path);
 
     let downloads = browse::list(&pool, base.join("downloads").to_str().unwrap(), false)
         .await

@@ -8,7 +8,7 @@ How versions and releases work is in `docs/releasing.md`.
 Keep entries brief: one line each, saying what changed for the user, not how.
 Details belong in the commit, docs or API reference.
 
-## 2026.3.0 (unreleased)
+## 2026.3.0 (2026-12-26)
 
 - Fixed: DTS and TrueHD play as they are on devices that support them, instead of always being converted to stereo.
 - Surround sound that has to be converted stays 5.1 where the player takes Dolby Digital or Dolby Digital+, instead of becoming stereo.

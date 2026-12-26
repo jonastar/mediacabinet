@@ -521,6 +521,20 @@ pub async fn version_of_file(pool: &SqlitePool, file: i64) -> Result<Option<Vers
     }
 }
 
+/// Whether an item plays this file, so its subtitles and preview frames may be
+/// read: not one waiting for review, ignored or gone, or on a root that's offline.
+pub async fn is_playable(pool: &SqlitePool, file: i64) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM media_file f JOIN library_root r ON r.id = f.root_id
+             WHERE f.id = ? AND f.status = 'present' AND r.offline_since IS NULL
+               AND EXISTS (SELECT 1 FROM file_link l WHERE l.file_id = f.id))",
+    )
+    .bind(file)
+    .fetch_one(pool)
+    .await
+}
+
 async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Error> {
     let streams: Vec<StreamRow> = sqlx::query_as(
         "SELECT stream_index, kind, codec, language, channels, width, height, hdr_format, frame_rate,
@@ -688,16 +702,19 @@ fn numbered_only(title: &str) -> bool {
     !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit())
 }
 
-/// A sidecar subtitle's file, if it's known and next to its video.
-pub async fn sidecar_path(pool: &SqlitePool, id: i64) -> Result<Option<PathBuf>, sqlx::Error> {
-    let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT r.path, s.relative_path FROM sidecar s JOIN library_root r ON r.id = s.root_id
+/// A sidecar subtitle's file and its video's ID, if it's known and next to it.
+pub async fn sidecar_path(
+    pool: &SqlitePool,
+    id: i64,
+) -> Result<Option<(PathBuf, i64)>, sqlx::Error> {
+    let row: Option<(String, String, i64)> = sqlx::query_as(
+        "SELECT r.path, s.relative_path, s.file_id FROM sidecar s JOIN library_root r ON r.id = s.root_id
          WHERE s.id = ? AND s.kind = 'subtitle' AND s.location = 'root'",
     )
     .bind(id)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|(root, relative)| Path::new(&root).join(relative)))
+    Ok(row.map(|(root, relative, file)| (Path::new(&root).join(relative), file)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]

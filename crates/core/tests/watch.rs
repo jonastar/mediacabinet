@@ -149,3 +149,27 @@ async fn marking_played() {
         1
     );
 }
+
+#[tokio::test]
+async fn only_files_an_item_plays_are_served() {
+    use cabinet_core::playback::is_playable;
+
+    let (_dir, pool) = db().await;
+    sqlx::raw_sql(
+        "INSERT INTO media_file (id, root_id, library_id, relative_path, size, mtime)
+             VALUES (2, 1, 1, 'unknown.mkv', 1, 1);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(is_playable(&pool, 1).await.unwrap());
+    assert!(!is_playable(&pool, 2).await.unwrap(), "waiting for review");
+    assert!(!is_playable(&pool, 3).await.unwrap());
+    for hide in [
+        "UPDATE library_root SET offline_since = 1",
+        "UPDATE library_root SET offline_since = NULL; UPDATE media_file SET status = 'missing'",
+    ] {
+        sqlx::raw_sql(hide).execute(&pool).await.unwrap();
+        assert!(!is_playable(&pool, 1).await.unwrap(), "{hide}");
+    }
+}

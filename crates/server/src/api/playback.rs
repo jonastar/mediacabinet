@@ -652,6 +652,15 @@ fn vtt_response(text: &str, offset: f64) -> Response {
         .into_response()
 }
 
+/// Refuses files no item plays: IDs count up, so they can be guessed.
+async fn check_playable(state: &AppState, file: i64) -> Result<(), ApiError> {
+    if playback::is_playable(&state.db, file).await? {
+        Ok(())
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
 /// An embedded subtitle stream as WebVTT.
 #[utoipa::path(
     get,
@@ -665,6 +674,7 @@ pub async fn file_subtitles(
     Path((id, index)): Path<(i64, i64)>,
     Query(query): Query<SubtitleQuery>,
 ) -> Result<Response, ApiError> {
+    check_playable(&state, id).await?;
     let version = playback::version_of_file(&state.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -699,6 +709,7 @@ pub async fn file_trickplay(
         .and_then(|n| n.parse().ok())
         .filter(|n| *n >= 0)
         .ok_or(ApiError::NotFound)?;
+    check_playable(&state, id).await?;
     let bytes = tokio::fs::read(state.trickplayer.sheet(id, n))
         .await
         .map_err(|_| ApiError::NotFound)?;
@@ -728,9 +739,10 @@ pub async fn sidecar_subtitles(
     Path(id): Path<i64>,
     Query(query): Query<SubtitleQuery>,
 ) -> Result<Response, ApiError> {
-    let path = playback::sidecar_path(&state.db, id)
+    let (path, file) = playback::sidecar_path(&state.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
+    check_playable(&state, file).await?;
     let modified = file_modified(&path).await;
     let cache = state
         .cache

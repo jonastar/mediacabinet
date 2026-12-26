@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.0 (unreleased)
 
+- Subtitles and preview frames can only be read for files that belong to a movie or episode.
 - Fixed: refreshing a series no longer fails when two of its orderings have the same name.
 - Fixed: a damaged MP4 can't make the server run out of memory.
 - Fixed: closing the player always saves where you were, and a video that keeps breaking at the same spot stops with an error instead of restarting forever.

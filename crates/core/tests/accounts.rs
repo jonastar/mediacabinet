@@ -142,7 +142,25 @@ async fn device_sessions_are_listed_and_last_a_year() {
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].name, "TV");
 
-    // Using a session extends it by its own length.
+    // Using a session extends it by its own length, written down now and then.
+    for (age, written) in [(60, 0), (3600, 2)] {
+        sqlx::query(
+            "UPDATE session SET last_seen_at = unixepoch() - ?, expires_at = unixepoch() + 60",
+        )
+        .bind(age)
+        .execute(&pool)
+        .await
+        .unwrap();
+        accounts::session_user(&pool, &web).await.unwrap().unwrap();
+        accounts::session_user(&pool, &tv).await.unwrap().unwrap();
+        let extended: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM session WHERE expires_at > unixepoch() + 86400",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(extended, written, "last used {age} seconds ago");
+    }
     accounts::session_user(&pool, &web).await.unwrap().unwrap();
     accounts::session_user(&pool, &tv).await.unwrap().unwrap();
     let days: Vec<(Option<String>, i64)> = sqlx::query_as(

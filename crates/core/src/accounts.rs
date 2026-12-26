@@ -539,22 +539,37 @@ async fn open(
     Ok((user, token))
 }
 
+/// How often using a session is written down. Each request would be a write, and
+/// those wait for one another, and for a scan that's saving what it found.
+const SESSION_USE_SECONDS: i64 = 5 * 60;
+
 /// The user a session token belongs to, extending the session as it's used.
 pub async fn session_user(pool: &SqlitePool, token: &str) -> Result<Option<User>, sqlx::Error> {
-    let id: Option<i64> = sqlx::query_scalar(
-        "UPDATE session SET last_seen_at = unixepoch(),
-             expires_at = unixepoch() + 86400 * CASE WHEN device_name IS NULL THEN ? ELSE ? END
-         WHERE token_hash = ? AND expires_at > unixepoch() RETURNING user_id",
+    let hash = hash_secret(token);
+    let session: Option<(i64, bool)> = sqlx::query_as(
+        "SELECT user_id, last_seen_at <= unixepoch() - ? FROM session
+         WHERE token_hash = ? AND expires_at > unixepoch()",
     )
-    .bind(SESSION_DAYS)
-    .bind(DEVICE_SESSION_DAYS)
-    .bind(hash_secret(token))
+    .bind(SESSION_USE_SECONDS)
+    .bind(&hash)
     .fetch_optional(pool)
     .await?;
-    match id {
-        Some(id) => allowed_user(pool, id).await,
-        None => Ok(None),
+    let Some((id, stale)) = session else {
+        return Ok(None);
+    };
+    if stale {
+        sqlx::query(
+            "UPDATE session SET last_seen_at = unixepoch(),
+                 expires_at = unixepoch() + 86400 * CASE WHEN device_name IS NULL THEN ? ELSE ? END
+             WHERE token_hash = ?",
+        )
+        .bind(SESSION_DAYS)
+        .bind(DEVICE_SESSION_DAYS)
+        .bind(&hash)
+        .execute(pool)
+        .await?;
     }
+    allowed_user(pool, id).await
 }
 
 /// The user, unless they're gone or turned off.

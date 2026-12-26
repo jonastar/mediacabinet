@@ -188,10 +188,8 @@ fun PlayerScreen(model: AppModel, screen: Screen.Player) {
         onDispose { mediaSession.release() }
     }
     KeepScreenOn()
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        session.player.pause()
-        session.report()
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { session.enterBackground() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { session.leaveBackground() }
 
     val state by session.state.collectAsStateWithLifecycle()
     var position by remember { mutableDoubleStateOf(0.0) }

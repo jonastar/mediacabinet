@@ -42,7 +42,32 @@ val ApiJson = Json {
  * images and streams get it too.
  */
 class Api(val server: HttpUrl, private val http: OkHttpClient) {
-    suspend fun serverInfo(): ServerInfo = get("/api/server-info")
+    suspend fun serverInfo(): ServerInfo = get(SERVER_INFO)
+
+    /**
+     * The server at this address, and the address it really answers at. A proxy
+     * may redirect HTTP to HTTPS, and requests that are redirected lose their
+     * body, and the token when the address changes, so later ones go there directly.
+     */
+    suspend fun connect(): Pair<ServerInfo, HttpUrl> {
+        var answered = server
+        val info = send(
+            "GET",
+            SERVER_INFO,
+            null,
+            emptyMap(),
+            serializer<Unit>(),
+            serializer<ServerInfo>(),
+        ) { answered = it }
+        val path = answered.encodedPath
+        // Anywhere else isn't this server at another address.
+        val home = if (path.endsWith(SERVER_INFO)) {
+            answered.newBuilder().encodedPath(path.removeSuffix(SERVER_INFO) + "/").query(null).fragment(null).build()
+        } else {
+            server
+        }
+        return info to home
+    }
 
     suspend fun signIn(name: String, password: String, deviceName: String): DeviceSession =
         post("/api/auth/device", DeviceCredentials(deviceName = deviceName, name = name, password = password))
@@ -149,6 +174,7 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
         headers: Map<String, String>,
         bodySerializer: KSerializer<B>,
         resultSerializer: KSerializer<T>,
+        answeredAt: (HttpUrl) -> Unit = {},
     ): T {
         val requestBody = body?.let { ApiJson.encodeToString(bodySerializer, it).toRequestBody(JSON) }
             ?: if (method == "GET" || method == "DELETE") {
@@ -162,6 +188,7 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
         // Callers are on the main thread, and reading the body is blocking network I/O.
         return withContext(Dispatchers.IO) {
             http.newCall(request).await().use { response ->
+                answeredAt(response.request.url)
                 val text = response.body.string()
                 if (!response.isSuccessful) {
                     val message = runCatching { ApiJson.decodeFromString<ErrorBody>(text).error }.getOrNull()
@@ -179,6 +206,7 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) {
 
     companion object {
         private val JSON = "application/json".toMediaType()
+        private const val SERVER_INFO = "/api/server-info"
 
         /** A value for a query string, encoded the way OkHttp encodes query parameters. */
         private fun encode(value: String): String =

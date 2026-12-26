@@ -113,6 +113,9 @@ class PlaybackSession(
     private var reportJob: Job? = null
     private var subtitleJob: Job? = null
     private var lastPosition = 0.0
+    private var inBackground = false
+    /** A stream that got ready in the background, to play when the app is back. */
+    private var playOnReturn = false
 
     /** Where `start` was asked to begin; null is where the viewer left off. */
     private var startAt: Double? = null
@@ -214,6 +217,22 @@ class PlaybackSession(
             return ""
         }
         return state.value.cues.textAt(player.currentPosition / 1000.0)
+    }
+
+    /** The app is no longer on screen: pauses, also a stream still on its way. */
+    fun enterBackground() {
+        inBackground = true
+        player.pause()
+        report()
+    }
+
+    /** Back on screen. What was playing stays paused; a stream that hadn't begun does now. */
+    fun leaveBackground() {
+        inBackground = false
+        if (playOnReturn) {
+            playOnReturn = false
+            player.play()
+        }
     }
 
     fun togglePause() {
@@ -421,7 +440,9 @@ class PlaybackSession(
         }
         player.setMediaItem(item.build(), startMs)
         player.prepare()
-        player.playWhenReady = true
+        // One asked for before the app was left mustn't start playing behind others.
+        player.playWhenReady = !inBackground
+        playOnReturn = inBackground
         watchJob = scope.launch { watchForPicture() }
         loadSubtitles()
     }

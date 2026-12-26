@@ -115,14 +115,14 @@ fun ConnectScreen(model: AppModel) {
         problem = null
         scope.launch {
             try {
-                val info = Api(server, model.http).serverInfo()
+                val (info, answeredAt) = Api(server, model.http).connect()
                 val minApp = info.minAppVersions.android
                 if (!meetsMinimum(info.version, MIN_SERVER_VERSION)) {
                     problem = "${info.name} runs Media Cabinet ${info.version}. Update it to $MIN_SERVER_VERSION or later to connect."
                 } else if (!meetsMinimum(BuildConfig.VERSION_NAME, minApp)) {
                     problem = "${info.name} needs version $minApp of this app or later."
                 } else {
-                    model.account.server = server
+                    model.account.server = answeredAt
                     model.show(Screen.Pair)
                 }
             } catch (e: CancellationException) {

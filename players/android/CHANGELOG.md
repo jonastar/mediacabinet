@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.5.0 (unreleased)
 
+- Fixed: after Change server, the old sign-in is never sent to the new server.
 - Fixed: leaving a video always saves where you were.
 - Fixed: Try again after a video that couldn't start no longer loses your place.
 

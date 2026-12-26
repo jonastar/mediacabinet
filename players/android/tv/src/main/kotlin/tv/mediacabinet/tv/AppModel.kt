@@ -199,16 +199,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Ends the device's session on the server too, so it leaves Account → Devices.
-     * The token is still needed for that request, so it's forgotten afterwards.
+     * The app forgets the token first, so it's never sent to a server chosen next.
      */
     private fun endSession() {
         val token = account.token ?: return
         val api = api()
+        account.token = null
         viewModelScope.launch {
             runCatching { api.signOut(token) }
-            if (account.token == token) {
-                account.token = null
-            }
         }
     }
 }

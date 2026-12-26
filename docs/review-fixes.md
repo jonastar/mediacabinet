@@ -38,7 +38,7 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 - [ ] **XS: Run all Rust tests in CI even if one fails** (`cargo test --no-fail-fast`).
 - [x] **S: Send only "stopped" when leaving the player.** It already ends the session; the delete sent alongside can win and lose the last position. `leave` in `PlayerPage.tsx`, `destroy` in `session.ts:216`, `release` in `PlaybackSession.kt`.
 - [ ] **S: Sign out on "Change server" in the web TV app.** `players/web/src/App.tsx:184`; `signOut` in `players/web/src/api.ts:205` has no callers.
-- [ ] **S: Forget the Android token at once** on "Change server". It's kept until the sign-out request ends, so it could be sent to the new server. `endSession` in the phone's `AppModel.kt:105`; check the TV app's too.
+- [x] **S: Forget the Android token at once** on "Change server". It's kept until the sign-out request ends, so it could be sent to the new server. `endSession` in the phone's `AppModel.kt:105`; check the TV app's too.
 - [ ] **S: Block preview frames and subtitles of unlinked files.** Do it with the subtitle item in `docs/security.md`, and cover `file_trickplay` and sidecar subtitles. `crates/server/src/api/playback.rs:693`.
 - [ ] **S: Save an admin's change to a user all or nothing.** `update_user` in `crates/server/src/api/accounts.rs` saves the email before the rest is checked.
 

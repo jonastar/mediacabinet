@@ -130,6 +130,24 @@ async fn reimporting_unchanged_data_changes_nothing() {
 }
 
 #[tokio::test]
+async fn an_ordering_whose_name_was_taken_is_found_again() {
+    let (_dir, pool) = db().await;
+    import_series(&pool, TV, &night_harbor()).await.unwrap();
+    // As if the names had been a user's own before the provider's came.
+    sqlx::raw_sql(
+        "UPDATE ordering SET name = name || ' (' || source || ')';
+         INSERT INTO ordering (series_id, name, kind, source)
+         SELECT series_id, replace(name, ' (' || source || ')', ''), 'custom', 'user' FROM ordering;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let before = count(&pool, "SELECT count(*) FROM ordering").await;
+    import_series(&pool, TV, &night_harbor()).await.unwrap();
+    assert_eq!(count(&pool, "SELECT count(*) FROM ordering").await, before);
+}
+
+#[tokio::test]
 async fn changed_episode_ids_are_reconciled_not_duplicated() {
     let (_dir, pool) = db().await;
     import_series(&pool, TV, &night_harbor()).await.unwrap();

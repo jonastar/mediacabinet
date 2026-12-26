@@ -746,7 +746,9 @@ async fn write_ordering(
     seasons: &[SeasonData],
 ) -> Result<i64, sqlx::Error> {
     let existing: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM ordering WHERE series_id = ? AND name = ? AND source = ?",
+        // Under its own name, or the one it got below when that was taken.
+        "SELECT id FROM ordering
+         WHERE series_id = ?1 AND source = ?3 AND name IN (?2, ?2 || ' (' || ?3 || ')')",
     )
     .bind(series)
     .bind(name)

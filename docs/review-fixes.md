@@ -28,7 +28,7 @@ Decided: a replaced file that also holds other episodes is kept, and listed in `
 ## Step 2: Quick fixes
 
 - [x] **XS: Limit sample counts from damaged MP4s**, which can use up memory. `crates/core/src/index/keyframes.rs:668`, `sample_ranges` in `crates/core/src/mp4.rs:201`.
-- [ ] **XS: Find a renamed ordering on refresh.** On a name clash `write_ordering` stores `name (source)` but looks up the plain name, so later refreshes fail. `crates/core/src/metadata/import.rs:749`.
+- [x] **XS: Find a renamed ordering on refresh.** On a name clash `write_ordering` stores `name (source)` but looks up the plain name, so later refreshes fail. `crates/core/src/metadata/import.rs:749`.
 - [ ] **XS: Forget the added title in `reassign`**, or an import can go under the previous title after "Change show". `web/src/pages/libraries/ImportPage.tsx:331`.
 - [ ] **XS: Let an unreachable sign-in provider be turned off.** Test the issuer only if the provider is on or its address changed. `web/src/pages/manage/ProviderForm.tsx:392`.
 - [ ] **XS: Renew the browser cookie** (*reproduced*). It ends 30 days after sign-in, not after last use as `docs/decisions.md` says. Send it again from `/auth/status`, only to cookie sessions. `crates/server/src/api/accounts.rs:78`.

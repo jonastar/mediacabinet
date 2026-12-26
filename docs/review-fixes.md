@@ -14,16 +14,16 @@ Findings are from reading the code unless marked *reproduced* or *not confirmed*
 - [ ] **S: Clean up abandoned ffmpeg jobs** (*reproduced*). When a play request is dropped before the stream is ready, its ffmpeg job stays until the server restarts, and holds back heavy tasks and automatic updates. Add a guard in `attempt` (`crates/server/src/transcode.rs:763`) that stops the job unless it's handed over. Test: abort a start, then expect no jobs or folders.
 - [ ] **S: Finish imports and moves when the request is dropped** (*not confirmed*). Run the work in its own task in `crates/server/src/api/organize.rs`, so closing the tab can't stop it between the disk and the database.
 - [x] **S: Safe copying between disks.** `copy_checked` (`crates/core/src/organize.rs:66`) writes straight to the final name. Copy to a temporary name the scanner ignores, flush to disk, then rename without overwriting. Delete the source of a move only after that. Clean up leftover temporary files.
-- [ ] **M: Safe "Replace"** (`import_file`, `crates/core/src/organize.rs:771` and `:846`). It deletes every file linked to the imported items. Needed:
-  - [ ] Keep files that also hold other episodes (replacing E01 deletes E01+E02)
-  - [ ] Keep other parts of the same movie (importing CD2 deletes CD1)
-  - [ ] Never delete from read-only folders (`docs/library-management.md`)
-  - [ ] List the old files' subtitles before copying, so new ones with the same name aren't deleted
-  - [ ] Delete after the database commit, not before
-  - [ ] List what's kept in the preview (`existing`)
-  - [ ] A test for each case
+- [x] **M: Safe "Replace"** (`import_file`, `crates/core/src/organize.rs:771` and `:846`). It deletes every file linked to the imported items. Needed:
+  - [x] Keep files that also hold other episodes (replacing E01 deletes E01+E02)
+  - [x] Keep other parts of the same movie (importing CD2 deletes CD1)
+  - [x] Never delete from read-only folders (`docs/library-management.md`)
+  - [x] List the old files' subtitles before copying, so new ones with the same name aren't deleted
+  - [x] Delete after the database commit, not before
+  - [x] List what's kept in the preview (`existing`)
+  - [x] A test for each case
 
-**To decide:** when the replaced file also holds other episodes, keep it and say so in the preview (proposed), or refuse the import.
+Decided: a replaced file that also holds other episodes is kept, and listed in `existing`.
 
 ## Step 2: Quick fixes
 

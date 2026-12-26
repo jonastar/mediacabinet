@@ -1087,8 +1087,9 @@ data class ImportRequest(
 @Serializable
 data class ImportResult(
     /**
-     * Files the items already have, kept next to this one as other versions
-     * because `replace` wasn't asked.
+     * Files the items already have, kept next to this one: all of them unless
+     * `replace` was asked, and otherwise those that also hold other episodes,
+     * other parts of the movie, and files on read-only folders.
      */
     val existing: List<String> = emptyList(),
     @SerialName("file_id") val fileId: Long,

@@ -612,8 +612,9 @@ pub struct ImportResult {
     pub sidecars: Vec<String>,
     /// Files of the same items removed because `replace` was asked.
     pub replaced: Vec<String>,
-    /// Files the items already have, kept next to this one as other versions
-    /// because `replace` wasn't asked.
+    /// Files the items already have, kept next to this one: all of them unless
+    /// `replace` was asked, and otherwise those that also hold other episodes,
+    /// other parts of the movie, and files on read-only folders.
     pub existing: Vec<String>,
     /// What was done to the file, or would be in a dry run: a hard link that
     /// can't be made (another filesystem) is a copy.
@@ -648,6 +649,14 @@ pub struct SubtitleChoice {
     pub forced: bool,
     #[serde(default)]
     pub hearing_impaired: bool,
+}
+
+/// A file an import may replace.
+struct OldFile {
+    id: i64,
+    /// Below its root.
+    path: String,
+    full: PathBuf,
 }
 
 /// Imports a file for `items` (episodes of one series, or a movie): places it by
@@ -831,21 +840,38 @@ pub async fn import_file(
     };
 
     // Older files of the same items: replaced if asked, otherwise kept as
-    // other versions.
-    let existing: Vec<(i64, String, String)> = sqlx::query_as(
-        "SELECT DISTINCT f.id, r.path, f.relative_path FROM file_link l
-         JOIN media_file f ON f.id = l.file_id JOIN library_root r ON r.id = f.root_id
-         WHERE l.item_id IN (SELECT value FROM json_each(?)) AND f.status = 'present'",
+    // other versions. Some are kept even then: those that also hold other
+    // items, the movie's other parts, and what's on a read-only root.
+    let existing: Vec<(i64, String, String, bool)> = sqlx::query_as(
+        "SELECT f.id, r.path, f.relative_path,
+                NOT r.read_only
+                AND NOT EXISTS (SELECT 1 FROM file_link o WHERE o.file_id = f.id
+                                AND o.item_id NOT IN (SELECT value FROM json_each(?1)))
+                AND NOT EXISTS (SELECT 1 FROM file_link p WHERE p.file_id = f.id AND p.part <> ?2)
+         FROM media_file f JOIN library_root r ON r.id = f.root_id
+         WHERE f.status = 'present'
+           AND f.id IN (SELECT file_id FROM file_link
+                        WHERE item_id IN (SELECT value FROM json_each(?1)))
+         ORDER BY f.id",
     )
     .bind(serde_json::to_string(items).expect("ids serialise"))
+    .bind(part)
     .fetch_all(pool)
     .await?;
-    let full = |(_, r, p): &(i64, String, String)| format!("{}/{p}", r.trim_end_matches('/'));
-    let (old, kept) = if replace {
-        (existing, Vec::new())
-    } else {
-        (Vec::new(), existing.iter().map(full).collect())
-    };
+    let (old, kept): (Vec<_>, Vec<_>) = existing
+        .into_iter()
+        .map(|(id, root, path, replaceable)| {
+            let full = Path::new(&root).join(&path);
+            (OldFile { id, path, full }, replaceable)
+        })
+        .partition(|(_, replaceable)| replace && *replaceable);
+    let old: Vec<OldFile> = old.into_iter().map(|(f, _)| f).collect();
+    let shown = |f: &OldFile| f.full.to_string_lossy().into_owned();
+    // Listed before the new file's arrive: they may share the folder and name.
+    let old_sidecars: Vec<(i64, PathBuf)> = old
+        .iter()
+        .flat_map(|f| sidecars_of(&f.full).into_iter().map(|s| (f.id, s)))
+        .collect();
 
     let mut sidecar_moves: Vec<(PathBuf, PathBuf)> = sidecars_of(source)
         .into_iter()
@@ -864,8 +890,8 @@ pub async fn import_file(
         items: items.to_vec(),
         note,
         sidecars: sidecar_moves.iter().map(|(_, d)| rel(d)).collect(),
-        replaced: old.iter().map(full).collect(),
-        existing: kept,
+        replaced: old.iter().map(shown).collect(),
+        existing: kept.iter().map(|(f, _)| shown(f)).collect(),
         transfer: planned_transfer(source, Path::new(&dest_root.path), mode),
     };
     if dry_run {
@@ -874,9 +900,14 @@ pub async fn import_file(
 
     let (src, dst) = (source.to_path_buf(), destination.clone());
     let moves = sidecar_moves.clone();
+    let outdated: Vec<PathBuf> = old_sidecars.iter().map(|(_, s)| s.clone()).collect();
     result.transfer = tokio::task::spawn_blocking(move || -> io::Result<TransferMode> {
         let done = transfer(&src, &dst, mode)?;
         for (s, d) in &moves {
+            // The replaced file's own, by the same name: this one takes over.
+            if s != d && outdated.contains(d) {
+                std::fs::remove_file(d)?;
+            }
             if !d.exists() {
                 transfer(s, d, mode)?;
             }
@@ -907,24 +938,15 @@ pub async fn import_file(
         )
         .await?;
     }
-    for (id, root_path, path) in &old {
-        let full = Path::new(root_path).join(path);
-        match std::fs::remove_file(&full) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
-        }
-        for s in sidecars_of(&full) {
-            let _ = std::fs::remove_file(s);
-        }
+    for f in &old {
         sqlx::query("UPDATE media_file SET status = 'removed' WHERE id = ?")
-            .bind(id)
+            .bind(f.id)
             .execute(&mut *tx)
             .await?;
         events::emit(
             &mut tx,
             events::FILE_REMOVED,
-            json!({ "file_id": id, "path": path, "replaced_by": file_id }),
+            json!({ "file_id": f.id, "path": f.path, "replaced_by": file_id }),
         )
         .await?;
     }
@@ -938,6 +960,29 @@ pub async fn import_file(
     }
     crate::wanted::sync_events(&mut tx).await?;
     tx.commit().await?;
+
+    // Only now that the new file is recorded: a deleted one can't be put back.
+    for f in &old {
+        match std::fs::remove_file(&f.full) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::warn!(path = %f.full.display(), %error, "couldn't delete a replaced file");
+                sqlx::query("UPDATE media_file SET status = 'present' WHERE id = ?")
+                    .bind(f.id)
+                    .execute(pool)
+                    .await?;
+                result.replaced.retain(|p| *p != shown(f));
+                result.existing.push(shown(f));
+                continue;
+            }
+        }
+        for (_, s) in old_sidecars.iter().filter(|(id, _)| *id == f.id) {
+            if !sidecar_moves.iter().any(|(_, to)| to == s) {
+                let _ = std::fs::remove_file(s);
+            }
+        }
+    }
 
     // Streams and sidecars, now that the file is in place.
     let _ = scan::probe_root(pool, dest_root.id, prober).await;

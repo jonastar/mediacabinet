@@ -3636,8 +3636,9 @@ export interface components {
         };
         ImportResult: {
             /**
-             * @description Files the items already have, kept next to this one as other versions
-             *     because `replace` wasn't asked.
+             * @description Files the items already have, kept next to this one: all of them unless
+             *     `replace` was asked, and otherwise those that also hold other episodes,
+             *     other parts of the movie, and files on read-only folders.
              */
             existing: string[];
             /** Format: int64 */

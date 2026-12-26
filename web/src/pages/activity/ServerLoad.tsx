@@ -38,7 +38,7 @@ function useMonitor() {
     }
   }, [])
   const latest = load?.samples[load.samples.length - 1]?.at
-  usePoll(() => void fetchMore(latest), (load?.interval ?? 5) * 1000, { now: true })
+  usePoll(() => fetchMore(latest), (load?.interval ?? 5) * 1000, { now: true })
   return { load, error }
 }
 

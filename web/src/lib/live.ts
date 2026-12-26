@@ -4,12 +4,15 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
  * One shared connection to the server's event stream (`/api/events`, SSE).
  * Components subscribe to event types and reload their data when they arrive,
  * instead of polling. The browser reconnects by itself, resuming with
- * Last-Event-ID, so nothing is missed while the server restarts.
+ * Last-Event-ID, so nothing is missed. When it gives up, `connect` starts over
+ * and everything reloads, since what happened in between isn't known.
  */
 type Listener = (type: string) => void
 
 const listeners = new Set<Listener>()
 let source: EventSource | null = null
+/** Whether events may have been missed since the last connection. */
+let missed = false
 
 /** Whether the stream is up: `lost` after it drops, while the browser tries again. */
 export type Connection = 'connecting' | 'open' | 'lost'
@@ -71,7 +74,13 @@ function connect() {
   }
   const events = new EventSource('/api/events')
   source = events
-  events.onopen = () => setConnection('open')
+  events.onopen = () => {
+    setConnection('open')
+    if (missed) {
+      missed = false
+      EVENT_TYPES.forEach(dispatch)
+    }
+  }
   events.onerror = () => {
     setConnection('lost')
     // The browser only retries by itself after a dropped connection. After an
@@ -79,6 +88,7 @@ function connect() {
     // while anything still listens.
     if (events.readyState === EventSource.CLOSED) {
       source = null
+      missed = true
       window.setTimeout(() => {
         if (listeners.size > 0 || connectionListeners.size > 0) {
           connect()

@@ -1,5 +1,5 @@
-//! How much feedback is taken, so a script can't fill the repository. Kept in
-//! memory: a restart starts over.
+//! How much is taken from one address, so a script can't fill the database or
+//! the repository. Kept in memory: a restart starts over.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv6Addr};
@@ -9,13 +9,33 @@ use std::time::{Duration, Instant};
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// Everyone on one Media Cabinet server shares its address, so this can't be
+/// Everyone on one Media Cabinet server shares its address, so these can't be
 /// very low.
-const PER_ADDRESS_AN_HOUR: usize = 10;
-const TOTAL_A_DAY: usize = 200;
+pub struct Limits {
+    pub threads: Limit,
+    pub replies: Limit,
+    /// Asking for updates; a server does it every 15 minutes, and when
+    /// someone opens My feedback.
+    pub updates: Limit,
+}
 
-#[derive(Default)]
-pub struct Limits(Mutex<Recent>);
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            threads: Limit::new(10, 200),
+            replies: Limit::new(30, 1000),
+            updates: Limit::new(300, usize::MAX),
+        }
+    }
+}
+
+pub struct Limit {
+    /// From one address in an hour.
+    each: usize,
+    /// From everyone in a day.
+    total: usize,
+    recent: Mutex<Recent>,
+}
 
 #[derive(Default)]
 struct Recent {
@@ -23,25 +43,39 @@ struct Recent {
     total: VecDeque<Instant>,
 }
 
-impl Limits {
+impl Limit {
+    fn new(each: usize, total: usize) -> Self {
+        Self {
+            each,
+            total,
+            recent: Mutex::default(),
+        }
+    }
+
     /// Counts one from `ip`, or says it's one too many.
     pub fn take(&self, ip: IpAddr, now: Instant) -> bool {
-        let mut recent = self.0.lock().unwrap_or_else(|broken| broken.into_inner());
-        forget(&mut recent.total, now, DAY);
+        let mut recent = self
+            .recent
+            .lock()
+            .unwrap_or_else(|broken| broken.into_inner());
         recent.by_address.retain(|_, times| {
             forget(times, now, HOUR);
             !times.is_empty()
         });
-        if recent.total.len() >= TOTAL_A_DAY {
-            tracing::warn!("refusing feedback: {TOTAL_A_DAY} in the last day");
+        let limited = self.total != usize::MAX;
+        forget(&mut recent.total, now, DAY);
+        if limited && recent.total.len() >= self.total {
+            tracing::warn!("refusing feedback: {} in the last day", self.total);
             return false;
         }
         let times = recent.by_address.entry(network(ip)).or_default();
-        if times.len() >= PER_ADDRESS_AN_HOUR {
+        if times.len() >= self.each {
             return false;
         }
         times.push_back(now);
-        recent.total.push_back(now);
+        if limited {
+            recent.total.push_back(now);
+        }
         true
     }
 }
@@ -71,31 +105,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_address_gets_ten_an_hour() {
-        let limits = Limits::default();
+    fn one_address_gets_so_many_an_hour() {
+        let limit = Limit::new(10, 200);
         let now = Instant::now();
         let ip = "2001:db8::1".parse().unwrap();
-        for _ in 0..PER_ADDRESS_AN_HOUR {
-            assert!(limits.take(ip, now));
+        for _ in 0..10 {
+            assert!(limit.take(ip, now));
         }
-        assert!(!limits.take(ip, now));
-        assert!(
-            !limits.take("2001:db8::2".parse().unwrap(), now),
-            "same /64"
-        );
-        assert!(limits.take("2001:db8:0:1::1".parse().unwrap(), now));
-        assert!(limits.take(ip, now + HOUR));
+        assert!(!limit.take(ip, now));
+        assert!(!limit.take("2001:db8::2".parse().unwrap(), now), "same /64");
+        assert!(limit.take("2001:db8:0:1::1".parse().unwrap(), now));
+        assert!(limit.take(ip, now + HOUR));
     }
 
     #[test]
-    fn everyone_together_gets_two_hundred_a_day() {
-        let limits = Limits::default();
+    fn everyone_together_gets_so_many_a_day() {
+        let limit = Limit::new(10, 200);
         let now = Instant::now();
-        for n in 0..TOTAL_A_DAY {
-            assert!(limits.take(IpAddr::from([10, 0, 0, n as u8]), now));
+        for n in 0..200 {
+            assert!(limit.take(IpAddr::from([10, 0, 0, n]), now));
         }
         let other = IpAddr::from([10, 0, 1, 0]);
-        assert!(!limits.take(other, now));
-        assert!(limits.take(other, now + DAY));
+        assert!(!limit.take(other, now));
+        assert!(limit.take(other, now + DAY));
     }
 }

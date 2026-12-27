@@ -1,9 +1,12 @@
 //! mediacabinet.tv: serves the pages in `public/` and takes feedback, which it
-//! files as issues in a private GitHub repository. See `docs/feedback.md`.
+//! keeps in threads and mirrors to issues in a private GitHub repository. See `docs/feedback.md`.
 
 mod feedback;
 mod github;
 mod limits;
+mod store;
+mod sync;
+mod text;
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -20,6 +23,8 @@ use axum::http::header::{
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::post;
+use sqlx::SqlitePool;
+use tokio::sync::Notify;
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::github::GitHub;
@@ -32,8 +37,9 @@ const PAGES: [&str; 3] = ["privacy", "terms", "feedback"];
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
 
 pub struct App {
-    /// `None` when it isn't set up, and feedback is refused.
-    github: Option<GitHub>,
+    db: SqlitePool,
+    /// Wakes the sync with GitHub when a user wrote something.
+    news: Arc<Notify>,
     limits: Limits,
     /// The header the proxy in front puts the visitor's address in.
     ip_header: Option<HeaderName>,
@@ -58,17 +64,39 @@ async fn main() -> anyhow::Result<()> {
         .transpose()
         .context("WEBSITE_IP_HEADER isn't a header name")?;
     let github = match (setting("FEEDBACK_REPO"), setting("FEEDBACK_GITHUB_TOKEN")) {
-        (Some(repo), Some(token)) => Some(GitHub::new(github::API, &repo, token)?),
-        (None, None) => {
-            tracing::warn!("feedback is off: FEEDBACK_REPO and FEEDBACK_GITHUB_TOKEN aren't set");
-            None
+        (Some(repo), Some(token)) => {
+            let api = setting("FEEDBACK_GITHUB_API").unwrap_or_else(|| github::API.into());
+            Some(GitHub::new(&api, &repo, &token)?)
         }
+        (None, None) => None,
         _ => anyhow::bail!("FEEDBACK_REPO and FEEDBACK_GITHUB_TOKEN have to be set together"),
     };
+    let path = PathBuf::from(setting("FEEDBACK_DB").unwrap_or_else(|| "feedback.db".into()));
+    let db = store::open(&path).await?;
 
+    let mut args = std::env::args().skip(1);
+    if let Some(command) = args.next() {
+        let issue = args.next().and_then(|number| number.parse().ok());
+        let (Some(issue), "forget") = (issue, command.as_str()) else {
+            anyhow::bail!("usage: media-cabinet-website [forget <issue number>]");
+        };
+        let github = github.context("FEEDBACK_REPO and FEEDBACK_GITHUB_TOKEN aren't set")?;
+        sync::forget(&db, &github, issue).await?;
+        println!("Deleted issue {issue} and its thread.");
+        return Ok(());
+    }
+
+    let news = Arc::new(Notify::new());
+    match github {
+        Some(github) => sync::spawn(db.clone(), github, news.clone()),
+        None => tracing::warn!(
+            "FEEDBACK_REPO and FEEDBACK_GITHUB_TOKEN aren't set: feedback is kept, but nobody sees it"
+        ),
+    }
     let app = router(
         App {
-            github,
+            db,
+            news,
             limits: Limits::default(),
             ip_header,
         },
@@ -124,10 +152,11 @@ async fn stopped() {
 
 fn router(app: App, dir: &Path) -> Router {
     let app = Arc::new(app);
-    let mut router = Router::new().route(
-        "/api/feedback",
-        post(feedback::send).layer(DefaultBodyLimit::max(feedback::MAX_BODY)),
-    );
+    let mut router = Router::new()
+        .route("/api/feedback", post(feedback::start))
+        .route("/api/feedback/replies", post(feedback::reply))
+        .route("/api/feedback/updates", post(feedback::updates))
+        .layer(DefaultBodyLimit::max(feedback::MAX_BODY));
     for page in PAGES {
         router = router.route_service(
             &format!("/{page}"),

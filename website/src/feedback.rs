@@ -1,8 +1,9 @@
-//! `POST /api/feedback`: checks a message and files it as an issue. The format
-//! is described in `docs/feedback.md`; servers of any version send it, so
+//! The feedback API: starting a thread, replying in it, and asking what's new.
+//! The format is in `docs/feedback.md`; servers of any version use it, so
 //! fields are only ever added.
 
 use std::collections::BTreeMap;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -10,11 +11,12 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Extension, Json, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::github::Issue;
-use crate::{App, ClientIp};
+use crate::limits::Limit;
+use crate::store::{self, NewThread, Replied, Thread};
+use crate::{App, ClientIp, text};
 
 pub const MAX_BODY: usize = 64 * 1024;
 const MAX_MESSAGE: usize = 5000;
@@ -22,16 +24,60 @@ const MAX_EMAIL: usize = 254;
 const MAX_DETAILS: usize = 30;
 const MAX_DETAIL_NAME: usize = 40;
 const MAX_DETAIL: usize = 500;
-const TITLE: usize = 80;
-/// Code blocks don't wrap on GitHub, so long lines are wrapped here.
-const WRAP: usize = 100;
+/// Threads one request may ask about.
+const MAX_THREADS: usize = 100;
+
+/// Refused, with what to tell the person.
+pub struct Refused(StatusCode, String);
+
+impl Refused {
+    fn invalid(why: &str) -> Self {
+        Self(StatusCode::BAD_REQUEST, why.into())
+    }
+}
+
+impl IntoResponse for Refused {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({ "error": self.1 }))).into_response()
+    }
+}
+
+impl From<JsonRejection> for Refused {
+    fn from(rejection: JsonRejection) -> Self {
+        Self(rejection.status(), rejection.body_text())
+    }
+}
+
+impl From<sqlx::Error> for Refused {
+    fn from(error: sqlx::Error) -> Self {
+        tracing::error!("feedback database: {error}");
+        Self(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Something went wrong. Try again later.".into(),
+        )
+    }
+}
+
+fn limited(limit: &Limit, ip: IpAddr) -> Result<(), Refused> {
+    if limit.take(ip, Instant::now()) {
+        return Ok(());
+    }
+    Err(Refused(
+        StatusCode::TOO_MANY_REQUESTS,
+        "Too much feedback was sent recently. Try again later.".into(),
+    ))
+}
 
 #[derive(Deserialize)]
-pub struct Feedback {
+pub struct NewFeedback {
+    /// Made by the server that sends it, to come back to the thread with.
+    /// Sending the same one again changes nothing.
+    #[serde(default)]
+    key: Option<String>,
     #[serde(default)]
     kind: Kind,
     message: String,
-    /// Only for a reply.
+    /// For a reply, when there's no key.
     #[serde(default)]
     email: Option<String>,
     /// Versions, platform and so on, by name.
@@ -53,95 +99,79 @@ enum Kind {
     Other,
 }
 
-pub async fn send(
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Bug => "bug",
+            Kind::Idea => "idea",
+            Kind::Other => "other",
+        }
+    }
+}
+
+/// `POST /api/feedback`
+pub async fn start(
     State(app): State<Arc<App>>,
     Extension(ClientIp(ip)): Extension<ClientIp>,
-    body: Result<Json<Feedback>, JsonRejection>,
-) -> Response {
-    let feedback = match body {
-        Ok(Json(feedback)) => feedback,
-        Err(rejection) => return refuse(rejection.status(), &rejection.body_text()),
-    };
-    if !feedback.leave_empty.is_empty() {
+    body: Result<Json<NewFeedback>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(new) = body?;
+    if !new.leave_empty.is_empty() {
         // Looks like it worked, so the bot doesn't try something else.
-        return StatusCode::NO_CONTENT.into_response();
+        return Ok(StatusCode::NO_CONTENT);
     }
-    let issue = match feedback.into_issue() {
-        Ok(issue) => issue,
-        Err(problem) => return refuse(StatusCode::BAD_REQUEST, problem),
-    };
-    let Some(github) = &app.github else {
-        return refuse(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Feedback can't be sent right now.",
-        );
-    };
-    if !app.limits.take(ip, Instant::now()) {
-        return refuse(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Too much feedback was sent recently. Try again later.",
-        );
+    let thread = new.check()?;
+    if let Some(key) = &thread.key_hash
+        && store::by_key(&app.db, key).await?.is_some()
+    {
+        return Ok(StatusCode::NO_CONTENT);
     }
-    match github.create(&issue).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(error) => {
-            tracing::error!("feedback wasn't filed: {error:#}");
-            refuse(
-                StatusCode::BAD_GATEWAY,
-                "Your feedback couldn't be sent. Try again later.",
-            )
-        }
-    }
+    limited(&app.limits.threads, ip)?;
+    store::start(&app.db, &thread).await?;
+    app.news.notify_one();
+    Ok(StatusCode::NO_CONTENT)
 }
 
-fn refuse(status: StatusCode, error: &str) -> Response {
-    (status, Json(json!({ "error": error }))).into_response()
-}
-
-impl Feedback {
-    fn into_issue(self) -> Result<Issue, &'static str> {
-        let message = clean(&self.message);
-        let message = message.trim();
-        if message.is_empty() {
-            return Err("Write a message first.");
-        }
-        if message.chars().count() > MAX_MESSAGE {
-            return Err("The message is too long: 5,000 characters at most.");
-        }
+impl NewFeedback {
+    fn check(self) -> Result<NewThread, Refused> {
+        let message = message(&self.message)?;
         let email = self.email.as_deref().unwrap_or_default().trim();
         if !email.is_empty() && !looks_like_email(email) {
-            return Err("That doesn't look like an email address.");
+            return Err(Refused::invalid("That doesn't look like an email address."));
         }
         if self.details.len() > MAX_DETAILS
             || self.details.iter().any(|(name, value)| {
                 name.chars().count() > MAX_DETAIL_NAME || value.chars().count() > MAX_DETAIL
             })
         {
-            return Err("Too many details.");
+            return Err(Refused::invalid("Too many details."));
         }
-
-        let mut body = fenced(&wrap(message));
-        if !email.is_empty() {
-            body += &format!("\n\nReply to:\n\n{}", fenced(email));
-        }
-        if !self.details.is_empty() {
-            let lines: Vec<String> = self
+        Ok(NewThread {
+            key_hash: self.key.as_deref().map(key_hash).transpose()?,
+            kind: self.kind.name(),
+            title: text::title(&message),
+            message,
+            email: (!email.is_empty()).then(|| email.to_string()),
+            details: self
                 .details
                 .iter()
-                .map(|(name, value)| format!("{}: {}", one_line(name), one_line(value)))
-                .collect();
-            body += &format!("\n\nDetails:\n\n{}", fenced(&lines.join("\n")));
-        }
-        Ok(Issue {
-            title: title(message),
-            body,
-            labels: match self.kind {
-                Kind::Bug => vec!["feedback", "bug"],
-                Kind::Idea => vec!["feedback", "idea"],
-                Kind::Other => vec!["feedback"],
-            },
+                .map(|(name, value)| (text::one_line(name), text::one_line(value)))
+                .collect(),
         })
     }
+}
+
+fn message(written: &str) -> Result<String, Refused> {
+    let message = text::clean(written);
+    if message.is_empty() {
+        return Err(Refused::invalid("Write a message first."));
+    }
+    if message.chars().count() > MAX_MESSAGE {
+        return Err(Refused::invalid(
+            "The message is too long: 5,000 characters at most.",
+        ));
+    }
+    Ok(message)
 }
 
 fn looks_like_email(email: &str) -> bool {
@@ -152,65 +182,107 @@ fn looks_like_email(email: &str) -> bool {
             .is_some_and(|(name, host)| !name.is_empty() && host.contains('.'))
 }
 
-/// Without control characters, and with plain line breaks.
-fn clean(text: &str) -> String {
-    text.replace("\r\n", "\n")
-        .chars()
-        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-        .collect()
-}
-
-fn one_line(text: &str) -> String {
-    text.split(|c: char| c.is_whitespace() || c.is_control())
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// The first line, shortened.
-fn title(message: &str) -> String {
-    // A space that takes no room keeps `@name` from being a mention.
-    let line = one_line(message.lines().next().unwrap_or_default());
-    let short = if line.chars().count() > TITLE {
-        let start: String = line.chars().take(TITLE).collect();
-        format!("{}…", start.trim_end())
-    } else {
-        line
-    };
-    short.replace('@', "@\u{200b}")
-}
-
-/// In a code block, so nothing people write becomes a mention, a link to
-/// another issue, an image or HTML.
-fn fenced(text: &str) -> String {
-    let longest = text
-        .split(|c| c != '`')
-        .map(str::len)
-        .max()
-        .unwrap_or_default();
-    let fence = "`".repeat(longest.max(2) + 1);
-    format!("{fence}text\n{text}\n{fence}")
-}
-
-/// Breaks long lines between words. Lines that fit are left alone.
-fn wrap(text: &str) -> String {
-    let mut lines = Vec::new();
-    for line in text.lines() {
-        if line.chars().count() <= WRAP {
-            lines.push(line.to_string());
-            continue;
-        }
-        let mut current = String::new();
-        for word in line.split(' ') {
-            if !current.is_empty() && current.chars().count() + 1 + word.chars().count() > WRAP {
-                lines.push(std::mem::take(&mut current));
-            }
-            if !current.is_empty() {
-                current.push(' ');
-            }
-            current += word;
-        }
-        lines.push(current);
+/// What's kept of a key: 32 random bytes as hex.
+fn key_hash(key: &str) -> Result<Vec<u8>, Refused> {
+    if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(Refused::invalid("That isn't a thread's key."));
     }
-    lines.join("\n")
+    use sha2::{Digest, Sha256};
+    Ok(Sha256::digest(key.to_ascii_lowercase()).to_vec())
+}
+
+#[derive(Deserialize)]
+pub struct NewReply {
+    key: String,
+    /// The sender's own id for it. Sending the same one again changes nothing.
+    id: String,
+    message: String,
+}
+
+/// `POST /api/feedback/replies`
+pub async fn reply(
+    State(app): State<Arc<App>>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    body: Result<Json<NewReply>, JsonRejection>,
+) -> Result<StatusCode, Refused> {
+    let Json(new) = body?;
+    let key = key_hash(&new.key)?;
+    let message = message(&new.message)?;
+    if new.id.is_empty() || new.id.len() > 64 {
+        return Err(Refused::invalid("A reply needs an id."));
+    }
+    limited(&app.limits.replies, ip)?;
+    match store::reply(&app.db, &key, &new.id, &message).await? {
+        Replied::Added => {
+            app.news.notify_one();
+            Ok(StatusCode::NO_CONTENT)
+        }
+        Replied::Already => Ok(StatusCode::NO_CONTENT),
+        Replied::NoThread => Err(Refused(
+            StatusCode::GONE,
+            "This thread has been deleted.".into(),
+        )),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Ask {
+    threads: Vec<AskThread>,
+}
+
+#[derive(Deserialize)]
+struct AskThread {
+    key: String,
+    /// The highest `revision` seen in it.
+    #[serde(default)]
+    after: i64,
+}
+
+#[derive(Serialize)]
+pub struct News {
+    threads: Vec<ThreadNews>,
+    /// Keys of threads that have been deleted.
+    gone: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct ThreadNews {
+    key: String,
+    state: String,
+    version: Option<String>,
+    /// From developers, and changes of status. One seen before was edited.
+    messages: Vec<store::Message>,
+}
+
+/// `POST /api/feedback/updates`: a POST so that keys stay out of logs.
+pub async fn updates(
+    State(app): State<Arc<App>>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
+    body: Result<Json<Ask>, JsonRejection>,
+) -> Result<Json<News>, Refused> {
+    let Json(ask) = body?;
+    if ask.threads.len() > MAX_THREADS {
+        return Err(Refused::invalid("Ask about 100 threads at most."));
+    }
+    limited(&app.limits.updates, ip)?;
+    let mut news = News {
+        threads: Vec::new(),
+        gone: Vec::new(),
+    };
+    for AskThread { key, after } in ask.threads {
+        let Some(Thread {
+            id, state, version, ..
+        }) = store::by_key(&app.db, &key_hash(&key)?).await?
+        else {
+            news.gone.push(key);
+            continue;
+        };
+        news.threads.push(ThreadNews {
+            key,
+            state,
+            version,
+            messages: store::news(&app.db, id, after).await?,
+        });
+    }
+    Ok(Json(news))
 }

@@ -20,18 +20,27 @@ cargo test
 | Variable | Default | |
 | --- | --- | --- |
 | `FEEDBACK_REPO` | none | The private repository feedback is filed in, as `owner/name`. |
-| `FEEDBACK_GITHUB_TOKEN` | none | A fine-grained token for only that repository, with only Issues: read and write. Without these two, the form says feedback can't be sent. |
+| `FEEDBACK_GITHUB_TOKEN` | none | A fine-grained token for only that repository, with only Issues: read and write. Without these two, feedback is kept in the database but nobody sees it. |
+| `FEEDBACK_DB` | `feedback.db` | The feedback database; `/data/feedback.db` in the image. |
 | `WEBSITE_IP_HEADER` | none | The header your proxy puts the visitor's address in, such as `X-Forwarded-For` (the last address in it counts). Set it behind a proxy, or everyone shares one limit. Leave it out otherwise, since visitors could make one up. |
 | `WEBSITE_BIND` | `127.0.0.1:8080` | `0.0.0.0:8080` in the image. |
 | `WEBSITE_DIR` | `public` | Where the pages are. |
 
-Fine-grained tokens expire. When this one does, sending fails and the log says `GitHub answered 401`.
+The repository has to be private: nothing is sent to a public one. Fine-grained tokens expire. When this one does, the log says `GitHub answered 401`, and feedback waits in the database until there's a new one.
+
+To delete someone's feedback, here and on GitHub:
+
+```sh
+media-cabinet-website forget <issue number>
+```
+
+GitHub only lets the repository's owner (or an organization's admins) delete issues. If it refuses, the thread is deleted here and the command says to delete the issue by hand.
 
 ## Docker
 
 ```sh
 docker build -t mediacabinet-website website
-docker run -d -p 8080:8080 --env-file website.env mediacabinet-website
+docker run -d -p 8080:8080 -v mediacabinet-feedback:/data --env-file website.env mediacabinet-website
 ```
 
-Keep `website.env`, with the variables above, out of the repository.
+Keep `website.env`, with the variables above, out of the repository. The volume has the feedback, with email addresses, so back it up somewhere private. A folder used instead of a volume has to be writable by `nobody` (65534).

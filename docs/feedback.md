@@ -2,7 +2,7 @@
 
 Dec 27, 2026 · Jonas
 
-How people tell the developers about bugs and ideas from inside Media Cabinet, and get an answer there, without a GitHub account. Status: design agreed, with [mockups](https://claude.ai/artifact/GhnUxW7gqC2PfzS2ToJLMZ). Built so far: a form on the website, and a relay that files each message as an issue (`website/`). Threads, replies and statuses, and everything in the apps, aren't.
+How people tell the developers about bugs and ideas from inside Media Cabinet, and get an answer there, without a GitHub account. Status: design agreed, with [mockups](https://claude.ai/artifact/GhnUxW7gqC2PfzS2ToJLMZ). Built so far: the form on the website and the feedback API (`website/`). Nothing in the apps is.
 
 This isn't the same as flags. A flag tells the *server's admin* that a movie or episode is bad (`docs/media-states.md`). Feedback tells *us* that Media Cabinet is. The form points to "Report a problem" for trouble with a title.
 
@@ -45,31 +45,40 @@ user ⇄ their Media Cabinet server ⇄ mediacabinet.tv feedback API ⇄ private
 
 ## Answering
 
-Developers work in the private repository. A comment that starts with `/reply` goes to the user, without that word; every other comment stays internal, so a note can't slip out by accident. The user's replies arrive as comments. The API asks GitHub for changes about once a minute, which needs no webhook.
+Developers work in the private repository. A comment that starts with `/reply` goes to the user, without that word; every other comment stays internal, so a note can't slip out by accident. The user's replies arrive as comments. The API asks GitHub for changes about once a minute, which needs no webhook. Only comments by the repository's owner, members and collaborators count.
+
+Editing a `/reply` comment updates what the user sees. Deleting one doesn't take it back.
 
 ## What's sent
 
 Only the message is required. Titles, file names and paths, server addresses and user names are never added to the details. Nothing is sent until someone presses Send.
 
-Threads are deleted from the API and GitHub 12 months after they're closed. The copy on the user's server stays.
+Threads are deleted from the API and GitHub 12 months after they're closed. When GitHub refuses, it's logged and tried again every day. The API won't use a repository that isn't private. The copy on the user's server stays.
 
 ## Abuse
 
-- 10 new threads an hour from one address (one /64 for IPv6), and 200 a day in all. Everyone on a Media Cabinet server shares its address. Replies need limits of their own.
+- 10 new threads an hour from one address (one /64 for IPv6), and 200 a day in all. Everyone on a Media Cabinet server shares its address. Replies: 30 an hour and 1,000 a day.
 - On GitHub, everything people write goes in code blocks, so it can't mention anyone, link to other issues, or load images.
 - Messages and email addresses are never logged.
 
-## What's built: the relay
+## The feedback API
 
-`POST /api/feedback`, as JSON. It answers `204`, or an error status with `{ "error": "…" }`, which can be shown as it is. Servers stay on old versions for a long time, so once they use it, fields are only ever added and unknown ones are ignored.
+All are `POST` with JSON, so that keys stay out of logs. Errors are `{ "error": "…" }`, which can be shown as they are. Servers stay on old versions for a long time, so once they use it, fields are only ever added and unknown ones are ignored.
+
+**`/api/feedback`** starts a thread, and answers `204`.
 
 | Field | |
 | --- | --- |
-| `message` | Required, up to 5,000 characters. Its first line becomes the issue's title. |
+| `message` | Required, up to 5,000 characters. Its first line becomes the title. |
 | `kind` | `bug`, `idea` or `other`. Anything else counts as `other`. |
-| `email` | For a reply. Only the website's form asks for it, since it has no thread to come back to. |
+| `key` | 32 random bytes as hex, made by the server that sends it, to come back to the thread with. Only its hash is kept. Sending the same key again changes nothing, so a server can retry. |
+| `email` | For a reply. Only the website's form asks for it, since it has no key. |
 | `details` | Names and values, both text: up to 30, with names up to 40 characters and values up to 500. |
-| `leave_empty` | Hidden on the page. If it's filled in, a bot did it: the answer is the usual one and nothing is filed. |
+| `leave_empty` | Hidden on the page. If it's filled in, a bot did it: the answer is the usual one and nothing is kept. |
+
+**`/api/feedback/replies`** adds `message` to the thread with `key`. `id` is the sender's own, up to 64 characters, and sending it again changes nothing. It answers `204`, or `410` when the thread has been deleted.
+
+**`/api/feedback/updates`** takes `{ "threads": [{ "key", "after" }] }`, up to 100, where `after` is the highest `revision` seen. For each thread it gives `state`, `version` and the `messages` after that revision: `id`, `revision`, `author` (`developer` or `status`), `text`, `state`, `version` and `created_at`. A message with an `id` seen before was edited. Keys of deleted threads are listed in `gone`.
 
 Details in use: `app` (`web`, `android`, `tizen`, `webos`), `app_version`, `server_version`, `platform`, `screen`, `browser`.
 
@@ -77,7 +86,8 @@ The page at mediacabinet.tv/feedback is for people who can't connect to their se
 
 ## Still to do
 
-- [ ] Feedback API: threads in SQLite, their keys, replies, statuses, sync with GitHub, deletion after 12 months; a volume and backups for the database
+- [x] Feedback API: threads in SQLite, their keys, replies, statuses, sync with GitHub, deletion after 12 months
+- [ ] Try it with the real repository and token, including deleting an issue; back up the database
 - [ ] Server: tables, endpoints for every user (`is_own_change`), sending and fetching, the admin setting
 - [ ] Web UI: Send feedback, My feedback, the count and dot
 - [ ] Android: the same

@@ -99,7 +99,7 @@
 }
 
 .card h2,
-.libraryText h2 {
+.another h2 {
   margin: 0;
   font-size: 17px;
   font-weight: 800;
@@ -145,6 +145,23 @@
   color: var(--text-muted);
 }
 
+/* Once there's a library: just the names, in a row each. */
+.compact {
+  flex-direction: row;
+  align-items: center;
+  padding: 14px 16px;
+}
+
+.compact strong {
+  flex: 1;
+  font-size: 15px;
+}
+
+.compact > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
 .kindIcon {
   display: inline-flex;
   color: var(--accent);
@@ -167,11 +184,53 @@
 .library {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 18px 20px;
   border-radius: var(--radius-card);
   border: 1px solid var(--border);
   background: var(--surface);
+}
+
+.library > h2 {
+  margin: 0;
+  font: inherit;
+}
+
+.libraryToggle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 18px 20px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.libraryToggle:hover {
+  background: var(--surface-raised);
+}
+
+.libraryName {
+  font-size: 17px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.chevron {
+  display: inline-flex;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.libraryToggle[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+.libraryFolders {
+  padding: 0 20px 18px;
 }
 
 .libraryHead {
@@ -189,41 +248,15 @@
 }
 
 /* The folder list sits in the library's card: its own box would be one too many. */
-.library > div:last-child:not(.libraryHead) {
+.libraryFolders > div {
   border-radius: var(--radius-control);
   background: var(--bg);
 }
 
 .another {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px dashed var(--border-control);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.chip span {
-  color: var(--accent);
-  font-weight: 800;
-}
-
-.chip:hover {
-  border-color: var(--accent);
+  flex-direction: column;
+  gap: 12px;
 }
 
 .labelRow {

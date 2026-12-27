@@ -11,6 +11,7 @@ Details belong in the commit, docs or API reference.
 ## 2026.4.0 (unreleased)
 
 - Adding a folder shows how many shows, seasons or movies it found, and explains matching and naming separately.
+- First-run setup: libraries collapse, adding another library is easier to spot, and the Next button says where it goes.
 
 ## 2026.3.2 (2026-12-27)
 

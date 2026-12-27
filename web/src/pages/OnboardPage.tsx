@@ -8,7 +8,15 @@ import {
 } from '../api/client'
 import { useApi } from '../api/useApi'
 import { Brand } from '../components/Brand'
-import { CheckIcon, FolderIcon, MoviesIcon, SettingsIcon, TvIcon } from '../components/Icons'
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  FolderIcon,
+  MoviesIcon,
+  PlusIcon,
+  SettingsIcon,
+  TvIcon,
+} from '../components/Icons'
 import { Failed, Loading } from '../components/Status'
 import { navigate, useQueryParam } from '../lib/router'
 import { FolderList } from './libraries/FolderList'
@@ -125,21 +133,14 @@ function LibrariesStep({ busy, onSkip }: { busy: boolean; onSkip: () => void }) 
   const libraries = useLibraries()
   // The kind of library being made, its form showing.
   const [making, setMaking] = useState<LibraryKind | null>(null)
-  // The library whose folders are open, and whether a folder is being added to it.
+  // The library whose folders are showing; one at a time, to keep the page short.
   const [open, setOpen] = useState<number | null>(null)
-  const [adding, setAdding] = useState(false)
   const list = libraries.data ?? []
 
   const created = async (library: Library) => {
     setMaking(null)
     setOpen(library.id)
-    setAdding(true)
     await libraries.reload()
-  }
-
-  const openFolders = (id: number | null, add = false) => {
-    setOpen(id)
-    setAdding(add)
   }
 
   return (
@@ -151,43 +152,13 @@ function LibrariesStep({ busy, onSkip }: { busy: boolean; onSkip: () => void }) 
       {list.length > 0 && (
         <ul className={styles.libraries}>
           {list.map((l) => (
-            <li key={l.id} className={styles.library}>
-              <div className={styles.libraryHead}>
-                <span className={styles.kindIcon}>{kindOf(l.kind).icon}</span>
-                <div className={styles.libraryText}>
-                  <h2>{l.name}</h2>
-                  <span className={ui.muted}>
-                    {kindLabel(l)} ·{' '}
-                    {l.roots.length ? count(l.roots.length, 'folder') : 'no folders yet'}
-                  </span>
-                </div>
-                {open === l.id ? (
-                  <button
-                    type="button"
-                    className={`${ui.button} ${ui.small}`}
-                    onClick={() => openFolders(null)}
-                  >
-                    Done with {l.name}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={`${ui.button} ${ui.small}`}
-                    onClick={() => openFolders(l.id, l.roots.length === 0)}
-                  >
-                    {l.roots.length ? 'Folders' : 'Add a folder'}
-                  </button>
-                )}
-              </div>
-              {open === l.id && (
-                <FolderList
-                  library={l}
-                  adding={adding}
-                  onAdding={setAdding}
-                  onChanged={libraries.reload}
-                />
-              )}
-            </li>
+            <LibraryCard
+              key={l.id}
+              library={l}
+              open={open === l.id}
+              onToggle={() => setOpen(open === l.id ? null : l.id)}
+              onChanged={libraries.reload}
+            />
           ))}
         </ul>
       )}
@@ -212,22 +183,26 @@ function LibrariesStep({ busy, onSkip }: { busy: boolean; onSkip: () => void }) 
           </div>
         )
       ) : (
-        <div className={styles.another} role="group" aria-label="Add another library">
-          <span className={ui.muted}>Add another</span>
-          {KINDS.map((k) => (
-            <button
-              key={k.kind}
-              type="button"
-              className={styles.chip}
-              onClick={() => {
-                openFolders(null)
-                setMaking(k.kind)
-              }}
-            >
-              <span aria-hidden="true">+</span> {k.label}
-            </button>
-          ))}
-        </div>
+        <section className={styles.another} aria-labelledby="add-another">
+          <h2 id="add-another">Add another library</h2>
+          <div className={styles.kinds}>
+            {KINDS.map((k) => (
+              <button
+                key={k.kind}
+                type="button"
+                className={`${styles.kind} ${styles.compact}`}
+                onClick={() => {
+                  setOpen(null)
+                  setMaking(k.kind)
+                }}
+              >
+                <span className={styles.kindIcon}>{k.icon}</span>
+                <strong>{k.label}</strong>
+                <PlusIcon />
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       <footer className={styles.footer}>
@@ -240,14 +215,59 @@ function LibrariesStep({ busy, onSkip }: { busy: boolean; onSkip: () => void }) 
           )}
           <button
             type="button"
-            className={`${ui.button} ${list.length ? ui.primary : ''}`}
+            className={`${ui.button} ${list.length && !making ? ui.primary : ''}`}
             onClick={() => goTo('server')}
           >
-            {list.length ? 'Next' : 'Next without a library'}
+            {list.length ? 'Next: name your server' : 'Next without a library'}
           </button>
         </span>
       </footer>
     </>
+  )
+}
+
+/** A library made here, opening to its folders in place. */
+function LibraryCard({
+  library: l,
+  open,
+  onToggle,
+  onChanged,
+}: {
+  library: Library
+  open: boolean
+  onToggle: () => void
+  onChanged: () => Promise<void>
+}) {
+  // One without folders starts at adding the first.
+  const [adding, setAdding] = useState(l.roots.length === 0)
+  const panel = `library-folders-${l.id}`
+  return (
+    <li className={styles.library}>
+      <h2>
+        <button
+          type="button"
+          className={styles.libraryToggle}
+          aria-expanded={open}
+          aria-controls={panel}
+          onClick={onToggle}
+        >
+          <span className={styles.kindIcon}>{kindOf(l.kind).icon}</span>
+          <span className={styles.libraryText}>
+            <span className={styles.libraryName}>{l.name}</span>
+            <span className={ui.muted}>
+              {kindLabel(l)} · {l.roots.length ? count(l.roots.length, 'folder') : 'no folders yet'}
+            </span>
+          </span>
+          <span className={styles.chevron}>
+            <ChevronDownIcon />
+          </span>
+        </button>
+      </h2>
+      {/* Stays mounted while collapsed, so a half-filled form is kept. */}
+      <div id={panel} className={styles.libraryFolders} hidden={!open}>
+        <FolderList library={l} adding={adding} onAdding={setAdding} onChanged={onChanged} />
+      </div>
+    </li>
   )
 }
 

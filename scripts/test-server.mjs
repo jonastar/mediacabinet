@@ -181,6 +181,7 @@ async function main() {
     CABINET_TMDB_IMAGES_URL: `http://127.0.0.1:${port + 1}/images`,
     CABINET_TMDB_REGION: 'US',
     CABINET_OMDB_KEY: '',
+    CABINET_FEEDBACK_URL: process.env.CABINET_FEEDBACK_URL ?? 'off',
     CABINET_IMPORT_SETTLE_SECONDS: '2',
   })
   env.CABINET_TMDB_KEY = 'test'

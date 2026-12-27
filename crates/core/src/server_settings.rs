@@ -73,6 +73,8 @@ pub struct Saved {
     pub show_calendar: bool,
     /// Preview frames for scrubbing are made in the background (`docs/trickplay.md`).
     pub trickplay: bool,
+    /// People can send feedback to the developers (`docs/feedback.md`).
+    pub feedback: bool,
 }
 
 impl Default for Saved {
@@ -88,6 +90,7 @@ impl Default for Saved {
             onboarded: false,
             show_calendar: true,
             trickplay: true,
+            feedback: true,
         }
     }
 }
@@ -171,7 +174,7 @@ pub fn public_url(text: &str) -> Result<Option<String>, ServerSettingsError> {
 pub async fn saved(pool: &SqlitePool) -> Result<Saved, sqlx::Error> {
     let row = sqlx::query_as(
         "SELECT name, public_url, motd, motd_tone, motd_changed_at, auto_update, auto_update_hour,
-                onboarded, show_calendar, trickplay
+                onboarded, show_calendar, trickplay, feedback
          FROM server_setting WHERE id = 1",
     )
     .fetch_optional(pool)
@@ -200,6 +203,9 @@ pub struct Changes {
     pub show_calendar: Option<bool>,
     /// Make preview frames for scrubbing in the background.
     pub trickplay: Option<bool>,
+    /// Let people send feedback to the developers of Media Cabinet. Off, nothing is
+    /// sent or fetched.
+    pub feedback: Option<bool>,
 }
 
 /// Saves `changes`. Returns the settings that actually changed, by name.
@@ -254,6 +260,9 @@ pub async fn update(
     if let Some(on) = changes.trickplay {
         after.trickplay = on;
     }
+    if let Some(on) = changes.feedback {
+        after.feedback = on;
+    }
     let mut changed = vec![];
     if after.name != before.name {
         changed.push("name");
@@ -278,6 +287,9 @@ pub async fn update(
     if after.trickplay != before.trickplay {
         changed.push("trickplay");
     }
+    if after.feedback != before.feedback {
+        changed.push("feedback");
+    }
     if changed.is_empty() {
         return Ok(changed);
     }
@@ -286,7 +298,7 @@ pub async fn update(
         "UPDATE server_setting
          SET name = ?, public_url = ?, motd = ?, motd_tone = ?, motd_changed_at = ?,
              auto_update = ?, auto_update_hour = ?, onboarded = ?, show_calendar = ?,
-             trickplay = ?
+             trickplay = ?, feedback = ?
          WHERE id = 1",
     )
     .bind(&after.name)
@@ -299,6 +311,7 @@ pub async fn update(
     .bind(after.onboarded)
     .bind(after.show_calendar)
     .bind(after.trickplay)
+    .bind(after.feedback)
     .execute(&mut *tx)
     .await?;
     events::emit(

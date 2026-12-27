@@ -4093,6 +4093,245 @@
         }
       }
     },
+    "/api/me/feedback": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "What you've sent to the developers, the latest activity first. This is the\nserver's copy. Reload on `feedback.changed`.",
+        "operationId": "my_feedback",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FeedbackThread"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Tells the developers of Media Cabinet about a bug or an idea. For a problem\nwith a movie or episode, use `POST /items/{id}/flags`, which goes to the\nserver's admin. It's sent in the background, and again later if that fails.",
+        "operationId": "send_feedback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackConversation"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/feedback/refresh": {
+      "post": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Asks the developers' server for news right away, in the background, rather\nthan within 15 minutes. For when someone opens their feedback.\n`feedback.changed` follows if there is any.",
+        "operationId": "refresh_feedback",
+        "responses": {
+          "204": {}
+        }
+      }
+    },
+    "/api/me/feedback/{id}": {
+      "get": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "One of your threads, with its replies and changes of status.",
+        "operationId": "feedback_thread",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackConversation"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/feedback/{id}/replies": {
+      "post": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Replies in a thread. A finished one is opened again.",
+        "operationId": "reply_to_feedback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackReply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackConversation"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/feedback/{id}/seen": {
+      "put": {
+        "tags": [
+          "feedback"
+        ],
+        "summary": "Marks a thread as read.",
+        "operationId": "feedback_seen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/logins/{id}": {
       "delete": {
         "tags": [
@@ -8972,6 +9211,170 @@
           }
         }
       },
+      "FeedbackAuthor": {
+        "type": "string",
+        "enum": [
+          "user",
+          "developer",
+          "status"
+        ]
+      },
+      "FeedbackConversation": {
+        "type": "object",
+        "required": [
+          "thread",
+          "messages"
+        ],
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedbackMessage"
+            },
+            "description": "Oldest first."
+          },
+          "thread": {
+            "$ref": "#/components/schemas/FeedbackThread"
+          }
+        }
+      },
+      "FeedbackKind": {
+        "type": "string",
+        "enum": [
+          "bug",
+          "idea",
+          "other"
+        ]
+      },
+      "FeedbackMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "text",
+          "sent",
+          "created_at"
+        ],
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/FeedbackAuthor"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sent": {
+            "type": "boolean",
+            "description": "It has reached the developers."
+          },
+          "state": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackState",
+                "description": "For a change of status: what it became."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Plain text; empty for a change of status."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FeedbackReply": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Up to 5,000 characters."
+          }
+        }
+      },
+      "FeedbackState": {
+        "type": "string",
+        "description": "Where the developers are with it.",
+        "enum": [
+          "open",
+          "planned",
+          "in_progress",
+          "done",
+          "closed"
+        ]
+      },
+      "FeedbackThread": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "sent",
+          "unread",
+          "gone",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "gone": {
+            "type": "boolean",
+            "description": "The developers have deleted it, so it takes no more replies."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FeedbackKind"
+          },
+          "sent": {
+            "type": "boolean",
+            "description": "Everything in it has reached the developers. Until then the server\nkeeps trying."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FeedbackState"
+          },
+          "title": {
+            "type": "string",
+            "description": "The first line of the message, shortened."
+          },
+          "unread": {
+            "type": "boolean",
+            "description": "There's a reply or a change of status the user hasn't seen."
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When something was last said or changed."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The release it's in, when it's done and that's known."
+          }
+        }
+      },
       "FileCounts": {
         "type": "object",
         "required": [
@@ -11969,6 +12372,32 @@
           }
         ]
       },
+      "NewFeedback": {
+        "type": "object",
+        "required": [
+          "kind",
+          "message"
+        ],
+        "properties": {
+          "details": {
+            "type": "object",
+            "description": "Technical details, by name, such as `app`, `app_version`, `platform`,\n`browser` and `screen`. Show them to the user before sending. The\nserver adds `server_version` to any that are sent.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FeedbackKind"
+          },
+          "message": {
+            "type": "string",
+            "description": "Up to 5,000 characters."
+          }
+        }
+      },
       "NewReport": {
         "type": "object",
         "required": [
@@ -14809,9 +15238,14 @@
           "min_app_version",
           "min_app_versions",
           "guest_access",
-          "show_calendar"
+          "show_calendar",
+          "feedback"
         ],
         "properties": {
+          "feedback": {
+            "type": "boolean",
+            "description": "Offer \"Send feedback\" (`POST /me/feedback`); an admin can turn it off."
+          },
           "guest_access": {
             "type": "boolean",
             "description": "Apps may offer \"Continue as guest\" (`POST /auth/device/guest`)."
@@ -14854,9 +15288,14 @@
           "motd_tone",
           "onboarded",
           "show_calendar",
-          "trickplay"
+          "trickplay",
+          "feedback"
         ],
         "properties": {
+          "feedback": {
+            "type": "boolean",
+            "description": "People can send feedback to the developers of Media Cabinet."
+          },
           "motd": {
             "type": [
               "string",
@@ -14929,6 +15368,13 @@
             ],
             "format": "int64",
             "description": "The hour (0 to 23, server time) the two-hour window for them starts."
+          },
+          "feedback": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Let people send feedback to the developers of Media Cabinet. Off, nothing is\nsent or fetched."
           },
           "motd": {
             "type": [

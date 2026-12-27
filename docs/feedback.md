@@ -2,7 +2,7 @@
 
 Dec 27, 2026 · Jonas
 
-How people tell the developers about bugs and ideas from inside Media Cabinet, and get an answer there, without a GitHub account. Status: design agreed, with [mockups](https://claude.ai/artifact/GhnUxW7gqC2PfzS2ToJLMZ). Built so far: the form on the website and the feedback API (`website/`). Nothing in the apps is.
+How people tell the developers about bugs and ideas from inside Media Cabinet, and get an answer there, without a GitHub account. Status: design agreed, with [mockups](https://claude.ai/artifact/GhnUxW7gqC2PfzS2ToJLMZ). Built so far: the form on the website, the feedback API (`website/`), the server (`crates/core/src/feedback.rs`) and the web UI. The Android and TV apps aren't.
 
 This isn't the same as flags. A flag tells the *server's admin* that a movie or episode is bad (`docs/media-states.md`). Feedback tells *us* that Media Cabinet is. The form points to "Report a problem" for trouble with a title.
 
@@ -16,7 +16,9 @@ user ⇄ their Media Cabinet server ⇄ mediacabinet.tv feedback API ⇄ private
 - **The feedback API** is part of the website. It keeps threads in SQLite, so nothing is lost while GitHub is down, and mirrors each one to an issue. The GitHub token is only here, since a secret shipped in an app isn't one.
 - **A Media Cabinet server** sends its users' feedback and keeps a copy of each thread. It asks for updates about every 15 minutes while it has open threads, and when someone opens My feedback. Nothing is pushed to it: most servers are behind a home router.
 - **Each thread has its own secret key**, given to the server that made it. There are no accounts and no server id, so nothing in a thread says which others came from the same server.
-- **If the API can't be reached**, the server keeps the message as "Not sent yet" and tries again.
+- **If the API can't be reached**, the server keeps the message as "Not sent yet" and tries again every 5 minutes.
+- Threads finished more than 30 days ago are only asked about when someone opens My feedback.
+- `CABINET_FEEDBACK_URL` points a server at another API, such as a local one; `off` sends nothing, which is what the test server does unless it's set.
 
 ## In Media Cabinet
 
@@ -25,6 +27,7 @@ user ⇄ their Media Cabinet server ⇄ mediacabinet.tv feedback API ⇄ private
 - People see only their own. The server's admin can still read them in the database.
 - **Guests** can send, but have no My feedback, since their account is temporary. They're told they won't see a reply.
 - **TV apps** show a QR code and a short code for a page on the user's own server, so the thread ends up in their My feedback.
+- One user can start 5 threads and send 15 replies an hour, so they can't use up what the API allows the whole server.
 - **An admin can turn it off** in Manage → General. What was sent stays, but nothing new is sent or fetched.
 
 ## Status
@@ -88,9 +91,9 @@ The page at mediacabinet.tv/feedback is for people who can't connect to their se
 
 - [x] Feedback API: threads in SQLite, their keys, replies, statuses, sync with GitHub, deletion after 12 months
 - [ ] Try it with the real repository and token, including deleting an issue; back up the database
-- [ ] Server: tables, endpoints for every user (`is_own_change`), sending and fetching, the admin setting
-- [ ] Web UI: Send feedback, My feedback, the count and dot
+- [x] Server: tables, endpoints under `/api/me/feedback`, sending and fetching, the admin setting
+- [x] Web UI: Send feedback, My feedback, the count and dot
 - [ ] Android: the same
 - [ ] TV apps: the code screen
-- [ ] Privacy policy: feedback from the apps, conversations, and the 12 months
+- [x] Privacy policy: feedback from the apps, conversations, and the 12 months
 - [ ] Later, if needed: screenshots, which can show a private library and need somewhere to be stored

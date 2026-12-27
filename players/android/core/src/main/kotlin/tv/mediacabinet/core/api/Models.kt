@@ -640,6 +640,89 @@ data class FailedMove(
 )
 
 @Serializable
+@JvmInline
+value class FeedbackAuthor(val value: String) {
+    companion object {
+        val User = FeedbackAuthor("user")
+        val Developer = FeedbackAuthor("developer")
+        val Status = FeedbackAuthor("status")
+    }
+}
+
+@Serializable
+data class FeedbackConversation(
+    /** Oldest first. */
+    val messages: List<FeedbackMessage> = emptyList(),
+    val thread: FeedbackThread,
+)
+
+@Serializable
+@JvmInline
+value class FeedbackKind(val value: String) {
+    companion object {
+        val Bug = FeedbackKind("bug")
+        val Idea = FeedbackKind("idea")
+        val Other = FeedbackKind("other")
+    }
+}
+
+@Serializable
+data class FeedbackMessage(
+    val author: FeedbackAuthor,
+    @SerialName("created_at") val createdAt: Long,
+    val id: Long,
+    /** It has reached the developers. */
+    val sent: Boolean = false,
+    /** For a change of status: what it became. */
+    val state: FeedbackState? = null,
+    /** Plain text; empty for a change of status. */
+    val text: String,
+    val version: String? = null,
+)
+
+@Serializable
+data class FeedbackReply(
+    /** Up to 5,000 characters. */
+    val message: String,
+)
+
+/** Where the developers are with it. */
+@Serializable
+@JvmInline
+value class FeedbackState(val value: String) {
+    companion object {
+        val Open = FeedbackState("open")
+        val Planned = FeedbackState("planned")
+        val InProgress = FeedbackState("in_progress")
+        val Done = FeedbackState("done")
+        val Closed = FeedbackState("closed")
+    }
+}
+
+@Serializable
+data class FeedbackThread(
+    @SerialName("created_at") val createdAt: Long,
+    /** The developers have deleted it, so it takes no more replies. */
+    val gone: Boolean = false,
+    val id: Long,
+    val kind: FeedbackKind,
+    /**
+     * Everything in it has reached the developers. Until then the server
+     * keeps trying.
+     */
+    val sent: Boolean = false,
+    val state: FeedbackState,
+    /** The first line of the message, shortened. */
+    val title: String,
+    /** There's a reply or a change of status the user hasn't seen. */
+    val unread: Boolean = false,
+    /** When something was last said or changed. */
+    @SerialName("updated_at") val updatedAt: Long,
+    /** The release it's in, when it's done and that's known. */
+    val version: String? = null,
+)
+
+@Serializable
 data class FileCounts(
     val ignored: Long,
     val missing: Long,
@@ -1769,6 +1852,19 @@ data class NewApiKey(
 )
 
 @Serializable
+data class NewFeedback(
+    /**
+     * Technical details, by name, such as `app`, `app_version`, `platform`,
+     * `browser` and `screen`. Show them to the user before sending. The
+     * server adds `server_version` to any that are sent.
+     */
+    val details: Map<String, String>? = null,
+    val kind: FeedbackKind,
+    /** Up to 5,000 characters. */
+    val message: String,
+)
+
+@Serializable
 data class NewReport(
     /** The file being played, when reported from the player. */
     @SerialName("file_id") val fileId: Long? = null,
@@ -2805,6 +2901,8 @@ data class SeriesSummary(
 
 @Serializable
 data class ServerInfo(
+    /** Offer "Send feedback" (`POST /me/feedback`); an admin can turn it off. */
+    val feedback: Boolean = false,
     /** Apps may offer "Continue as guest" (`POST /auth/device/guest`). */
     @SerialName("guest_access") val guestAccess: Boolean = false,
     /**
@@ -2832,6 +2930,8 @@ data class ServerInfo(
 
 @Serializable
 data class ServerSettings(
+    /** People can send feedback to the developers of Media Cabinet. */
+    val feedback: Boolean = false,
     /** Shown at the top of the page to everyone signed in. */
     val motd: String? = null,
     @SerialName("motd_changed_at") val motdChangedAt: Long? = null,
@@ -2868,6 +2968,11 @@ data class ServerSettingsChanges(
     @SerialName("auto_update") val autoUpdate: Boolean? = null,
     /** The hour (0 to 23, server time) the two-hour window for them starts. */
     @SerialName("auto_update_hour") val autoUpdateHour: Long? = null,
+    /**
+     * Let people send feedback to the developers of Media Cabinet. Off, nothing is
+     * sent or fetched.
+     */
+    val feedback: Boolean? = null,
     /** Blank for no banner. */
     val motd: String? = null,
     @SerialName("motd_tone") val motdTone: MotdTone? = null,

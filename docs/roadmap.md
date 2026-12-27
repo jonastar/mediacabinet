@@ -31,7 +31,7 @@ UI first, then the players, so the players are ported once.
 - [ ] Release prerequisites from Phase 9: published Docker image and binaries, install and \*arr setup docs, upgrade test
 - [ ] Release the server, web UI and the Android, Tizen and webOS players (`docs/releasing.md`)
 - [ ] Offer the source of the bundled jellyfin-ffmpeg build (GPL) next to the release
-- [ ] Feedback without a GitHub account (`docs/feedback.md`): the website's form and relay are built; sending from the apps to come
+- [ ] Feedback without a GitHub account (`docs/feedback.md`): built in the web UI, the server and the website; to do: the real repository, Android and the TV apps
 - [ ] Demo server: guest access, public domain and openly licensed content (Internet Archive films, Blender open movies with credit), transcoding limited, TMDB attribution. First the "Before the demo goes public" items in `docs/security.md`
 - [ ] Website
 - [ ] Google Play closed test: new personal accounts need 12 testers for 14 days before production, so start it early

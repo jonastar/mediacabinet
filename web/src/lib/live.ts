@@ -32,6 +32,7 @@ function setConnection(next: Connection) {
 const EVENT_TYPES = [
   'acquisition.changed',
   'activity.added',
+  'feedback.changed',
   'file.added',
   'file.changed',
   'file.ignored',

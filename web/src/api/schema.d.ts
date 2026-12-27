@@ -1521,6 +1521,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What you've sent to the developers, the latest activity first. This is the
+         *     server's copy. Reload on `feedback.changed`.
+         */
+        get: operations["my_feedback"];
+        put?: never;
+        /**
+         * Tells the developers of Media Cabinet about a bug or an idea. For a problem
+         *     with a movie or episode, use `POST /items/{id}/flags`, which goes to the
+         *     server's admin. It's sent in the background, and again later if that fails.
+         */
+        post: operations["send_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/feedback/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the developers' server for news right away, in the background, rather
+         *     than within 15 minutes. For when someone opens their feedback.
+         *     `feedback.changed` follows if there is any.
+         */
+        post: operations["refresh_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/feedback/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of your threads, with its replies and changes of status. */
+        get: operations["feedback_thread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/feedback/{id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replies in a thread. A finished one is opened again. */
+        post: operations["reply_to_feedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/feedback/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Marks a thread as read. */
+        put: operations["feedback_seen"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/logins/{id}": {
         parameters: {
             query?: never;
@@ -3274,6 +3371,63 @@ export interface components {
             /** Format: int64 */
             file_id: number;
         };
+        /** @enum {string} */
+        FeedbackAuthor: "user" | "developer" | "status";
+        FeedbackConversation: {
+            /** @description Oldest first. */
+            messages: components["schemas"]["FeedbackMessage"][];
+            thread: components["schemas"]["FeedbackThread"];
+        };
+        /** @enum {string} */
+        FeedbackKind: "bug" | "idea" | "other";
+        FeedbackMessage: {
+            author: components["schemas"]["FeedbackAuthor"];
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            id: number;
+            /** @description It has reached the developers. */
+            sent: boolean;
+            state?: components["schemas"]["FeedbackState"] | null;
+            /** @description Plain text; empty for a change of status. */
+            text: string;
+            version?: string | null;
+        };
+        FeedbackReply: {
+            /** @description Up to 5,000 characters. */
+            message: string;
+        };
+        /**
+         * @description Where the developers are with it.
+         * @enum {string}
+         */
+        FeedbackState: "open" | "planned" | "in_progress" | "done" | "closed";
+        FeedbackThread: {
+            /** Format: int64 */
+            created_at: number;
+            /** @description The developers have deleted it, so it takes no more replies. */
+            gone: boolean;
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["FeedbackKind"];
+            /**
+             * @description Everything in it has reached the developers. Until then the server
+             *     keeps trying.
+             */
+            sent: boolean;
+            state: components["schemas"]["FeedbackState"];
+            /** @description The first line of the message, shortened. */
+            title: string;
+            /** @description There's a reply or a change of status the user hasn't seen. */
+            unread: boolean;
+            /**
+             * Format: int64
+             * @description When something was last said or changed.
+             */
+            updated_at: number;
+            /** @description The release it's in, when it's done and that's known. */
+            version?: string | null;
+        };
         FileCounts: {
             /** Format: int64 */
             ignored: number;
@@ -4267,6 +4421,19 @@ export interface components {
             /** @description The key itself. Shown only now; store it in the tool that uses it. */
             secret: string;
         };
+        NewFeedback: {
+            /**
+             * @description Technical details, by name, such as `app`, `app_version`, `platform`,
+             *     `browser` and `screen`. Show them to the user before sending. The
+             *     server adds `server_version` to any that are sent.
+             */
+            details?: {
+                [key: string]: string;
+            };
+            kind: components["schemas"]["FeedbackKind"];
+            /** @description Up to 5,000 characters. */
+            message: string;
+        };
         NewReport: {
             /**
              * Format: int64
@@ -5201,6 +5368,8 @@ export interface components {
             year?: number | null;
         };
         ServerInfo: {
+            /** @description Offer "Send feedback" (`POST /me/feedback`); an admin can turn it off. */
+            feedback: boolean;
             /** @description Apps may offer "Continue as guest" (`POST /auth/device/guest`). */
             guest_access: boolean;
             /**
@@ -5226,6 +5395,8 @@ export interface components {
             version: string;
         };
         ServerSettings: {
+            /** @description People can send feedback to the developers of Media Cabinet. */
+            feedback: boolean;
             /** @description Shown at the top of the page to everyone signed in. */
             motd?: string | null;
             /** Format: int64 */
@@ -5264,6 +5435,11 @@ export interface components {
              * @description The hour (0 to 23, server time) the two-hour window for them starts.
              */
             auto_update_hour?: number | null;
+            /**
+             * @description Let people send feedback to the developers of Media Cabinet. Off, nothing is
+             *     sent or fetched.
+             */
+            feedback?: boolean | null;
             /** @description Blank for no banner. */
             motd?: string | null;
             motd_tone?: components["schemas"]["MotdTone"] | null;
@@ -9057,6 +9233,202 @@ export interface operations {
         };
     };
     sign_out_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    my_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackThread"][];
+                };
+            };
+        };
+    };
+    send_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewFeedback"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackConversation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    refresh_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    feedback_thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackConversation"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reply_to_feedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackReply"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackConversation"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    feedback_seen: {
         parameters: {
             query?: never;
             header?: never;

@@ -87,6 +87,8 @@ pub struct ServerSettings {
     show_calendar: bool,
     /// Preview frames for scrubbing are made in the background.
     trickplay: bool,
+    /// People can send feedback to the developers of Media Cabinet.
+    feedback: bool,
 }
 
 #[utoipa::path(
@@ -112,6 +114,7 @@ pub async fn settings(
         onboarded: saved.onboarded,
         show_calendar: saved.show_calendar,
         trickplay: saved.trickplay,
+        feedback: saved.feedback,
     }))
 }
 

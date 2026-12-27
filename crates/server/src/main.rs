@@ -54,6 +54,8 @@ pub struct AppState {
     pub import_settle: i64,
     /// Releases newer than this one, and the updater.
     pub updates: updates::Updates,
+    /// Sends people's feedback to the developers, and fetches the answers.
+    pub feedback: cabinet_core::feedback::Feedback,
     /// Turns true when the server starts shutting down, so endless streams can end.
     pub shutdown: tokio::sync::watch::Receiver<bool>,
     /// The transcoding hardware the environment decides, over Manage.
@@ -462,6 +464,12 @@ async fn main() -> anyhow::Result<()> {
     let sessions = sessions::Sessions::new(transcoder.clone());
     let monitor = monitor::Monitor::default();
     monitor.spawn(sessions.clone(), transcoder.clone());
+    let feedback = cabinet_core::feedback::Feedback::new(
+        db.clone(),
+        env!("CARGO_PKG_VERSION"),
+        env_url("CABINET_FEEDBACK_URL"),
+    );
+    feedback.spawn();
     updates.spawn(db.clone(), sessions.clone(), transcoder.clone());
 
     let (stop, shutdown) = tokio::sync::watch::channel(false);
@@ -502,6 +510,7 @@ async fn main() -> anyhow::Result<()> {
         prober,
         import_settle: inbox_settle,
         updates,
+        feedback,
         shutdown: shutdown.clone(),
         transcode_env,
         benchmark_asked: Default::default(),

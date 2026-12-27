@@ -19,6 +19,8 @@ Details belong in the commit, docs or API reference.
 - Web player: resuming shows right away in what's playing now, as pausing did.
 - Activity includes anything played for 30 seconds or more, instead of five minutes.
 - First-run setup: libraries collapse, adding another library is easier to spot, and the Next button says where it goes.
+- Send feedback to the developers from the menu under your name, and follow it in My feedback: replies, and whether it's planned, in progress or fixed. Admins can turn it off in Manage → General.
+- API: `/api/me/feedback`, the event `feedback.changed`, and `feedback` in `/api/server-info` and `/api/server-settings`.
 
 ## 2026.3.2 (2026-12-27)
 

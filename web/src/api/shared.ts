@@ -112,6 +112,8 @@ const libraries = new Shared(api.libraries, [
 
 const serverInfo = new Shared(api.serverInfo, ['server.changed'])
 
+const myFeedback = new Shared(api.myFeedback, ['feedback.changed'])
+
 /** Every library, with its folders. */
 export function useLibraryList() {
   return useShared(libraries)
@@ -120,6 +122,11 @@ export function useLibraryList() {
 /** The server's name and what it shows everyone (`/api/server-info`). */
 export function useServerInfo() {
   return useShared(serverInfo)
+}
+
+/** What you've sent to the developers of Media Cabinet. */
+export function useMyFeedback() {
+  return useShared(myFeedback)
 }
 
 /** Drops all shared data; called on sign-out. */

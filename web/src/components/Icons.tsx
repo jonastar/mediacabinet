@@ -131,6 +131,19 @@ export const SignOutIcon = () => (
   </svg>
 )
 
+export const SendFeedbackIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <path d="M3 4.5h14V14H9.5L6 17v-3H3z" strokeLinejoin="round" />
+    <path d="M10 6.5v3.2M10 11.6v.1" strokeLinecap="round" />
+  </svg>
+)
+
+export const MyFeedbackIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <path d="M3 3.5h11v8H8L5 14v-2.5H3zM8.5 14.5H12l3 2.5v-2.5h2V7" strokeLinejoin="round" />
+  </svg>
+)
+
 export const SearchIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
     <circle cx="9" cy="9" r="5.5" />

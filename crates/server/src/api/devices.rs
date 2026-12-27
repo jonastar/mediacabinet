@@ -49,6 +49,8 @@ pub struct ServerInfo {
     guest_access: bool,
     /// Show the calendar; an admin can hide it for everyone.
     show_calendar: bool,
+    /// Offer "Send feedback" (`POST /me/feedback`); an admin can turn it off.
+    feedback: bool,
 }
 
 /// What an app shows on its connect screen. Public.
@@ -63,6 +65,7 @@ pub async fn server_info(State(state): State<AppState>) -> Result<Json<ServerInf
         min_app_versions: MIN_APP_VERSIONS,
         guest_access: super::accounts::guest_access(&state).await?,
         show_calendar: saved.show_calendar,
+        feedback: saved.feedback,
     }))
 }
 

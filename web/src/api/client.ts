@@ -26,6 +26,12 @@ export type FlagState = Schemas['FlagState']
 export type FlaggedItem = Schemas['FlaggedItem']
 export type FlagReport = Schemas['FlagReport']
 export type NewReport = Schemas['NewReport']
+export type FeedbackConversation = Schemas['FeedbackConversation']
+export type FeedbackKind = Schemas['FeedbackKind']
+export type FeedbackMessage = Schemas['FeedbackMessage']
+export type FeedbackState = Schemas['FeedbackState']
+export type FeedbackThread = Schemas['FeedbackThread']
+export type NewFeedback = Schemas['NewFeedback']
 export type View = Schemas['View']
 export type Presence = Schemas['Presence']
 export type ReleaseState = Schemas['ReleaseState']
@@ -586,6 +592,15 @@ export const api = {
   /** Tells an admin something's wrong with a movie or episode. */
   reportProblem: (itemId: number, report: NewReport) =>
     request<Problem>('POST', `/api/items/${itemId}/flags`, report),
+  /** What you've sent to the developers of Media Cabinet. */
+  myFeedback: () => request<FeedbackThread[]>('GET', '/api/me/feedback'),
+  sendFeedback: (feedback: NewFeedback) =>
+    request<FeedbackConversation>('POST', '/api/me/feedback', feedback),
+  feedbackThread: (id: number) => request<FeedbackConversation>('GET', `/api/me/feedback/${id}`),
+  replyToFeedback: (id: number, message: string) =>
+    request<FeedbackConversation>('POST', `/api/me/feedback/${id}/replies`, { message }),
+  feedbackSeen: (id: number) => request<void>('PUT', `/api/me/feedback/${id}/seen`),
+  refreshFeedback: () => request<void>('POST', '/api/me/feedback/refresh'),
   /** Admins only. */
   flags: (state: FlagState = 'open') => request<FlaggedItem[]>('GET', `/api/flags?state=${state}`),
   closeFlag: (id: number, state: 'resolved' | 'dismissed', note?: string) =>

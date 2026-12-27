@@ -13,6 +13,7 @@ pub mod catalog;
 pub mod db;
 pub mod demo;
 pub mod events;
+pub mod feedback;
 pub mod flags;
 pub mod guesses;
 pub mod guests;

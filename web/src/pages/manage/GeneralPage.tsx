@@ -312,6 +312,39 @@ function Background({ settings: s, onSaved }: { settings: ServerSettings; onSave
   )
 }
 
+/** Whether people can write to the developers. Saves on change. */
+function Feedback({ settings: s, onSaved }: { settings: ServerSettings; onSaved: () => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const toggle = async (on: boolean) => {
+    const failed = await save({ feedback: on })
+    setError(failed)
+    if (!failed) {
+      onSaved()
+    }
+  }
+  return (
+    <SectionCard id="feedback" title="Feedback">
+      <div className={ui.section}>
+        <label className={ui.check}>
+          <input type="checkbox" checked={s.feedback} onChange={(e) => toggle(e.target.checked)} />
+          <span>
+            Let users send feedback to the developers
+            <span className={ui.muted}>
+              Messages go to mediacabinet.tv and to a private repository on GitHub. Turning this off
+              keeps what was already sent, but new replies stop arriving.
+            </span>
+          </span>
+        </label>
+        {error && (
+          <p className={ui.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    </SectionCard>
+  )
+}
+
 /** Where the data comes from, as TMDB's terms ask (logo and notice). */
 function Credits() {
   return (
@@ -362,6 +395,7 @@ export function GeneralPage() {
           />
           <Pages settings={s} onSaved={settings.reload} />
           <Background settings={s} onSaved={settings.reload} />
+          <Feedback settings={s} onSaved={settings.reload} />
           {updates.error && <Failed error={updates.error} onRetry={updates.reload} />}
           {updates.data && <Updates updates={updates.data} onReload={updates.reload} />}
         </>

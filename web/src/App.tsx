@@ -5,6 +5,7 @@ import { Shell } from './components/Shell'
 import { ActivityPage } from './pages/ActivityPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { EpisodePage } from './pages/EpisodePage'
+import { FeedbackPage, FeedbackThreadPage } from './pages/FeedbackPage'
 import { HomePage } from './pages/HomePage'
 import { LibraryItemPage, LibraryPage } from './pages/LibraryPage'
 import { ManagePage } from './pages/manage/ManagePage'
@@ -45,6 +46,13 @@ function Page({ path, admin }: { path: string; admin: boolean }) {
   }
   if (path === '/search') {
     return <SearchPage />
+  }
+  if (path === '/feedback') {
+    return <FeedbackPage />
+  }
+  const feedback = match('/feedback/:id', path)
+  if (feedback && /^\d+$/.test(feedback.id)) {
+    return <FeedbackThreadPage key={feedback.id} id={Number(feedback.id)} />
   }
   const person = match('/people/:id', path)
   if (person && /^\d+$/.test(person.id)) {

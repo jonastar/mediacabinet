@@ -1,18 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
+import { useMyFeedback, useServerInfo } from '../api/shared'
+import { type Draft, EMPTY_DRAFT } from '../lib/feedback'
 import { signedIn, signOut, useUser } from '../lib/session'
-import { ChevronDownIcon, IncognitoIcon, RemoteIcon, SignOutIcon, UserIcon } from './Icons'
+import {
+  ChevronDownIcon,
+  IncognitoIcon,
+  MyFeedbackIcon,
+  RemoteIcon,
+  SendFeedbackIcon,
+  SignOutIcon,
+  UserIcon,
+} from './Icons'
 import { Link } from './Link'
+import { SendFeedback } from './SendFeedback'
 import styles from './UserMenu.module.css'
 
 /** Who you are, at the end of the top bar, opening a menu with your account, incognito,
-    TV mode and signing out. */
+    TV mode, feedback and signing out. */
 export function UserMenu({ path }: { path: string }) {
   const user = useUser()
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
-  const name = user.role === 'guest' ? 'Guest' : user.name
+  const guest = user.role === 'guest'
+  const name = guest ? 'Guest' : user.name
+  const server = useServerInfo()
+  const feedback = useMyFeedback()
+  // A guest's account is temporary, so they have no My feedback.
+  const news = guest ? 0 : (feedback.data?.filter((t) => t.unread).length ?? 0)
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT)
+  const [sendingFeedback, setSendingFeedback] = useState(false)
+  const label = [name, user.incognito && 'incognito', news > 0 && 'news in My feedback']
+    .filter(Boolean)
+    .join(', ')
 
   useEffect(() => {
     if (!open) {
@@ -72,7 +93,7 @@ export function UserMenu({ path }: { path: string }) {
         ref={button}
         type="button"
         className={styles.who}
-        aria-label={user.incognito ? `${name}, incognito` : name}
+        aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
         title={user.incognito ? `${name} · Incognito` : name}
@@ -80,6 +101,7 @@ export function UserMenu({ path }: { path: string }) {
       >
         <span className={styles.avatar} aria-hidden="true">
           {name.slice(0, 1).toUpperCase()}
+          {news > 0 && <span className={styles.newsMark} />}
           {user.incognito && (
             <span className={styles.incognitoMark}>
               <IncognitoIcon />
@@ -137,6 +159,38 @@ export function UserMenu({ path }: { path: string }) {
             TV mode
           </a>
           <div className={styles.divider} />
+          {server.data?.feedback && (
+            <button
+              type="button"
+              role="menuitem"
+              className={styles.item}
+              onClick={() => {
+                setOpen(false)
+                setSendingFeedback(true)
+              }}
+            >
+              <SendFeedbackIcon />
+              Send feedback
+            </button>
+          )}
+          {!guest && (
+            <Link
+              to="/feedback"
+              role="menuitem"
+              className={styles.item}
+              aria-current={path === '/feedback' ? 'page' : undefined}
+              onClick={() => setOpen(false)}
+            >
+              <MyFeedbackIcon />
+              My feedback
+              {news > 0 && (
+                <span className={styles.count} aria-label={`${news} new`}>
+                  {news}
+                </span>
+              )}
+            </Link>
+          )}
+          {(server.data?.feedback || !guest) && <div className={styles.divider} />}
           <button
             type="button"
             role="menuitem"
@@ -155,6 +209,16 @@ export function UserMenu({ path }: { path: string }) {
             Sign out
           </button>
         </div>
+      )}
+      {sendingFeedback && (
+        <SendFeedback
+          draft={draft}
+          onDraft={setDraft}
+          onClose={() => {
+            setSendingFeedback(false)
+            button.current?.focus()
+          }}
+        />
       )}
     </div>
   )

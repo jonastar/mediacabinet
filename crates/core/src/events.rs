@@ -6,6 +6,8 @@ use sqlx::SqliteConnection;
 
 /// An activity entry was written, or grew (more episodes added).
 pub const ACTIVITY_ADDED: &str = "activity.added";
+/// Something in a user's feedback to the developers changed: sent, answered, or seen.
+pub const FEEDBACK_CHANGED: &str = "feedback.changed";
 pub const FILE_ADDED: &str = "file.added";
 pub const FILE_CHANGED: &str = "file.changed";
 pub const FILE_IGNORED: &str = "file.ignored";

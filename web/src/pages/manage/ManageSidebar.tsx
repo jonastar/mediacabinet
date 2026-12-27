@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { useLiveEvents } from '../../lib/live'
-import { BackIcon, FolderIcon, InboxIcon, ServerIcon } from '../../components/Icons'
+import { BackIcon, FolderIcon, InboxIcon, ReorderIcon, ServerIcon } from '../../components/Icons'
 import { Link } from '../../components/Link'
 import { LOCALE } from '../../core/locale'
 import { filesOf } from '../libraries/roots'
 import { useLibraries } from '../libraries/useLibraries'
 import { LIBRARIES_CHANGED_EVENT } from './events'
+import { ReorderLibraries } from './ReorderLibraries'
 import { useCounts } from './useCounts'
 import styles from './ManageSidebar.module.css'
 
@@ -54,6 +55,7 @@ export function ManageSidebar({ path }: { path: string }) {
   // On narrow screens the items fold away, and again after going somewhere.
   const [openAt, setOpenAt] = useState<string | null>(null)
   const open = openAt === path
+  const [reordering, setReordering] = useState(false)
   const { reload } = libraries
   useEffect(() => {
     window.addEventListener(LIBRARIES_CHANGED_EVENT, reload)
@@ -119,27 +121,44 @@ export function ManageSidebar({ path }: { path: string }) {
         <span className={styles.group}>
           <FolderIcon />
           Libraries
+          {libraries.data && libraries.data.length > 1 && (
+            <button
+              type="button"
+              className={styles.reorderToggle}
+              aria-label={reordering ? 'Done reordering' : 'Reorder libraries'}
+              title={reordering ? undefined : 'Reorder libraries, for everyone'}
+              onClick={() => setReordering(!reordering)}
+            >
+              {reordering ? 'Done' : <ReorderIcon />}
+            </button>
+          )}
         </span>
-        {libraries.data?.map((l) => (
-          <SidebarItem
-            key={l.id}
-            path={path}
-            item={{
-              to: `/manage/libraries/${l.id}`,
-              label: l.name,
-              count: filesOf(l),
-              tone: 'quiet',
-              countTitle: 'Files',
-            }}
-          />
-        ))}
-        <Link
-          to="/manage/libraries/new"
-          className={`${styles.item} ${styles.add}`}
-          aria-current={path === '/manage/libraries/new' ? 'page' : undefined}
-        >
-          + New library
-        </Link>
+        {reordering && libraries.data ? (
+          <ReorderLibraries libraries={libraries.data} reload={libraries.reload} />
+        ) : (
+          <>
+            {libraries.data?.map((l) => (
+              <SidebarItem
+                key={l.id}
+                path={path}
+                item={{
+                  to: `/manage/libraries/${l.id}`,
+                  label: l.name,
+                  count: filesOf(l),
+                  tone: 'quiet',
+                  countTitle: 'Files',
+                }}
+              />
+            ))}
+            <Link
+              to="/manage/libraries/new"
+              className={`${styles.item} ${styles.add}`}
+              aria-current={path === '/manage/libraries/new' ? 'page' : undefined}
+            >
+              + New library
+            </Link>
+          </>
+        )}
         <span className={styles.group}>
           <ServerIcon />
           Server

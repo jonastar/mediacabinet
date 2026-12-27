@@ -300,6 +300,9 @@ export const api = {
     request<FolderPage>('GET', `/api/libraries/${id}/browse?path=${encodeURIComponent(path)}`),
   createLibrary: (name: string, kind: LibraryKind) =>
     request<Library>('POST', '/api/libraries', { name, kind }),
+  /** Every library's ID, first to last. */
+  reorderLibraries: (ids: number[]) =>
+    request<void>('PUT', '/api/libraries/order', { library_ids: ids }),
   renameLibrary: (id: number, name: string) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { name }),
   setLibraryLayout: (id: number, template: string) =>

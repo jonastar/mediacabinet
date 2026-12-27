@@ -172,11 +172,12 @@ type LibraryRow = (
     bool,
 );
 
+/// Every library, in the order an admin chose.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
     let libraries: Vec<LibraryRow> = sqlx::query_as(
         "SELECT id, name, kind, inbox_path, layout_template, new_items_root_id, inbox_transfer,
                 inbox_adds
-         FROM library ORDER BY name COLLATE NOCASE, id",
+         FROM library ORDER BY position, name COLLATE NOCASE, id",
     )
     .fetch_all(pool)
     .await?;
@@ -301,15 +302,49 @@ pub async fn create(pool: &SqlitePool, name: &str, kind: &str) -> Result<Library
         return invalid("A library holds tv, movies or folders.");
     }
     let mut tx = crate::db::begin_write(pool).await?;
-    let id: i64 = sqlx::query_scalar("INSERT INTO library (name, kind) VALUES (?, ?) RETURNING id")
-        .bind(name)
-        .bind(kind)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|e| unique_violation(e, "A library with that name already exists."))?;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO library (name, kind, position)
+         VALUES (?, ?, (SELECT coalesce(max(position), 0) + 1 FROM library)) RETURNING id",
+    )
+    .bind(name)
+    .bind(kind)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| unique_violation(e, "A library with that name already exists."))?;
     events::emit(&mut tx, events::LIBRARY_ADDED, json!({ "library_id": id })).await?;
     tx.commit().await?;
     get(pool, id).await
+}
+
+/// Puts the libraries in the order of `ids`, which has every library once.
+pub async fn reorder(pool: &SqlitePool, ids: &[i64]) -> Result<(), LibraryError> {
+    let mut tx = crate::db::begin_write(pool).await?;
+    let mut existing: Vec<i64> = sqlx::query_scalar("SELECT id FROM library")
+        .fetch_all(&mut *tx)
+        .await?;
+    let mut given = ids.to_vec();
+    existing.sort_unstable();
+    given.sort_unstable();
+    if given != existing {
+        return Err(LibraryError::Conflict(
+            "The order must have every library once. Reload and try again.".into(),
+        ));
+    }
+    for (index, id) in ids.iter().enumerate() {
+        sqlx::query("UPDATE library SET position = ? WHERE id = ?")
+            .bind(index as i64 + 1)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    events::emit(
+        &mut tx,
+        events::LIBRARIES_REORDERED,
+        json!({ "library_ids": ids }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 pub async fn rename(pool: &SqlitePool, id: i64, name: &str) -> Result<Library, LibraryError> {

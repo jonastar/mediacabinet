@@ -203,6 +203,24 @@ export const ChevronDownIcon = () => (
   </svg>
 )
 
+export const ReorderIcon = () => (
+  <svg width="16" height="16" {...stroke}>
+    <path d="M7 20V4M3 8l4-4 4 4M17 4v16M13 16l4 4 4-4" />
+  </svg>
+)
+
+export const ArrowUpIcon = () => (
+  <svg width="16" height="16" {...stroke}>
+    <path d="M12 20V4M6 10l6-6 6 6" />
+  </svg>
+)
+
+export const ArrowDownIcon = () => (
+  <svg width="16" height="16" {...stroke}>
+    <path d="M12 4v16M6 14l6 6 6-6" />
+  </svg>
+)
+
 export const ArrowLeftIcon = () => (
   <svg width="20" height="20" {...stroke}>
     <path d="M20 12H4M10 6l-6 6 6 6" />

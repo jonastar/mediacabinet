@@ -280,6 +280,7 @@ pub async fn import(
     for entry in &file.libraries {
         import_library(pool, entry, base, &mut report).await?;
     }
+    order_libraries(pool, &file.libraries).await?;
     import_sign_in(pool, &file.sign_in, &mut report).await?;
     for webhook in &file.webhooks {
         import_webhook(pool, webhook, &mut report).await?;
@@ -367,6 +368,25 @@ async fn import_user(
 async fn unclaimed(pool: &SqlitePool) -> Result<bool, SettingsError> {
     let users = accounts::list(pool).await?;
     Ok(users.is_empty() || (users.len() == 1 && users[0].name == "admin"))
+}
+
+/// Puts the libraries in the file's order, with any it doesn't have after them.
+async fn order_libraries(pool: &SqlitePool, entries: &[LibraryEntry]) -> Result<(), SettingsError> {
+    let mut libraries = library::list(pool).await.map_err(library_error)?;
+    let before: Vec<i64> = libraries.iter().map(|l| l.id).collect();
+    libraries.sort_by_key(|l| {
+        entries
+            .iter()
+            .position(|e| e.name.trim() == l.name)
+            .unwrap_or(entries.len())
+    });
+    let after: Vec<i64> = libraries.iter().map(|l| l.id).collect();
+    if after != before {
+        library::reorder(pool, &after)
+            .await
+            .map_err(library_error)?;
+    }
+    Ok(())
 }
 
 async fn import_library(

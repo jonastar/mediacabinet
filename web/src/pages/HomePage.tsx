@@ -56,6 +56,7 @@ export function HomePage() {
       'match.needs_review',
       'acquisition.changed',
       'scan.finished',
+      'libraries.reordered',
     ],
     home.reload,
     1000,

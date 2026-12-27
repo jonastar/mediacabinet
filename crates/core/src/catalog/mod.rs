@@ -1333,10 +1333,11 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
     attention.in_progress_sources.sort();
 
     drop(conn);
-    let rows: Vec<(i64, String, String)> =
-        sqlx::query_as("SELECT id, name, kind FROM library ORDER BY name COLLATE NOCASE, id")
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT id, name, kind FROM library ORDER BY position, name COLLATE NOCASE, id",
+    )
+    .fetch_all(pool)
+    .await?;
     let mut libraries = Vec::with_capacity(rows.len());
     for (id, name, kind) in rows {
         let (series, rest): (Vec<_>, Vec<_>) = shows.into_iter().partition(|s| s.library_id == id);

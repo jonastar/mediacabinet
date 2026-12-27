@@ -585,3 +585,31 @@ async fn folders_follow_the_librarys_layout_or_override_it() {
         .unwrap_err();
     assert!(message(err).contains("{movie} doesn't belong"));
 }
+
+#[tokio::test]
+async fn libraries_keep_the_order_they_are_given() {
+    let (_dir, pool) = db().await;
+    let mut ids = Vec::new();
+    for (name, kind) in [("TV", "tv"), ("Movies", "movies"), ("Clips", "folders")] {
+        ids.push(library::create(&pool, name, kind).await.unwrap().id);
+    }
+    let order = async || {
+        let all = library::list(&pool).await.unwrap();
+        all.iter().map(|l| l.id).collect::<Vec<_>>()
+    };
+    assert_eq!(order().await, ids, "new ones go last");
+
+    let wanted = [ids[2], ids[0], ids[1]];
+    library::reorder(&pool, &wanted).await.unwrap();
+    assert_eq!(order().await, wanted);
+
+    for wrong in [
+        vec![ids[0], ids[1]],
+        vec![ids[0], ids[0], ids[1]],
+        vec![ids[0], ids[1], ids[2], 99],
+    ] {
+        let err = library::reorder(&pool, &wrong).await.unwrap_err();
+        assert!(matches!(err, LibraryError::Conflict(_)), "{err}");
+    }
+    assert_eq!(order().await, wanted);
+}

@@ -102,6 +102,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(catalog::set_series_view))
         .routes(routes!(catalog::set_item_monitor))
         .routes(routes!(library::list_libraries, library::create_library))
+        .routes(routes!(library::reorder_libraries))
         .routes(routes!(library::rename_library, library::delete_library))
         .routes(routes!(library::add_root))
         .routes(routes!(library::update_root, library::remove_root))

@@ -101,6 +101,7 @@ function useShared<T>(shared: Shared<T>): ApiState<T> {
 }
 
 const libraries = new Shared(api.libraries, [
+  'libraries.reordered',
   'library.added',
   'library.removed',
   'root.added',

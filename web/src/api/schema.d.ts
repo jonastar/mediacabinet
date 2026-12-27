@@ -1259,10 +1259,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every library with its roots, file counts and scan state. */
+        /** Every library with its roots, file counts and scan state, in the order an admin chose. */
         get: operations["list_libraries"];
         put?: never;
         post: operations["create_library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/libraries/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes the order libraries are listed in, for everyone. */
+        put: operations["reorder_libraries"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3897,6 +3914,10 @@ export interface components {
             new_items_root_id?: number | null;
             refreshing?: components["schemas"]["RefreshProgress"] | null;
             roots: components["schemas"]["Root"][];
+        };
+        LibraryOrder: {
+            /** @description Every library once, first to last. */
+            library_ids: number[];
         };
         LinkFile: {
             /** @description Episodes (several for a multi-episode file) or a movie. */
@@ -8480,6 +8501,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reorder_libraries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryOrder"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             409: {
                 headers: {

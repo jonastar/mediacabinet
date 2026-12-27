@@ -378,6 +378,7 @@ mod tests {
         assert!(needs_admin(&Method::PUT, "/api/transcoding"));
         assert!(needs_admin(&Method::DELETE, "/api/files/3/links/4"));
         assert!(needs_admin(&Method::POST, "/api/libraries"));
+        assert!(needs_admin(&Method::PUT, "/api/libraries/order"));
         assert!(needs_admin(&Method::PATCH, "/api/items/4"));
         assert!(!needs_admin(&Method::PUT, "/api/series/1/view"));
         assert!(needs_admin(&Method::PUT, "/api/items/4/progress"));

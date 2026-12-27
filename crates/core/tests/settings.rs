@@ -172,3 +172,23 @@ async fn refuses_newer_files_unknown_fields_and_changed_kinds() {
     let movies = settings::parse(&lib("movies")).unwrap();
     assert!(settings::import(&pool, &movies, dir.path()).await.is_err());
 }
+
+#[tokio::test]
+async fn importing_puts_libraries_in_the_files_order() {
+    let (dir, pool) = db().await;
+    folders(dir.path());
+    let extra = library::create(&pool, "Extra", "tv").await.unwrap().id;
+    import(&pool, dir.path(), FILE).await;
+    let names = async || {
+        let all = library::list(&pool).await.unwrap();
+        all.into_iter().map(|l| l.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names().await, ["TV", "Clips", "Extra"]);
+
+    let all = library::list(&pool).await.unwrap();
+    library::reorder(&pool, &[all[1].id, extra, all[0].id])
+        .await
+        .unwrap();
+    import(&pool, dir.path(), FILE).await;
+    assert_eq!(names().await, ["TV", "Clips", "Extra"]);
+}

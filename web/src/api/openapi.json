@@ -3381,7 +3381,7 @@
         "tags": [
           "libraries"
         ],
-        "summary": "Every library with its roots, file counts and scan state.",
+        "summary": "Every library with its roots, file counts and scan state, in the order an admin chose.",
         "operationId": "list_libraries",
         "responses": {
           "200": {
@@ -3432,6 +3432,37 @@
               }
             }
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/libraries/order": {
+      "put": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Changes the order libraries are listed in, for everyone.",
+        "operationId": "reorder_libraries",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryOrder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
           "409": {
             "content": {
               "application/json": {
@@ -10925,6 +10956,22 @@
             "items": {
               "$ref": "#/components/schemas/Root"
             }
+          }
+        }
+      },
+      "LibraryOrder": {
+        "type": "object",
+        "required": [
+          "library_ids"
+        ],
+        "properties": {
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Every library once, first to last."
           }
         }
       },

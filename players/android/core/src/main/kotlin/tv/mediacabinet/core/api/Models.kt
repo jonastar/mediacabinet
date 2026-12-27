@@ -1396,6 +1396,12 @@ data class Library(
 )
 
 @Serializable
+data class LibraryOrder(
+    /** Every library once, first to last. */
+    @SerialName("library_ids") val libraryIds: List<Long> = emptyList(),
+)
+
+@Serializable
 data class LinkFile(
     /** Episodes (several for a multi-episode file) or a movie. */
     @SerialName("item_ids") val itemIds: List<Long> = emptyList(),

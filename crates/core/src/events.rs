@@ -29,6 +29,8 @@ pub const ITEM_UNWANTED: &str = "item.unwanted";
 pub const ITEM_WANTED: &str = "item.wanted";
 pub const LIBRARY_ADDED: &str = "library.added";
 pub const LIBRARY_REMOVED: &str = "library.removed";
+/// An admin put the libraries in another order.
+pub const LIBRARIES_REORDERED: &str = "libraries.reordered";
 pub const LINK_CHANGED: &str = "link.changed";
 pub const LINK_CREATED: &str = "link.created";
 pub const LINK_REMOVED: &str = "link.removed";

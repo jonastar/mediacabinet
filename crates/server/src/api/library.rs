@@ -44,7 +44,7 @@ fn kind(kind: &str) -> Result<LibraryKind, ApiError> {
         .ok_or_else(|| ApiError::BadRequest("kind is tv, movies or folders".into()))
 }
 
-/// Every library with its roots, file counts and scan state.
+/// Every library with its roots, file counts and scan state, in the order an admin chose.
 #[utoipa::path(get, path = "/libraries", tag = "libraries", responses((status = 200, body = Vec<Library>)))]
 pub async fn list_libraries(
     State(state): State<AppState>,
@@ -107,6 +107,28 @@ pub async fn create_library(
     let name = Some(created.name.as_str());
     config_changed(&state, actor, "library", "created", created.id, name, &[]).await;
     Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct LibraryOrder {
+    /// Every library once, first to last.
+    library_ids: Vec<i64>,
+}
+
+/// Changes the order libraries are listed in, for everyone.
+#[utoipa::path(
+    put,
+    path = "/libraries/order",
+    tag = "libraries",
+    request_body = LibraryOrder,
+    responses((status = 204), (status = 409, body = ErrorBody))
+)]
+pub async fn reorder_libraries(
+    State(state): State<AppState>,
+    Json(body): Json<LibraryOrder>,
+) -> Result<StatusCode, ApiError> {
+    library::reorder(&state.db, &body.library_ids).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -93,6 +93,77 @@
   color: var(--accent-hover);
 }
 
+/* At the end of the Libraries heading, without making it taller. */
+.reorderToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  margin: -8px -6px -8px auto;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent-hover);
+  font: inherit;
+  font-size: 13px;
+}
+
+.reorderToggle:hover {
+  background: var(--surface-raised);
+}
+
+.reorderList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reorder {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 6px 0 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.reorder .label {
+  flex: 1;
+}
+
+.move {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.move:hover:not(:disabled) {
+  border-color: var(--text-muted);
+}
+
+.move:disabled {
+  opacity: 0.4;
+}
+
+.reorderError {
+  margin: 4px 12px;
+  color: var(--state-missing-text);
+  font-size: 13px;
+}
+
 .badge {
   flex: none;
   font-size: 12px;
@@ -163,6 +234,12 @@
     color: var(--text);
     font: inherit;
     font-weight: 700;
+  }
+
+  .reorderToggle,
+  .move {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
   }
 
   .closed {

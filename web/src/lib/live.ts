@@ -49,6 +49,7 @@ const EVENT_TYPES = [
   'item.refreshed',
   'item.unwanted',
   'item.wanted',
+  'libraries.reordered',
   'library.added',
   'library.removed',
   'link.changed',

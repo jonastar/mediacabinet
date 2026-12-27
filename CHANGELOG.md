@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+- Adding a folder shows how many shows, seasons or movies it found, and explains matching and naming separately.
+
 ## 2026.3.2 (2026-12-27)
 
 - The first published 2026.3 release: 2026.3.0 and 2026.3.1 were tagged but never published, and everything listed under 2026.3.0 in [the changelog](https://github.com/jonastar/mediacabinet/blob/main/CHANGELOG.md) is new since 2026.2.0.

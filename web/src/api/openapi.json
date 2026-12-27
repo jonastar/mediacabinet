@@ -13409,6 +13409,8 @@
           "reason",
           "files",
           "grouped",
+          "titles",
+          "seasons",
           "examples"
         ],
         "properties": {
@@ -13417,7 +13419,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Item folders it finds, e.g. \"Night Harbor (2019)\"."
+            "description": "The first few titles, without provider IDs, e.g. \"Night Harbor (2019)\"."
           },
           "files": {
             "type": "integer",
@@ -13432,8 +13434,18 @@
             "type": "string",
             "description": "Why this template, in a sentence."
           },
+          "seasons": {
+            "type": "integer",
+            "description": "Seasons across the series, by folder or file name. Specials don't count.",
+            "minimum": 0
+          },
           "template": {
             "type": "string"
+          },
+          "titles": {
+            "type": "integer",
+            "description": "Series or movies it finds: one per item folder, and one per loose movie file,\nwhich is matched by its own name. Extras such as samples don't count.",
+            "minimum": 0
           }
         }
       },

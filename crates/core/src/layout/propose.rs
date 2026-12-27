@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 
 use super::group::{group, is_season_folder};
 use super::template::{LibraryKind, Template};
+use crate::parse::parse;
 
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(19|20)\d{2}$").unwrap());
 static TRAILING_YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(\d{4}\)\s*$").unwrap());
@@ -23,7 +24,12 @@ pub struct Proposal {
     pub files: usize,
     /// Files the template groups into an item folder.
     pub grouped: usize,
-    /// Item folders it finds, e.g. "Night Harbor (2019)".
+    /// Series or movies it finds: one per item folder, and one per loose movie file,
+    /// which is matched by its own name. Extras such as samples don't count.
+    pub titles: usize,
+    /// Seasons across the series, by folder or file name. Specials don't count.
+    pub seasons: usize,
+    /// The first few titles, without provider IDs, e.g. "Night Harbor (2019)".
     pub examples: Vec<String>,
 }
 
@@ -35,6 +41,8 @@ pub fn propose(paths: &[String], kind: LibraryKind) -> Proposal {
             reason: "Folders are shown as they are, and nothing here is ever changed.".into(),
             files: paths.len(),
             grouped: paths.len(),
+            titles: 0,
+            seasons: 0,
             examples: Vec::new(),
         };
     }
@@ -177,14 +185,34 @@ pub fn propose(paths: &[String], kind: LibraryKind) -> Proposal {
 fn finish(template: String, reason: String, paths: &[String], kind: LibraryKind) -> Proposal {
     let parsed = Template::parse(&template, kind).expect("proposals are valid templates");
     let mut examples = Vec::new();
-    let mut seen = HashSet::new();
+    let mut titles = HashSet::new();
+    let mut seasons = HashSet::new();
     let mut grouped = 0;
     for path in paths {
-        if let Some(g) = group(&parsed, path) {
-            grouped += 1;
-            if seen.insert(g.item_folder.clone()) && examples.len() < 5 {
-                examples.push(g.item_folder);
+        let group = group(&parsed, path);
+        grouped += usize::from(group.is_some());
+        let file = parse(path.rsplit('/').next().unwrap_or(path));
+        if file.extra.is_some() {
+            continue;
+        }
+        // As the matcher does: a loose movie is its own item, a loose episode has none.
+        let (item, title, year) = match group {
+            Some(g) => {
+                if let Some(season) = g.hints.season.or(file.season).filter(|s| *s > 0) {
+                    seasons.insert((g.item_folder.clone(), season));
+                }
+                (g.item_folder, g.hints.title, g.hints.year)
             }
+            None if kind == LibraryKind::Movies => {
+                (path.clone(), file.title.unwrap_or_default(), file.year)
+            }
+            None => continue,
+        };
+        if titles.insert(item) && examples.len() < 5 && !title.is_empty() {
+            examples.push(match year {
+                Some(year) => format!("{title} ({year})"),
+                None => title,
+            });
         }
     }
     Proposal {
@@ -192,6 +220,12 @@ fn finish(template: String, reason: String, paths: &[String], kind: LibraryKind)
         reason,
         files: paths.len(),
         grouped,
+        titles: titles.len(),
+        seasons: if kind == LibraryKind::Tv {
+            seasons.len()
+        } else {
+            0
+        },
         examples,
     }
 }
@@ -224,7 +258,28 @@ mod tests {
         );
         assert_eq!(p.template, "{series}/Season {season:00}/{filename}");
         assert_eq!((p.files, p.grouped), (4, 4));
+        assert_eq!((p.titles, p.seasons), (2, 3), "specials aren't a season");
         assert_eq!(p.examples, ["Night Harbor (2019)", "Glass Orchard"]);
+    }
+
+    #[test]
+    fn counts_what_the_matcher_would_find() {
+        let p = propose(
+            &paths(&[
+                "Night Harbor [tvdbid-123]/Night Harbor S01E01.mkv",
+                "Night Harbor [tvdbid-123]/Night Harbor S02E01.mkv",
+                "Night Harbor [tvdbid-123]/Night Harbor S02E02.mkv",
+                "Paper Moons S01E01.mkv",
+            ]),
+            LibraryKind::Tv,
+        );
+        assert_eq!((p.files, p.grouped), (4, 3));
+        assert_eq!(
+            (p.titles, p.seasons),
+            (1, 2),
+            "a loose episode has no series"
+        );
+        assert_eq!(p.examples, ["Night Harbor"]);
     }
 
     #[test]
@@ -279,6 +334,7 @@ mod tests {
         );
         assert_eq!(p.template, "{movie} ({year})/{filename}");
         assert_eq!((p.files, p.grouped), (3, 2));
+        assert_eq!((p.titles, p.seasons), (3, 0), "a loose movie is its own");
     }
 
     #[test]

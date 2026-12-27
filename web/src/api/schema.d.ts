@@ -4712,14 +4712,21 @@ export interface components {
             state?: components["schemas"]["PlayerState"] | null;
         };
         Proposal: {
-            /** @description Item folders it finds, e.g. "Night Harbor (2019)". */
+            /** @description The first few titles, without provider IDs, e.g. "Night Harbor (2019)". */
             examples: string[];
             files: number;
             /** @description Files the template groups into an item folder. */
             grouped: number;
             /** @description Why this template, in a sentence. */
             reason: string;
+            /** @description Seasons across the series, by folder or file name. Specials don't count. */
+            seasons: number;
             template: string;
+            /**
+             * @description Series or movies it finds: one per item folder, and one per loose movie file,
+             *     which is matched by its own name. Extras such as samples don't count.
+             */
+            titles: number;
         };
         ProposeTemplate: {
             /** @description `tv`, `movies` or `folders`. */

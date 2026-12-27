@@ -781,14 +781,21 @@ data class FolderPage(
 
 @Serializable
 data class FolderProposal(
-    /** Item folders it finds, e.g. "Night Harbor (2019)". */
+    /** The first few titles, without provider IDs, e.g. "Night Harbor (2019)". */
     val examples: List<String> = emptyList(),
     val files: Long,
     /** Files the template groups into an item folder. */
     val grouped: Long,
     /** Why this template, in a sentence. */
     val reason: String,
+    /** Seasons across the series, by folder or file name. Specials don't count. */
+    val seasons: Long,
     val template: String,
+    /**
+     * Series or movies it finds: one per item folder, and one per loose movie file,
+     * which is matched by its own name. Extras such as samples don't count.
+     */
+    val titles: Long,
     /** The folder, resolved. */
     val path: String,
     val pieces: List<TemplatePiece> = emptyList(),
@@ -2345,14 +2352,21 @@ data class Progress(
 
 @Serializable
 data class Proposal(
-    /** Item folders it finds, e.g. "Night Harbor (2019)". */
+    /** The first few titles, without provider IDs, e.g. "Night Harbor (2019)". */
     val examples: List<String> = emptyList(),
     val files: Long,
     /** Files the template groups into an item folder. */
     val grouped: Long,
     /** Why this template, in a sentence. */
     val reason: String,
+    /** Seasons across the series, by folder or file name. Specials don't count. */
+    val seasons: Long,
     val template: String,
+    /**
+     * Series or movies it finds: one per item folder, and one per loose movie file,
+     * which is matched by its own name. Extras such as samples don't count.
+     */
+    val titles: Long,
 )
 
 @Serializable

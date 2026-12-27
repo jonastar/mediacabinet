@@ -646,6 +646,14 @@
   font-size: 13px;
 }
 
+/* An explanation on its own line under a row's value. */
+.settingsNote {
+  flex: 1 1 100%;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 .templateText {
   flex: 1 1 0;
   min-width: 180px;

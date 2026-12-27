@@ -3,6 +3,7 @@ import { api, type FolderProposal, type Library, type LibraryKind } from '../../
 import { LOCALE } from '../../core/locale'
 import { PathPicker } from '../../components/PathPicker'
 import { FolderLayout } from './FolderLayout'
+import { splitTemplate } from './layout'
 import styles from './Libraries.module.css'
 
 interface Props {
@@ -28,11 +29,13 @@ function TemplateText({ template }: { template: string }) {
   )
 }
 
-/** How well the folder fits the proposed layout, and what happens to what doesn't. */
-function Fit({ proposal, isFolders }: { proposal: FolderProposal; isFolders: boolean }) {
-  const files = proposal.files.toLocaleString(LOCALE)
-  const examples = proposal.examples.slice(0, 3).join(', ')
-  if (proposal.files === 0) {
+const count = (n: number, word: string) =>
+  `${n.toLocaleString(LOCALE)} ${word}${n === 1 ? '' : 's'}`
+
+/** What the folder holds, and what happens to videos that can't be placed. */
+function Found({ proposal, kind }: { proposal: FolderProposal; kind: LibraryKind }) {
+  const { files, grouped, titles, seasons, examples } = proposal
+  if (files === 0) {
     return (
       <div className={styles.fit} role="status">
         <strong>No videos here yet.</strong>
@@ -40,35 +43,42 @@ function Fit({ proposal, isFolders }: { proposal: FolderProposal; isFolders: boo
       </div>
     )
   }
-  if (isFolders) {
+  if (kind === 'folders') {
     return (
       <div className={`${styles.fit} ${styles.fitOk}`} role="status">
-        <strong>
-          {files} video{proposal.files === 1 ? '' : 's'} found
-        </strong>
+        <strong>{count(files, 'video')} found</strong>
         <span>{proposal.reason}</span>
       </div>
     )
   }
-  const all = proposal.grouped === proposal.files
-  const tone = all ? styles.fitOk : proposal.grouped === 0 ? styles.fitBad : styles.fitPartial
+  const loose = files - grouped
+  const isTv = kind === 'tv'
+  // Loose movies are matched by name; loose episodes have no show to go to.
+  const stuck = isTv && loose > 0
+  const tone = titles === 0 ? styles.fitBad : stuck ? styles.fitPartial : styles.fitOk
+  const names = examples.slice(0, 3)
+  const more = titles - names.length
   return (
     <div className={`${styles.fit} ${tone}`} role="status">
       <strong>
-        {all && proposal.files === 1
-          ? 'The video fits this layout'
-          : all
-            ? `All ${files} videos fit this layout`
-            : `${proposal.grouped.toLocaleString(LOCALE)} of ${files} videos fit this layout`}
+        {titles === 0
+          ? `No ${isTv ? 'show folders' : 'movies'} found`
+          : `Found ${count(titles, isTv ? 'show' : 'movie')}`}
       </strong>
       <span>
-        {examples && `Found ${examples}. `}
-        {proposal.reason}
+        {seasons > 0 && `${count(seasons, 'season')} · `}
+        {count(files, 'video')}
       </span>
-      {!all && (
+      {names.length > 0 && (
+        <span className={styles.muted}>
+          {names.join(', ')}
+          {more > 0 && ` and ${more.toLocaleString(LOCALE)} more`}
+        </span>
+      )}
+      {stuck && (
         <span>
-          You can still add it. Files it can’t place with confidence wait in Manage → Review queue,
-          and Organise can move them into the layout later.
+          {count(loose, 'video')} {loose === 1 ? 'isn’t' : 'aren’t'} in a show’s folder. You can
+          still add this folder, then match {loose === 1 ? 'it' : 'them'} in Manage → Review queue.
         </span>
       )}
     </div>
@@ -142,6 +152,12 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
       ? `Follows ${library.name}’s layout`
       : 'Its own layout'
 
+  const changeLayout = (
+    <button type="button" className={styles.linkButton} onClick={() => setEditLayout(true)}>
+      Change
+    </button>
+  )
+
   return (
     <section
       aria-label={`Add a folder to ${library.name}`}
@@ -167,13 +183,13 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
         }}
       />
 
-      {proposal && <Fit proposal={proposal} isFolders={isFolders} />}
+      {proposal && <Found proposal={proposal} kind={kind} />}
 
       {proposal && !isFolders && (
         <div className={styles.settingsTable}>
-          <div className={styles.settingsRow}>
-            <span className={styles.settingsLabel}>Layout</span>
-            {editLayout ? (
+          {editLayout ? (
+            <div className={styles.settingsRow}>
+              <span className={styles.settingsLabel}>Layout</span>
               <div className={styles.settingsValue}>
                 <FolderLayout
                   key={proposal.path}
@@ -184,20 +200,32 @@ export function AddFolder({ library, onAdded, onCancel }: Props) {
                   onChange={(value, valid) => setTemplate({ value, valid })}
                 />
               </div>
-            ) : (
-              <>
-                <TemplateText template={template.value} />
-                <span className={styles.muted}>{layoutNote}</span>
-                <button
-                  type="button"
-                  className={styles.linkButton}
-                  onClick={() => setEditLayout(true)}
-                >
-                  Change
-                </button>
-              </>
-            )}
-          </div>
+            </div>
+          ) : (
+            <>
+              <div className={styles.settingsRow}>
+                <span className={styles.settingsLabel}>Matching</span>
+                <TemplateText template={`${splitTemplate(template.value, kind).above}/…`} />
+                {readOnly && changeLayout}
+                <span className={styles.settingsNote}>
+                  {kind === 'movies'
+                    ? 'Movies can be in their own folder or loose, and are recognised however the files are named.'
+                    : 'Only the show’s folder has to be in this place. Inside it, seasons and episodes are recognised however they’re named.'}
+                </span>
+              </div>
+              {!readOnly && (
+                <div className={styles.settingsRow}>
+                  <span className={styles.settingsLabel}>Naming</span>
+                  <TemplateText template={template.value} />
+                  <span className={styles.muted}>{layoutNote}</span>
+                  {changeLayout}
+                  <span className={styles.settingsNote}>
+                    Used for new files, and for existing ones when you run Organise.
+                  </span>
+                </div>
+              )}
+            </>
+          )}
           <div className={styles.settingsRow}>
             <span className={styles.settingsLabel}>Files</span>
             <label className={styles.check}>

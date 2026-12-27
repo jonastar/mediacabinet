@@ -9,6 +9,11 @@ cargo fmt --manifest-path "$root/Cargo.toml" --all --check || {
     exit 1
 }
 
+cargo fmt --manifest-path "$root/website/Cargo.toml" --check || {
+    echo "pre-commit: run 'cargo fmt' in website/" >&2
+    exit 1
+}
+
 node "$root/scripts/generate-tokens.mjs" --check
 node "$root/scripts/generate-api-clients.mjs" --check
 

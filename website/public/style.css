@@ -120,3 +120,112 @@ code {
   border-radius: 4px;
   font-size: 0.9em;
 }
+
+[hidden] {
+  display: none !important;
+}
+
+form > label {
+  display: block;
+  font-weight: 600;
+  margin: 24px 0 6px;
+}
+
+form > label .note {
+  font-weight: 400;
+}
+
+fieldset.kinds {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+fieldset.kinds legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+textarea,
+input[type='email'] {
+  width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid #6b6b72;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input[type='radio'],
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+#sent:focus {
+  outline: none;
+}
+
+form > label.check {
+  font-weight: 400;
+  margin-bottom: 0;
+}
+
+details {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+summary {
+  cursor: pointer;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+}
+
+dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+button.button {
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 24px;
+}
+
+button.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.error {
+  color: #ff9b8f;
+  margin: 24px 0 0;
+}
+
+/* Out of sight rather than display: none, which bots look for. */
+.trap {
+  position: absolute;
+  left: -9999px;
+}

@@ -74,6 +74,25 @@ jobs:
           git diff --exit-code -- web/src/api/openapi.json \
             || { echo "::error::Run 'pnpm api:types' in web/ and commit the result"; exit 1; }
 
+  website:
+    name: Website
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: website
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
   web:
     name: Web UI and web based TV apps
     runs-on: ubuntu-latest

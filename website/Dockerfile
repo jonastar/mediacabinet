@@ -1,4 +1,21 @@
-FROM nginx:1.29-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY index.html privacy.html terms.html style.css favicon.svg favicon.ico apple-touch-icon-180.png media-cabinet-lockup-on-dark.svg /usr/share/nginx/html/
+# syntax=docker/dockerfile:1
+
+FROM rust:1.97-bookworm AS build
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY src src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --release --locked \
+    && cp target/release/media-cabinet-website /usr/local/bin/
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /usr/local/bin/media-cabinet-website /usr/local/bin/
+COPY public /srv/website
+ENV WEBSITE_DIR=/srv/website WEBSITE_BIND=0.0.0.0:8080
 EXPOSE 8080
+USER nobody
+ENTRYPOINT ["media-cabinet-website"]

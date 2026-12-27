@@ -1,0 +1,26 @@
+[package]
+name = "media-cabinet-website"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+# Its own workspace: the server's build and lockfile don't include it.
+[workspace]
+
+[dependencies]
+anyhow = "1.0.104"
+axum = "0.8.9"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "http2"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync"] }
+tower-http = { version = "0.7.1", features = ["fs"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }
+
+[profile.release]
+strip = true

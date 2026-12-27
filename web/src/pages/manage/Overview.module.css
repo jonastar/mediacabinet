@@ -1,14 +1,14 @@
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 10px;
 }
 
 .card {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 20px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
   border-radius: var(--radius-card);
   border: 1px solid var(--border);
   background: var(--surface);
@@ -26,16 +26,25 @@ a.card:hover {
 }
 
 .value {
-  font-size: 30px;
+  min-width: 28px;
+  font-size: 20px;
   font-weight: 800;
   line-height: 1.2;
+  text-align: center;
 }
 
 .none .value {
   color: var(--text-muted);
 }
 
+.about {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .label {
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -45,11 +54,28 @@ a.card:hover {
   overflow-wrap: anywhere;
 }
 
-.go {
-  margin-top: auto;
-  padding-top: 6px;
+.card .note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 36px;
+  margin: 0;
+}
+
+.totals dt {
   font-size: 13px;
-  color: var(--accent-hover);
+  color: var(--text-muted);
+}
+
+.totals dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
 }
 
 .library {

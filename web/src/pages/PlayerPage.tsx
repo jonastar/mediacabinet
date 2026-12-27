@@ -433,10 +433,7 @@ export function PlayerPage({ id }: { id: number }) {
           setCountdown(null)
         }}
         onSeeking={() => setCountdown(null)}
-        onPause={() => {
-          setPlaying(false)
-          session?.report()
-        }}
+        onPause={() => setPlaying(false)}
         onWaiting={(e) => {
           setWaiting(true)
           meter.waiting(e.currentTarget.seeking)

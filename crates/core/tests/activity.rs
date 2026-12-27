@@ -198,7 +198,7 @@ async fn play(pool: &SqlitePool, user: i64, from: f64, to: f64, start: i64) {
     let mut position = from;
     let mut now = start;
     while position <= to {
-        watch::report_progress(pool, user, 5, position, None, now)
+        watch::report_progress(pool, user, 5, position, None, None, now)
             .await
             .unwrap();
         position += 60.0;
@@ -209,11 +209,27 @@ async fn play(pool: &SqlitePool, user: i64, from: f64, to: f64, start: i64) {
 #[tokio::test]
 async fn short_sessions_leave_no_trace() {
     let (_dir, pool) = db().await;
-    play(&pool, 2, 0.0, 120.0, 1000).await;
-    sessions::end_quiet(&pool, 1000 + 120 + sessions::QUIET_AFTER + 1)
+    // Kim played 20 seconds, then paused for a minute; lee played 30.
+    for (user, at, position, paused) in [
+        (2, 1000, 0.0, false),
+        (2, 1020, 20.0, true),
+        (2, 1080, 20.0, true),
+        (3, 1000, 0.0, false),
+        (3, 1030, 30.0, true),
+    ] {
+        watch::report_progress(&pool, user, 5, position, None, Some(paused), at)
+            .await
+            .unwrap();
+    }
+    sessions::end_quiet(&pool, 1080 + sessions::QUIET_AFTER + 1)
         .await
         .unwrap();
-    assert_eq!(seen(&pool, 1).await, Vec::<String>::new());
+    assert_eq!(seen(&pool, 2).await, ["stopped_watching"]);
+    let page = activity::list(&pool, viewer(1), &ActivityFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].subject.as_ref().unwrap().id, 3);
 }
 
 #[tokio::test]
@@ -303,4 +319,129 @@ async fn pruning_keeps_additions_longer_than_watching() {
     .await;
     assert_eq!(activity::prune(&pool, 100 * day).await.unwrap(), 1);
     assert_eq!(activity::prune(&pool, 400 * day).await.unwrap(), 1);
+}
+
+#[tokio::test]
+async fn stats_add_up_recent_watching() {
+    let (_dir, pool) = db().await;
+    let now = 100 * 86400;
+    sqlx::query("INSERT INTO app_user (id, name, role) VALUES (4, 'max', 'user')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // User, item, days ago, seconds from start to last report, positions and finished.
+    for (user, item, days, lasted, from, to, finished) in [
+        // Two episodes of one series.
+        (2, 2, 1, 1200, 0.0, 1200.0, true),
+        (2, 3, 2, 1200, 0.0, 1200.0, true),
+        // Paused for a while: only what was played.
+        (3, 5, 3, 7200, 600.0, 3600.0, false),
+        // Skipped ahead: no longer than it was open.
+        (3, 5, 4, 600, 0.0, 5000.0, false),
+        // Only sampled.
+        (4, 5, 5, 20, 0.0, 20.0, false),
+        // Too long ago.
+        (1, 4, 31, 1200, 0.0, 1200.0, true),
+    ] {
+        let end = now - days * 86400;
+        sqlx::query(
+            "INSERT INTO play_session (user_id, item_id, started_at, last_report_at, ended_at,
+                 position_start, position_end, finished, incognito)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+        )
+        .bind(user)
+        .bind(item)
+        .bind(end - lasted)
+        .bind(end)
+        .bind(end)
+        .bind(from)
+        .bind(to)
+        .bind(finished)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let stats = sessions::stats(&pool, 30, now).await.unwrap();
+    assert_eq!((stats.days, stats.users, stats.titles), (30, 2, 2));
+    assert_eq!(stats.watched_seconds, 1200 + 1200 + 3000 + 600);
+
+    let day = sessions::stats(&pool, 1, now).await.unwrap();
+    assert_eq!((day.users, day.titles, day.watched_seconds), (1, 1, 1200));
+}
+
+#[tokio::test]
+async fn watch_time_leaves_out_pauses() {
+    let (_dir, pool) = db().await;
+    let reports = |user: i64, reports: Vec<(i64, f64, Option<bool>)>| {
+        let pool = pool.clone();
+        async move {
+            for (at, position, paused) in reports {
+                watch::report_progress(&pool, user, 5, position, None, paused, 1000 + at)
+                    .await
+                    .unwrap();
+            }
+            let day = 1000 + 86400;
+            let (seconds, sessions): (i64, i64) = (
+                sessions::stats(&pool, 1, day)
+                    .await
+                    .unwrap()
+                    .watched_seconds,
+                sqlx::query_scalar("SELECT count(*) FROM play_session WHERE user_id = ?")
+                    .bind(user)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap(),
+            );
+            sqlx::query("DELETE FROM play_session")
+                .execute(&pool)
+                .await
+                .unwrap();
+            (seconds, sessions)
+        }
+    };
+    let (on, off) = (Some(false), Some(true));
+
+    // 100 s played, 400 s paused, a skip ahead and 60 s more, then back and 60 s.
+    let watched = vec![
+        (0, 0.0, on),
+        (100, 100.0, off),
+        (200, 100.0, off),
+        (500, 100.0, on),
+        (560, 2000.0, on),
+        (620, 50.0, on),
+    ];
+    assert_eq!(reports(2, watched).await, (220, 1));
+
+    // Closed, and opened again within the same session.
+    let closed = vec![
+        (0, 0.0, on),
+        (100, 100.0, off),
+        (400, 100.0, on),
+        (460, 160.0, on),
+    ];
+    assert_eq!(reports(2, closed).await, (160, 1));
+
+    // Gone without a word, and back some minutes later.
+    let lost = vec![
+        (0, 0.0, on),
+        (60, 60.0, on),
+        (400, 60.0, on),
+        (460, 120.0, on),
+    ];
+    assert_eq!(reports(2, lost).await, (120, 1));
+
+    // A player that doesn't say: not moving is paused.
+    let silent = vec![
+        (0, 0.0, None),
+        (100, 100.0, None),
+        (200, 100.0, None),
+        (300, 100.0, None),
+        (400, 200.0, None),
+    ];
+    assert_eq!(reports(2, silent).await, (200, 1));
+
+    // Long credits count, and are still the one session.
+    let credits = (0..=15).map(|n| (n * 60, 5340.0 + n as f64 * 60.0, on));
+    assert_eq!(reports(2, credits.collect()).await, (900, 1));
+    assert_eq!(seen(&pool, 1).await, ["watched"]);
 }

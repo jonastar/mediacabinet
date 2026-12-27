@@ -36,7 +36,7 @@ async fn db() -> (TempDir, SqlitePool) {
 #[tokio::test]
 async fn progress_resumes_and_finishes_once() {
     let (_dir, pool) = db().await;
-    let w = watch::report_progress(&pool, 1, 5, 10.0, None, 100)
+    let w = watch::report_progress(&pool, 1, 5, 10.0, None, None, 100)
         .await
         .unwrap();
     assert_eq!(
@@ -44,51 +44,51 @@ async fn progress_resumes_and_finishes_once() {
         (0.0, Some(100)),
         "too early to resume"
     );
-    let w = watch::report_progress(&pool, 1, 5, 45.0, None, 101)
+    let w = watch::report_progress(&pool, 1, 5, 45.0, None, None, 101)
         .await
         .unwrap();
     assert_eq!((w.position_seconds, w.played), (45.0, false));
 
     // 90 of the file's 100 seconds.
-    let w = watch::report_progress(&pool, 1, 5, 90.0, None, 102)
+    let w = watch::report_progress(&pool, 1, 5, 90.0, None, None, 102)
         .await
         .unwrap();
     assert_eq!((w.position_seconds, w.played, w.play_count), (0.0, true, 1));
-    let w = watch::report_progress(&pool, 1, 5, 98.0, None, 103)
+    let w = watch::report_progress(&pool, 1, 5, 98.0, None, None, 103)
         .await
         .unwrap();
     assert_eq!(w.play_count, 1, "the credits don't count again");
 
     // Watching again counts again.
-    watch::report_progress(&pool, 1, 5, 40.0, None, 200)
+    watch::report_progress(&pool, 1, 5, 40.0, None, None, 200)
         .await
         .unwrap();
-    let w = watch::report_progress(&pool, 1, 5, 95.0, None, 201)
+    let w = watch::report_progress(&pool, 1, 5, 95.0, None, None, 201)
         .await
         .unwrap();
     assert_eq!((w.play_count, w.played), (2, true));
 
     // The player's duration wins; without one, an episode never finishes.
-    let w = watch::report_progress(&pool, 1, 2, 500.0, Some(1000.0), 300)
+    let w = watch::report_progress(&pool, 1, 2, 500.0, Some(1000.0), None, 300)
         .await
         .unwrap();
     assert!(!w.played);
-    let w = watch::report_progress(&pool, 1, 2, 5000.0, None, 300)
+    let w = watch::report_progress(&pool, 1, 2, 5000.0, None, None, 300)
         .await
         .unwrap();
     assert!(!w.played);
 
     assert!(matches!(
-        watch::report_progress(&pool, 1, 1, 50.0, None, 1).await,
+        watch::report_progress(&pool, 1, 1, 50.0, None, None, 1).await,
         Err(WatchError::Invalid(_))
     ));
     assert!(
-        watch::report_progress(&pool, 1, 5, -1.0, None, 1)
+        watch::report_progress(&pool, 1, 5, -1.0, None, None, 1)
             .await
             .is_err()
     );
     assert!(matches!(
-        watch::report_progress(&pool, 1, 99, 1.0, None, 1).await,
+        watch::report_progress(&pool, 1, 99, 1.0, None, None, 1).await,
         Err(WatchError::NotFound)
     ));
 }
@@ -96,7 +96,7 @@ async fn progress_resumes_and_finishes_once() {
 #[tokio::test]
 async fn marking_played() {
     let (_dir, pool) = db().await;
-    watch::report_progress(&pool, 1, 2, 300.0, Some(1000.0), 50)
+    watch::report_progress(&pool, 1, 2, 300.0, Some(1000.0), None, 50)
         .await
         .unwrap();
     assert_eq!(

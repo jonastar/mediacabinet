@@ -38,6 +38,15 @@ export const airShortDay = (seconds: number, timeKnown: boolean) =>
   dayFormat.format(airDay(seconds, timeKnown))
 
 /** A length for display, e.g. `1 h 42 min`. Null when it isn't known. */
+/** The runtime of many titles together: `14 h 5 min`, or `212 days` from two days up. */
+export function totalRuntime(seconds: number): string {
+  const days = seconds / 86400
+  if (days >= 2) {
+    return `${Math.round(days).toLocaleString(LOCALE)} days`
+  }
+  return runtime(seconds) ?? '0 min'
+}
+
 export function runtime(seconds: number | null | undefined) {
   if (!seconds) {
     return null

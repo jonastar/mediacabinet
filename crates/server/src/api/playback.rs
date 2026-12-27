@@ -453,7 +453,7 @@ pub struct Progress {
     position_seconds: f64,
     /// What the player knows; otherwise the file's probed duration is used.
     duration_seconds: Option<f64>,
-    /// Whether it's playing, for what's playing now on Activity. Players
+    /// Whether it's playing, for what's playing now and for watch time. Players
     /// report while paused too, and `stopped` when they close, which ends the
     /// session. Without it, a position that doesn't move counts as paused.
     state: Option<PlayerState>,
@@ -461,8 +461,8 @@ pub struct Progress {
 
 /// Reports a session's progress, which also saves the item's watch position.
 /// Past 90% it counts as played and the resume position clears. Players
-/// report every 10–15 seconds while the session is open, paused or not; a
-/// session without reports or requests for two minutes ends. 404 when the
+/// report every 30 seconds while the session is open, paused or not, and at
+/// once when paused or played; a session without reports or requests for two minutes ends. 404 when the
 /// session is gone: start a new one.
 #[utoipa::path(
     put,
@@ -496,6 +496,7 @@ pub async fn progress(
         item,
         body.position_seconds,
         body.duration_seconds,
+        body.state.map(|s| s != PlayerState::Playing),
         catalog::now(),
     )
     .await?;

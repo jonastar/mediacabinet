@@ -156,6 +156,41 @@
         }
       }
     },
+    "/api/activity/stats": {
+      "get": {
+        "tags": [
+          "activity"
+        ],
+        "summary": "How many users watched something lately, how many titles, and for how long.",
+        "operationId": "watch_stats",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "description": "How many days back, 1 to 90; 30 when left out.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchStats"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/api-keys": {
       "get": {
         "tags": [
@@ -3475,6 +3510,29 @@
         }
       }
     },
+    "/api/libraries/stats": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "How many titles each library has, their size and how long they take to watch.",
+        "operationId": "library_stats",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryStats"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/libraries/{id}": {
       "delete": {
         "tags": [
@@ -6195,7 +6253,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "Reports a session's progress, which also saves the item's watch position.\nPast 90% it counts as played and the resume position clears. Players\nreport every 10–15 seconds while the session is open, paused or not; a\nsession without reports or requests for two minutes ends. 404 when the\nsession is gone: start a new one.",
+        "summary": "Reports a session's progress, which also saves the item's watch position.\nPast 90% it counts as played and the resume position clears. Players\nreport every 30 seconds while the session is open, paused or not, and at\nonce when paused or played; a session without reports or requests for two minutes ends. 404 when the\nsession is gone: start a new one.",
         "operationId": "progress",
         "parameters": [
           {
@@ -10975,6 +11033,47 @@
           }
         }
       },
+      "LibraryStats": {
+        "type": "object",
+        "description": "How much of one library is there to watch. Counts only what has a file present.",
+        "required": [
+          "library_id",
+          "series",
+          "episodes",
+          "movies",
+          "size",
+          "runtime_seconds"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "movies": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Movies, or the videos of a folder library."
+          },
+          "runtime_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long everything matched takes to watch: one version of each title, all its\nparts, and a file with several episodes once. Unread files don't count."
+          },
+          "series": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of every video file, matched or not."
+          }
+        }
+      },
       "LinkFile": {
         "type": "object",
         "required": [
@@ -13440,7 +13539,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PlayerState",
-                "description": "Whether it's playing, for what's playing now on Activity. Players\nreport while paused too, and `stopped` when they close, which ends the\nsession. Without it, a position that doesn't move counts as paused."
+                "description": "Whether it's playing, for what's playing now and for watch time. Players\nreport while paused too, and `stopped` when they close, which ends the\nsession. Without it, a position that doesn't move counts as paused."
               },
               {
                 "type": "null"
@@ -17051,6 +17150,38 @@
           "position_seconds": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "WatchStats": {
+        "type": "object",
+        "description": "How much was watched lately, by everyone together.",
+        "required": [
+          "days",
+          "users",
+          "titles",
+          "watched_seconds"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The days up to now that this covers."
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Series and movies watched; a series once, however many episodes."
+          },
+          "users": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Users who watched something."
+          },
+          "watched_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Time spent watching, without pauses."
           }
         }
       },

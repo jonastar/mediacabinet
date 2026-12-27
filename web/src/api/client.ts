@@ -159,6 +159,8 @@ export type TaskDetail = Schemas['TaskDetail']
 export type TaskPage = Schemas['TaskPage']
 export type Schedule = Schemas['Schedule']
 export type GapSeries = Schemas['GapSeries']
+export type WatchStats = Schemas['WatchStats']
+export type LibraryStats = Schemas['LibraryStats']
 export type MissingFiles = Schemas['MissingFiles']
 export type MissingFile = Schemas['MissingFile']
 export type Attention = Schemas['Attention']
@@ -296,6 +298,7 @@ export const api = {
     request<void>('PUT', `/api/items/${itemId}/monitor`, { monitored }),
 
   libraries: () => request<Library[]>('GET', '/api/libraries'),
+  libraryStats: () => request<LibraryStats[]>('GET', '/api/libraries/stats'),
   browseLibrary: (id: number, path: string) =>
     request<FolderPage>('GET', `/api/libraries/${id}/browse?path=${encodeURIComponent(path)}`),
   createLibrary: (name: string, kind: LibraryKind) =>
@@ -594,6 +597,8 @@ export const api = {
   /** What happened, newest first, as far as the signed-in user may see. */
   activity: (q: ActivityQuery = {}) => request<ActivityPage>('GET', `/api/activity?${query(q)}`),
   clearMyWatchActivity: () => request<{ removed: number }>('DELETE', '/api/activity/mine/watch'),
+  /** How much everyone watched in the last `days`. Admins only. */
+  watchStats: (days: number) => request<WatchStats>('GET', `/api/activity/stats?days=${days}`),
   /** What's being played right now, as far as the signed-in user may see. */
   nowPlaying: () => request<NowPlaying>('GET', '/api/activity/now'),
   /** The server's load over the last hour; only samples after `since` when given. Admins only. */

@@ -613,3 +613,101 @@ async fn libraries_keep_the_order_they_are_given() {
     }
     assert_eq!(order().await, wanted);
 }
+
+#[tokio::test]
+async fn stats_count_what_there_is_to_watch() {
+    let (dir, pool) = db().await;
+    let tv = library::create(&pool, "TV", "tv").await.unwrap().id;
+    let movies = library::create(&pool, "Movies", "movies").await.unwrap().id;
+    library::create(&pool, "Clips", "folders").await.unwrap();
+    for (library, name) in [(tv, "tv"), (movies, "movies")] {
+        let path = folder(dir.path(), name, &[]);
+        sqlx::query("INSERT INTO library_root (id, library_id, path) VALUES (?1, ?1, ?2)")
+            .bind(library)
+            .bind(path)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    for (id, library, parent, kind) in [
+        (1, tv, None, "series"),
+        (2, tv, Some(1), "episode"),
+        (3, tv, Some(1), "episode"),
+        (4, tv, Some(1), "episode"),
+        (5, tv, None, "series"),
+        (6, movies, None, "movie"),
+        (7, movies, None, "movie"),
+    ] {
+        sqlx::query(
+            "INSERT INTO item (id, library_id, parent_id, kind, title) VALUES (?, ?, ?, ?, 'T')",
+        )
+        .bind(id)
+        .bind(library)
+        .bind(parent)
+        .bind(kind)
+        .execute(&pool)
+        .await
+        .unwrap();
+        if kind == "series" {
+            sqlx::query("INSERT INTO series (item_id) VALUES (?)")
+                .bind(id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+    // File, library, status, seconds, and the items and part it's linked as.
+    let files = [
+        // Two episodes in one file count once.
+        (1, tv, "present", 3000.0, vec![2, 3], None),
+        // A missing file isn't there to watch.
+        (2, tv, "missing", 1500.0, vec![4], None),
+        // Unmatched: takes space, but isn't a title.
+        (3, tv, "present", 900.0, vec![], None),
+        // Two versions of a movie: the longer one.
+        (4, movies, "present", 6000.0, vec![6], None),
+        (5, movies, "present", 6100.0, vec![6], None),
+        // A movie in two parts: both.
+        (6, movies, "present", 2000.0, vec![7], Some(1)),
+        (7, movies, "present", 2500.0, vec![7], Some(2)),
+        (8, movies, "removed", 9000.0, vec![], None),
+    ];
+    for (id, library, status, seconds, items, part) in files {
+        sqlx::query(
+            "INSERT INTO media_file
+                 (id, root_id, library_id, relative_path, size, mtime, status, duration_seconds)
+             VALUES (?1, ?2, ?2, 'f' || ?1, 100, 0, ?3, ?4)",
+        )
+        .bind(id)
+        .bind(library)
+        .bind(status)
+        .bind(seconds)
+        .execute(&pool)
+        .await
+        .unwrap();
+        for item in items {
+            sqlx::query(
+                "INSERT INTO file_link (file_id, item_id, library_id, part, confidence, source)
+                 VALUES (?, ?, ?, ?, 1, 'user')",
+            )
+            .bind(id)
+            .bind(item)
+            .bind(library)
+            .bind(part)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    }
+
+    let stats: Vec<_> = library::stats(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.series, s.episodes, s.movies, s.size, s.runtime_seconds))
+        .collect();
+    assert_eq!(
+        stats,
+        [(1, 2, 0, 200, 3000), (0, 0, 2, 400, 10600), (0, 0, 0, 0, 0)]
+    );
+}

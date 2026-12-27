@@ -64,6 +64,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activity/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many users watched something lately, how many titles, and for how long. */
+        get: operations["watch_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/api-keys": {
         parameters: {
             query?: never;
@@ -1286,6 +1303,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/libraries/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many titles each library has, their size and how long they take to watch. */
+        get: operations["library_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/libraries/{id}": {
         parameters: {
             query?: never;
@@ -2289,8 +2323,8 @@ export interface paths {
         /**
          * Reports a session's progress, which also saves the item's watch position.
          *     Past 90% it counts as played and the resume position clears. Players
-         *     report every 10–15 seconds while the session is open, paused or not; a
-         *     session without reports or requests for two minutes ends. 404 when the
+         *     report every 30 seconds while the session is open, paused or not, and at
+         *     once when paused or played; a session without reports or requests for two minutes ends. 404 when the
          *     session is gone: start a new one.
          */
         put: operations["progress"];
@@ -3918,6 +3952,31 @@ export interface components {
         LibraryOrder: {
             /** @description Every library once, first to last. */
             library_ids: number[];
+        };
+        /** @description How much of one library is there to watch. Counts only what has a file present. */
+        LibraryStats: {
+            /** Format: int64 */
+            episodes: number;
+            /** Format: int64 */
+            library_id: number;
+            /**
+             * Format: int64
+             * @description Movies, or the videos of a folder library.
+             */
+            movies: number;
+            /**
+             * Format: int64
+             * @description How long everything matched takes to watch: one version of each title, all its
+             *     parts, and a file with several episodes once. Unread files don't count.
+             */
+            runtime_seconds: number;
+            /** Format: int64 */
+            series: number;
+            /**
+             * Format: int64
+             * @description Bytes of every video file, matched or not.
+             */
+            size: number;
         };
         LinkFile: {
             /** @description Episodes (several for a multi-episode file) or a movie. */
@@ -5945,6 +6004,29 @@ export interface components {
             /** Format: double */
             position_seconds: number;
         };
+        /** @description How much was watched lately, by everyone together. */
+        WatchStats: {
+            /**
+             * Format: int64
+             * @description The days up to now that this covers.
+             */
+            days: number;
+            /**
+             * Format: int64
+             * @description Series and movies watched; a series once, however many episodes.
+             */
+            titles: number;
+            /**
+             * Format: int64
+             * @description Users who watched something.
+             */
+            users: number;
+            /**
+             * Format: int64
+             * @description Time spent watching, without pauses.
+             */
+            watched_seconds: number;
+        };
         Webhook: {
             /** Format: int64 */
             created_at: number;
@@ -6067,6 +6149,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NowPlaying"];
+                };
+            };
+        };
+    };
+    watch_stats: {
+        parameters: {
+            query?: {
+                /** @description How many days back, 1 to 90; 30 when left out. */
+                days?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchStats"];
                 };
             };
         };
@@ -8537,6 +8641,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    library_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryStats"][];
                 };
             };
         };

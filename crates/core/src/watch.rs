@@ -68,13 +68,15 @@ async fn file_duration(pool: &SqlitePool, item: i64) -> Result<Option<f64>, sqlx
 }
 
 /// Records how far into an episode or movie the user is. `duration` is what the
-/// player knows; without it the file's probed duration is used.
+/// player knows; without it the file's probed duration is used. `paused` is whether
+/// it's paused or closed, or None when the player doesn't say.
 pub async fn report_progress(
     pool: &SqlitePool,
     user: i64,
     item: i64,
     position: f64,
     duration: Option<f64>,
+    paused: Option<bool>,
     now: i64,
 ) -> Result<ItemWatch, WatchError> {
     if !position.is_finite() || position < 0.0 {
@@ -128,7 +130,13 @@ pub async fn report_progress(
         .execute(&mut *tx)
         .await?;
     }
-    activity::sessions::report(&mut tx, user, item, position, duration, finished, now).await?;
+    let report = activity::sessions::Report {
+        position,
+        duration,
+        finished,
+        paused,
+    };
+    activity::sessions::report(&mut tx, user, item, report, now).await?;
     tx.commit().await?;
     Ok(get(pool, user, item).await?)
 }

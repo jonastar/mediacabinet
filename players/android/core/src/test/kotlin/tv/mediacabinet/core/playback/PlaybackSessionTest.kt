@@ -79,6 +79,26 @@ class PlaybackSessionTest {
         runCurrent()
     }
 
+    @Test
+    fun `pausing and playing are reported at once, and the rest every 30 seconds`() = test {
+        session.start()
+        // Not started yet.
+        assertEquals(emptyList<Report>(), server.reports)
+        screen.isPlaying = true
+        screen.position += 1000
+        wait(1000)
+        assertEquals(listOf(PlayerState.Playing), server.reports.map { it.state })
+        session.togglePause()
+        assertEquals(Report("s1", 301.0, 1200.0, PlayerState.Paused), server.reports.last())
+        session.togglePause()
+        assertEquals(PlayerState.Playing, server.reports.last().state)
+        assertEquals(3, server.reports.size)
+        wait(28_000)
+        assertEquals(3, server.reports.size)
+        wait(1000)
+        assertEquals(4, server.reports.size)
+    }
+
     /** Plays a stream that grows, converted from 300 s on, 60 s so far. */
     private fun growing() {
         server.plan = { at -> direct(at).copy(mode = Mode.Transcode, offsetSeconds = at) }
@@ -309,6 +329,15 @@ class PlaybackSessionTest {
         var duration = C.TIME_UNSET
         var isPlaying = false
         var playWhenReady = false
+            set(value) {
+                val changed = field != value
+                field = value
+                if (changed) {
+                    listeners.toList().forEach {
+                        it.onPlayWhenReadyChanged(value, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                    }
+                }
+            }
         private val listeners = mutableListOf<Player.Listener>()
 
         val player = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ExoPlayer::class.java)) { self, method, args ->

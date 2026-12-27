@@ -66,12 +66,14 @@ fn is_media_read(method: &Method, path: &str) -> bool {
 }
 
 const ADMIN_READS: &[&str] = &[
+    "/api/activity/stats",
     "/api/api-keys",
     "/api/auth-providers",
     "/api/webhooks",
     "/api/users",
     "/api/review",
     "/api/folders",
+    "/api/libraries/stats",
     "/api/metadata/",
     "/api/tasks",
     "/api/gaps",
@@ -375,6 +377,9 @@ mod tests {
             "/api/libraries/1/placement-example"
         ));
         assert!(!needs_admin(&Method::GET, "/api/libraries"));
+        assert!(needs_admin(&Method::GET, "/api/libraries/stats"));
+        assert!(!needs_admin(&Method::GET, "/api/activity"));
+        assert!(needs_admin(&Method::GET, "/api/activity/stats?days=7"));
         assert!(needs_admin(&Method::PUT, "/api/transcoding"));
         assert!(needs_admin(&Method::DELETE, "/api/files/3/links/4"));
         assert!(needs_admin(&Method::POST, "/api/libraries"));

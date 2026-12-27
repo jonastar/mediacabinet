@@ -285,6 +285,68 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
         .collect())
 }
 
+/// How much of one library is there to watch. Counts only what has a file present.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema, sqlx::FromRow)]
+pub struct LibraryStats {
+    pub library_id: i64,
+    pub series: i64,
+    pub episodes: i64,
+    /// Movies, or the videos of a folder library.
+    pub movies: i64,
+    /// Bytes of every video file, matched or not.
+    pub size: i64,
+    /// How long everything matched takes to watch: one version of each title, all its
+    /// parts, and a file with several episodes once. Unread files don't count.
+    pub runtime_seconds: i64,
+}
+
+/// The stats of every library, in the order an admin chose.
+pub async fn stats(pool: &SqlitePool) -> Result<Vec<LibraryStats>, LibraryError> {
+    Ok(sqlx::query_as(
+        "WITH linked AS (
+             SELECT f.id, f.library_id, f.duration_seconds, l.item_id, l.part
+             FROM media_file f JOIN file_link l ON l.file_id = f.id
+             WHERE f.status = 'present'
+         ),
+         items AS (
+             SELECT i.library_id,
+                    count(DISTINCT i.parent_id) AS series,
+                    sum(i.kind = 'episode') AS episodes,
+                    sum(i.kind = 'movie') AS movies
+             FROM item i WHERE i.id IN (SELECT item_id FROM linked)
+             GROUP BY i.library_id
+         ),
+         sizes AS (
+             SELECT library_id, sum(size) AS size FROM media_file
+             WHERE status = 'present' GROUP BY library_id
+         ),
+         files AS (
+             SELECT library_id, duration_seconds, min(item_id) AS item_id, part
+             FROM linked GROUP BY id
+         ),
+         parts AS (
+             SELECT library_id, max(duration_seconds) AS seconds
+             FROM files GROUP BY library_id, item_id, part
+         ),
+         runtimes AS (
+             SELECT library_id, sum(seconds) AS seconds FROM parts GROUP BY library_id
+         )
+         SELECT lib.id AS library_id,
+                coalesce(i.series, 0) AS series,
+                coalesce(i.episodes, 0) AS episodes,
+                coalesce(i.movies, 0) AS movies,
+                coalesce(s.size, 0) AS size,
+                CAST(coalesce(r.seconds, 0) AS INTEGER) AS runtime_seconds
+         FROM library lib
+         LEFT JOIN items i ON i.library_id = lib.id
+         LEFT JOIN sizes s ON s.library_id = lib.id
+         LEFT JOIN runtimes r ON r.library_id = lib.id
+         ORDER BY lib.position, lib.name COLLATE NOCASE, lib.id",
+    )
+    .fetch_all(pool)
+    .await?)
+}
+
 pub async fn get(pool: &SqlitePool, id: i64) -> Result<Library, LibraryError> {
     list(pool)
         .await?

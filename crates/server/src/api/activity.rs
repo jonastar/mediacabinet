@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::{Query, State};
+use cabinet_core::activity::sessions::{self, WatchStats};
 use cabinet_core::activity::{self, ActivityError, ActivityFilter, ActivityPage, UserRef};
 use cabinet_core::playback::{Mode, StreamOutput};
 use serde::{Deserialize, Serialize};
@@ -203,6 +204,32 @@ pub async fn now_playing(
         });
     }
     Ok(Json(NowPlaying { streams }))
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct WatchStatsQuery {
+    /// How many days back, 1 to 90; 30 when left out.
+    days: Option<i64>,
+}
+
+/// How many users watched something lately, how many titles, and for how long.
+#[utoipa::path(
+    get,
+    path = "/activity/stats",
+    tag = "activity",
+    params(WatchStatsQuery),
+    responses((status = 200, body = WatchStats))
+)]
+pub async fn watch_stats(
+    State(state): State<AppState>,
+    Query(q): Query<WatchStatsQuery>,
+) -> Result<Json<WatchStats>, ApiError> {
+    let days = q.days.unwrap_or(30).clamp(1, 90);
+    Ok(Json(
+        sessions::stats(&state.db, days, cabinet_core::catalog::now())
+            .await
+            .map_err(ActivityError::Db)?,
+    ))
 }
 
 #[derive(Deserialize, IntoParams)]

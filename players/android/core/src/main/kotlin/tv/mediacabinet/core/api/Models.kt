@@ -1401,6 +1401,23 @@ data class LibraryOrder(
     @SerialName("library_ids") val libraryIds: List<Long> = emptyList(),
 )
 
+/** How much of one library is there to watch. Counts only what has a file present. */
+@Serializable
+data class LibraryStats(
+    val episodes: Long,
+    @SerialName("library_id") val libraryId: Long,
+    /** Movies, or the videos of a folder library. */
+    val movies: Long,
+    /**
+     * How long everything matched takes to watch: one version of each title, all its
+     * parts, and a file with several episodes once. Unread files don't count.
+     */
+    @SerialName("runtime_seconds") val runtimeSeconds: Long,
+    val series: Long,
+    /** Bytes of every video file, matched or not. */
+    val size: Long,
+)
+
 @Serializable
 data class LinkFile(
     /** Episodes (several for a multi-episode file) or a movie. */
@@ -2349,7 +2366,7 @@ data class Progress(
     @SerialName("duration_seconds") val durationSeconds: Double? = null,
     @SerialName("position_seconds") val positionSeconds: Double,
     /**
-     * Whether it's playing, for what's playing now on Activity. Players
+     * Whether it's playing, for what's playing now and for watch time. Players
      * report while paused too, and `stopped` when they close, which ends the
      * session. Without it, a position that doesn't move counts as paused.
      */
@@ -3635,6 +3652,19 @@ data class WatchState(
     @SerialName("last_played_at") val lastPlayedAt: Long? = null,
     val played: Boolean = false,
     @SerialName("position_seconds") val positionSeconds: Double,
+)
+
+/** How much was watched lately, by everyone together. */
+@Serializable
+data class WatchStats(
+    /** The days up to now that this covers. */
+    val days: Long,
+    /** Series and movies watched; a series once, however many episodes. */
+    val titles: Long,
+    /** Users who watched something. */
+    val users: Long,
+    /** Time spent watching, without pauses. */
+    @SerialName("watched_seconds") val watchedSeconds: Long,
 )
 
 @Serializable

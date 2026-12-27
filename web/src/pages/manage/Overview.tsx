@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { api, type Library } from '../../api/client'
+import { api, type Library, type LibraryStats, type WatchStats } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
-import { ago } from '../../lib/format'
+import { LOCALE } from '../../core/locale'
+import { ago, bytes, totalRuntime } from '../../lib/format'
+import { useLiveEvents } from '../../lib/live'
 import { count, filesOf, kindLabel, lastScan, libraryStatus } from '../libraries/roots'
 import { useLibraries } from '../libraries/useLibraries'
 import { entries } from '../review/entries'
@@ -15,6 +17,20 @@ import ui from './ui.module.css'
 import { useCounts } from './useCounts'
 import styles from './Overview.module.css'
 
+const WATCH_DAYS = 30
+
+/** What changes the libraries' stats. */
+const STATS_EVENTS = [
+  'file.added',
+  'file.missing',
+  'file.restored',
+  'link.created',
+  'library.added',
+  'library.removed',
+  'root.removed',
+  'scan.finished',
+]
+
 interface Card {
   to: string
   value: number
@@ -23,18 +39,23 @@ interface Card {
   note: string
   /** In place of `note` when there's nothing. */
   none: string
-  go: string
 }
 
 function CountCard({ card: c }: { card: Card }) {
+  const note = c.value > 0 ? c.note : c.none
   const body = (
     <>
       <span className={styles.value} style={c.value > 0 ? { color: c.color } : undefined}>
-        {c.value}
+        {c.value.toLocaleString(LOCALE)}
       </span>
-      <span className={styles.label}>{c.label}</span>
-      <span className={styles.note}>{c.value > 0 ? c.note : c.none}</span>
-      {c.value > 0 && <span className={styles.go}>{c.go} →</span>}
+      <span className={styles.about}>
+        <span className={styles.label}>{c.label}</span>
+        {note && (
+          <span className={styles.note} title={note}>
+            {note}
+          </span>
+        )}
+      </span>
     </>
   )
   if (c.value === 0) {
@@ -59,7 +80,6 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
       label: 'Requests',
       note: '',
       none: 'Requests aren’t built yet',
-      go: 'Review requests',
     },
     {
       to: '/manage/flagged',
@@ -68,7 +88,6 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
       label: 'Flagged by users',
       note: '',
       none: 'Nothing reported',
-      go: 'Open flagged',
     },
     {
       to: '/manage/review',
@@ -77,7 +96,6 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
       label: 'Matches to review',
       note: first ? `Next: ${first.label}, ${first.chip.toLowerCase()}` : '',
       none: 'Every file is matched',
-      go: 'Open review queue',
     },
     {
       to: '/manage/gaps',
@@ -85,7 +103,6 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
       label: 'Gaps',
       note: `${count(a?.gaps ?? 0, 'episode')} missing in ${a?.gap_series ?? 0} series`,
       none: 'No series is missing episodes',
-      go: 'See which',
     },
     {
       to: '/manage/missing',
@@ -96,7 +113,6 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
         ? `${count(a.offline_roots.length, 'folder')} offline · nothing removed`
         : 'Not found on the last scan',
       none: 'All files found on the last scan',
-      go: 'See which',
     },
     {
       to: '/manage/wanted',
@@ -112,12 +128,62 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
           .filter(Boolean)
           .join(' · ') || 'Monitored and not in the library',
       none: 'Nothing monitored is missing',
-      go: 'Open wanted',
     },
   ]
 }
 
-function LibraryRow({ library, review }: { library: Library; review: number }) {
+function Figures({ figures }: { figures: { label: string; value: string }[] }) {
+  return (
+    <dl className={styles.totals}>
+      {figures.map((f) => (
+        <div key={f.label}>
+          <dt>{f.label}</dt>
+          <dd>{f.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** What all libraries hold together. Kinds there are none of are left out. */
+function Totals({ libraries, stats }: { libraries: Library[]; stats: LibraryStats[] }) {
+  const folders = new Set(libraries.filter((l) => l.kind === 'folders').map((l) => l.id))
+  const sum = (of: (s: LibraryStats) => number) => stats.reduce((n, s) => n + of(s), 0)
+  const counts = [
+    { label: 'Series', value: sum((s) => s.series) },
+    { label: 'Episodes', value: sum((s) => s.episodes) },
+    { label: 'Movies', value: sum((s) => (folders.has(s.library_id) ? 0 : s.movies)) },
+    { label: 'Videos', value: sum((s) => (folders.has(s.library_id) ? s.movies : 0)) },
+  ].filter((c) => c.value > 0)
+  const size = sum((s) => s.size)
+  if (size === 0) {
+    return null
+  }
+  const all = [
+    ...counts.map((c) => ({ label: c.label, value: c.value.toLocaleString(LOCALE) })),
+    { label: 'Total runtime', value: totalRuntime(sum((s) => s.runtime_seconds)) },
+    { label: 'Total size', value: bytes(size) },
+  ]
+  return <Figures figures={all} />
+}
+
+/** How much everyone watched lately. */
+function Watching({ stats }: { stats: WatchStats }) {
+  if (stats.users === 0) {
+    return <div className={ui.empty}>Nobody has watched anything.</div>
+  }
+  return (
+    <Figures
+      figures={[
+        { label: 'Active users', value: stats.users.toLocaleString(LOCALE) },
+        { label: 'Watch time', value: totalRuntime(stats.watched_seconds) },
+        { label: 'Series and movies watched', value: stats.titles.toLocaleString(LOCALE) },
+      ]}
+    />
+  )
+}
+
+function LibraryRow({ library, review, size }: { library: Library; review: number; size: number }) {
   const status = libraryStatus(library)
   const readOnly = library.roots.length > 0 && library.roots.every((r) => r.read_only)
   return (
@@ -131,6 +197,7 @@ function LibraryRow({ library, review }: { library: Library; review: number }) {
       </span>
       <span className={styles.note}>
         {count(filesOf(library), 'file')}
+        {size > 0 && ` · ${bytes(size)}`}
         {review > 0 && ` · ${review} to review`}
       </span>
       <span className={`${ui.status} ${ui[status.tone]}`}>
@@ -148,6 +215,9 @@ function LibraryRow({ library, review }: { library: Library; review: number }) {
 export function Overview() {
   const counts = useCounts()
   const libraries = useLibraries()
+  const stats = useApi('library-stats', api.libraryStats)
+  useLiveEvents(STATS_EVENTS, stats.reload, 1000)
+  const watching = useApi('watch-stats', () => api.watchStats(WATCH_DAYS))
   const recent = useApi('tasks:recent', () => api.tasks({ limit: 30 }))
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
 
@@ -167,6 +237,7 @@ export function Overview() {
     return <Loading />
   }
   const all = libraries.data
+  const sizes = new Map(stats.data?.map((s) => [s.library_id, s.size]))
   const scanned = all.map(lastScan).reduce((a, b) => Math.max(a, b), 0)
   const queue = counts.queue
   const reviewIn = (l: Library) => {
@@ -224,13 +295,21 @@ export function Overview() {
         </div>
       </section>
 
+      {watching.data && (
+        <section aria-labelledby="overview-watching" className={ui.section}>
+          <h2 id="overview-watching">Last {WATCH_DAYS} days</h2>
+          <Watching stats={watching.data} />
+        </section>
+      )}
+
       <section aria-labelledby="overview-libraries" className={ui.section}>
         <h2 id="overview-libraries">Libraries</h2>
+        {stats.data && <Totals libraries={all} stats={stats.data} />}
         {all.length > 0 ? (
           <ul className={ui.rows}>
             {all.map((l) => (
               <li key={l.id}>
-                <LibraryRow library={l} review={reviewIn(l)} />
+                <LibraryRow library={l} review={reviewIn(l)} size={sizes.get(l.id) ?? 0} />
               </li>
             ))}
           </ul>

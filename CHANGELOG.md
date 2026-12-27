@@ -13,6 +13,11 @@ Details belong in the commit, docs or API reference.
 - Adding a folder shows how many shows, seasons or movies it found, and explains matching and naming separately.
 - Libraries can be put in any order, for everyone, with the button beside Libraries in Manage's sidebar; new ones go last.
 - API: `PUT /api/libraries/order`, and `/api/libraries` and the home page list libraries in that order instead of by name.
+- Manage's overview has smaller tiles, and shows how much is in the libraries: titles, total runtime and size, and how much was watched in the last 30 days.
+- API: `GET /api/libraries/stats` and `GET /api/activity/stats`, for admins.
+- Fixed: a movie with more than ten minutes left after 90% could be logged as watched twice.
+- Web player: resuming shows right away in what's playing now, as pausing did.
+- Activity includes anything played for 30 seconds or more, instead of five minutes.
 - First-run setup: libraries collapse, adding another library is easier to spot, and the Next button says where it goes.
 
 ## 2026.3.2 (2026-12-27)

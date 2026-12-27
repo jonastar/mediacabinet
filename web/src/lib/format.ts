@@ -2,11 +2,11 @@ import type { LinkedFile } from '../api/client'
 
 import { bytes, codecName, resolution } from '../core/labels'
 import { LOCALE } from '../core/locale'
-import { airDay, airShortDay, airWeekday, runtime } from '../core/dates'
+import { airDay, airShortDay, airWeekday, runtime, totalRuntime } from '../core/dates'
 
 export { episodeLabel } from '../core/episode'
 export { minutesLeft, progress } from '../core/progress'
-export { airDay, airShortDay, airWeekday, bytes, resolution, runtime }
+export { airDay, airShortDay, airWeekday, bytes, resolution, runtime, totalRuntime }
 
 const dateFormat = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',

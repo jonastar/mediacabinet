@@ -34,7 +34,7 @@ Every entry has an audience, set when it's written:
 ## Playback
 
 - Playback is recorded as **play sessions**: a session starts with the first progress report for an item and ends after no report for a timeout (e.g. 10 minutes) or when the item is finished. `watch::report_progress` is where they start and extend.
-- An activity entry is written when a session ends, only if it lasted at least a minimum (e.g. 5 minutes) or reached the end. Short sessions (sampling, skipping around) produce nothing.
+- An activity entry is written when a session ends, only if it played for at least 30 seconds or reached the end. Short sessions (sampling, skipping around) produce nothing.
 - Users see each other's watching by default.
 - **Incognito** is a per-user setting. Sessions record whether it was on when they happened; their entries get the `subject` audience instead of `everyone`. Turning incognito off later doesn't expose earlier sessions, and turning it on doesn't hide earlier ones.
 - The setting says plainly that incognito hides watching from other users, not from admins.
@@ -55,7 +55,7 @@ Every entry has an audience, set when it's written:
 ## Data
 
 - `activity`: `kind`, `at`, `actor_user_id` (nullable), `subject_user_id` (nullable), `library_id` (nullable), `item_id` (nullable), `audience`, `payload` (JSON), `event_ids` (JSON, nullable).
-- `play_session`: `user_id`, `item_id`, `started_at`, `last_report_at`, `ended_at`, `position_start`, `position_end`, `incognito`.
+- `play_session`: `user_id`, `item_id`, `started_at`, `last_report_at`, `ended_at`, `position_start`, `position_end`, `paused_seconds` (null before it was recorded), `paused`, `incognito`.
 - Deleting a user deletes the activity they are the subject of; entries where they were only the actor keep the entry with the actor removed.
 
 ## Retention and privacy
@@ -76,7 +76,8 @@ The item inspector shows both, as two tabs: **Activity** (readable, filtered by 
 ## As built
 
 - **Additions** count an episode or movie when it gets its first file link ever (the first `link.created` for it), so upgrades and second versions aren't news. Additions to a series or movie within 30 minutes of its latest entry grow that entry; `new_series` says none of the series' episodes was linked before. The consumer's cursor is in `event_consumer`; on first run it reads the whole outbox, so existing libraries get their history.
-- **Sessions** end after 10 minutes without a report, or at the played threshold (90%); reports through the credits belong to the finished session. Entries need 5 minutes or reaching the end. Quiet sessions are ended by a background worker every minute.
+- **Sessions** end after 10 minutes without a report, or at the played threshold (90%); reports through the credits belong to the finished session. Entries need 30 seconds of playing, without pauses, or reaching the end. Quiet sessions are ended by a background worker every minute.
+- **Watch time** (`GET /activity/stats`, on Manage's overview) is how long sessions lasted without their pauses. The time between two reports is a pause when the first said `paused` or `stopped`, when there were more than two minutes between them, or, for players that send no `state`, when the position didn't move. Sessions from before pauses were recorded are estimated from how far the position moved.
 - **Task results**: failures, tasks that finished with a problem, and manual runs. Routine scheduled and watch scans that went fine aren't logged.
 - **Configuration**: libraries, roots, API keys and webhooks, with the names of the fields that changed. User changes cover renames, password resets and the admin flag (`user_changed`).
 - **Retention**: watching and logins 90 days, everything else a year; pruned hourly.
@@ -87,7 +88,7 @@ The item inspector shows both, as two tabs: **Activity** (readable, filtered by 
 
 What's happening right now, on top of Activity. Kept in memory only (`crates/server/src/playing.rs`, `monitor.rs`): it's the present, and play sessions are the history.
 
-- **Streams**: one per client (signed-in session), from `POST /items/{id}/play` until the player reports `stopped` or nothing is heard for 45 seconds. Players report progress every 10–15 seconds while an item is open, paused or not, with `state` (`playing`, `paused`, `stopped`); older players that don't send it are paused when the position doesn't move. A report from a client the server doesn't know about (after a restart) starts a stream without the play plan.
+- **Streams**: one per client (signed-in session), from `POST /items/{id}/play` until the player reports `stopped` or nothing is heard for 45 seconds. Players report progress every 30 seconds while an item is open, paused or not, and at once when paused or played, with `state` (`playing`, `paused`, `stopped`); older players that don't send it are paused when the position doesn't move. A report from a client the server doesn't know about (after a restart) starts a stream without the play plan.
 - **Who sees what**: `GET /activity/now` is an ordinary read. Incognito users' streams are shown only to themselves and admins, following the setting as it is now (unlike play sessions, which keep the setting they started with). How each stream is sent — the play mode and why, source and output codecs, ffmpeg's speed, the measured bitrate, and the client's address and whether it's local — is for admins only. The top bar's status chip counts the streams the viewer may see and opens to them (`components/ActivityStatus.tsx`); for admins it also shows running tasks and those that failed since the page was opened.
 - **Client and address**: a device's name, or the browser and system from the user agent. The address is the peer's, or behind a proxy on the local network the first `X-Forwarded-For` (or `X-Real-IP`). Local means loopback, private or link-local. Addresses aren't stored.
 - **Load**: every 5 seconds, for an hour: media bytes sent (file streams and HLS segments), split local and remote; CPU and memory of the server with its ffmpegs, and of the whole machine (`sysinfo`). `GET /monitor` is admin-only and takes `since` to fetch only new samples.

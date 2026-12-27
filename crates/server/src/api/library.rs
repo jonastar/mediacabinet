@@ -7,7 +7,9 @@ use cabinet_core::browse::{self, BrowseError, FolderListing, Places};
 use cabinet_core::catalog::folders::{self, FolderPage};
 use cabinet_core::inbox::Inbox;
 use cabinet_core::layout::{self, LayoutExample, LibraryKind, Proposal, Template, TemplatePiece};
-use cabinet_core::library::{self, Library, NewRoot, PlacementExample, Root, RootChanges};
+use cabinet_core::library::{
+    self, Library, LibraryStats, NewRoot, PlacementExample, Root, RootChanges,
+};
 use cabinet_core::metadata::refresh::RefreshProgress;
 use cabinet_core::organize;
 use cabinet_core::scan::{self, StoredProbe};
@@ -55,6 +57,14 @@ pub async fn list_libraries(
         with_progress(&state, libraries),
         actor.admin,
     )))
+}
+
+/// How many titles each library has, their size and how long they take to watch.
+#[utoipa::path(get, path = "/libraries/stats", tag = "libraries", responses((status = 200, body = Vec<LibraryStats>)))]
+pub async fn library_stats(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<LibraryStats>>, ApiError> {
+    Ok(Json(library::stats(&state.db).await?))
 }
 
 #[derive(Deserialize, IntoParams)]

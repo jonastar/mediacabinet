@@ -138,6 +138,30 @@ test('leaving saves the position, and leaves ending the session to that report',
   assert.equal(last('stop'), undefined)
 })
 
+test('pausing and playing are reported at once, and the rest every 30 seconds', async () => {
+  const states = () => calls.filter((c) => c.name === 'progress').map((c) => c.args[3])
+  session.start()
+  await settled()
+  // Not started: it may not be at its start position yet.
+  video.dispatchEvent(new Event('play'))
+  assert.deepEqual(states(), [])
+  video.readyState = 4
+  video.currentTime = 301
+  video.played = { length: 1, start: () => 300, end: () => 301 } as never
+  mock.timers.tick(1000)
+  assert.deepEqual(states(), ['playing'])
+  video.paused = true
+  video.dispatchEvent(new Event('pause'))
+  assert.deepEqual(last('progress')?.args, ['s1', 301, 1200, 'paused'])
+  video.paused = false
+  video.dispatchEvent(new Event('play'))
+  assert.deepEqual(states(), ['playing', 'paused', 'playing'])
+  mock.timers.tick(28000)
+  assert.equal(states().length, 3)
+  mock.timers.tick(1000)
+  assert.equal(states().length, 4)
+})
+
 /** Plays a stream that grows, converted from 300 s on, 60 s so far. */
 async function growing() {
   nextPlan = (at) => ({ ...plan(at), mode: 'transcode', offset_seconds: at }) as Plan

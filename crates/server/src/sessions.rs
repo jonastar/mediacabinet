@@ -4,7 +4,7 @@
 //! generation, and the stream's URLs carry it, so a request left over from an
 //! old plan finds nothing.
 //!
-//! Players report progress every 10–15 seconds, paused or not, so a session
+//! Players report progress every 30 seconds, paused or not, so a session
 //! nothing has heard from for [`QUIET`] is over. Ending a session stops its
 //! ffmpeg job. Bytes served for a session count towards its bitrate and the
 //! server's bandwidth.

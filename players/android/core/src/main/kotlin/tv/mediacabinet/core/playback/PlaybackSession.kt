@@ -115,6 +115,8 @@ class PlaybackSession internal constructor(
     private var seekJob: Job? = null
     private var watchJob: Job? = null
     private var reportJob: Job? = null
+    /** What the server was last told. */
+    private var reported: PlayerState? = null
     private var subtitleJob: Job? = null
     private var lastPosition = 0.0
     private var inBackground = false
@@ -153,6 +155,10 @@ class PlaybackSession internal constructor(
                     return
                 }
             }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            reportChange()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -334,11 +340,21 @@ class PlaybackSession internal constructor(
         }
         val position = position()
         val duration = duration().takeIf { it > 0 }
-        // Buffering still counts as playing.
-        val playerState = now ?: if (player.playWhenReady) PlayerState.Playing else PlayerState.Paused
+        val playerState = now ?: playerState()
         val session = state.value.plan?.sessionId ?: return
+        reported = playerState
         leaving.launch {
             runCatching { api.progress(session, position, duration, playerState) }
+        }
+    }
+
+    /** Buffering still counts as playing. */
+    private fun playerState() = if (player.playWhenReady) PlayerState.Playing else PlayerState.Paused
+
+    /** Reports pausing and playing as they happen, once the stream has started. */
+    private fun reportChange() {
+        if (started && reported != playerState()) {
+            report()
         }
     }
 
@@ -511,6 +527,7 @@ class PlaybackSession internal constructor(
         started = true
         caps.remember(unproven)
         unproven.clear()
+        reportChange()
     }
 
     private fun onFatal(message: String, network: Boolean) {
@@ -600,7 +617,8 @@ class PlaybackSession internal constructor(
             .build()
 
         const val UNREADABLE = "the server sent a stream this player can't read"
-        const val REPORT_EVERY_MS = 15_000L
+        /** Between reports; pausing and playing are reported right away. */
+        const val REPORT_EVERY_MS = 30_000L
         const val SKIP_MS = 10_000L
         /** Waits for more presses, so seeking doesn't start a stream per press. */
         const val SEEK_SETTLE_MS = 600L

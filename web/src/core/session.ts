@@ -81,7 +81,8 @@ export interface SessionOptions extends Pick<
   onChange: () => void
 }
 
-const REPORT_EVERY_MS = 15000
+/** Between reports; pausing and playing are reported right away. */
+const REPORT_EVERY_MS = 30000
 /** Waits for more presses, so seeking doesn't start a stream per press. */
 const SEEK_SETTLE_MS = 600
 const NETWORK_RETRIES = 2
@@ -118,6 +119,8 @@ export class PlaybackSession {
   private seekTarget: number | null = null
   private seekTimer: number | undefined
   private reportTimer: number | undefined
+  /** What the server was last told. */
+  private reported: PlayerState | null = null
   private detach = () => {}
   private unwatch = () => {}
   private lastPosition = 0
@@ -134,6 +137,8 @@ export class PlaybackSession {
   start(at?: number) {
     this.startAt = at
     this.reportTimer = window.setInterval(() => this.report(), REPORT_EVERY_MS)
+    this.options.video.addEventListener('play', this.reportChange)
+    this.options.video.addEventListener('pause', this.reportChange)
     this.load(at)
   }
 
@@ -236,6 +241,8 @@ export class PlaybackSession {
     this.report('stopped')
     this.cancelPendingSeek()
     window.clearInterval(this.reportTimer)
+    this.options.video.removeEventListener('play', this.reportChange)
+    this.options.video.removeEventListener('pause', this.reportChange)
     this.unwatch()
     this.detach()
     this.plan = null
@@ -245,9 +252,20 @@ export class PlaybackSession {
   report(state: PlayerState = this.paused() ? 'paused' : 'playing') {
     if (this.plan) {
       const { api } = this.options
+      this.reported = state
       api
         .progress(this.plan.session_id, this.position(), this.duration() || null, state)
         .catch(() => undefined)
+    }
+  }
+
+  /**
+   * Reports pausing and playing as they happen. Not before the stream has
+   * started, when the video may not be at its start position yet.
+   */
+  private reportChange = () => {
+    if (this.started && this.reported !== (this.paused() ? 'paused' : 'playing')) {
+      this.report()
     }
   }
 
@@ -337,6 +355,7 @@ export class PlaybackSession {
     this.started = true
     this.options.remember(this.unproven)
     this.unproven = []
+    this.reportChange()
   }
 
   private onFatal(message: string, cause: 'network' | 'decode') {

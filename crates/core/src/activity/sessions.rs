@@ -1,43 +1,63 @@
 //! Play sessions: from the first progress report for an item until reports stop
-//! for [`QUIET_AFTER`], or the item is finished. A session that lasted
+//! for [`QUIET_AFTER`], or the item is finished. A session that played for
 //! [`MIN_SECONDS`] or reached the end becomes a `watched` or `stopped_watching`
 //! entry; sampling and skipping around produce nothing.
 //!
 //! Sessions remember whether the user was incognito when they started; their
 //! entries are then only for the user and admins, whatever the setting is later.
 
+use serde::Serialize;
 use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
+use utoipa::ToSchema;
 
 use super::{Audience, NewEntry, STOPPED_WATCHING, WATCHED};
 
 pub const QUIET_AFTER: i64 = 10 * 60;
-pub const MIN_SECONDS: i64 = 5 * 60;
+pub const MIN_SECONDS: i64 = 30;
+/// Players report at least every 30 seconds, so after this long without one it wasn't playing.
+const LOST_AFTER: i64 = 2 * 60;
+
+/// How long a `play_session` played, in seconds. Sessions from before pauses were
+/// recorded are estimated: a pause makes one last longer than the position moved,
+/// a skip ahead the reverse, so the lesser is closest.
+const PLAYED: &str = "CASE
+    WHEN paused_seconds IS NULL
+    THEN max(0, min(last_report_at - started_at, position_end - position_start))
+    ELSE last_report_at - started_at - paused_seconds
+END";
 
 #[derive(sqlx::FromRow)]
 struct Session {
     id: i64,
     user_id: i64,
     item_id: i64,
-    started_at: i64,
     last_report_at: i64,
     position_start: f64,
     position_end: f64,
+    paused: bool,
     incognito: bool,
 }
 
-const COLUMNS: &str =
-    "id, user_id, item_id, started_at, last_report_at, position_start, position_end, incognito";
+const COLUMNS: &str = "id, user_id, item_id, last_report_at, position_start, position_end, paused,
+     incognito";
 
-/// Starts or extends the user's session for the item. `finished` means this
-/// report reached the played threshold, which ends the session.
+/// What a player said about an item.
+pub struct Report {
+    pub position: f64,
+    pub duration: Option<f64>,
+    /// Reached the played threshold.
+    pub finished: bool,
+    /// Whether it's paused or closed; None when the player doesn't say.
+    pub paused: Option<bool>,
+}
+
+/// Starts or extends the user's session for the item. A finished report ends it.
 pub async fn report(
     conn: &mut SqliteConnection,
     user: i64,
     item: i64,
-    position: f64,
-    duration: Option<f64>,
-    finished: bool,
+    report: Report,
     now: i64,
 ) -> Result<(), sqlx::Error> {
     let open: Option<Session> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -49,56 +69,83 @@ pub async fn report(
     .await?;
     let open = match open {
         Some(s) if now - s.last_report_at > QUIET_AFTER => {
-            end(conn, &s, s.last_report_at, false, duration).await?;
+            end(conn, &s, s.last_report_at, false, report.duration).await?;
             None
         }
         open => open,
     };
     if let Some(mut session) = open {
-        sqlx::query("UPDATE play_session SET last_report_at = ?, position_end = ? WHERE id = ?")
-            .bind(now)
-            .bind(position)
-            .bind(session.id)
-            .execute(&mut *conn)
-            .await?;
-        if finished {
+        extend(conn, &session, &report, now).await?;
+        if report.finished {
             session.last_report_at = now;
-            session.position_end = position;
-            end(conn, &session, now, true, duration).await?;
+            session.position_end = report.position;
+            end(conn, &session, now, true, report.duration).await?;
         }
         return Ok(());
     }
-    if finished {
+    if report.finished {
         // Reports keep coming through the credits; they belong to the session
         // that just finished.
-        let just_finished: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM play_session WHERE user_id = ? AND item_id = ?
-                            AND finished AND ended_at >= ?)",
-        )
+        let just_finished: Option<Session> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLUMNS} FROM play_session WHERE user_id = ? AND item_id = ?
+                 AND finished AND last_report_at >= ? ORDER BY id DESC LIMIT 1"
+        )))
         .bind(user)
         .bind(item)
         .bind(now - QUIET_AFTER)
-        .fetch_one(&mut *conn)
+        .fetch_optional(&mut *conn)
         .await?;
-        if just_finished {
-            return Ok(());
+        if let Some(session) = just_finished {
+            return extend(conn, &session, &report, now).await;
         }
     }
     let session: Session = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO play_session (user_id, item_id, started_at, last_report_at, position_start,
-             position_end, incognito)
-         VALUES (?1, ?2, ?3, ?3, ?4, ?4, (SELECT incognito FROM app_user WHERE id = ?1))
+             position_end, paused_seconds, paused, incognito)
+         VALUES (?1, ?2, ?3, ?3, ?4, ?4, 0, ?5, (SELECT incognito FROM app_user WHERE id = ?1))
          RETURNING {COLUMNS}"
     )))
     .bind(user)
     .bind(item)
     .bind(now)
-    .bind(position)
+    .bind(report.position)
+    .bind(report.paused.unwrap_or(false))
     .fetch_one(&mut *conn)
     .await?;
-    if finished {
-        end(conn, &session, now, true, duration).await?;
+    if report.finished {
+        end(conn, &session, now, true, report.duration).await?;
     }
+    Ok(())
+}
+
+/// Adds a report to the session, and the time since the last one to its pauses
+/// if it wasn't playing.
+async fn extend(
+    conn: &mut SqliteConnection,
+    session: &Session,
+    report: &Report,
+    now: i64,
+) -> Result<(), sqlx::Error> {
+    let since = now - session.last_report_at;
+    // Players that don't say whether they're paused: not moving is paused.
+    let still = report.paused.is_none() && (report.position - session.position_end).abs() < 0.5;
+    let paused = if session.paused || still || since > LOST_AFTER {
+        since
+    } else {
+        0
+    };
+    // Null, for a session from before pauses were recorded, stays null.
+    sqlx::query(
+        "UPDATE play_session SET last_report_at = ?, position_end = ?,
+             paused_seconds = paused_seconds + ?, paused = ? WHERE id = ?",
+    )
+    .bind(now)
+    .bind(report.position)
+    .bind(paused)
+    .bind(report.paused.unwrap_or(false))
+    .bind(session.id)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
@@ -131,8 +178,17 @@ async fn end(
         .bind(session.id)
         .execute(&mut *conn)
         .await?;
-    if !finished && session.last_report_at - session.started_at < MIN_SECONDS {
-        return Ok(());
+    if !finished {
+        let long_enough: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT {PLAYED} >= ? FROM play_session WHERE id = ?"
+        )))
+        .bind(MIN_SECONDS)
+        .bind(session.id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if !long_enough {
+            return Ok(());
+        }
     }
     let (library, known_duration): (Option<i64>, Option<f64>) = sqlx::query_as(
         "SELECT i.library_id, CAST(coalesce(
@@ -176,4 +232,40 @@ async fn end(
     )
     .await?;
     Ok(())
+}
+
+/// How much was watched lately, by everyone together.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WatchStats {
+    /// The days up to now that this covers.
+    pub days: i64,
+    /// Users who watched something.
+    pub users: i64,
+    /// Series and movies watched; a series once, however many episodes.
+    pub titles: i64,
+    /// Time spent watching, without pauses.
+    pub watched_seconds: i64,
+}
+
+/// Adds up the sessions of the last `days`. Like the activity log, it leaves out
+/// those that played for less than [`MIN_SECONDS`] and didn't reach the end.
+pub async fn stats(pool: &SqlitePool, days: i64, now: i64) -> Result<WatchStats, sqlx::Error> {
+    let (users, titles, watched_seconds) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT count(DISTINCT p.user_id),
+                count(DISTINCT coalesce(i.parent_id, i.id)),
+                CAST(coalesce(sum({PLAYED}), 0) AS INTEGER)
+         FROM play_session p JOIN item i ON i.id = p.item_id
+         WHERE p.last_report_at >= ?
+           AND (p.finished OR {PLAYED} >= ?)"
+    )))
+    .bind(now - days * 86400)
+    .bind(MIN_SECONDS)
+    .fetch_one(pool)
+    .await?;
+    Ok(WatchStats {
+        days,
+        users,
+        titles,
+        watched_seconds,
+    })
 }

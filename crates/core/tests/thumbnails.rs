@@ -576,3 +576,71 @@ async fn a_running_scan_cant_be_stopped_but_its_queued_follow_up_can() {
             .unwrap();
     assert_eq!(states.last().unwrap(), "cancelled");
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn asking_by_hand_makes_a_waiting_task_manual() {
+    if !has_ffmpeg() {
+        eprintln!("skipping: ffmpeg not installed");
+        return;
+    }
+    let f = Fixture::new().await;
+    make_clip(&f.media.join("bad.mp4"), false);
+    f.scan().await;
+    let other = library::create(&f.pool, "Other", "folders")
+        .await
+        .unwrap()
+        .id;
+    let busy = Arc::new(AtomicBool::new(true));
+    let transcoding = busy.clone();
+    let tasks = Tasks::new(
+        f.pool.clone(),
+        Services {
+            transcoding: Arc::new(move || transcoding.load(Ordering::Relaxed)),
+            ..services(f.thumbnailer(wrapped_ffmpeg(f.dir.path(), 0.0)))
+        },
+    );
+    let (first, second) = (Scope::Library(f.library), Scope::Library(other));
+    let request = |scope, trigger| tasks.request(Kind::Thumbnails, scope, trigger);
+    request(first, Trigger::Added).await.unwrap();
+    // Until it has the lane and found the file, held by playback.
+    while tasks
+        .running(Kind::Thumbnails, first)
+        .unwrap()
+        .progress
+        .total
+        == 0
+    {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // One waits for the lane, the other is a follow-up to the one running.
+    for scope in [second, first] {
+        request(scope, Trigger::Added).await.unwrap();
+        assert!(!request(scope, Trigger::Manual).await.unwrap());
+    }
+    let triggers = |library: i64| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT trigger FROM task WHERE kind = 'thumbnails' AND library_id = ? ORDER BY id",
+        )
+        .bind(library)
+        .fetch_all(&f.pool)
+    };
+    assert_eq!(triggers(other).await.unwrap(), ["manual"]);
+    assert_eq!(triggers(f.library).await.unwrap(), ["added", "manual"]);
+
+    busy.store(false, Ordering::Relaxed);
+    tasks.wait_idle(Kind::Thumbnails, first).await;
+    tasks.wait_idle(Kind::Thumbnails, second).await;
+    let outcomes: Vec<String> = sqlx::query_scalar(
+        "SELECT outcome FROM task WHERE kind = 'thumbnails' AND library_id = ? ORDER BY id",
+    )
+    .bind(f.library)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    let failed: Vec<serde_json::Value> = outcomes
+        .iter()
+        .map(|o| serde_json::from_str::<serde_json::Value>(o).unwrap()["failed"].clone())
+        .collect();
+    assert_eq!(failed, [1, 1], "the follow-up tries the failed file again");
+}

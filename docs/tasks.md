@@ -15,7 +15,7 @@ Background work the server does on its own or on request: scans, metadata refres
 
 - A request whose scope is already covered by a queued or running task of the same kind is merged into it (a library task covers an item in it).
 - A request for a scope a running task doesn't cover is queued. Same idea as the scan service's re-run today: at most one queued follow-up per kind and scope.
-- Each task records its **trigger**: `manual`, `scheduled`, `watch`, `added`, `import`, `webhook`. Manual requests go ahead of scheduled ones in the queue.
+- Each task records its **trigger**: `manual`, `scheduled`, `watch`, `added`, `import`, `webhook`. Manual requests go first in the heavy lane (below). A manual request merged into a task that hasn't started makes that task manual, so it moves up and tries failed files again.
 
 ## Running
 
@@ -24,10 +24,13 @@ Two lanes, no general worker pool:
 | Lane | Kinds | Concurrency |
 | --- | --- | --- |
 | Light | scan, metadata refresh, artwork | As today: one scan per root; metadata limited by the provider's rate limit |
-| Heavy | thumbnails, transcode_benchmark, trickplay, AI subtitles | One task at a time (a semaphore). A setting if someone wants more. |
+| Heavy | thumbnails, transcode_benchmark, trickplay, AI subtitles | One task at a time, the most important first (`tasks/lane.rs`). A setting if someone wants more. |
 
 - A long heavy task must never block a scan or a metadata refresh; that's the only reason for the lanes.
 - **Playback comes first.** Between items, a heavy task waits while any HLS session (remux or transcode) is open. Checked per item, so a task pauses within one item's work. Direct play doesn't count: it costs the server next to nothing.
+- **Order in the heavy lane**: manual requests first, then by kind (transcode_benchmark, thumbnails, trickplay), then in the order they were asked for.
+- **Giving way**: thumbnails and trickplay can take hours, so between files they hand the lane to a more important task that's waiting, and carry on after it. The task stays `running` meanwhile, with the phase "waiting for another task". Equals don't give way to each other. The benchmark is short and runs to its end. As a wait can be long, each file is checked again before work on it starts, and skipped if it's gone or changed.
+- **Metadata provider requests** have their own order (`metadata/limiter.rs`): someone waiting on a page, then scans, inbox imports and refreshes asked for by hand, then the scheduled refresh.
 - A heavy task stays `queued` while it waits for the lane, and can be cancelled meanwhile.
 - AI subtitle work shares the heavy lane for now, GPU or not. Split it out when there's a reason to.
 - Tasks can be **cancelled**. Cancellation is checked between items; the item in progress finishes or is abandoned, never left half-written (write outputs to a temporary name, then rename). A running scan can't be stopped, as it has no items to stop between; its queued follow-up can.

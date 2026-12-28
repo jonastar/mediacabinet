@@ -13,19 +13,22 @@ use std::time::Duration;
 
 use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::watch;
 use tracing::Instrument;
 
 use crate::artwork::ArtworkStore;
 use crate::matcher::MatchSettings;
-use crate::metadata::Provider;
 use crate::metadata::omdb::Omdb;
+use crate::metadata::{Priority, Provider, with_priority};
 use crate::scan::{self, Prober};
 use crate::thumbnails::Thumbnailer;
 use crate::trickplay::Trickplayer;
 
 pub mod history;
+mod lane;
 pub mod log;
+
+use lane::{Lane, Rank, Turn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -77,6 +80,16 @@ impl Kind {
             self,
             Kind::Thumbnails | Kind::Trickplay | Kind::TranscodeBenchmark
         )
+    }
+
+    /// How its requests to the metadata provider rank. New files, and a refresh
+    /// someone asked for, go before the scheduled refresh.
+    fn provider_priority(self, trigger: Trigger) -> Priority {
+        match self {
+            Kind::Scan | Kind::Inbox => Priority::Matching,
+            Kind::MetadataRefresh if trigger == Trigger::Manual => Priority::Matching,
+            _ => Priority::Background,
+        }
     }
 
     /// Whether it stops when asked once it's running. A scan runs to the end.
@@ -251,6 +264,8 @@ type Key = (Kind, Scope);
 
 struct Slot {
     running: Running,
+    /// A heavy task that hasn't had the lane yet, so it hasn't looked for work.
+    waiting: bool,
     queued: Option<(i64, Trigger)>,
     /// Turns true to stop the running task.
     cancel: watch::Sender<bool>,
@@ -276,8 +291,8 @@ struct Inner {
     /// Held while a request decides whether to start, queue or fold, so two
     /// requests can't both queue a run.
     requesting: tokio::sync::Mutex<()>,
-    /// The heavy lane: taken for as long as a heavy task runs.
-    heavy: Semaphore,
+    /// The heavy lane: taken while a heavy task works.
+    heavy: Lane,
 }
 
 #[derive(Clone)]
@@ -293,6 +308,8 @@ pub struct Handle {
     id: i64,
     trigger: Trigger,
     cancel: watch::Receiver<bool>,
+    /// The heavy lane, while a heavy task has it.
+    turn: Arc<Mutex<Option<Turn>>>,
 }
 
 impl Handle {
@@ -338,7 +355,7 @@ impl Handle {
     }
 
     /// Returns once nothing is being transcoded, or the task is told to stop.
-    /// Heavy tasks call this before each item.
+    /// Heavy tasks call this before each item, or [`Handle::wait_for_turn`].
     pub async fn wait_for_playback(&self) {
         let transcoding = &self.services().transcoding;
         if !transcoding() {
@@ -350,7 +367,55 @@ impl Handle {
             tokio::time::sleep(PLAYBACK_CHECK).await;
         }
     }
+
+    /// Returns once nothing is being transcoded and no more important heavy
+    /// task is waiting, or the task is told to stop. Heavy tasks that take long
+    /// call this before each file. It can take hours, so check the file with
+    /// [`Handle::file_unchanged`] afterwards.
+    pub async fn wait_for_turn(&self) {
+        let rank = Rank::new(self.key.0, self.trigger);
+        let lane = &self.tasks.inner.heavy;
+        loop {
+            self.wait_for_playback().await;
+            if self.cancelled() || !lane.wanted_above(rank) {
+                return;
+            }
+            tracing::info!("letting a more important task go first");
+            self.progress(|p| p.phase = "waiting for another task");
+            // Dropping the turn hands it over.
+            self.turn.lock().unwrap().take();
+            let mut cancel = self.cancel.clone();
+            let turn = tokio::select! {
+                turn = lane.ask(self.id, rank) => turn.expect(PASSED_ON),
+                _ = cancel.wait_for(|cancelled| *cancelled) => {
+                    return;
+                }
+            };
+            *self.turn.lock().unwrap() = Some(turn);
+        }
+    }
+
+    /// Whether a file is still there as it was when the task listed it.
+    pub async fn file_unchanged(
+        &self,
+        file_id: i64,
+        size: i64,
+        mtime: i64,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM media_file
+                 WHERE id = ? AND size = ? AND mtime = ? AND status = 'present')",
+        )
+        .bind(file_id)
+        .bind(size)
+        .bind(mtime)
+        .fetch_one(self.pool())
+        .await
+    }
 }
+
+/// Every turn in the heavy lane is handed to the next task when it's dropped.
+const PASSED_ON: &str = "whoever has the lane passes it on";
 
 /// How often a heavy task looks whether playback has finished.
 const PLAYBACK_CHECK: Duration = Duration::from_secs(1);
@@ -397,7 +462,7 @@ impl Tasks {
                 services,
                 slots: Mutex::new(HashMap::new()),
                 requesting: tokio::sync::Mutex::new(()),
-                heavy: Semaphore::new(1),
+                heavy: Lane::default(),
             }),
         }
     }
@@ -436,15 +501,7 @@ impl Tasks {
                 .await?;
                 continue;
             };
-            let folded = self
-                .inner
-                .slots
-                .lock()
-                .unwrap()
-                .get(&key)
-                .is_some_and(|s| s.queued.is_some());
-            if folded {
-                // Already one queued: it covers this one.
+            if self.fold(key, trigger).await? {
                 sqlx::query("DELETE FROM task WHERE id = ?")
                     .bind(id)
                     .execute(pool)
@@ -466,18 +523,45 @@ impl Tasks {
     ) -> Result<bool, sqlx::Error> {
         let key = (kind, scope);
         let _requesting = self.inner.requesting.lock().await;
-        let queued = self
-            .inner
-            .slots
-            .lock()
-            .unwrap()
-            .get(&key)
-            .is_some_and(|s| s.queued.is_some());
-        if queued {
+        if self.fold(key, trigger).await? {
             return Ok(false);
         }
         let id = queue(&self.inner.pool, kind, scope, trigger).await?;
         Ok(self.start_or_queue(key, id, trigger))
+    }
+
+    /// Whether a task that hasn't started covers a request for `key`. One asked
+    /// for by hand makes that task a manual one, so it goes first and tries
+    /// again what failed before. Callers hold `requesting`.
+    async fn fold(&self, key: Key, trigger: Trigger) -> Result<bool, sqlx::Error> {
+        let by_hand = trigger == Trigger::Manual;
+        let raised = {
+            let mut slots = self.inner.slots.lock().unwrap();
+            let Some(slot) = slots.get_mut(&key) else {
+                return Ok(false);
+            };
+            let (id, current) = if slot.waiting && !slot.running.cancelling {
+                (slot.running.task_id, &mut slot.running.trigger)
+            } else if let Some((id, current)) = &mut slot.queued {
+                (*id, current)
+            } else {
+                return Ok(false);
+            };
+            if !by_hand || *current == Trigger::Manual {
+                return Ok(true);
+            }
+            *current = Trigger::Manual;
+            self.inner
+                .heavy
+                .set_rank(id, Rank::new(key.0, Trigger::Manual));
+            id
+        };
+        sqlx::query("UPDATE task SET trigger = ? WHERE id = ?")
+            .bind(Trigger::Manual.as_str())
+            .bind(raised)
+            .execute(&self.inner.pool)
+            .await?;
+        Ok(true)
     }
 
     /// Callers hold `requesting` and have checked nothing is queued for `key`.
@@ -492,6 +576,7 @@ impl Tasks {
             key,
             Slot {
                 running: running(id, trigger),
+                waiting: key.0.is_heavy(),
                 queued: None,
                 cancel: watch::Sender::new(false),
             },
@@ -568,6 +653,7 @@ impl Tasks {
             match slot.queued.take() {
                 Some((next, trigger)) => {
                     slot.running = running(next, trigger);
+                    slot.waiting = key.0.is_heavy();
                     slot.cancel = watch::Sender::new(false);
                 }
                 None => {
@@ -589,20 +675,35 @@ impl Tasks {
     async fn run_in_span(&self, key: Key, id: i64) -> Result<(), sqlx::Error> {
         let pool = &self.inner.pool;
         let (kind, scope) = key;
-        let (trigger, mut cancel) = {
+        let (asked, mut cancel) = {
             let slots = self.inner.slots.lock().unwrap();
             let slot = &slots[&key];
-            (slot.running.trigger, slot.cancel.subscribe())
+            // In line before the slots are let go, so a request that raises
+            // this task finds it there.
+            let asked = kind.is_heavy().then(|| {
+                let rank = Rank::new(kind, slot.running.trigger);
+                self.inner.heavy.ask(id, rank)
+            });
+            (asked, slot.cancel.subscribe())
         };
         // Stays queued while it waits for the heavy lane. It can be cancelled
         // meanwhile, however long the task ahead of it takes.
-        let _turn = if kind.is_heavy() {
+        let turn = if let Some(asked) = asked {
             tokio::select! {
-                turn = self.inner.heavy.acquire() => Some(turn.expect("the lane is never closed")),
+                turn = asked => Some(turn.expect(PASSED_ON)),
                 _ = cancel.wait_for(|cancelled| *cancelled) => None,
             }
         } else {
             None
+        };
+        let turn = Arc::new(Mutex::new(turn));
+        // From here on a new request needs another run. Someone may have asked
+        // for this one while it waited.
+        let trigger = {
+            let mut slots = self.inner.slots.lock().unwrap();
+            let slot = slots.get_mut(&key).expect("running tasks stay registered");
+            slot.waiting = false;
+            slot.running.trigger
         };
         let finished = if *cancel.borrow() {
             Finished {
@@ -629,36 +730,40 @@ impl Tasks {
                 id,
                 trigger,
                 cancel,
+                turn: turn.clone(),
             };
-            let ran = match (kind, scope) {
-                (Kind::Scan, Scope::Root(root_id)) => scan::run_task(&handle, root_id).await,
-                (Kind::MetadataRefresh, Scope::Library(library_id)) => {
-                    crate::metadata::refresh::run_task(&handle, library_id).await
+            let work = async {
+                match (kind, scope) {
+                    (Kind::Scan, Scope::Root(root_id)) => scan::run_task(&handle, root_id).await,
+                    (Kind::MetadataRefresh, Scope::Library(library_id)) => {
+                        crate::metadata::refresh::run_task(&handle, library_id).await
+                    }
+                    (Kind::Thumbnails, Scope::Library(library_id)) => {
+                        crate::thumbnails::run_task(&handle, library_id).await
+                    }
+                    (Kind::Trickplay, Scope::Library(library_id)) => {
+                        crate::trickplay::run_task(&handle, library_id).await
+                    }
+                    (Kind::Index, Scope::Root(root_id)) => {
+                        crate::index::run_task(&handle, root_id).await
+                    }
+                    (Kind::Artwork, Scope::Library(library_id)) => {
+                        crate::artwork::run_task(&handle, library_id).await
+                    }
+                    (Kind::Inbox, Scope::Library(library_id)) => {
+                        crate::inbox::run_task(&handle, library_id).await
+                    }
+                    (Kind::TranscodeBenchmark, Scope::Server) => {
+                        crate::benchmark::run_task(&handle).await
+                    }
+                    _ => Ok(Finished {
+                        state: Ended::Cancelled,
+                        outcome: None,
+                        error: Some(format!("A {} task can't run on {scope:?}.", kind.as_str())),
+                    }),
                 }
-                (Kind::Thumbnails, Scope::Library(library_id)) => {
-                    crate::thumbnails::run_task(&handle, library_id).await
-                }
-                (Kind::Trickplay, Scope::Library(library_id)) => {
-                    crate::trickplay::run_task(&handle, library_id).await
-                }
-                (Kind::Index, Scope::Root(root_id)) => {
-                    crate::index::run_task(&handle, root_id).await
-                }
-                (Kind::Artwork, Scope::Library(library_id)) => {
-                    crate::artwork::run_task(&handle, library_id).await
-                }
-                (Kind::Inbox, Scope::Library(library_id)) => {
-                    crate::inbox::run_task(&handle, library_id).await
-                }
-                (Kind::TranscodeBenchmark, Scope::Server) => {
-                    crate::benchmark::run_task(&handle).await
-                }
-                _ => Ok(Finished {
-                    state: Ended::Cancelled,
-                    outcome: None,
-                    error: Some(format!("A {} task can't run on {scope:?}.", kind.as_str())),
-                }),
             };
+            let ran = with_priority(kind.provider_priority(trigger), work).await;
             ran.unwrap_or_else(|e| Finished {
                 state: Ended::Failed,
                 outcome: None,
@@ -741,5 +846,20 @@ async fn finish(
         }
         // Each refreshed item recorded its own changes as it went.
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn work_someone_waits_for_goes_before_the_scheduled_refresh() {
+        let of = |kind: Kind, trigger| kind.provider_priority(trigger);
+        assert_eq!(of(Kind::Scan, Trigger::Scheduled), Priority::Matching);
+        assert_eq!(of(Kind::Inbox, Trigger::Scheduled), Priority::Matching);
+        let refresh = Kind::MetadataRefresh;
+        assert_eq!(of(refresh, Trigger::Manual), Priority::Matching);
+        assert_eq!(of(refresh, Trigger::Scheduled), Priority::Background);
     }
 }

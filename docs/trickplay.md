@@ -56,7 +56,7 @@ The sorted times from the log are the file's keyframe list. For a file without o
 
 ## The task
 
-- The `trickplay` kind runs on a library, in the heavy lane: one heavy task at a time, waiting while something is being converted for playback, as thumbnails do (`docs/tasks.md`).
+- The `trickplay` kind runs on a library, in the heavy lane: one heavy task at a time, waiting while something is being converted for playback and giving way to more important tasks between files, as thumbnails do (`docs/tasks.md`).
 - Its work list is present video files linked to a movie, an episode or a folder video, without previews made from the file as it is now. `file_trickplay` records each file's size and mtime when it was done, and the layout (interval, frame size, columns, rows, frame count), or the error. A failed file is skipped until it changes or someone asks by hand, as with thumbnails.
 - Newest files first, so what was just added gets previews first.
 - A scan asks for a run on its root's library when there's work, after the index. A setting turns it off (`docs/metadata-storage.md`): Manage → General, **Make preview frames for scrubbing**, on by default.

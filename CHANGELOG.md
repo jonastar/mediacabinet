@@ -21,6 +21,9 @@ Details belong in the commit, docs or API reference.
 - First-run setup: libraries collapse, adding another library is easier to spot, and the Next button says where it goes.
 - Send feedback to the developers from the menu under your name, and follow it in My feedback: replies, and whether it's planned, in progress or fixed. Admins can turn it off in Manage → General.
 - API: `/api/me/feedback`, the event `feedback.changed`, and `feedback` in `/api/server-info` and `/api/server-settings`.
+- Making preview frames and thumbnails pauses between files for more important tasks, and tasks started by hand go first.
+- Fixed: starting a task by hand while an automatic one was queued didn't try failed files again.
+- Refreshing a library's metadata by hand and importing from the inbox no longer wait behind scans and scheduled refreshes.
 
 ## 2026.3.2 (2026-12-27)
 

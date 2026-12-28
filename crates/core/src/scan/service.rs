@@ -301,15 +301,12 @@ pub(crate) async fn run_task(task: &Handle, root_id: i64) -> Result<Finished, sq
             // It runs while matching waits on the metadata provider.
             crate::index::request_due(task.tasks(), Some(root_id), Trigger::Added).await;
             step(Phase::Matching);
-            let matched = crate::metadata::with_priority(
-                crate::metadata::Priority::Matching,
-                match_root_with_progress(
-                    pool,
-                    root_id,
-                    &services.provider,
-                    services.match_settings,
-                    counted,
-                ),
+            let matched = match_root_with_progress(
+                pool,
+                root_id,
+                &services.provider,
+                services.match_settings,
+                counted,
             );
             match matched.await {
                 Ok(matched) => {

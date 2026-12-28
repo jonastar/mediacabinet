@@ -732,12 +732,17 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
     let mut cancelled = false;
     for (done, row) in rows.into_iter().enumerate() {
         let (file_id, root, relative_path, size, mtime, duration, start, hdr, codec) = row;
-        // Playback comes first.
-        task.wait_for_playback().await;
+        // Playback and more important tasks come first.
+        task.wait_for_turn().await;
         task.progress(|p| p.phase = "making");
         if task.cancelled() || !enabled(pool).await? {
             cancelled = true;
             break;
+        }
+        if !task.file_unchanged(file_id, size, mtime).await? {
+            // The scan that found the change asks for another run.
+            task.progress(|p| p.done = done + 1);
+            continue;
         }
         let due = Due {
             file_id,

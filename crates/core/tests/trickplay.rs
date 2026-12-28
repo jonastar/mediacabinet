@@ -3,11 +3,15 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use cabinet_core::library::{self, NewRoot};
 use cabinet_core::scan::ScanService;
 use cabinet_core::server_settings::{self, Changes};
 use cabinet_core::tasks::{Kind, Scope, Services, Tasks, Trigger};
+use cabinet_core::thumbnails::Thumbnailer;
 use cabinet_core::trickplay::{self, Trickplayer};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
@@ -342,4 +346,67 @@ async fn a_file_that_fails_is_marked_and_skipped_until_asked() {
     assert!(!trickplay::has_work(&f.pool, f.library).await.unwrap());
     f.run(Trigger::Manual).await;
     assert_eq!(f.last().await.1["failed"], 1);
+}
+
+#[tokio::test]
+async fn gives_way_to_more_important_tasks_between_files() {
+    if !has_ffmpeg() {
+        eprintln!("skipping: ffmpeg not installed");
+        return;
+    }
+    let f = Fixture::new().await;
+    for name in ["a.mp4", "b.mp4", "c.mp4", "gone.mp4"] {
+        make_clip(&f.media.join(name));
+    }
+    f.scan().await;
+    // Playback holds it before its first file, with the lane taken.
+    let busy = Arc::new(AtomicBool::new(true));
+    let transcoding = busy.clone();
+    let tasks = Tasks::new(
+        f.pool.clone(),
+        Services {
+            trickplayer: Some(f.trickplayer()),
+            thumbnailer: Some(Thumbnailer {
+                ffmpeg: "ffmpeg".into(),
+                dir: f.dir.path().join("thumbnails"),
+            }),
+            transcoding: Arc::new(move || transcoding.load(Ordering::Relaxed)),
+            ..Services::default()
+        },
+    );
+    let scope = Scope::Library(f.library);
+    let request = |kind| tasks.request(kind, scope, Trigger::Added);
+    request(Kind::Trickplay).await.unwrap();
+    while tasks
+        .running(Kind::Trickplay, scope)
+        .unwrap()
+        .progress
+        .phase
+        != "waiting for playback"
+    {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    request(Kind::Thumbnails).await.unwrap();
+    // A file that went missing after the task listed it is skipped.
+    sqlx::query("UPDATE media_file SET status = 'missing' WHERE relative_path = 'gone.mp4'")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    busy.store(false, Ordering::Relaxed);
+
+    tasks.wait_idle(Kind::Thumbnails, scope).await;
+    let running = tasks
+        .running(Kind::Trickplay, scope)
+        .expect("trickplay carries on after the thumbnails");
+    assert!(running.progress.done < 3);
+
+    tasks.wait_idle(Kind::Trickplay, scope).await;
+    let (state, outcome): (String, String) =
+        sqlx::query_as("SELECT state, outcome FROM task WHERE kind = 'trickplay'")
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(state, "ok");
+    let outcome: serde_json::Value = serde_json::from_str(&outcome).unwrap();
+    assert_eq!(outcome["made"], 3);
 }

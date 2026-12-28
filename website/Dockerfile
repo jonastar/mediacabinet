@@ -8,14 +8,14 @@ COPY Cargo.toml Cargo.lock ./
 COPY migrations migrations
 COPY src src
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
-    cargo build --release --locked \
-    && cp target/release/media-cabinet-website /usr/local/bin/
+  --mount=type=cache,target=/src/target \
+  cargo build --release --locked \
+  && cp target/release/media-cabinet-website /usr/local/bin/
 
 FROM debian:bookworm-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/bin/media-cabinet-website /usr/local/bin/
 COPY public /srv/website
 RUN install -d -o nobody -g nogroup -m 700 /data

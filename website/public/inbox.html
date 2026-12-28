@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Inbox · Media Cabinet</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="favicon.ico" sizes="48x48" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="inbox.css" />
+    <script src="inbox.js" defer></script>
+  </head>
+  <body>
+    <header class="wrap bar">
+      <a href="./"><img src="media-cabinet-lockup-on-dark.svg" alt="Media Cabinet" /></a>
+      <button id="sign-out" class="link" type="button" hidden>Sign out</button>
+    </header>
+
+    <main class="wrap">
+      <noscript><p>The inbox needs JavaScript.</p></noscript>
+      <p id="problem" class="error" role="alert" hidden></p>
+
+      <section id="login" hidden>
+        <h1>Feedback inbox</h1>
+        <form id="login-form">
+          <label for="user">Username</label>
+          <input id="user" name="user" autocomplete="username" autocapitalize="none" required />
+          <label for="password">Password</label>
+          <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+          <button class="button" type="submit">Sign in</button>
+        </form>
+      </section>
+
+      <section id="list" hidden>
+        <h1>Feedback inbox</h1>
+        <div class="tabs" role="group" aria-label="Show">
+          <button type="button" data-show="open" aria-pressed="true">Open</button>
+          <button type="button" data-show="finished" aria-pressed="false">Finished</button>
+        </div>
+        <ul id="threads"></ul>
+        <p id="empty" class="note" hidden></p>
+      </section>
+
+      <section id="thread" hidden>
+        <a class="back" href="#">← Inbox</a>
+        <h1 id="title" tabindex="-1"></h1>
+        <p id="about" class="note"></p>
+        <ol id="messages"></ol>
+        <details id="technical">
+          <summary>Technical details</summary>
+          <dl id="details"></dl>
+        </details>
+
+        <form id="update">
+          <p id="no-reply" class="note" hidden></p>
+          <div id="reply-field">
+            <label for="reply">Reply</label>
+            <textarea id="reply" name="reply" rows="5" maxlength="5000"></textarea>
+          </div>
+          <div class="fields">
+            <div>
+              <label for="state">Status</label>
+              <select id="state" name="state">
+                <option value="open">Open</option>
+                <option value="planned">Planned</option>
+                <option value="in_progress">In progress</option>
+                <option value="done">Done</option>
+                <option value="closed">Closed</option>
+              </select>
+            </div>
+            <div id="version-field">
+              <label for="version">In version <span class="note">(optional)</span></label>
+              <input id="version" name="version" maxlength="40" placeholder="2026.4.0" />
+            </div>
+          </div>
+          <div class="actions">
+            <button class="button" type="submit">Save</button>
+            <button id="delete" class="link danger" type="button">Delete</button>
+          </div>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

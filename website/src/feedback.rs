@@ -28,10 +28,10 @@ const MAX_DETAIL: usize = 500;
 const MAX_THREADS: usize = 100;
 
 /// Refused, with what to tell the person.
-pub struct Refused(StatusCode, String);
+pub struct Refused(pub StatusCode, pub String);
 
 impl Refused {
-    fn invalid(why: &str) -> Self {
+    pub fn invalid(why: &str) -> Self {
         Self(StatusCode::BAD_REQUEST, why.into())
     }
 }
@@ -128,7 +128,6 @@ pub async fn start(
     }
     limited(&app.limits.threads, ip)?;
     store::start(&app.db, &thread).await?;
-    app.news.notify_one();
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -161,7 +160,7 @@ impl NewFeedback {
     }
 }
 
-fn message(written: &str) -> Result<String, Refused> {
+pub fn message(written: &str) -> Result<String, Refused> {
     let message = text::clean(written);
     if message.is_empty() {
         return Err(Refused::invalid("Write a message first."));
@@ -213,11 +212,7 @@ pub async fn reply(
     }
     limited(&app.limits.replies, ip)?;
     match store::reply(&app.db, &key, &new.id, &message).await? {
-        Replied::Added => {
-            app.news.notify_one();
-            Ok(StatusCode::NO_CONTENT)
-        }
-        Replied::Already => Ok(StatusCode::NO_CONTENT),
+        Replied::Added | Replied::Already => Ok(StatusCode::NO_CONTENT),
         Replied::NoThread => Err(Refused(
             StatusCode::GONE,
             "This thread has been deleted.".into(),
@@ -250,7 +245,7 @@ struct ThreadNews {
     key: String,
     state: String,
     version: Option<String>,
-    /// From developers, and changes of status. One seen before was edited.
+    /// From developers, and changes of status.
     messages: Vec<store::Message>,
 }
 

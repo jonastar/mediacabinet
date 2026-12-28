@@ -53,18 +53,18 @@ pub struct Thread {
     pub details: String,
     pub state: String,
     pub version: Option<String>,
-    pub issue: Option<i64>,
-    pub issue_changed_at: Option<String>,
-    pub reopen: bool,
+    pub created_at: i64,
+    /// It came from a Media Cabinet server, which fetches replies.
+    pub can_reply: bool,
 }
 
-const THREAD: &str = "SELECT id, kind, title, email, details, state, version, issue, issue_changed_at, reopen FROM thread";
+const THREAD: &str = "SELECT id, kind, title, email, details, state, version, created_at, key_hash IS NOT NULL AS can_reply FROM thread";
 
 #[derive(sqlx::FromRow, Serialize)]
 pub struct Message {
     pub id: i64,
     pub revision: i64,
-    /// `developer` or `status`.
+    /// `user`, `developer` or `status`.
     pub author: String,
     pub text: String,
     pub state: Option<String>,
@@ -108,8 +108,8 @@ async fn from_user(
 ) -> sqlx::Result<()> {
     let revision = next_revision(tx).await?;
     sqlx::query(
-        "INSERT INTO message (thread, author, text, created_at, revision, sent_as, unfiled)
-         VALUES (?, 'user', ?, ?, ?, ?, 1)",
+        "INSERT INTO message (thread, author, text, created_at, revision, sent_as)
+         VALUES (?, 'user', ?, ?, ?, ?)",
     )
     .bind(thread)
     .bind(text)
@@ -128,9 +128,9 @@ pub async fn by_key(db: &SqlitePool, key_hash: &[u8]) -> sqlx::Result<Option<Thr
         .await
 }
 
-pub async fn by_issue(db: &SqlitePool, issue: i64) -> sqlx::Result<Option<Thread>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!("{THREAD} WHERE issue = ?")))
-        .bind(issue)
+pub async fn by_id(db: &SqlitePool, id: i64) -> sqlx::Result<Option<Thread>> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("{THREAD} WHERE id = ?")))
+        .bind(id)
         .fetch_optional(db)
         .await
 }
@@ -168,7 +168,7 @@ pub async fn reply(
     }
     from_user(&mut tx, thread, Some(sent_as), text).await?;
     sqlx::query(
-        "UPDATE thread SET state = 'open', version = NULL, closed_at = NULL, reopen = 1
+        "UPDATE thread SET state = 'open', version = NULL, closed_at = NULL
          WHERE id = ? AND state IN ('done', 'closed')",
     )
     .bind(thread)
@@ -190,167 +190,185 @@ pub async fn news(db: &SqlitePool, thread: i64, after: i64) -> sqlx::Result<Vec<
     .await
 }
 
-/// Threads with something to tell GitHub, oldest first.
-pub async fn unfiled(db: &SqlitePool) -> sqlx::Result<Vec<Thread>> {
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{THREAD} WHERE reopen OR id IN (SELECT thread FROM message WHERE unfiled) ORDER BY id"
-    )))
+/// Everything in a thread, oldest first.
+pub async fn messages(db: &SqlitePool, thread: i64) -> sqlx::Result<Vec<Message>> {
+    sqlx::query_as(
+        "SELECT id, revision, author, text, state, version, created_at FROM message
+         WHERE thread = ? ORDER BY id",
+    )
+    .bind(thread)
     .fetch_all(db)
     .await
 }
 
-/// The user's messages in a thread that aren't on GitHub, as `(id, text)`.
-pub async fn unfiled_messages(db: &SqlitePool, thread: i64) -> sqlx::Result<Vec<(i64, String)>> {
-    sqlx::query_as("SELECT id, text FROM message WHERE thread = ? AND unfiled ORDER BY id")
-        .bind(thread)
-        .fetch_all(db)
-        .await
+/// A thread in the inbox's list.
+#[derive(sqlx::FromRow, Serialize)]
+pub struct Summary {
+    pub id: i64,
+    pub kind: String,
+    pub title: String,
+    pub state: String,
+    pub version: Option<String>,
+    pub updated_at: i64,
+    /// The last word is the user's.
+    pub waiting: bool,
 }
 
-/// The thread's issue was made, from its first message.
-pub async fn filed(db: &SqlitePool, thread: i64, message: i64, issue: i64) -> sqlx::Result<()> {
-    let mut tx = db.begin().await?;
-    sqlx::query("UPDATE thread SET issue = ? WHERE id = ?")
-        .bind(issue)
-        .bind(thread)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("UPDATE message SET unfiled = 0 WHERE id = ?")
-        .bind(message)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await
+/// Every thread, with those waiting for us first, then the latest.
+pub async fn list(db: &SqlitePool) -> sqlx::Result<Vec<Summary>> {
+    sqlx::query_as(
+        "SELECT t.id, t.kind, t.title, t.state, t.version,
+                m.created_at AS updated_at, m.author = 'user' AS waiting
+         FROM thread t
+         JOIN message m ON m.id = (SELECT MAX(id) FROM message WHERE thread = t.id)
+         ORDER BY waiting DESC, m.id DESC",
+    )
+    .fetch_all(db)
+    .await
 }
 
-pub async fn commented(db: &SqlitePool, message: i64, comment: i64) -> sqlx::Result<()> {
-    sqlx::query("UPDATE message SET unfiled = 0, comment = ? WHERE id = ?")
-        .bind(comment)
-        .bind(message)
-        .execute(db)
-        .await?;
-    Ok(())
+/// What a developer does to a thread in one go.
+pub struct Update {
+    pub reply: Option<String>,
+    pub state: &'static str,
+    pub version: Option<String>,
+    /// The highest revision they had seen.
+    pub seen: i64,
 }
 
-/// The issue is open again on GitHub, which changed it at `at`.
-pub async fn reopened(db: &SqlitePool, thread: i64, at: &str) -> sqlx::Result<()> {
-    sqlx::query("UPDATE thread SET reopen = 0, issue_changed_at = ? WHERE id = ?")
-        .bind(at)
-        .bind(thread)
-        .execute(db)
-        .await?;
-    Ok(())
+pub enum Updated {
+    Done,
+    /// Something was written that they hadn't seen.
+    Behind,
+    NoThread,
+    /// Nothing would fetch the reply.
+    CannotReply,
 }
 
-/// A developer's comment for the user, new or edited.
-pub async fn from_developer(
-    db: &SqlitePool,
-    thread: i64,
-    comment: i64,
-    text: &str,
-    at: i64,
-) -> sqlx::Result<()> {
+pub async fn update(db: &SqlitePool, thread: i64, update: &Update) -> sqlx::Result<Updated> {
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-    let before: Option<String> = sqlx::query_scalar("SELECT text FROM message WHERE comment = ?")
-        .bind(comment)
-        .fetch_optional(&mut *tx)
-        .await?;
-    if before.as_deref() == Some(text) {
-        return Ok(());
+    let before: Option<Thread> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{THREAD} WHERE id = ?")))
+            .bind(thread)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(before) = before else {
+        return Ok(Updated::NoThread);
+    };
+    if update.reply.is_some() && !before.can_reply {
+        return Ok(Updated::CannotReply);
     }
-    let revision = next_revision(&mut tx).await?;
-    sqlx::query(
-        "INSERT INTO message (thread, author, text, created_at, revision, comment)
-         VALUES (?, 'developer', ?, ?, ?, ?)
-         ON CONFLICT (comment) DO UPDATE SET text = excluded.text, revision = excluded.revision",
+    let behind: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM message WHERE thread = ? AND revision > ?)",
     )
     .bind(thread)
-    .bind(text)
-    .bind(at)
-    .bind(revision)
-    .bind(comment)
-    .execute(&mut *tx)
+    .bind(update.seen)
+    .fetch_one(&mut *tx)
     .await?;
-    tx.commit().await
-}
-
-/// The issue's status changed. It becomes a line in the thread, unless it only
-/// went back to being open without having been closed.
-pub async fn set_state(
-    db: &SqlitePool,
-    thread: &Thread,
-    state: &str,
-    version: Option<&str>,
-) -> sqlx::Result<()> {
-    if thread.state == state && thread.version.as_deref() == version {
-        return Ok(());
+    if behind {
+        return Ok(Updated::Behind);
     }
-    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
-    let closed = is_closed(state);
-    // A reply since the thread was read opens it again, and wins.
-    let changed = sqlx::query(
-        "UPDATE thread SET state = ?1, version = ?2,
-             closed_at = CASE WHEN ?3 THEN COALESCE(closed_at, ?4) END
-         WHERE id = ?5 AND NOT reopen",
-    )
-    .bind(state)
-    .bind(version)
-    .bind(closed)
-    .bind(now())
-    .bind(thread.id)
-    .execute(&mut *tx)
-    .await?;
-    if changed.rows_affected() > 0 && (state != "open" || is_closed(&thread.state)) {
-        let revision = next_revision(&mut tx).await?;
+    if let Some(reply) = &update.reply {
+        from_us(&mut tx, thread, "developer", reply, None, None).await?;
+    }
+    let version = update.version.as_deref();
+    if before.state != update.state || before.version.as_deref() != version {
         sqlx::query(
-            "INSERT INTO message (thread, author, text, state, version, created_at, revision)
-             VALUES (?, 'status', '', ?, ?, ?, ?)",
+            "UPDATE thread SET state = ?1, version = ?2,
+                 closed_at = CASE WHEN ?3 THEN COALESCE(closed_at, ?4) END
+             WHERE id = ?5",
         )
-        .bind(thread.id)
-        .bind(state)
+        .bind(update.state)
         .bind(version)
+        .bind(is_closed(update.state))
         .bind(now())
-        .bind(revision)
+        .bind(thread)
         .execute(&mut *tx)
         .await?;
+        // Going back to open isn't news, unless it was closed.
+        if update.state != "open" || is_closed(&before.state) {
+            from_us(&mut tx, thread, "status", "", Some(update.state), version).await?;
+        }
     }
-    tx.commit().await
+    tx.commit().await?;
+    Ok(Updated::Done)
+}
+
+async fn from_us(
+    tx: &mut SqliteConnection,
+    thread: i64,
+    author: &str,
+    text: &str,
+    state: Option<&str>,
+    version: Option<&str>,
+) -> sqlx::Result<()> {
+    let revision = next_revision(tx).await?;
+    sqlx::query(
+        "INSERT INTO message (thread, author, text, state, version, created_at, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(thread)
+    .bind(author)
+    .bind(text)
+    .bind(state)
+    .bind(version)
+    .bind(now())
+    .bind(revision)
+    .execute(tx)
+    .await?;
+    Ok(())
 }
 
 fn is_closed(state: &str) -> bool {
     matches!(state, "done" | "closed")
 }
 
-/// Threads closed before `before`, as `(id, issue)`.
-pub async fn closed_before(db: &SqlitePool, before: i64) -> sqlx::Result<Vec<(i64, Option<i64>)>> {
-    sqlx::query_as("SELECT id, issue FROM thread WHERE closed_at < ? ORDER BY id")
-        .bind(before)
-        .fetch_all(db)
-        .await
+/// Whether there was one to delete.
+pub async fn delete(db: &SqlitePool, thread: i64) -> sqlx::Result<bool> {
+    let deleted = sqlx::query("DELETE FROM thread WHERE id = ?")
+        .bind(thread)
+        .execute(db)
+        .await?;
+    Ok(deleted.rows_affected() > 0)
 }
 
-pub async fn delete(db: &SqlitePool, thread: i64) -> sqlx::Result<()> {
-    sqlx::query("DELETE FROM thread WHERE id = ?")
-        .bind(thread)
+/// Threads are kept this long after they're closed.
+const KEEP_CLOSED: i64 = 365 * 24 * 60 * 60;
+
+/// Deletes threads that were closed long ago, and sign-ins that ran out.
+pub async fn clean(db: &SqlitePool, now: i64) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM thread WHERE closed_at < ?")
+        .bind(now - KEEP_CLOSED)
+        .execute(db)
+        .await?;
+    sqlx::query("DELETE FROM session WHERE expires_at <= ?")
+        .bind(now)
         .execute(db)
         .await?;
     Ok(())
 }
 
-pub async fn cursor(db: &SqlitePool, name: &str) -> sqlx::Result<Option<String>> {
-    sqlx::query_scalar("SELECT value FROM cursor WHERE name = ?")
-        .bind(name)
-        .fetch_optional(db)
+pub async fn sign_in(db: &SqlitePool, hash: &[u8], expires_at: i64) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO session (hash, expires_at) VALUES (?, ?)")
+        .bind(hash)
+        .bind(expires_at)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn signed_in(db: &SqlitePool, hash: &[u8]) -> sqlx::Result<bool> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM session WHERE hash = ? AND expires_at > ?)")
+        .bind(hash)
+        .bind(now())
+        .fetch_one(db)
         .await
 }
 
-pub async fn set_cursor(db: &SqlitePool, name: &str, value: &str) -> sqlx::Result<()> {
-    sqlx::query(
-        "INSERT INTO cursor (name, value) VALUES (?, ?)
-         ON CONFLICT (name) DO UPDATE SET value = excluded.value",
-    )
-    .bind(name)
-    .bind(value)
-    .execute(db)
-    .await?;
+pub async fn sign_out(db: &SqlitePool, hash: &[u8]) -> sqlx::Result<()> {
+    sqlx::query("DELETE FROM session WHERE hash = ?")
+        .bind(hash)
+        .execute(db)
+        .await?;
     Ok(())
 }

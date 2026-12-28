@@ -2,18 +2,18 @@
 
 Dec 27, 2026 · Jonas
 
-How people tell the developers about bugs and ideas from inside Media Cabinet, and get an answer there, without a GitHub account. Status: design agreed, with [mockups](https://claude.ai/artifact/GhnUxW7gqC2PfzS2ToJLMZ). Built so far: the form on the website, the feedback API (`website/`), the server (`crates/core/src/feedback.rs`) and the web UI. The Android and TV apps aren't.
+How people tell the developers about bugs and ideas from inside Media Cabinet, and get an answer there, without a GitHub account. Status: design agreed, with [mockups](https://claude.ai/artifact/GhnUxW7gqC2PfzS2ToJLMZ). Built so far: the form on the website, the feedback API and its inbox (`website/`), the server (`crates/core/src/feedback.rs`) and the web UI. The Android and TV apps aren't.
 
 This isn't the same as flags. A flag tells the *server's admin* that a movie or episode is bad (`docs/media-states.md`). Feedback tells *us* that Media Cabinet is. The form points to "Report a problem" for trouble with a title.
 
 ## How it travels
 
 ```
-user ⇄ their Media Cabinet server ⇄ mediacabinet.tv feedback API ⇄ private GitHub issue ⇄ developers
+user ⇄ their Media Cabinet server ⇄ mediacabinet.tv feedback API ⇄ inbox ⇄ developers
         (keeps a copy)               (keeps the threads)
 ```
 
-- **The feedback API** is part of the website. It keeps threads in SQLite, so nothing is lost while GitHub is down, and mirrors each one to an issue. The GitHub token is only here, since a secret shipped in an app isn't one.
+- **The feedback API** is part of the website. It keeps the threads, in SQLite.
 - **A Media Cabinet server** sends its users' feedback and keeps a copy of each thread. It asks for updates about every 15 minutes while it has open threads, and when someone opens My feedback. Nothing is pushed to it: most servers are behind a home router.
 - **Each thread has its own secret key**, given to the server that made it. There are no accounts and no server id, so nothing in a thread says which others came from the same server.
 - **If the API can't be reached**, the server keeps the message as "Not sent yet" and tries again every 5 minutes.
@@ -32,36 +32,40 @@ user ⇄ their Media Cabinet server ⇄ mediacabinet.tv feedback API ⇄ private
 
 ## Status
 
-| Shown | On GitHub |
+| Shown | |
 | --- | --- |
-| nothing | an open issue |
-| Planned | open, with the label `planned` |
-| In progress | open, with the label `in progress`, which wins over `planned` |
-| Fixed, Implemented or Done | closed as completed: the word is for a bug, an idea or something else |
-| Closed | closed as not planned, or as a duplicate |
+| nothing | open |
+| Planned | |
+| In progress | |
+| Fixed, Implemented or Done | the word is for a bug, an idea or something else |
+| Closed | not planned, or a duplicate |
 | Not sent yet | only on the user's server |
 
-- If a completed issue has a milestone, its name is the version: "Fixed in 2026.4.0".
+- Something done can have a version: "Fixed in 2026.4.0".
 - Each change is a line in the thread, with its date.
-- A reply from the user opens a closed issue again.
+- A reply from the user opens a finished thread again.
 - The API sends the state (`open`, `planned`, `in_progress`, `done`, `closed`) and the version, and the apps choose the words. A state an app doesn't know shows as nothing.
 
-## Answering
+## The inbox
 
-Developers work in the private repository. A comment that starts with `/reply` goes to the user, without that word; every other comment stays internal, so a note can't slip out by accident. The user's replies arrive as comments. The API asks GitHub for changes about once a minute, which needs no webhook. Only comments by the repository's owner, members and collaborators count.
+Developers answer at mediacabinet.tv/inbox. It lists the threads, those where the user had the last word first. A thread shows the messages, the technical details and one form to reply, set the status, or both. Threads can be deleted there too.
 
-Editing a `/reply` comment updates what the user sees. Deleting one doesn't take it back.
+- There's one username and password, set on the website's server (`website/README.md`). A sign-in lasts 30 days, and one address gets 10 tries an hour.
+- If the user wrote something after the page was loaded, saving is refused and shows it first, so a thread isn't closed over an unread reply.
+- Feedback from the website's form can't be answered in the inbox: there's no server to fetch the reply. It shows the email address, if they left one.
+
+It first mirrored threads to issues in a private GitHub repository. That's in the history (`website/src/sync.rs` in 0b053a0) if we want it back.
 
 ## What's sent
 
 Only the message is required. Titles, file names and paths, server addresses and user names are never added to the details. Nothing is sent until someone presses Send.
 
-Threads are deleted from the API and GitHub 12 months after they're closed. When GitHub refuses, it's logged and tried again every day. The API won't use a repository that isn't private. The copy on the user's server stays.
+Threads are deleted from the API 12 months after they're finished, or by hand in the inbox. The copy on the user's server stays.
 
 ## Abuse
 
 - 10 new threads an hour from one address (one /64 for IPv6), and 200 a day in all. Everyone on a Media Cabinet server shares its address. Replies: 30 an hour and 1,000 a day.
-- On GitHub, everything people write goes in code blocks, so it can't mention anyone, link to other issues, or load images.
+- The inbox shows what people write as plain text only.
 - Messages and email addresses are never logged.
 
 ## The feedback API
@@ -81,7 +85,7 @@ All are `POST` with JSON, so that keys stay out of logs. Errors are `{ "error": 
 
 **`/api/feedback/replies`** adds `message` to the thread with `key`. `id` is the sender's own, up to 64 characters, and sending it again changes nothing. It answers `204`, or `410` when the thread has been deleted.
 
-**`/api/feedback/updates`** takes `{ "threads": [{ "key", "after" }] }`, up to 100, where `after` is the highest `revision` seen. For each thread it gives `state`, `version` and the `messages` after that revision: `id`, `revision`, `author` (`developer` or `status`), `text`, `state`, `version` and `created_at`. A message with an `id` seen before was edited. Keys of deleted threads are listed in `gone`.
+**`/api/feedback/updates`** takes `{ "threads": [{ "key", "after" }] }`, up to 100, where `after` is the highest `revision` seen. For each thread it gives `state`, `version` and the `messages` after that revision: `id`, `revision`, `author` (`developer` or `status`), `text`, `state`, `version` and `created_at`. A message with an `id` seen before replaces it, though nothing edits messages yet. Keys of deleted threads are listed in `gone`.
 
 Details in use: `app` (`web`, `android`, `tizen`, `webos`), `app_version`, `server_version`, `platform`, `screen`, `browser`.
 
@@ -89,11 +93,13 @@ The page at mediacabinet.tv/feedback is for people who can't connect to their se
 
 ## Still to do
 
-- [x] Feedback API: threads in SQLite, their keys, replies, statuses, sync with GitHub, deletion after 12 months
-- [ ] Try it with the real repository and token, including deleting an issue; back up the database
+- [x] Feedback API: threads in SQLite, their keys, replies, statuses, deletion after 12 months
+- [x] The inbox
+- [ ] Put it online, with its username and password; back up the database
 - [x] Server: tables, endpoints under `/api/me/feedback`, sending and fetching, the admin setting
 - [x] Web UI: Send feedback, My feedback, the count and dot
 - [ ] Android: the same
 - [ ] TV apps: the code screen
 - [x] Privacy policy: feedback from the apps, conversations, and the 12 months
+- [ ] Tell the developers when something new arrives; now they have to look
 - [ ] Later, if needed: screenshots, which can show a private library and need somewhere to be stored

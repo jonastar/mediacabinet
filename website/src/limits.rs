@@ -1,5 +1,5 @@
 //! How much is taken from one address, so a script can't fill the database or
-//! the repository. Kept in memory: a restart starts over.
+//! guess the password. Kept in memory: a restart starts over.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv6Addr};
@@ -17,6 +17,8 @@ pub struct Limits {
     /// Asking for updates; a server does it every 15 minutes, and when
     /// someone opens My feedback.
     pub updates: Limit,
+    /// Tries at signing in to the inbox.
+    pub sign_ins: Limit,
 }
 
 impl Default for Limits {
@@ -25,6 +27,7 @@ impl Default for Limits {
             threads: Limit::new(10, 200),
             replies: Limit::new(30, 1000),
             updates: Limit::new(300, usize::MAX),
+            sign_ins: Limit::new(10, usize::MAX),
         }
     }
 }

@@ -1,11 +1,10 @@
-//! mediacabinet.tv: serves the pages in `public/` and takes feedback, which it
-//! keeps in threads and mirrors to issues in a private GitHub repository. See `docs/feedback.md`.
+//! mediacabinet.tv: serves the pages in `public/` and takes feedback, which it keeps in
+//! threads that the developers answer in the inbox. See `docs/feedback.md`.
 
 mod feedback;
-mod github;
+mod inbox;
 mod limits;
 mod store;
-mod sync;
 mod text;
 
 use std::net::{IpAddr, SocketAddr};
@@ -22,24 +21,24 @@ use axum::http::header::{
 };
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::post;
+use axum::routing::{get, post};
 use sqlx::SqlitePool;
-use tokio::sync::Notify;
 use tower_http::services::{ServeDir, ServeFile};
 
-use crate::github::GitHub;
+use crate::inbox::Login;
 use crate::limits::Limits;
 
 /// Pages that also work without `.html`.
-const PAGES: [&str; 3] = ["privacy", "terms", "feedback"];
+const PAGES: [&str; 4] = ["privacy", "terms", "feedback", "inbox"];
 
 /// Requests still open this long after being told to stop are dropped.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(5);
+const CLEAN_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub struct App {
     db: SqlitePool,
-    /// Wakes the sync with GitHub when a user wrote something.
-    news: Arc<Notify>,
+    /// For the inbox, which is closed without it.
+    login: Option<Login>,
     limits: Limits,
     /// The header the proxy in front puts the visitor's address in.
     ip_header: Option<HeaderName>,
@@ -63,40 +62,24 @@ async fn main() -> anyhow::Result<()> {
         .map(|name| name.parse::<HeaderName>())
         .transpose()
         .context("WEBSITE_IP_HEADER isn't a header name")?;
-    let github = match (setting("FEEDBACK_REPO"), setting("FEEDBACK_GITHUB_TOKEN")) {
-        (Some(repo), Some(token)) => {
-            let api = setting("FEEDBACK_GITHUB_API").unwrap_or_else(|| github::API.into());
-            Some(GitHub::new(&api, &repo, &token)?)
+    let login = match (setting("FEEDBACK_USER"), setting("FEEDBACK_PASSWORD")) {
+        (Some(user), Some(password)) => Some(Login::new(&user, &password)?),
+        (None, None) => {
+            tracing::warn!(
+                "FEEDBACK_USER and FEEDBACK_PASSWORD aren't set: feedback is kept, but nobody can read it"
+            );
+            None
         }
-        (None, None) => None,
-        _ => anyhow::bail!("FEEDBACK_REPO and FEEDBACK_GITHUB_TOKEN have to be set together"),
+        _ => anyhow::bail!("FEEDBACK_USER and FEEDBACK_PASSWORD have to be set together"),
     };
     let path = PathBuf::from(setting("FEEDBACK_DB").unwrap_or_else(|| "feedback.db".into()));
     let db = store::open(&path).await?;
 
-    let mut args = std::env::args().skip(1);
-    if let Some(command) = args.next() {
-        let issue = args.next().and_then(|number| number.parse().ok());
-        let (Some(issue), "forget") = (issue, command.as_str()) else {
-            anyhow::bail!("usage: media-cabinet-website [forget <issue number>]");
-        };
-        let github = github.context("FEEDBACK_REPO and FEEDBACK_GITHUB_TOKEN aren't set")?;
-        sync::forget(&db, &github, issue).await?;
-        println!("Deleted issue {issue} and its thread.");
-        return Ok(());
-    }
-
-    let news = Arc::new(Notify::new());
-    match github {
-        Some(github) => sync::spawn(db.clone(), github, news.clone()),
-        None => tracing::warn!(
-            "FEEDBACK_REPO and FEEDBACK_GITHUB_TOKEN aren't set: feedback is kept, but nobody sees it"
-        ),
-    }
+    tokio::spawn(clean(db.clone()));
     let app = router(
         App {
             db,
-            news,
+            login,
             limits: Limits::default(),
             ip_header,
         },
@@ -126,6 +109,15 @@ async fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
+async fn clean(db: SqlitePool) {
+    loop {
+        if let Err(error) = store::clean(&db, store::now()).await {
+            tracing::error!("deleting old feedback: {error}");
+        }
+        tokio::time::sleep(CLEAN_EVERY).await;
+    }
+}
+
 /// An environment variable, where blank is the same as not set.
 fn setting(name: &str) -> Option<String> {
     std::env::var(name)
@@ -152,7 +144,20 @@ async fn stopped() {
 
 fn router(app: App, dir: &Path) -> Router {
     let app = Arc::new(app);
+    let inbox = Router::new()
+        .route("/", get(inbox::list))
+        .route(
+            "/{id}",
+            get(inbox::read).post(inbox::update).delete(inbox::delete),
+        )
+        .route_layer(middleware::from_fn_with_state(
+            app.clone(),
+            inbox::only_developers,
+        ))
+        // The only one that's open to everyone.
+        .route("/session", post(inbox::sign_in).delete(inbox::sign_out));
     let mut router = Router::new()
+        .nest("/api/inbox", inbox)
         .route("/api/feedback", post(feedback::start))
         .route("/api/feedback/replies", post(feedback::reply))
         .route("/api/feedback/updates", post(feedback::updates))
@@ -209,9 +214,12 @@ async fn headers(request: Request, next: Next) -> Response {
     let image = [".svg", ".ico", ".png"]
         .iter()
         .any(|extension| request.uri().path().ends_with(extension));
+    let api = request.uri().path().starts_with("/api/");
     let mut response = next.run(request).await;
     let cache = if image && response.status().is_success() {
         "public, max-age=604800"
+    } else if api {
+        "no-store"
     } else {
         "no-cache"
     };

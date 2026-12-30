@@ -413,6 +413,7 @@ States, monitoring, requests and flags: `docs/media-states.md`.
 
 - Jellyfin-compatible API so existing apps work
 - Optional AI matching (embeddings for fuzzy titles, a local LLM as tie-breaker)
+- Other optional LLM uses, such as suggesting a folder's layout: ideas are collected in `docs/llm-uses.md`
 - Light theme
 - Music and books
 - Localized titles, collections

@@ -426,6 +426,13 @@ async fn values(
     if let Some(y) = top_year.or(year) {
         v.insert("year", y.to_string());
     }
+    let ids: Vec<(String, String)> = sqlx::query_as(
+        "SELECT provider, value FROM external_id WHERE item_id = ? ORDER BY is_primary DESC, value",
+    )
+    .bind(top)
+    .fetch_all(pool)
+    .await?;
+    insert_ids(&mut v, &ids);
     if let Some(genre) = sqlx::query_scalar::<_, String>(
         "SELECT substr(tag, 7) FROM item_tag WHERE item_id = ? AND tag LIKE 'genre:%' ORDER BY rowid LIMIT 1",
     )
@@ -459,6 +466,15 @@ async fn values(
         }
     }
     Ok(v)
+}
+
+/// Adds the values of the ID tokens; the first ID of a provider counts.
+fn insert_ids(values: &mut HashMap<&'static str, String>, ids: &[(String, String)]) {
+    for token in layout::ID_TOKENS {
+        if let Some((_, id)) = ids.iter().find(|(provider, _)| provider == token) {
+            values.insert(token, id.clone());
+        }
+    }
 }
 
 /// A series' stored folder on a root, if it has one there.
@@ -577,6 +593,7 @@ pub async fn new_title_destination(
     title: &str,
     year: Option<i64>,
     genre: Option<&str>,
+    ids: &[(String, String)],
 ) -> Result<String, OrganizeError> {
     let root = import_target(pool, library).await?;
     let template = root.template()?;
@@ -588,6 +605,7 @@ pub async fn new_title_destination(
     if let Some(genre) = genre {
         values.insert("genre", genre.to_string());
     }
+    insert_ids(&mut values, ids);
     let folder = template
         .render_segments(0..template.item_index + 1, &with_letter(values))
         .map_err(|e| OrganizeError::Invalid(e.0))?
@@ -1175,7 +1193,10 @@ pub async fn layout_examples(
             values: file_values(pool, item, &name).await?,
             filename: &name,
         };
-        out.push(layout::example(template, &incoming));
+        out.push(LayoutExample {
+            current: Some(path.clone()),
+            ..layout::example(template, &incoming)
+        });
     }
     Ok(out)
 }

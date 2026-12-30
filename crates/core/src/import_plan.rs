@@ -116,6 +116,8 @@ enum Title {
         title: String,
         year: Option<i64>,
         genre: Option<String>,
+        /// Its (provider, ID) pairs, the provider's own first.
+        ids: Vec<(String, String)>,
         /// (season, number) → title, for a series.
         episodes: HashMap<(i64, i64), String>,
     },
@@ -406,6 +408,7 @@ async fn build(
             title,
             year,
             genre,
+            ids,
             episodes,
         } => {
             let folder = organize::new_title_destination(
@@ -415,6 +418,7 @@ async fn build(
                 &title,
                 year,
                 genre.as_deref(),
+                &ids,
             )
             .await
             .ok();
@@ -503,6 +507,12 @@ async fn in_library(
     .await
 }
 
+fn all_ids(provider: &str, id: &str, others: Vec<(String, String)>) -> Vec<(String, String)> {
+    let mut ids = vec![(provider.to_string(), id.to_string())];
+    ids.extend(others);
+    ids
+}
+
 /// A provider's series (with its episodes) or movie, not added.
 async fn provider_title(
     provider: &Provider,
@@ -512,6 +522,7 @@ async fn provider_title(
     if kind == LibraryKind::Movies {
         let m = provider.movie(id).await?;
         return Ok(Title::New {
+            ids: all_ids(&m.provider, &m.id, m.external_ids),
             id: m.id,
             title: m.title,
             year: m.year,
@@ -521,6 +532,7 @@ async fn provider_title(
     }
     let s = provider.series(id).await?;
     Ok(Title::New {
+        ids: all_ids(&s.provider, &s.id, s.external_ids),
         id: s.id,
         title: s.title,
         year: s.year,

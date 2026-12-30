@@ -35,6 +35,10 @@ Details belong in the commit, docs or API reference.
 - Movies and folder library videos you've started are in Up next on the home page, along with series.
 - API: `keep_watching` and `hero` in `/api/home` include movies: `item_id`, `title`, `runtime_seconds` and `artwork` are for either, `series_id` and `episode` are null for a movie, and `series_title` is gone.
 - Fixed: a folder whose name has an ID the metadata provider has since removed is identified by its other IDs, or goes to review with what a title search finds; if nothing is found, the scan says which folder it is.
+- Layouts can put the TMDB, TVDB or IMDb ID in folder names, as `[tmdbid-{tmdb}]`, `[tvdbid-{tvdb}]` and `[imdbid-{imdb}]`, or `{tmdb-{tmdb}}`.
+- The layout preview shows where your files are now, with their folders, instead of only their names.
+- API: the examples from `POST /api/templates/check` have `current`, the file's path now.
+- Adding a folder detects TMDB, TVDB and IMDb IDs in its folder names, and suggests a layout that has them.
 
 ## 2026.3.2 (2026-12-27)
 

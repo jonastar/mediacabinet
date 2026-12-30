@@ -35,6 +35,12 @@ export function Legend({ kind, part }: { kind: string; part: 'above' | 'below' }
         <code className={styles.item}>{item}</code> the {kind === 'movies' ? 'movie' : 'series'}{' '}
         folder, saved once per {kind === 'movies' ? 'movie' : 'series'}
       </span>
+      <span>
+        <code className={styles.item}>{'[tmdbid-{tmdb}]'}</code>{' '}
+        <code className={styles.item}>{'[tvdbid-{tvdb}]'}</code>{' '}
+        <code className={styles.item}>{'[imdbid-{imdb}]'}</code> its ID at TMDB, TVDB or IMDb, left
+        out if it has none; <code className={styles.item}>{'{tmdb-{tmdb}}'}</code> works too
+      </span>
     </div>
   )
 }

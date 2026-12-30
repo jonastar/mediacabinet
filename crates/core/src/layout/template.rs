@@ -64,6 +64,11 @@ enum Place {
     FileName,
 }
 
+/// Tokens for the title's ID at a provider. Each is written inside a tag that
+/// matching reads back (`group::INLINE_ID`), e.g. `[tmdbid-{tmdb}]`; a title
+/// without that ID gets no tag.
+pub const ID_TOKENS: &[&str] = &["tmdb", "tvdb", "imdb"];
+
 const TOKENS: &[(&str, Place)] = &[
     ("year", Place::Anywhere),
     ("genre", Place::AboveFiles),
@@ -71,6 +76,9 @@ const TOKENS: &[(&str, Place)] = &[
     ("series", Place::Item),
     ("movie", Place::Item),
     ("video", Place::Item),
+    ("tmdb", Place::Item),
+    ("tvdb", Place::Item),
+    ("imdb", Place::Item),
     ("season", Place::Below),
     ("episode", Place::Below),
     ("absolute", Place::Below),
@@ -114,6 +122,38 @@ impl Segment {
             .collect()
     }
 
+    /// Whether every ID token is inside a tag of its provider: `[tmdbid-{tmdb}]`,
+    /// `[tmdb-{tmdb}]`, or either in braces.
+    fn check_id_tags(&self) -> Result<(), TemplateError> {
+        for (i, part) in self.parts.iter().enumerate() {
+            let Part::Token { name, width } = part else {
+                continue;
+            };
+            if !ID_TOKENS.contains(&name.as_str()) {
+                continue;
+            }
+            let before = match i.checked_sub(1).map(|i| &self.parts[i]) {
+                Some(Part::Literal(s)) => s.to_lowercase(),
+                _ => String::new(),
+            };
+            let after = match self.parts.get(i + 1) {
+                Some(Part::Literal(s)) => s.as_str(),
+                _ => "",
+            };
+            let tagged = [('[', ']'), ('{', '}')].iter().any(|(open, close)| {
+                after.starts_with(*close)
+                    && (before.ends_with(&format!("{open}{name}-"))
+                        || before.ends_with(&format!("{open}{name}id-")))
+            });
+            if !tagged || *width > 0 {
+                return err(format!(
+                    "Write {{{name}}} as a tag, so it can be read back: [{name}id-{{{name}}}]."
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// A regex matching one path component, capturing each token by name.
     /// Repeated tokens (e.g. `{series}` twice) capture only the first time.
     fn regex(&self) -> Regex {
@@ -128,7 +168,7 @@ impl Segment {
                         "season" | "episode" | "absolute" => r"\d+",
                         "resolution" => r"\d{3,4}[pi]",
                         "letter" => r".",
-                        "ext" => r"[A-Za-z0-9]+",
+                        "ext" | "tmdb" | "tvdb" | "imdb" => r"[A-Za-z0-9]+",
                         _ => r".+?",
                     };
                     if seen.insert(name.clone()) {
@@ -209,7 +249,9 @@ impl Template {
             if raw.trim().is_empty() {
                 return err("The template has an empty folder level (two slashes in a row).");
             }
-            segments.push(parse_segment(raw)?);
+            let segment = parse_segment(raw)?;
+            segment.check_id_tags()?;
+            segments.push(segment);
         }
 
         let item = kind.item_token();
@@ -317,7 +359,8 @@ impl Template {
         )
     }
 
-    /// Renders segments `range` with `values`. Missing values are an error naming the token.
+    /// Renders segments `range` with `values`. Missing values are an error naming
+    /// the token, except IDs: their tag is left out.
     pub fn render_segments(
         &self,
         range: std::ops::Range<usize>,
@@ -326,9 +369,26 @@ impl Template {
         let mut out = Vec::new();
         for segment in &self.segments[range] {
             let mut s = String::new();
+            // The ID token whose tag was left out, until its closing bracket is too.
+            let mut untagged = false;
+            let mut left_out = None;
             for part in &segment.parts {
                 match part {
+                    Part::Literal(text) if untagged => {
+                        s.push_str(&text[1..]);
+                        untagged = false;
+                    }
                     Part::Literal(text) => s.push_str(text),
+                    Part::Token { name, .. }
+                        if ID_TOKENS.contains(&name.as_str())
+                            && !values.contains_key(name.as_str()) =>
+                    {
+                        let tag = s.rfind(['[', '{']).unwrap_or(s.len());
+                        s.truncate(tag);
+                        s.truncate(s.trim_end().len());
+                        untagged = true;
+                        left_out = Some(name);
+                    }
                     Part::Token { name, width } => {
                         let Some(value) = values.get(name.as_str()) else {
                             return err(format!("No value for {{{name}}}."));
@@ -339,6 +399,12 @@ impl Template {
                             s.push_str(&sanitize(value));
                         }
                     }
+                }
+            }
+            if let Some(name) = left_out {
+                s = s.trim().to_string();
+                if s.is_empty() {
+                    return err(format!("No value for {{{name}}}."));
                 }
             }
             out.push(s);
@@ -360,10 +426,20 @@ fn sanitize(value: &str) -> String {
     cleaned.trim().trim_end_matches('.').to_string()
 }
 
+/// Whether `text`, after a `{`, starts an ID tag in braces: `{tmdb-{tmdb}}`.
+fn starts_id_tag(text: &str) -> bool {
+    let text = text.to_lowercase();
+    ID_TOKENS
+        .iter()
+        .any(|id| text == format!("{id}-") || text == format!("{id}id-"))
+}
+
 fn parse_segment(raw: &str) -> Result<Segment, TemplateError> {
     let mut parts = Vec::new();
     let mut literal = String::new();
-    let mut chars = raw.chars().peekable();
+    let mut chars = raw.chars();
+    // Inside an ID tag in braces, whose closing brace is text.
+    let mut in_tag = false;
     while let Some(c) = chars.next() {
         match c {
             '{' => {
@@ -371,6 +447,11 @@ fn parse_segment(raw: &str) -> Result<Segment, TemplateError> {
                 loop {
                     match chars.next() {
                         Some('}') => break,
+                        Some('{') if !in_tag && starts_id_tag(&inner) => {
+                            literal.push('{');
+                            literal.push_str(&std::mem::take(&mut inner));
+                            in_tag = true;
+                        }
                         Some('{') | None => return err(format!("Unclosed {{ in \"{raw}\".")),
                         Some(c) => inner.push(c),
                     }
@@ -397,6 +478,10 @@ fn parse_segment(raw: &str) -> Result<Segment, TemplateError> {
                     name,
                     width: format.len(),
                 });
+            }
+            '}' if in_tag => {
+                literal.push('}');
+                in_tag = false;
             }
             '}' => return err(format!("Unmatched }} in \"{raw}\".")),
             c => literal.push(c),
@@ -446,6 +531,64 @@ mod tests {
         assert!(message("{series}/Season {season:xx}").contains("padding"));
         assert!(message("{series/{filename}").contains("Unclosed"));
         assert!(message("{movie}/{filename}").contains("doesn't belong"));
+    }
+
+    #[test]
+    fn id_tags() {
+        for source in [
+            "{series} [tmdbid-{tmdb}]/{filename}",
+            "{series} ({year}) {tvdb-{tvdb}}/{filename}",
+            "{series} [imdb-{imdb}] {tmdbid-{tmdb}}",
+        ] {
+            assert_eq!(tv(source).unwrap().source(), source);
+        }
+        for source in [
+            "{series} {tmdb}/{filename}",
+            "{series} [{tmdb}]/{filename}",
+            "{series} [tvdbid-{tmdb}]/{filename}",
+            "{series} [tmdbid-{tmdb}/{filename}",
+            "{series} [tmdbid-{tmdb:0000}]/{filename}",
+        ] {
+            let message = tv(source).unwrap_err().0;
+            assert!(message.contains("[tmdbid-{tmdb}]"), "{source}: {message}");
+        }
+        assert!(
+            tv("{series} {tmdb-{tmdb}/{filename}").is_err(),
+            "the tag isn't closed"
+        );
+        assert!(tv("{series} {tmdb-{tmdb}}}/{filename}").is_err());
+    }
+
+    #[test]
+    fn a_missing_id_leaves_its_tag_out() {
+        let mut values = HashMap::from([
+            ("series", "Lowland".to_string()),
+            ("year", "2014".to_string()),
+            ("imdb", "tt0000001".to_string()),
+        ]);
+        let render = |source: &str, values: &HashMap<&str, String>| {
+            tv(source)
+                .unwrap()
+                .render_segments(0..1, values)
+                .map(|mut s| s.remove(0))
+        };
+        let both = "{series} [tmdbid-{tmdb}] ({year}) {imdb-{imdb}}";
+        assert_eq!(
+            render(both, &values).unwrap(),
+            "Lowland (2014) {imdb-tt0000001}"
+        );
+        assert_eq!(
+            render("[tmdbid-{tmdb}] {series}", &values).unwrap(),
+            "Lowland"
+        );
+        values.insert("tmdb", "42".into());
+        assert_eq!(
+            render(both, &values).unwrap(),
+            "Lowland [tmdbid-42] (2014) {imdb-tt0000001}"
+        );
+        // A level that's only a tag would be a folder without a name.
+        let t = tv("{series}/[tvdbid-{tvdb}]/{filename}").unwrap();
+        assert!(t.render_segments(0..2, &values).is_err());
     }
 
     #[test]

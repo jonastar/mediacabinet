@@ -51,8 +51,10 @@ export function LayoutExamples({ kind, template, readOnly, libraryId, rootId }: 
       </p>
       <ul>
         {examples.map((example) => (
-          <li key={example.filename}>
-            <span className={styles.exampleFrom}>{example.filename}</span>
+          <li key={example.current ?? example.filename}>
+            <span className={styles.exampleFrom}>
+              {(!readOnly && example.current) || example.filename}
+            </span>
             <span aria-hidden="true">→</span>
             <Placed example={example} readOnly={readOnly} />
           </li>

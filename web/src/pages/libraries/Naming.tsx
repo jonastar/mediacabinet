@@ -3,6 +3,7 @@ import { api, type Library, type LibraryKind, type Root } from '../../api/client
 import { Link } from '../../components/Link'
 import { Pill, SectionCard } from '../manage/ui'
 import ui from '../manage/ui.module.css'
+import { insertToken } from './insertToken'
 import { draftTemplate, type LayoutDraft, layoutDraft, type Part } from './layout'
 import { LayoutExamples } from './LayoutExamples'
 import { Legend } from './Legend'
@@ -18,10 +19,13 @@ function partLabel(kind: LibraryKind, part: Part) {
   return kind === 'movies' ? 'File name' : 'Season folder and file name'
 }
 
+/** Provider IDs go in as whole tags, the form matching reads back. */
+const ID_TAGS = ['[tmdbid-{tmdb}]', '[tvdbid-{tvdb}]', '[imdbid-{imdb}]']
+
 const TOKENS: Record<Part, Record<LibraryKind, string[]>> = {
   above: {
-    movies: ['{movie}', '{year}', '{genre}', '{letter}', '{edition}', '{resolution}'],
-    tv: ['{series}', '{year}', '{genre}', '{letter}'],
+    movies: ['{movie}', '{year}', '{genre}', '{letter}', '{edition}', '{resolution}', ...ID_TAGS],
+    tv: ['{series}', '{year}', '{genre}', '{letter}', ...ID_TAGS],
     folders: [],
   },
   below: {
@@ -77,10 +81,11 @@ export function LayoutFields({
     }
     const start = input.selectionStart ?? input.value.length
     const end = input.selectionEnd ?? start
-    set(into, input.value.slice(0, start) + token + input.value.slice(end), false)
+    const { value, cursor } = insertToken(input.value, token, start, end)
+    set(into, value, false)
     window.requestAnimationFrame(() => {
       input.focus()
-      input.setSelectionRange(start + token.length, start + token.length)
+      input.setSelectionRange(cursor, cursor)
     })
   }
 

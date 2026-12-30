@@ -67,7 +67,8 @@ pub fn group(template: &Template, relative_path: &str) -> Option<Group> {
             hints.year = Some(year);
         }
     }
-    for caps in INLINE_ID.captures_iter(&title) {
+    // From the whole folder name: the layout may have the tags outside the title.
+    for caps in INLINE_ID.captures_iter(folder) {
         hints
             .ids
             .push((caps[1].to_lowercase(), caps[2].to_string()));
@@ -121,6 +122,34 @@ pub fn corrected_ids(name: &str, ids: &[(String, String)]) -> Option<String> {
         }
     });
     changed.then(|| fixed.into_owned())
+}
+
+/// A folder name without its inline provider IDs.
+pub(super) fn without_ids(name: &str) -> String {
+    INLINE_ID.replace_all(name, "").into_owned()
+}
+
+/// The provider IDs in a folder name as the layout would write them: each
+/// provider, with its tag in the same style, e.g. `[tvdbid-{tvdb}]`.
+pub(super) fn id_tags(name: &str) -> Vec<(String, String)> {
+    INLINE_ID
+        .captures_iter(name)
+        .map(|caps| {
+            let provider = caps[1].to_lowercase();
+            // Up to the ID, e.g. `[tvdbid-`.
+            let start = caps.get(0).unwrap().start();
+            let open = caps[0][..caps.get(2).unwrap().start() - start]
+                .trim_start()
+                .to_lowercase();
+            let close = if open.starts_with('{') {
+                '}'
+            } else {
+                ']'
+            };
+            let tag = format!("{open}{{{provider}}}{close}");
+            (provider, tag)
+        })
+        .collect()
 }
 
 pub(crate) fn is_season_folder(name: &str) -> bool {
@@ -180,6 +209,39 @@ mod tests {
             (g.hints.title.as_str(), g.hints.year, g.hints.season),
             ("Show", Some(2001), Some(0))
         );
+    }
+
+    #[test]
+    fn ids_the_layout_writes_are_read_back() {
+        for source in [
+            "{series} ({year}) [tmdbid-{tmdb}]/{filename}",
+            "{series} ({year}) {tmdb-{tmdb}}/{filename}",
+        ] {
+            let t = tv(source);
+            let values = std::collections::HashMap::from([
+                ("series", "Lowland".to_string()),
+                ("year", "2014".to_string()),
+                ("tmdb", "42".to_string()),
+            ]);
+            let folder = t.render_segments(0..1, &values).unwrap().remove(0);
+            let g = group(&t, &format!("{folder}/x.mkv")).unwrap();
+            assert_eq!(
+                (g.hints.title.as_str(), g.hints.year),
+                ("Lowland", Some(2014))
+            );
+            assert_eq!(g.hints.ids, [("tmdb".to_string(), "42".to_string())]);
+
+            // Folders without the tag, or with another, are read as before.
+            let g = group(&t, "Lowland (2014)/x.mkv").unwrap();
+            assert_eq!(
+                (g.hints.title.as_str(), g.hints.year),
+                ("Lowland", Some(2014))
+            );
+            assert_eq!(g.hints.ids, []);
+            let g = group(&t, "Lowland [tvdbid-7]/x.mkv").unwrap();
+            assert_eq!(g.hints.title, "Lowland");
+            assert_eq!(g.hints.ids, [("tvdb".to_string(), "7".to_string())]);
+        }
     }
 
     #[test]

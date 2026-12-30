@@ -16,7 +16,7 @@ interface Props {
 function TemplateText({ template }: { template: string }) {
   return (
     <code className={styles.templateText}>
-      {template.split(/(\{[^}]*\})/).map((part, i) =>
+      {template.split(/(\{[^{}]*\})/).map((part, i) =>
         part.startsWith('{') ? (
           <span key={i} className={styles.item}>
             {part}

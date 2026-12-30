@@ -11,5 +11,6 @@ pub use group::{Group, Hints, corrected_ids, group};
 pub use place::{Incoming, LayoutExample, Placement, WritePolicy, example, examples, place};
 pub use propose::{Proposal, propose};
 pub use template::{
-    DEFAULT_MOVIES, DEFAULT_TV, LibraryKind, Template, TemplateError, TemplatePiece, TemplateRole,
+    DEFAULT_MOVIES, DEFAULT_TV, ID_TOKENS, LibraryKind, Template, TemplateError, TemplatePiece,
+    TemplateRole,
 };

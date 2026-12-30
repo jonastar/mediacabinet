@@ -11876,6 +11876,13 @@
           "filename"
         ],
         "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the file is now, relative to its root; None for a made-up sample."
+          },
           "filename": {
             "type": "string",
             "description": "The name the file arrives with."

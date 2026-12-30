@@ -4271,6 +4271,8 @@ export interface components {
         Kind: "oidc" | "github" | "discord" | "oauth2";
         /** @description A sample file placed by a template, to show what a layout does. */
         LayoutExample: {
+            /** @description Where the file is now, relative to its root; None for a made-up sample. */
+            current?: string | null;
             /** @description The name the file arrives with. */
             filename: string;
             /** @description The item's folder, relative to the root. */

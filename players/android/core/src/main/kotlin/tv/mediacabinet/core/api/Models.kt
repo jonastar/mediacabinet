@@ -1477,6 +1477,8 @@ value class Kind(val value: String) {
 /** A sample file placed by a template, to show what a layout does. */
 @Serializable
 data class LayoutExample(
+    /** Where the file is now, relative to its root; None for a made-up sample. */
+    val current: String? = null,
     /** The name the file arrives with. */
     val filename: String,
     /** The item's folder, relative to the root. */

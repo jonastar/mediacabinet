@@ -173,6 +173,8 @@ fn below_folders(
 pub struct LayoutExample {
     /// The name the file arrives with.
     pub filename: String,
+    /// Where the file is now, relative to its root; None for a made-up sample.
+    pub current: Option<String>,
     /// The item's folder, relative to the root.
     pub folder: Option<String>,
     /// Where Organise or a renaming import puts it, relative to the root.
@@ -193,6 +195,9 @@ pub fn examples(template: &Template, kind: super::LibraryKind) -> Vec<LayoutExam
                 vec![
                     ("series", "Lowland"),
                     ("year", "2014"),
+                    ("tmdb", "10001"),
+                    ("tvdb", "20001"),
+                    ("imdb", "tt0010001"),
                     ("genre", "Drama"),
                     ("season", "2"),
                     ("episode", "1"),
@@ -206,6 +211,9 @@ pub fn examples(template: &Template, kind: super::LibraryKind) -> Vec<LayoutExam
                 vec![
                     ("series", "Harbour Lights"),
                     ("year", "2019"),
+                    ("tmdb", "10002"),
+                    ("tvdb", "20002"),
+                    ("imdb", "tt0010002"),
                     ("genre", "Comedy"),
                     ("season", "1"),
                     ("episode", "3"),
@@ -220,6 +228,9 @@ pub fn examples(template: &Template, kind: super::LibraryKind) -> Vec<LayoutExam
                 vec![
                     ("movie", "Arrival"),
                     ("year", "2016"),
+                    ("tmdb", "10003"),
+                    ("tvdb", "20003"),
+                    ("imdb", "tt0010003"),
                     ("genre", "Science Fiction"),
                     ("resolution", "2160p"),
                 ],
@@ -229,6 +240,9 @@ pub fn examples(template: &Template, kind: super::LibraryKind) -> Vec<LayoutExam
                 vec![
                     ("movie", "The Third Man"),
                     ("year", "1949"),
+                    ("tmdb", "10004"),
+                    ("tvdb", "20004"),
+                    ("imdb", "tt0010004"),
                     ("genre", "Thriller"),
                     ("edition", "Criterion"),
                 ],
@@ -259,12 +273,14 @@ pub fn example(template: &Template, incoming: &Incoming<'_>) -> LayoutExample {
     match (folder, placed) {
         (Ok(folder), Ok(placed)) => LayoutExample {
             filename,
+            current: None,
             folder: Some(folder),
             path: placed.path,
             problem: None,
         },
         (folder, placed) => LayoutExample {
             filename,
+            current: None,
             folder: folder.as_ref().ok().cloned(),
             path: None,
             problem: placed.err().or(folder.err()).map(|e| e.0),

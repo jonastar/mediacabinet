@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use cabinet_core::layout::{LibraryKind, Template};
 use cabinet_core::library::{self, NewRoot, RootChanges};
 use cabinet_core::metadata::Provider;
 use cabinet_core::metadata::fake::Catalog;
@@ -327,6 +328,26 @@ async fn organising_renames_managed_files_by_the_template() {
     cabinet_core::matcher::review::link_file(&lib.pool, file, &[lib.episode(1, 3).await], false)
         .await
         .unwrap();
+
+    // The naming settings show the same file, from its whole path to its whole path.
+    let library: i64 = sqlx::query_scalar("SELECT library_id FROM library_root WHERE id = ?")
+        .bind(lib.managed)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    let template = Template::parse(MANAGED, LibraryKind::Tv).unwrap();
+    let shown = organize::layout_examples(&lib.pool, &template, library, Some(lib.managed))
+        .await
+        .unwrap();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(
+        shown[0].current.as_deref(),
+        Some("Night Harbor/misc/nh 1x03.mkv")
+    );
+    assert_eq!(
+        shown[0].path.as_deref(),
+        Some("Night Harbor/Season 01/Night Harbor - S01E03 - Lighthouse.mkv")
+    );
 
     let plan = organize::organize(&lib.pool, lib.series, true)
         .await
@@ -1344,4 +1365,57 @@ async fn a_name_that_says_its_part_keeps_it() {
         .import(&source, &[pilot], TransferMode::Copy, false)
         .await;
     assert_eq!(r.path, "Night Harbor/Season 01/Night.Harbor.S01E01.CD1.mkv");
+}
+
+#[tokio::test]
+async fn new_folders_get_the_ids_the_layout_asks_for() {
+    use cabinet_core::{import_plan, imports};
+
+    let lib = Lib::new().await;
+    library::update_root(
+        &lib.pool,
+        lib.adaptive,
+        RootChanges {
+            layout_template: Some(
+                "{series} [tmdbid-{tmdb}] [tvdbid-{tvdb}] [imdbid-{imdb}]/{filename}",
+            ),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    // In the library; it has no IMDb ID.
+    let folder = organize::item_destination(&lib.pool, lib.series)
+        .await
+        .unwrap();
+    assert_eq!(
+        Path::new(&folder),
+        lib.path("adaptive/Night Harbor [tmdbid-99010] [tvdbid-399010]")
+    );
+
+    // Not added yet: the import sheet shows the same.
+    lib.download("Glass.Orchard.S01E03.mkv");
+    let library: i64 = sqlx::query_scalar("SELECT library_id FROM library_root WHERE id = ?")
+        .bind(lib.adaptive)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    let provider = Provider::Fake(Arc::new(
+        Catalog::from_json(include_str!("data/catalog.json")).unwrap(),
+    ));
+    let downloads = lib.path("downloads");
+    let listing = imports::list(&lib.pool, library, downloads.to_str().unwrap(), 0)
+        .await
+        .unwrap();
+    let groups = import_plan::plan(&lib.pool, &provider, 0.85, library, &listing)
+        .await
+        .unwrap();
+    assert_eq!(
+        groups[0].folder.as_deref().map(Path::new),
+        Some(
+            lib.path("adaptive/Glass Orchard [tmdbid-99001] [tvdbid-401001]")
+                .as_path()
+        )
+    );
 }

@@ -26,6 +26,7 @@ A library stores a layout template. It has two parts: the **top** (up to and inc
 - **Inherit**: the root stores each part (`layout_top`, `layout_file`) only when it has its own; NULL means it uses the library's. A read-only root always stores both. The layout that applies is computed (`layout::inherit`), so a change to the library reaches its folders at once. No file is renamed until Organise is run.
 - **Override** starts from the library's current value, and **Reset** goes back to it.
 - **Read-only folders never inherit.** Their files can't follow a changed layout, and matching reads it. Making a folder read-only keeps the layout it had; made writable again, it follows the library wherever the two still agree.
+- **Provider IDs** go in as tags: `[tmdbid-{tmdb}]`, `[tvdbid-{tvdb}]`, `[imdbid-{imdb}]`, also without the `id` and in braces (`{tmdb-{tmdb}}`). Only forms matching reads back are accepted. A title without that ID gets its folder without the tag, rather than none. Adding a folder suggests the tags more than half of its series or movie folders have.
 - **Adding a folder:** the first writable one sets the library's layout. Later ones follow it in each part that's the same and override the rest.
 
 ## Where new items go

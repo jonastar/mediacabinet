@@ -8,8 +8,8 @@ use regex::Regex;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::group::{group, is_season_folder};
-use super::template::{LibraryKind, Template};
+use super::group::{group, id_tags, is_season_folder, without_ids};
+use super::template::{ID_TOKENS, LibraryKind, Template};
 use crate::parse::parse;
 
 static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(19|20)\d{2}$").unwrap());
@@ -142,15 +142,21 @@ pub fn propose(paths: &[String], kind: LibraryKind) -> Proposal {
         .collect();
     let with_year = item_names
         .iter()
-        .filter(|n| TRAILING_YEAR.is_match(n))
+        .filter(|n| TRAILING_YEAR.is_match(&without_ids(n)))
         .count();
-    segments.push(
-        if kind == LibraryKind::Movies && with_year * 2 >= item_names.len().max(1) {
-            format!("{{{item}}} ({{year}})")
-        } else {
-            format!("{{{item}}}")
-        },
-    );
+    let mut item_folder = if kind == LibraryKind::Movies && with_year * 2 >= item_names.len().max(1)
+    {
+        format!("{{{item}}} ({{year}})")
+    } else {
+        format!("{{{item}}}")
+    };
+    let folders: HashSet<&[&str]> = dirs.iter().filter_map(|d| d.get(..=item_depth)).collect();
+    let tags = common_id_tags(folders.iter().map(|f| f[item_depth]), folders.len());
+    for (_, tag) in &tags {
+        item_folder.push(' ');
+        item_folder.push_str(tag);
+    }
+    segments.push(item_folder);
     if let Some(season) = season_segment {
         segments.push(season.into());
     }
@@ -179,7 +185,47 @@ pub fn propose(paths: &[String], kind: LibraryKind) -> Proposal {
             grouping_notes.join(" and ")
         ));
     }
+    if !tags.is_empty() {
+        let names: Vec<&str> = tags
+            .iter()
+            .map(|(provider, _)| match provider.as_str() {
+                "tmdb" => "TMDB",
+                "tvdb" => "TVDB",
+                _ => "IMDb",
+            })
+            .collect();
+        reason.push_str(&format!(
+            " Most {item} folders have their {} ID in the name.",
+            names.join(" and ")
+        ));
+    }
     finish(segments.join("/"), reason, paths, kind)
+}
+
+/// The ID tags more than half of `total` folders have, one per provider in its
+/// most used style, in the order of `ID_TOKENS`.
+fn common_id_tags<'a>(names: impl Iterator<Item = &'a str>, total: usize) -> Vec<(String, String)> {
+    // Provider → style → folders.
+    let mut found: HashMap<String, HashMap<String, usize>> = HashMap::new();
+    for name in names {
+        let mut seen = HashSet::new();
+        for (provider, tag) in id_tags(name) {
+            if seen.insert(provider.clone()) {
+                *found.entry(provider).or_default().entry(tag).or_default() += 1;
+            }
+        }
+    }
+    ID_TOKENS
+        .iter()
+        .filter_map(|provider| {
+            let styles = found.get(*provider)?;
+            if styles.values().sum::<usize>() * 2 <= total {
+                return None;
+            }
+            let (tag, _) = styles.iter().max_by_key(|(tag, count)| (**count, *tag))?;
+            Some((provider.to_string(), tag.clone()))
+        })
+        .collect()
 }
 
 fn finish(template: String, reason: String, paths: &[String], kind: LibraryKind) -> Proposal {
@@ -335,6 +381,54 @@ mod tests {
         assert_eq!(p.template, "{movie} ({year})/{filename}");
         assert_eq!((p.files, p.grouped), (3, 2));
         assert_eq!((p.titles, p.seasons), (3, 0), "a loose movie is its own");
+    }
+
+    #[test]
+    fn ids_most_folders_have() {
+        // Counted by folder, not by file, and one style per provider.
+        let p = propose(
+            &paths(&[
+                "Night Harbor [tvdbid-1]/Season 1/a.mkv",
+                "Glass Orchard [tvdbid-2]/Season 1/a.mkv",
+                "Paper Moons [tvdb-3]/Season 1/a.mkv",
+                "Lantern Street [tmdbid-4]/Season 1/a.mkv",
+                "Lantern Street [tmdbid-4]/Season 1/b.mkv",
+                "Lantern Street [tmdbid-4]/Season 1/c.mkv",
+                "Lantern Street [tmdbid-4]/Season 1/d.mkv",
+            ]),
+            LibraryKind::Tv,
+        );
+        assert_eq!(
+            p.template,
+            "{series} [tvdbid-{tvdb}]/Season {season}/{filename}"
+        );
+        assert!(p.reason.contains("their TVDB ID"), "{}", p.reason);
+        assert_eq!((p.grouped, p.titles), (7, 4));
+        assert!(p.examples.contains(&"Lantern Street".to_string()));
+
+        // After the year, in braces, and more than one.
+        let p = propose(
+            &paths(&[
+                "Halfway Coast (2001) {imdb-tt1} {tmdb-1}/a.mkv",
+                "The Quiet Meridian (2014) {imdb-tt2} {tmdb-2}/b.mkv",
+                "Long Winter Road (1987)/c.mkv",
+            ]),
+            LibraryKind::Movies,
+        );
+        assert_eq!(
+            p.template,
+            "{movie} ({year}) {tmdb-{tmdb}} {imdb-{imdb}}/{filename}"
+        );
+
+        // Half isn't most, and AniDB has no token.
+        let p = propose(
+            &paths(&[
+                "Night Harbor [tvdbid-1] [anidb-1]/a.mkv",
+                "Glass Orchard [anidb-2]/b.mkv",
+            ]),
+            LibraryKind::Tv,
+        );
+        assert_eq!(p.template, "{series}/{filename}");
     }
 
     #[test]

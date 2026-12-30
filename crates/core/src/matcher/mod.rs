@@ -6,7 +6,9 @@
 //! 1. Known already (a stored series location, or a movie its files link to)?
 //! 2. Otherwise identify it: provider IDs in the path, then an `.nfo`, then a
 //!    provider search scored by title and year. Confident: import it and store
-//!    the folder. Not: queue folder → provider candidates for review.
+//!    the folder. Not: queue folder → provider candidates for review. An ID the
+//!    provider no longer has is passed over; what a search finds instead always
+//!    goes to review.
 //! 3. Link its files: episodes through the series' orderings (`episodes`), movies
 //!    directly with edition and part. Below the threshold, queue file → item
 //!    candidates with the reason.
@@ -33,7 +35,7 @@ use utoipa::ToSchema;
 use crate::events;
 use crate::layout::inherit::{STORED_LAYOUT, StoredLayout};
 use crate::layout::{self, LibraryKind, Template};
-use crate::metadata::import::{import_movie, import_series};
+use crate::metadata::import::{ImportError, import_movie, import_series};
 use crate::metadata::{MetadataError, Provider, SearchResult};
 use crate::parse::{Parsed, parse};
 use episodes::{EpisodeInfo, FileToResolve, OrderingIndex, SeriesIndex, resolve, resolve_parts};
@@ -75,6 +77,17 @@ pub enum MatchError {
     RootNotFound(i64),
     #[error("{0}")]
     Template(String),
+    #[error(transparent)]
+    Db(#[from] sqlx::Error),
+}
+
+/// Why a provider's series or movie couldn't be added to a library.
+#[derive(Debug, thiserror::Error)]
+pub enum AddError {
+    #[error(transparent)]
+    Provider(#[from] MetadataError),
+    #[error(transparent)]
+    Import(#[from] ImportError),
     #[error(transparent)]
     Db(#[from] sqlx::Error),
 }
@@ -358,29 +371,53 @@ async fn identify_folder(
         return Ok(None);
     }
 
-    let found = match identify(pool, root, root_id, path, folder, kind, provider).await {
-        Ok(found) => found,
-        Err(e) => {
-            report.provider_error = Some(e.to_string());
+    // What the provider turned out not to have, by its ID, and where that came from.
+    let mut gone: Vec<Identified> = Vec::new();
+    let found = loop {
+        let mut found =
+            match identify(pool, root, root_id, path, folder, kind, provider, &gone).await {
+                Ok(found) => found,
+                Err(e) => {
+                    report.provider_error = Some(e.to_string());
+                    return Ok(None);
+                }
+            };
+        let Some(best) = found.first() else {
+            if let Some(g) = gone.first() {
+                report.provider_error = Some(format!(
+                    "{path}: {} doesn't exist at the provider",
+                    g.reason
+                ));
+            }
             return Ok(None);
+        };
+        // The folder names something else than the search found, so a person decides.
+        let instead = gone.first().filter(|_| best.source == "parser");
+        if let Some(g) = instead {
+            let note = format!("; {} doesn't exist at the provider", g.reason);
+            for c in &mut found {
+                c.reason.push_str(&note);
+            }
+            break found;
         }
-    };
-    let Some(best) = found.first() else {
-        return Ok(None);
-    };
-    if best.confidence >= settings.accept {
-        let item = match import(pool, provider, root_id, kind, &best.id).await {
-            Ok(item) => item,
+        if best.confidence < settings.accept {
+            break found;
+        }
+        match import(pool, provider, root_id, kind, &best.id).await {
+            Ok(item) => {
+                if kind == LibraryKind::Tv {
+                    store_location(pool, item, root_id, path).await?;
+                }
+                return Ok(Some((item, best.confidence, best.source)));
+            }
+            // Try what else there is to go on. Each round rules out one more ID.
+            Err(AddError::Provider(MetadataError::NotFound)) => gone.push(best.clone()),
             Err(e) => {
-                report.provider_error = Some(e);
+                report.provider_error = Some(e.to_string());
                 return Ok(None);
             }
-        };
-        if kind == LibraryKind::Tv {
-            store_location(pool, item, root_id, path).await?;
         }
-        return Ok(Some((item, best.confidence, best.source)));
-    }
+    };
 
     let mut tx = crate::db::begin_write(pool).await?;
     for c in found.iter().take(3) {
@@ -412,7 +449,8 @@ async fn identify_folder(
     Ok(None)
 }
 
-/// Candidates for a folder, best first.
+/// Candidates for a folder, best first, without those in `gone`.
+#[allow(clippy::too_many_arguments)]
 async fn identify(
     pool: &SqlitePool,
     root: &Path,
@@ -421,6 +459,7 @@ async fn identify(
     folder: &Folder,
     kind: LibraryKind,
     provider: &Provider,
+    gone: &[Identified],
 ) -> Result<Vec<Identified>, MetadataError> {
     // Explicit IDs: in the folder name or file names, then in an .nfo.
     let mut explicit: Vec<((String, String), &'static str)> = folder
@@ -439,10 +478,12 @@ async fn identify(
             .into_iter()
             .map(|id| (id, "nfo")),
     );
-    if let Some(found) = resolve_ids(provider, kind, explicit, &folder.hints.title).await? {
+    if let Some(found) = resolve_ids(provider, kind, explicit, &folder.hints.title, gone).await? {
         return Ok(vec![found]);
     }
-    search_title(provider, kind, &folder.hints.title, folder.hints.year).await
+    let mut found = search_title(provider, kind, &folder.hints.title, folder.hints.year).await?;
+    found.retain(|f| gone.iter().all(|g| g.id != f.id));
+    Ok(found)
 }
 
 /// Candidates for a title found outside the library, such as a file in an
@@ -461,18 +502,20 @@ pub async fn identify_title(
         .cloned()
         .map(|id| (id, "path_id"))
         .collect();
-    if let Some(found) = resolve_ids(provider, kind, explicit, &hints.title).await? {
+    if let Some(found) = resolve_ids(provider, kind, explicit, &hints.title, &[]).await? {
         return Ok(vec![found]);
     }
     search_title(provider, kind, &hints.title, hints.year).await
 }
 
-/// The first of `explicit` IDs the provider knows as the kind of item wanted.
+/// The first of `explicit` IDs the provider knows as the kind of item wanted,
+/// passing over those in `gone`. The provider's own IDs aren't looked up here.
 async fn resolve_ids(
     provider: &Provider,
     kind: LibraryKind,
     explicit: Vec<((String, String), &'static str)>,
     title: &str,
+    gone: &[Identified],
 ) -> Result<Option<Identified>, MetadataError> {
     let want = match kind {
         LibraryKind::Tv => "series",
@@ -488,7 +531,7 @@ async fn resolve_ids(
                 .filter(|(k, _)| k == want)
                 .map(|(_, id)| id)
         };
-        if let Some(id) = resolved {
+        if let Some(id) = resolved.filter(|id| gone.iter().all(|g| g.id != *id)) {
             let place = if source == "nfo" {
                 "an .nfo file"
             } else {
@@ -572,12 +615,11 @@ async fn import(
     root: i64,
     kind: LibraryKind,
     id: &str,
-) -> Result<i64, String> {
+) -> Result<i64, AddError> {
     let library: i64 = sqlx::query_scalar("SELECT library_id FROM library_root WHERE id = ?")
         .bind(root)
         .fetch_one(pool)
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     add_title(pool, provider, library, kind, id).await
 }
 
@@ -589,21 +631,15 @@ pub async fn add_title(
     library: i64,
     kind: LibraryKind,
     id: &str,
-) -> Result<i64, String> {
+) -> Result<i64, AddError> {
     match kind {
         LibraryKind::Tv => {
-            let data = provider.series(id).await.map_err(|e| e.to_string())?;
-            import_series(pool, library, &data)
-                .await
-                .map(|r| r.item_id)
-                .map_err(|e| e.to_string())
+            let data = provider.series(id).await?;
+            Ok(import_series(pool, library, &data).await?.item_id)
         }
         LibraryKind::Movies | LibraryKind::Folders => {
-            let data = provider.movie(id).await.map_err(|e| e.to_string())?;
-            import_movie(pool, library, &data)
-                .await
-                .map(|r| r.item_id)
-                .map_err(|e| e.to_string())
+            let data = provider.movie(id).await?;
+            Ok(import_movie(pool, library, &data).await?.item_id)
         }
     }
 }

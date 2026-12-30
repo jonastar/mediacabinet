@@ -550,3 +550,62 @@ async fn an_ignored_folder_is_matched_exactly() {
         1
     );
 }
+
+#[tokio::test]
+async fn ids_the_provider_no_longer_has() {
+    let lib = Lib::new().await;
+    let tv = lib.base.join("tv");
+    // The .nfo has another ID to go by.
+    video(
+        &tv,
+        "Glass Orchard [tmdbid-1]/Season 01/Glass Orchard - S01E01.mkv",
+    );
+    write(
+        &tv,
+        "Glass Orchard [tmdbid-1]/tvshow.nfo",
+        "<tvshow><tmdbid>1</tmdbid><tvdbid>401001</tvdbid></tvshow>",
+    );
+    // Only the title is left, however well it fits.
+    video(
+        &tv,
+        "Paper Moons (2008) [tmdbid-2]/Season 01/Paper Moons - S01E01.mkv",
+    );
+    // Nothing is left.
+    video(
+        &tv,
+        "Nowhere Known [tmdbid-3]/Season 01/Nowhere Known - S01E01.mkv",
+    );
+    let root = lib
+        .root("TV", "tv", "tv", "{series}/Season {season:00}/{filename}")
+        .await;
+
+    let report = lib.scan_and_match(root).await;
+    assert_eq!((report.identified, report.folders_queued), (1, 1));
+    let series: Vec<(String, String)> = sqlx::query_as(
+        "SELECT l.path, i.title FROM series_location l JOIN item i ON i.id = l.series_item_id",
+    )
+    .fetch_all(&lib.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        series,
+        [("Glass Orchard [tmdbid-1]".into(), "Glass Orchard".into())]
+    );
+
+    let queue = review::queue(&lib.pool).await.unwrap();
+    assert_eq!(queue.folders.len(), 1);
+    let candidate = &queue.folders[0].candidates[0];
+    assert_eq!(candidate.title, "Paper Moons (2008)");
+    assert!(
+        candidate
+            .reason
+            .contains("tmdb:2 in the path doesn't exist at the provider"),
+        "{}",
+        candidate.reason
+    );
+
+    assert_eq!(
+        report.provider_error.as_deref(),
+        Some("Nowhere Known [tmdbid-3]: tmdb:3 in the path doesn't exist at the provider")
+    );
+}

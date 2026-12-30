@@ -34,6 +34,7 @@ Details belong in the commit, docs or API reference.
 - Fixed: password managers' pop-ups had a large white box around them. The sign-in and change password forms also work better with password managers.
 - Movies and folder library videos you've started are in Up next on the home page, along with series.
 - API: `keep_watching` and `hero` in `/api/home` include movies: `item_id`, `title`, `runtime_seconds` and `artwork` are for either, `series_id` and `episode` are null for a movie, and `series_title` is gone.
+- Fixed: a folder whose name has an ID the metadata provider has since removed is identified by its other IDs, or goes to review with what a title search finds; if nothing is found, the scan says which folder it is.
 
 ## 2026.3.2 (2026-12-27)
 

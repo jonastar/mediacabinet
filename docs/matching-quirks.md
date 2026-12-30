@@ -94,3 +94,15 @@ filename parser in `crates/core/src/parse/`.
   send a plainly named file to review.
 - **Handling:** an episode title needs at least one letter or digit.
 - **Tests:** `punctuation_is_no_episode_title` in `parse/tests.rs`.
+
+## An ID the provider no longer has
+
+- **Seen:** `Smiling Friends [tmdbid-689588]`, with the same ID in its
+  `tvshow.nfo`. TMDB had it as a movie once and has since removed it, so every
+  scan ended with "not found at the provider" and the folder was never matched.
+- **Why:** providers merge, move and delete entries; folder names keep the old ID.
+- **Handling:** the ID is passed over for the next one in the path or `.nfo`
+  (here an IMDb ID). With none left, a title search suggests candidates, but
+  always for review: the folder said it was something else. If that finds nothing
+  either, the scan's problem names the folder and the ID.
+- **Tests:** `ids_the_provider_no_longer_has` in `tests/matching.rs`.

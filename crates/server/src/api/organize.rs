@@ -583,7 +583,7 @@ pub async fn add_for_import(
             provider_id,
         )
         .await
-        .map_err(ApiError::Unavailable)?,
+        .map_err(|e| ApiError::Unavailable(e.to_string()))?,
         (None, None) => {
             return Err(ApiError::BadRequest(
                 "Say which series or movie: provider_id or item_id.".into(),

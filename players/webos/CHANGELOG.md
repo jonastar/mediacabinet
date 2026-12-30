@@ -29,6 +29,9 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Rows slide smoothly as you move along them, and the pointer's arrows at their ends are bigger and easier to hit.
 - Show and movie pages, and folders, say where they are at the top, such as the library a show is in: choose it to go there.
 - About this TV has a Close button.
+- Keep watching has movies and videos you've started, along with shows.
+- Coming back to the app updates what's showing, with what you've watched on other devices.
+
 ## 2026.1.0 (2026-12-13)
 
 - The first release.

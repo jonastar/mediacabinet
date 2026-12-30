@@ -3345,8 +3345,22 @@ export interface components {
             /** @description The provider they signed in with. */
             provider: string;
         };
+        /**
+         * @description Something to carry on with: the next episode of a series, or a movie or
+         *     folder library video that's started.
+         */
         ContinueItem: {
-            episode: components["schemas"]["EpisodeRef"];
+            /**
+             * @description Artwork kinds available for `item_id`: `still` for an episode; poster,
+             *     backdrop and `thumbnail` for a movie or video.
+             */
+            artwork: string[];
+            episode?: components["schemas"]["EpisodeRef"] | null;
+            /**
+             * Format: int64
+             * @description What to play: the episode, movie or video.
+             */
+            item_id: number;
             /** Format: int64 */
             last_played_at: number;
             /** Format: int64 */
@@ -3354,10 +3368,21 @@ export interface components {
             /** Format: double */
             position_seconds: number;
             /** Format: int64 */
-            series_id: number;
-            series_title: string;
+            runtime_seconds?: number | null;
+            /**
+             * Format: int64
+             * @description Null for movies and videos, as `episode` is.
+             */
+            series_id?: number | null;
+            /** @description The series' title, or the movie's or video's own. */
+            title: string;
             /** @description The ordering or playlist up next follows, when it isn't the series' default. */
             view_name?: string | null;
+            /**
+             * Format: int64
+             * @description For movies and videos.
+             */
+            year?: number | null;
         };
         CreateKey: {
             /** @description What it's for, e.g. "Sonarr". */
@@ -3815,6 +3840,10 @@ export interface components {
             attention: components["schemas"]["Attention"];
             coming_up: components["schemas"]["ComingUp"][];
             hero?: components["schemas"]["ContinueItem"] | null;
+            /**
+             * @description The next episode of each series in progress, and started movies and
+             *     videos, most recently watched first.
+             */
             keep_watching: components["schemas"]["ContinueItem"][];
             /** @description Every library, in the sidebar's order, with what's in it. */
             libraries: components["schemas"]["HomeLibrary"][];

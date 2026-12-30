@@ -13,6 +13,7 @@ import {
   type SeriesDetail,
 } from '../api'
 import { returnTo, returningKey, useInitialFocus, usingPointer } from '../focus'
+import { useReturn } from '../load'
 import { Crumbs, libraryCrumbs, type GoUp } from './Crumbs'
 import { Rail } from './Rail'
 
@@ -189,6 +190,12 @@ export function Series({
   const main = (list && playable.filter(isNext(list))[0]) ?? playable[0] ?? null
   // Once: a reload after marking an episode watched leaves focus where it is.
   useInitialFocus(list ? 'ready' : problem)
+
+  // Only the episodes, so the season showing and focus stay where they are.
+  useReturn(
+    () => api.episodes(screen.seriesId),
+    (episodes) => setList((was) => was && episodes),
+  )
 
   const togglePlayed = (episode: Episode) => {
     api.setPlayed(episode.item_id, !episode.watch?.played).then(

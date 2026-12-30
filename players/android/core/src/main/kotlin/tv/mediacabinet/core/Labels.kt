@@ -1,5 +1,6 @@
 package tv.mediacabinet.core
 
+import tv.mediacabinet.core.api.ContinueItem
 import tv.mediacabinet.core.api.EpisodeNumber
 import tv.mediacabinet.core.api.NumberStyle
 import kotlin.math.min
@@ -55,6 +56,15 @@ fun minutesLeft(runtime: Double?, position: Double): Int? {
         return null
     }
     return maxOf(1, ((runtime - position) / 60).roundToInt())
+}
+
+/** Under a keep watching card: the episode, or a movie's year and what's left of it. */
+fun continueLine(item: ContinueItem): String {
+    item.episode?.let {
+        return episodeLine(it.number, it.title)
+    }
+    val left = minutesLeft(item.runtimeSeconds?.toDouble(), item.positionSeconds)
+    return listOfNotNull(item.year?.toString(), left?.let { "$it min left" }).joinToString(" · ")
 }
 
 /** `1:02:03` or `2:03`, for the player's timeline. */

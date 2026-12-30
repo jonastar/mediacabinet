@@ -408,16 +408,32 @@ data class Confirmation(
     val provider: String,
 )
 
+/**
+ * Something to carry on with: the next episode of a series, or a movie or
+ * folder library video that's started.
+ */
 @Serializable
 data class ContinueItem(
-    val episode: EpisodeRef,
+    /**
+     * Artwork kinds available for `item_id`: `still` for an episode; poster,
+     * backdrop and `thumbnail` for a movie or video.
+     */
+    val artwork: List<String> = emptyList(),
+    val episode: EpisodeRef? = null,
+    /** What to play: the episode, movie or video. */
+    @SerialName("item_id") val itemId: Long,
     @SerialName("last_played_at") val lastPlayedAt: Long,
     @SerialName("library_id") val libraryId: Long,
     @SerialName("position_seconds") val positionSeconds: Double,
-    @SerialName("series_id") val seriesId: Long,
-    @SerialName("series_title") val seriesTitle: String,
+    @SerialName("runtime_seconds") val runtimeSeconds: Long? = null,
+    /** Null for movies and videos, as `episode` is. */
+    @SerialName("series_id") val seriesId: Long? = null,
+    /** The series' title, or the movie's or video's own. */
+    val title: String,
     /** The ordering or playlist up next follows, when it isn't the series' default. */
     @SerialName("view_name") val viewName: String? = null,
+    /** For movies and videos. */
+    val year: Long? = null,
 )
 
 @Serializable
@@ -1004,8 +1020,12 @@ data class Hints(
 data class Home(
     val attention: Attention,
     @SerialName("coming_up") val comingUp: List<ComingUp> = emptyList(),
-    /** The most recently watched series' next episode. */
+    /** The first of `keep_watching`. */
     val hero: ContinueItem? = null,
+    /**
+     * The next episode of each series in progress, and started movies and
+     * videos, most recently watched first.
+     */
     @SerialName("keep_watching") val keepWatching: List<ContinueItem> = emptyList(),
     /** Every library, in the sidebar's order, with what's in it. */
     val libraries: List<HomeLibrary> = emptyList(),

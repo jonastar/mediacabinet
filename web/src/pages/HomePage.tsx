@@ -31,11 +31,14 @@ import { LOCALE } from '../core/locale'
 const RAIL_LIMIT = 12
 const ADDED_LIMIT = 12
 
-/** `49 min left`, or how far into the series this episode is. */
+/** `49 min left`, or for an episode that isn't started, how far into the series it is. */
 function leftLine(c: ContinueItem) {
-  const left = minutesLeft(c.episode.runtime_seconds, c.position_seconds)
+  const left = minutesLeft(c.runtime_seconds, c.position_seconds)
   if (left) {
     return `${left} min left`
+  }
+  if (!c.episode) {
+    return null
   }
   const n = c.episode.number
   return n?.season === 1 && n.number === 1 ? 'Start series' : 'Up next'
@@ -117,12 +120,17 @@ function LibraryRail({ library: l, mode }: { library: HomeLibrary; mode: Mode })
 const allSeries = (home: Home) => home.libraries.flatMap((l) => l.series)
 const allMovies = (home: Home) => home.libraries.flatMap((l) => l.movies)
 
-function backdropOf(home: Home, seriesId: number) {
-  const show = allSeries(home).find((s) => s.id === seriesId)
+/** The series' backdrop, or the movie's own; a frame from the video when it has none. */
+function backdropOf(home: Home, c: ContinueItem) {
+  if (c.series_id == null) {
+    const movie = { id: c.item_id, artwork: c.artwork }
+    return artworkUrl(movie, 'backdrop') ?? artworkUrl(movie, 'thumbnail')
+  }
+  const show = allSeries(home).find((s) => s.id === c.series_id)
   return show ? artworkUrl(show, 'backdrop') : null
 }
 
-/** The next episode of each series in progress, most recently watched first. Hidden while there's nothing. */
+/** The next episode of each series in progress and started movies, most recently watched first. Hidden while there's nothing. */
 function UpNext({ home }: { home: Home }) {
   if (home.keep_watching.length === 0) {
     return null
@@ -134,7 +142,7 @@ function UpNext({ home }: { home: Home }) {
       </div>
       <div className={`${styles.rail} ${styles.upNextRail}`}>
         {home.keep_watching.slice(0, RAIL_LIMIT).map((c) => (
-          <UpNextCard key={c.series_id} item={c} home={home} />
+          <UpNextCard key={c.series_id ?? c.item_id} item={c} home={home} />
         ))}
       </div>
     </section>
@@ -142,33 +150,40 @@ function UpNext({ home }: { home: Home }) {
 }
 
 function UpNextCard({ item: c, home }: { item: ContinueItem; home: Home }) {
+  const episode = c.episode ? episodeLine(c.episode) : null
+  const page =
+    c.series_id == null
+      ? itemPath(c.item_id, c.library_id)
+      : episodePath(c.series_id, c.item_id, c.library_id)
   return (
     <div className={styles.upNextCard}>
       <Link
-        to={episodePath(c.series_id, c.episode.item_id, c.library_id)}
+        to={page}
         className={styles.upNextLink}
-        aria-label={`${c.series_title} · ${episodeLine(c.episode)}`}
+        aria-label={[c.title, episode].filter(Boolean).join(' · ')}
       >
         <span
           className={styles.still}
           style={{
-            background: heroBackground(backdropOf(home, c.series_id), seriesTone(c.series_title)),
+            background: heroBackground(backdropOf(home, c), seriesTone(c.title)),
           }}
         >
-          <Progress value={progress(c.episode.runtime_seconds, c.position_seconds, false)} />
+          <Progress value={progress(c.runtime_seconds, c.position_seconds, false)} />
         </span>
         <span className={styles.stack}>
-          <b className={styles.clip}>{c.series_title}</b>
+          <b className={styles.clip}>{c.title}</b>
           <span className={`${styles.muted} ${styles.clip}`}>
-            {[episodeLine(c.episode), leftLine(c), c.view_name].filter(Boolean).join(' · ')}
+            {[episode, c.year, leftLine(c), c.view_name].filter(Boolean).join(' · ')}
           </span>
         </span>
       </Link>
-      {/* Beside the card's link rather than in it: playing skips the episode page. */}
+      {/* Beside the card's link rather than in it: playing skips the page. */}
       <Link
-        to={`/play/${c.episode.item_id}`}
+        to={`/play/${c.item_id}`}
         className={styles.play}
-        aria-label={`${c.position_seconds > 0 ? 'Resume' : 'Play'} ${c.series_title} ${episodeLine(c.episode)}`}
+        aria-label={[c.position_seconds > 0 ? 'Resume' : 'Play', c.title, episode]
+          .filter(Boolean)
+          .join(' ')}
         title={c.position_seconds > 0 ? 'Resume' : 'Play'}
       >
         <PlayIcon />

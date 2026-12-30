@@ -33,3 +33,5 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Preview frames while skipping with left and right.
 - Chapters in the player: marks on the timeline, the chapter playing next to the time, and previous and next chapter buttons.
 - Each release is on GitHub as an unsigned `.wgt`, to sign for your own TV.
+- Keep watching has movies and videos you've started, along with shows.
+- Coming back to the app updates what's showing, with what you've watched on other devices.

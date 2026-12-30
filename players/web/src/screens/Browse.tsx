@@ -1,10 +1,10 @@
 import { episodeLine } from '@core/episode'
-import { progress } from '@core/progress'
+import { minutesLeft, progress } from '@core/progress'
 import { moviePosterLine, seriesIsEmpty, seriesPosterBadge, seriesPosterLine } from '@core/wording'
-import { useEffect, useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import { api, hosted, mediaToken, type Home } from '../api'
 import { useInitialFocus } from '../focus'
+import { useLoad } from '../load'
 import { Card, pickArtwork } from './Card'
 import { Rail } from './Rail'
 
@@ -16,6 +16,15 @@ function allSeries(home: Home) {
   return home.libraries.reduce<SeriesSummary[]>((all, l) => all.concat(l.series), [])
 }
 
+/** The episode, or a movie's year and what's left of it. */
+function continueLine(item: ContinueItem) {
+  if (item.episode) {
+    return episodeLine(item.episode)
+  }
+  const left = minutesLeft(item.runtime_seconds, item.position_seconds)
+  return [item.year, left ? `${left} min left` : null].filter(Boolean).join(' · ')
+}
+
 /** What's on the server: keep watching, and a rail per library. */
 export function Browse({
   open,
@@ -24,44 +33,21 @@ export function Browse({
   open: (screen: Screen) => void
   onChangeServer: () => void
 }) {
-  const [home, setHome] = useState<Home | null>(null)
-  const [token, setToken] = useState<string | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [attempt, setAttempt] = useState(0)
+  const loaded = useLoad(() => Promise.all([api.home(), mediaToken()]), 'home')
+  const [home, token] = loaded.data ?? [null, null]
+  const { problem } = loaded
   useInitialFocus(home ?? problem)
-
-  useEffect(() => {
-    let current = true
-    setProblem(null)
-    Promise.all([api.home(), mediaToken()]).then(
-      ([loaded, media]) => {
-        if (current) {
-          setToken(media)
-          setHome(loaded)
-        }
-      },
-      (err: Error) => {
-        if (current) {
-          setProblem(err.message)
-        }
-      },
-    )
-    return () => {
-      current = false
-    }
-  }, [attempt])
 
   const artwork = (id: number, kinds: string[], wanted: string[]) =>
     pickArtwork(id, kinds, wanted, token)
   const poster = (id: number, kinds: string[]) => artwork(id, kinds, ['poster', 'thumbnail'])
 
-  /** The episode's own picture, or else the show's. */
-  const episodeImage = ({ episode, series_id }: ContinueItem) => {
-    // A server older than this app doesn't send `artwork` on episodes.
-    if (episode.artwork?.length) {
-      return artwork(episode.item_id, episode.artwork, ['still'])
+  /** The episode's or movie's own picture, or else the show's. */
+  const continueImage = (item: ContinueItem) => {
+    if (item.artwork.length) {
+      return artwork(item.item_id, item.artwork, ['still', 'backdrop', 'thumbnail', 'poster'])
     }
-    const show = home && allSeries(home).filter((s) => s.id === series_id)[0]
+    const show = home && allSeries(home).filter((s) => s.id === item.series_id)[0]
     return show ? artwork(show.id, show.artwork, ['backdrop', 'poster']) : null
   }
 
@@ -85,7 +71,7 @@ export function Browse({
             {problem}
           </p>
           <div className="actions">
-            <button onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+            <button onClick={loaded.retry}>Try again</button>
             <button onClick={onChangeServer}>{leaveLabel}</button>
           </div>
         </div>
@@ -96,17 +82,15 @@ export function Browse({
         <Rail name="keep-watching" title="Keep watching">
           {home.keep_watching.map((item, i) => (
             <Card
-              key={item.episode.item_id}
+              key={item.series_id ?? item.item_id}
               first={i === 0 && firstRail === 'keep-watching'}
-              focusKey={`continue-${item.series_id}`}
+              focusKey={`continue-${item.series_id ?? item.item_id}`}
               landscape
-              title={item.series_title}
-              detail={episodeLine(item.episode)}
-              image={episodeImage(item)}
-              watched={progress(item.episode.runtime_seconds, item.position_seconds, false)}
-              onSelect={() =>
-                open({ name: 'player', itemId: item.episode.item_id, title: item.series_title })
-              }
+              title={item.title}
+              detail={continueLine(item)}
+              image={continueImage(item)}
+              watched={progress(item.runtime_seconds, item.position_seconds, false)}
+              onSelect={() => open({ name: 'player', itemId: item.item_id, title: item.title })}
             />
           ))}
         </Rail>

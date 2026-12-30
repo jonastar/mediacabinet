@@ -18,6 +18,8 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Fixed: after Change server, the old sign-in is never sent to the new server.
 - Fixed: leaving a video always saves where you were.
 - Fixed: Try again after a video that couldn't start no longer loses your place.
+- Keep watching has movies and videos you've started, along with shows.
+- Coming back to the app updates what's showing, with what you've watched on other devices.
 
 ## 2026.4.0 (2026-12-25)
 

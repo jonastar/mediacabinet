@@ -28,7 +28,7 @@ import tv.mediacabinet.core.api.FolderPage
 import tv.mediacabinet.core.api.MovieSummary
 import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.SeriesSummary
-import tv.mediacabinet.core.episodeLine
+import tv.mediacabinet.core.continueLine
 import tv.mediacabinet.core.moviePosterLine
 import tv.mediacabinet.core.progress
 import tv.mediacabinet.core.seriesIsEmpty
@@ -81,9 +81,9 @@ fun HomeScreen(model: AppModel) {
                     bottom = Tv.safeTopBottom,
                 ),
             ) {
-                rail("keep-watching", "Keep watching", home.keepWatching, itemKey = { it.episode.itemId }) { i, item ->
+                rail("keep-watching", "Keep watching", home.keepWatching, itemKey = { it.seriesId ?: it.itemId }) { i, item ->
                     KeepWatchingCard(api, item, shows, first = i == 0 && firstRail == "keep-watching") {
-                        model.open(Screen.Player(item.episode.itemId, item.seriesTitle))
+                        model.open(Screen.Player(item.itemId, item.title))
                     }
                 }
                 for (library in libraries) {
@@ -113,19 +113,19 @@ private fun KeepWatchingCard(
     first: Boolean,
     onClick: () -> Unit,
 ) {
-    // The episode's own picture, or else the show's.
+    // The episode's or movie's own picture, or else the show's.
     val show = shows.firstOrNull { it.id == item.seriesId }
-    val image = api.artwork(item.episode.itemId, item.episode.artwork, "still")
+    val image = api.artwork(item.itemId, item.artwork, "still", "backdrop", "thumbnail", "poster")
         ?: show?.let { api.artwork(it.id, it.artwork, "backdrop", "poster") }
     Card(
-        title = item.seriesTitle,
+        title = item.title,
         image = image,
-        focusKey = "continue-${item.seriesId}",
+        focusKey = "continue-${item.seriesId ?: item.itemId}",
         onClick = onClick,
-        detail = episodeLine(item.episode.number, item.episode.title),
+        detail = continueLine(item),
         first = first,
         landscape = true,
-        watched = progress(item.episode.runtimeSeconds?.toDouble(), item.positionSeconds, false),
+        watched = progress(item.runtimeSeconds?.toDouble(), item.positionSeconds, false),
     )
 }
 

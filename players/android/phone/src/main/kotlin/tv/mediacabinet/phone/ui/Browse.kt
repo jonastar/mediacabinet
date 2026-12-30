@@ -48,6 +48,7 @@ import tv.mediacabinet.core.api.Episode
 import tv.mediacabinet.core.api.EpisodeList
 import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.SeriesDetail
+import tv.mediacabinet.core.continueLine
 import tv.mediacabinet.core.episodeBadge
 import tv.mediacabinet.core.episodeLabel
 import tv.mediacabinet.core.episodeLine
@@ -92,17 +93,17 @@ fun HomeScreen(model: AppModel) {
                         )
                     }
                 }
-                rail("Keep watching", home.keepWatching, key = { it.episode.itemId }) { item ->
-                    // The episode's own picture, or else the show's.
+                rail("Keep watching", home.keepWatching, key = { it.seriesId ?: it.itemId }) { item ->
+                    // The episode's or movie's own picture, or else the show's.
                     val show = shows.firstOrNull { it.id == item.seriesId }
-                    val image = api.artwork(item.episode.itemId, item.episode.artwork, "still")
+                    val image = api.artwork(item.itemId, item.artwork, "still", "backdrop", "thumbnail", "poster")
                         ?: show?.let { api.artwork(it.id, it.artwork, "backdrop", "poster") }
                     LandscapeCard(
-                        title = item.seriesTitle,
-                        detail = episodeLine(item.episode.number, item.episode.title),
+                        title = item.title,
+                        detail = continueLine(item),
                         image = image,
-                        watched = progress(item.episode.runtimeSeconds?.toDouble(), item.positionSeconds, false),
-                        onClick = { model.open(Screen.Player(item.episode.itemId, item.seriesTitle)) },
+                        watched = progress(item.runtimeSeconds?.toDouble(), item.positionSeconds, false),
+                        onClick = { model.open(Screen.Player(item.itemId, item.title)) },
                     )
                 }
                 for (library in home.libraries) {

@@ -96,7 +96,7 @@ class LiveServerTest {
                 api.setPlayed(movie.id, was)
             }
 
-            val items = (home.keepWatching.map { it.episode.itemId } +
+            val items = (home.keepWatching.map { it.itemId } +
                 movies.filter { it.presence == Presence.Present }.map { it.id }).distinct().take(2)
             for (itemId in items) {
                 for ((profile, caps) in profiles) {

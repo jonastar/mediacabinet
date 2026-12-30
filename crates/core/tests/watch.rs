@@ -1,5 +1,6 @@
 //! Progress reports, played thresholds, play counts and marking played.
 
+use cabinet_core::catalog;
 use cabinet_core::watch::{self, Scope, WatchError};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
@@ -172,4 +173,64 @@ async fn only_files_an_item_plays_are_served() {
         sqlx::raw_sql(hide).execute(&pool).await.unwrap();
         assert!(!is_playable(&pool, 1).await.unwrap(), "{hide}");
     }
+}
+
+#[tokio::test]
+async fn started_movies_and_videos_are_in_keep_watching() {
+    let (_dir, pool) = db().await;
+    sqlx::raw_sql(
+        "INSERT INTO library (id, name, kind) VALUES (3, 'Clips', 'folders');
+         INSERT INTO item (id, kind, title, library_id) VALUES (6, 'movie', 'Clip', 3);
+         INSERT INTO library_root (id, library_id, path, layout_top, layout_file) VALUES
+             (2, 2, '/tv', '{show}/{filename}', ''), (3, 3, '/c', '{video}', '');
+         INSERT INTO media_file (id, root_id, library_id, relative_path, size, mtime, duration_seconds) VALUES
+             (2, 2, 2, 'Show/one.mkv', 1, 1, 100), (3, 3, 3, 'clip.mkv', 1, 1, 100);
+         INSERT INTO file_link (file_id, item_id, library_id, confidence, source) VALUES
+             (2, 2, 2, 1, 'user'), (3, 6, 3, 1, 'user');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let keep = async || {
+        let home = catalog::home(&pool, Some(1), 200).await.unwrap();
+        let ids: Vec<i64> = home.keep_watching.iter().map(|c| c.item_id).collect();
+        assert_eq!(home.hero.map(|c| c.item_id), ids.first().copied());
+        ids
+    };
+    let report = async |item, position, now| {
+        watch::report_progress(&pool, 1, item, position, None, None, now)
+            .await
+            .unwrap();
+    };
+    assert!(keep().await.is_empty());
+
+    // Too early to resume.
+    report(5, 10.0, 100).await;
+    assert!(keep().await.is_empty());
+
+    // Mixed with series, the last watched first.
+    report(5, 45.0, 101).await;
+    report(2, 45.0, 102).await;
+    report(6, 45.0, 103).await;
+    assert_eq!(keep().await, [6, 2, 5]);
+    let home = catalog::home(&pool, Some(1), 200).await.unwrap();
+    let film = &home.keep_watching[2];
+    assert_eq!(
+        (film.title.as_str(), film.position_seconds, film.library_id),
+        ("Film", 45.0, 1)
+    );
+    assert!(film.series_id.is_none() && film.episode.is_none());
+
+    // Someone else's are their own.
+    let other = catalog::home(&pool, Some(2), 200).await.unwrap();
+    assert!(other.keep_watching.is_empty());
+
+    // Finished, or without its file, there's nothing to carry on with.
+    report(5, 95.0, 104).await;
+    assert_eq!(keep().await, [6, 2]);
+    sqlx::query("UPDATE media_file SET status = 'missing' WHERE id = 3")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(keep().await, [2]);
 }

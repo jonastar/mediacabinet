@@ -32,6 +32,8 @@ Details belong in the commit, docs or API reference.
 - API: `/api/me/requests`, `/api/requests`, and the events `request.created`, `request.voted`, `request.commented`, `request.withdrawn` and `request.decided`.
 - Refreshing a library's metadata by hand and importing from the inbox no longer wait behind scans and scheduled refreshes.
 - Fixed: password managers' pop-ups had a large white box around them. The sign-in and change password forms also work better with password managers.
+- Movies and folder library videos you've started are in Up next on the home page, along with series.
+- API: `keep_watching` and `hero` in `/api/home` include movies: `item_id`, `title`, `runtime_seconds` and `artwork` are for either, `series_id` and `episode` are null for a movie, and `series_title` is gone.
 
 ## 2026.3.2 (2026-12-27)
 

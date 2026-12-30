@@ -308,14 +308,26 @@ pub struct EpisodeList {
     pub gaps: i64,
 }
 
+/// Something to carry on with: the next episode of a series, or a movie or
+/// folder library video that's started.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ContinueItem {
     pub library_id: i64,
-    pub series_id: i64,
-    pub series_title: String,
+    /// What to play: the episode, movie or video.
+    pub item_id: i64,
+    /// The series' title, or the movie's or video's own.
+    pub title: String,
+    /// Null for movies and videos, as `episode` is.
+    pub series_id: Option<i64>,
+    pub episode: Option<EpisodeRef>,
     /// The ordering or playlist up next follows, when it isn't the series' default.
     pub view_name: Option<String>,
-    pub episode: EpisodeRef,
+    /// For movies and videos.
+    pub year: Option<i64>,
+    pub runtime_seconds: Option<i64>,
+    /// Artwork kinds available for `item_id`: `still` for an episode; poster,
+    /// backdrop and `thumbnail` for a movie or video.
+    pub artwork: Vec<String>,
     pub position_seconds: f64,
     pub last_played_at: i64,
 }
@@ -389,8 +401,10 @@ pub struct Attention {
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Home {
-    /// The most recently watched series' next episode.
+    /// The first of `keep_watching`.
     pub hero: Option<ContinueItem>,
+    /// The next episode of each series in progress, and started movies and
+    /// videos, most recently watched first.
     pub keep_watching: Vec<ContinueItem>,
     pub coming_up: Vec<ComingUp>,
     /// Episodes that aired in the last two days, oldest first.
@@ -1249,16 +1263,21 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
             .max();
         if let (Some(last_played_at), Some(i)) = (last_played, rules::up_next(&played)) {
             let e = rows[i];
+            let episode = loaded.episode_ref(e, resolved.entries[i].1.clone());
             keep_watching.push(ContinueItem {
                 library_id: summary.library_id,
-                series_id: id,
-                series_title: loaded.series.title.clone(),
+                item_id: e.id,
+                title: loaded.series.title.clone(),
+                series_id: Some(id),
                 view_name: resolved
                     .view
                     .as_ref()
                     .filter(|v| !v.is_default)
                     .map(|v| v.name.clone()),
-                episode: loaded.episode_ref(e, resolved.entries[i].1.clone()),
+                year: None,
+                runtime_seconds: episode.runtime_seconds,
+                artwork: episode.artwork.clone(),
+                episode: Some(episode),
                 position_seconds: e.position_seconds.unwrap_or(0.0),
                 last_played_at,
             });
@@ -1292,7 +1311,6 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
         shows.push(summary);
     }
 
-    keep_watching.sort_by_key(|c| std::cmp::Reverse(c.last_played_at));
     coming_up.sort_by_key(|c| (c.episode.airs_at, c.episode.item_id));
     recently_aired.sort_by_key(|c| (c.episode.airs_at, c.episode.item_id));
 
@@ -1351,6 +1369,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
         } else {
             movies::list_movies(pool, user, Some(id)).await?
         };
+        keep_watching.extend(movies.iter().filter_map(movies::MovieSummary::to_continue));
         libraries.push(HomeLibrary {
             id,
             name,
@@ -1359,6 +1378,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
             movies,
         });
     }
+    keep_watching.sort_by_key(|c| std::cmp::Reverse(c.last_played_at));
     Ok(Home {
         hero: keep_watching.first().cloned(),
         keep_watching,

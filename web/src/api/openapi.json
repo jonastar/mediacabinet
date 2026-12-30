@@ -9129,17 +9129,37 @@
       },
       "ContinueItem": {
         "type": "object",
+        "description": "Something to carry on with: the next episode of a series, or a movie or\nfolder library video that's started.",
         "required": [
           "library_id",
-          "series_id",
-          "series_title",
-          "episode",
+          "item_id",
+          "title",
+          "artwork",
           "position_seconds",
           "last_played_at"
         ],
         "properties": {
+          "artwork": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Artwork kinds available for `item_id`: `still` for an episode; poster,\nbackdrop and `thumbnail` for a movie or video."
+          },
           "episode": {
-            "$ref": "#/components/schemas/EpisodeRef"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What to play: the episode, movie or video."
           },
           "last_played_at": {
             "type": "integer",
@@ -9153,12 +9173,24 @@
             "type": "number",
             "format": "double"
           },
-          "series_id": {
-            "type": "integer",
+          "runtime_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
-          "series_title": {
-            "type": "string"
+          "series_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Null for movies and videos, as `episode` is."
+          },
+          "title": {
+            "type": "string",
+            "description": "The series' title, or the movie's or video's own."
           },
           "view_name": {
             "type": [
@@ -9166,6 +9198,14 @@
               "null"
             ],
             "description": "The ordering or playlist up next follows, when it isn't the series' default."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For movies and videos."
           }
         }
       },
@@ -10599,7 +10639,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ContinueItem",
-                "description": "The most recently watched series' next episode."
+                "description": "The first of `keep_watching`."
               },
               {
                 "type": "null"
@@ -10610,7 +10650,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ContinueItem"
-            }
+            },
+            "description": "The next episode of each series in progress, and started movies and\nvideos, most recently watched first."
           },
           "libraries": {
             "type": "array",

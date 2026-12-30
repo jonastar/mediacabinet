@@ -42,6 +42,7 @@ import tv.mediacabinet.core.minutesLeft
 import tv.mediacabinet.core.moviePosterLine
 import tv.mediacabinet.core.progress
 import tv.mediacabinet.core.seriesIsEmpty
+import tv.mediacabinet.core.refreshOnReturn
 import tv.mediacabinet.core.seriesPosterBadge
 import tv.mediacabinet.core.seriesPosterLine
 import kotlinx.coroutines.launch
@@ -59,8 +60,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl
 import tv.mediacabinet.core.api.Presence
 
@@ -71,10 +75,14 @@ sealed interface Load<out T> {
     data class Ready<T>(val value: T) : Load<T>
 }
 
-/** Fetches again whenever a key changes, such as a retry count. */
+/**
+ * Fetches again whenever a key changes, such as a retry count, and when the app
+ * comes back to the front, where what's showing stays until the answer comes.
+ */
 @Composable
-fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> =
-    produceState<Load<T>>(Load.Loading, *keys) {
+fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState<Load<T>>(Load.Loading, *keys) {
         value = Load.Loading
         value = try {
             Load.Ready(fetch())
@@ -83,7 +91,10 @@ fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> 
         } catch (e: Exception) {
             Load.Failed(e.message ?: "The server couldn't be reached")
         }
+        val inFront = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+        refreshOnReturn(inFront, fetch) { value = Load.Ready(it) }
     }
+}
 
 val CardShape = RoundedCornerShape(Tokens.Radius.card.dp)
 

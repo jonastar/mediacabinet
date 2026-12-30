@@ -212,14 +212,14 @@ async fn home_matches_the_mockup() {
 
     let hero = home.hero.unwrap();
     assert_eq!(
-        (hero.series_title.as_str(), hero.episode.title.as_str()),
+        (hero.title.as_str(), hero.episode.unwrap().title.as_str()),
         ("Kitsune Road", "Two Tails")
     );
     assert_eq!(hero.view_name.as_deref(), Some("No filler"));
     let keep: Vec<&str> = home
         .keep_watching
         .iter()
-        .map(|c| c.series_title.as_str())
+        .map(|c| c.title.as_str())
         .collect();
     assert_eq!(
         keep,

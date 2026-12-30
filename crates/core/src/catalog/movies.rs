@@ -6,8 +6,8 @@ use utoipa::ToSchema;
 
 use super::rules::{Presence, ReleaseState, State};
 use super::{
-    CatalogError, EpisodeNumber, EpisodeRef, ExternalId, FILE_ROWS, LinkedFile, SeriesSummary,
-    WatchState,
+    CatalogError, ContinueItem, EpisodeNumber, EpisodeRef, ExternalId, FILE_ROWS, LinkedFile,
+    SeriesSummary, WatchState,
 };
 
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -30,6 +30,29 @@ pub struct MovieSummary {
     /// Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop,
     /// and `thumbnail`, a frame from the video.
     pub artwork: Vec<String>,
+}
+
+impl MovieSummary {
+    /// For keep watching, when it's started, not finished and there to play.
+    pub(super) fn to_continue(&self) -> Option<ContinueItem> {
+        let watch = self.watch.as_ref()?;
+        if watch.played || watch.position_seconds <= 0.0 || self.presence != Presence::Present {
+            return None;
+        }
+        Some(ContinueItem {
+            library_id: self.library_id,
+            item_id: self.id,
+            title: self.title.clone(),
+            series_id: None,
+            episode: None,
+            view_name: None,
+            year: self.year,
+            runtime_seconds: self.runtime_seconds,
+            artwork: self.artwork.clone(),
+            position_seconds: watch.position_seconds,
+            last_played_at: watch.last_played_at?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, ToSchema)]

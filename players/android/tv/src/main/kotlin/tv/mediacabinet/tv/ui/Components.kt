@@ -36,10 +36,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl
 import tv.mediacabinet.core.Tokens
+import tv.mediacabinet.core.refreshOnReturn
 import tv.mediacabinet.core.api.ApiException
 
 /** Something fetched for a screen. */
@@ -56,12 +60,14 @@ fun Throwable.explain(): String = when (this) {
 }
 
 /**
- * Fetches again whenever a key changes, such as a retry count. What's showing
- * stays while it does, so a refresh doesn't take focus away from the screen.
+ * Fetches again whenever a key changes, such as a retry count, and when the app
+ * comes back to the front. What's showing stays while it does, so a refresh
+ * doesn't take focus away from the screen.
  */
 @Composable
-fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> =
-    produceState<Load<T>>(Load.Loading, *keys) {
+fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState<Load<T>>(Load.Loading, *keys) {
         if (value !is Load.Ready) {
             value = Load.Loading
         }
@@ -72,7 +78,10 @@ fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> 
         } catch (e: Exception) {
             Load.Failed(e.explain())
         }
+        val inFront = lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }
+        refreshOnReturn(inFront, fetch) { value = Load.Ready(it) }
     }
+}
 
 private val Grey = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 

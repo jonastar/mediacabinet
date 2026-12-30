@@ -121,7 +121,7 @@ Approving adds the item if needed and sets monitoring for the scope:
 - `future`: series mode future, unless it's already all (switching would unmonitor episodes someone wanted);
 - episodes: each episode set to monitored.
 
-The admin can pick a quality profile while approving; without one, a title that's already there keeps its own.
+Each library has a default quality profile (`library.quality_profile_id`, 1080p unless changed) for titles that are approved or added by hand; the admin can pick another, or none, while doing so. It's copied to the title, so changing the default later doesn't touch titles already there. A title that's already monitored keeps its own profile, even if that's none; one a scan found and nobody has monitored gets the default.
 
 A title without any files, approved or added by hand, is in its library for everyone, with a grey poster (an offline file still counts as having one). It's new in Recently added when it gets its first file, not when it's approved.
 

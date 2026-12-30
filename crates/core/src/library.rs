@@ -50,6 +50,9 @@ pub struct Library {
     /// Whether the inbox adds a series or movie that isn't in the library yet,
     /// when the metadata provider is sure of it.
     pub inbox_adds: bool,
+    /// The quality profile titles get when they're requested or added by hand, unless
+    /// another is chosen. Null for none, always so in a folder library.
+    pub quality_profile_id: Option<i64>,
     /// The last metadata refresh of the whole library.
     pub last_refresh: Option<ScanRun>,
     /// Set while the library's metadata is refreshed; filled in by whoever runs tasks.
@@ -160,7 +163,7 @@ fn check_read_only(kind: LibraryKind, read_only: bool) -> Result<(), LibraryErro
 }
 
 /// Id, name, kind, inbox, layout, the root new items go to, and the inbox's
-/// transfer and whether it adds titles.
+/// transfer, whether it adds titles, and the default quality profile.
 type LibraryRow = (
     i64,
     String,
@@ -170,13 +173,14 @@ type LibraryRow = (
     Option<i64>,
     String,
     bool,
+    Option<i64>,
 );
 
 /// Every library, in the order an admin chose.
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
     let libraries: Vec<LibraryRow> = sqlx::query_as(
         "SELECT id, name, kind, inbox_path, layout_template, new_items_root_id, inbox_transfer,
-                inbox_adds
+                inbox_adds, quality_profile_id
          FROM library ORDER BY position, name COLLATE NOCASE, id",
     )
     .fetch_all(pool)
@@ -261,7 +265,17 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
     Ok(libraries
         .into_iter()
         .map(
-            |(id, name, kind, inbox_path, layout, new_items_root_id, transfer, inbox_adds)| {
+            |(
+                id,
+                name,
+                kind,
+                inbox_path,
+                layout,
+                new_items_root_id,
+                transfer,
+                inbox_adds,
+                quality_profile_id,
+            )| {
                 Library {
                     id,
                     name,
@@ -272,6 +286,7 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Library>, LibraryError> {
                         _ => TransferMode::Hardlink,
                     },
                     inbox_adds,
+                    quality_profile_id,
                     layout_template: layout
                         .unwrap_or_else(|| kind_of(&kind).default_template().to_string()),
                     kind,
@@ -365,8 +380,11 @@ pub async fn create(pool: &SqlitePool, name: &str, kind: &str) -> Result<Library
     }
     let mut tx = crate::db::begin_write(pool).await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO library (name, kind, position)
-         VALUES (?, ?, (SELECT coalesce(max(position), 0) + 1 FROM library)) RETURNING id",
+        "INSERT INTO library (name, kind, position, quality_profile_id)
+         VALUES (?1, ?2, (SELECT coalesce(max(position), 0) + 1 FROM library),
+             (SELECT id FROM quality_profile
+              WHERE cutoff_height = 1080 AND ?2 <> 'folders' ORDER BY id LIMIT 1))
+         RETURNING id",
     )
     .bind(name)
     .bind(kind)
@@ -533,6 +551,31 @@ pub async fn set_inbox_options(
             .execute(pool)
             .await?;
     }
+    get(pool, id).await
+}
+
+/// Sets or clears (`None`) the quality profile new titles get. Titles already in
+/// the library keep theirs.
+pub async fn set_quality_profile(
+    pool: &SqlitePool,
+    id: i64,
+    profile: Option<i64>,
+) -> Result<Library, LibraryError> {
+    let library = get(pool, id).await?;
+    if profile.is_some() && library.kind == "folders" {
+        return invalid("A folder library has no quality profile: nothing in it is monitored.");
+    }
+    sqlx::query("UPDATE library SET quality_profile_id = ? WHERE id = ?")
+        .bind(profile)
+        .bind(id)
+        .execute(pool)
+        .await
+        .map_err(|e| match &e {
+            sqlx::Error::Database(d) if d.is_foreign_key_violation() => {
+                LibraryError::Invalid("No such quality profile.".into())
+            }
+            _ => e.into(),
+        })?;
     get(pool, id).await
 }
 

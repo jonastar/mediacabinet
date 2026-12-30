@@ -3054,7 +3054,11 @@ export interface components {
             monitored?: boolean;
             /** @description The metadata provider's ID (TMDB). */
             provider_id: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description A quality profile ID, or null for none. Left out, a new title gets the
+             *     library's default and one already monitored keeps its own.
+             */
             quality_profile_id?: number | null;
         };
         AddRoot: {
@@ -3393,7 +3397,8 @@ export interface components {
             library_id?: number | null;
             /**
              * Format: int64
-             * @description The quality profile to give it when approving. Left out, one it already has stays.
+             * @description The quality profile to give it when approving, or null for none. Left out, a new
+             *     title gets the library's default and one already monitored keeps its own.
              */
             quality_profile_id?: number | null;
             /** @description Why it's declined. Everyone who sees the request can read it. */
@@ -4274,6 +4279,12 @@ export interface components {
              * @description The writable folder new series and movies go to.
              */
             new_items_root_id?: number | null;
+            /**
+             * Format: int64
+             * @description The quality profile titles get when they're requested or added by hand, unless
+             *     another is chosen. Null for none, always so in a folder library.
+             */
+            quality_profile_id?: number | null;
             refreshing?: components["schemas"]["RefreshProgress"] | null;
             roots: components["schemas"]["Root"][];
         };
@@ -5364,6 +5375,12 @@ export interface components {
              * @description The writable folder of the library new series and movies go to.
              */
             new_items_root_id?: number | null;
+            /**
+             * Format: int64
+             * @description The quality profile titles get when they're requested or added by hand, or null
+             *     for none. Titles already in the library keep theirs.
+             */
+            quality_profile_id?: number | null;
         };
         RequestComment: {
             /** @description The author is an admin. */

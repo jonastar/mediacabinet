@@ -20,6 +20,7 @@ use super::ApiError;
 use super::activity::config_changed;
 use super::auth::{ActingUser, Actor, ApiKeyAuth, for_viewer};
 use super::error::ErrorBody;
+use super::wanted::present;
 use crate::AppState;
 
 impl From<RefError> for ApiError {
@@ -125,7 +126,11 @@ pub struct AddItem {
     monitored: bool,
     /// For a series, which episodes to monitor, instead of `monitored`.
     mode: Option<MonitorMode>,
-    quality_profile_id: Option<i64>,
+    /// A quality profile ID, or null for none. Left out, a new title gets the
+    /// library's default and one already monitored keeps its own.
+    #[schema(value_type = Option<i64>)]
+    #[serde(default, deserialize_with = "present")]
+    quality_profile_id: Option<Option<i64>>,
 }
 
 fn yes() -> bool {

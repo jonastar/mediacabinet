@@ -14,6 +14,7 @@ use utoipa::{IntoParams, ToSchema};
 use super::ApiError;
 use super::auth::{ActingUser, Viewer};
 use super::error::ErrorBody;
+use super::wanted::present;
 use crate::AppState;
 
 #[derive(Deserialize, IntoParams)]
@@ -198,8 +199,11 @@ pub struct DecideRequest {
     /// Where to add it when approving: a library for its kind, or any folder library,
     /// where it isn't monitored. The default library for its kind if left out.
     library_id: Option<i64>,
-    /// The quality profile to give it when approving. Left out, one it already has stays.
-    quality_profile_id: Option<i64>,
+    /// The quality profile to give it when approving, or null for none. Left out, a new
+    /// title gets the library's default and one already monitored keeps its own.
+    #[schema(value_type = Option<i64>)]
+    #[serde(default, deserialize_with = "present")]
+    quality_profile_id: Option<Option<i64>>,
     /// Why it's declined. Everyone who sees the request can read it.
     reason: Option<String>,
 }

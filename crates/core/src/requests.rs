@@ -8,7 +8,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::events;
-use crate::items::{ItemError, library_for};
+use crate::items::{ItemError, library_for, set_added_profile};
 use crate::metadata::import::{import_movie, import_series};
 use crate::metadata::{MetadataError, Provider};
 use crate::wanted::{self, MonitorMode};
@@ -912,14 +912,15 @@ async fn announce(
 }
 
 /// Adds the title to `library` (or the default one for its kind) and monitors
-/// what was asked for. Without a quality profile, one it already has stays. In a
+/// what was asked for. The quality profile is `Some(None)` for none; left out, a new
+/// title gets the library's default and one already monitored keeps its own. In a
 /// folder library there's nothing to add or monitor: see [`mark_ready`].
 pub async fn approve(
     pool: &SqlitePool,
     provider: &Provider,
     id: i64,
     library: Option<i64>,
-    quality_profile: Option<i64>,
+    quality_profile: Option<Option<i64>>,
     by: Option<i64>,
 ) -> Result<TitleRequest, ItemError> {
     let row = pending(&mut *pool.acquire().await?, id).await?;
@@ -947,7 +948,7 @@ pub async fn approve(
     let known: bool = sqlx::query_scalar(
         "SELECT ?1 IS NULL OR EXISTS (SELECT 1 FROM quality_profile WHERE id = ?1)",
     )
-    .bind(quality_profile)
+    .bind(quality_profile.flatten())
     .fetch_one(pool)
     .await?;
     if !known {
@@ -965,17 +966,8 @@ pub async fn approve(
     let mut tx = crate::db::begin_write(pool).await?;
     // Again: someone may have decided it while the provider answered.
     let row = pending(&mut tx, id).await?;
+    set_added_profile(&mut tx, report.item_id, quality_profile).await?;
     monitor(&mut tx, report.item_id, row.scope, row.season).await?;
-    if let Some(profile) = quality_profile {
-        sqlx::query(
-            "INSERT INTO monitor (item_id, quality_profile_id) VALUES (?1, ?2)
-             ON CONFLICT (item_id) DO UPDATE SET quality_profile_id = ?2",
-        )
-        .bind(report.item_id)
-        .bind(profile)
-        .execute(&mut *tx)
-        .await?;
-    }
     decided(
         &mut tx,
         &row,

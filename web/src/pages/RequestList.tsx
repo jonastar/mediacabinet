@@ -214,12 +214,18 @@ export function Decide({
   // Approving it would add it a second time.
   const elsewhere =
     r.library_id !== library ? libraries.find((l) => l.id === r.library_id)?.name : undefined
-  const [profile, setProfile] = useState<number | null>(null)
+  // Undefined until one is picked: the server then uses the library's default.
+  const [profile, setProfile] = useState<number | null>()
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const intoFolder = fits.find((l) => l.id === library)?.kind === 'folders'
+  const target = fits.find((l) => l.id === library)
+  const intoFolder = target?.kind === 'folders'
+  const alreadyThere = r.library_id != null && r.library_id === library
+  const defaultProfile = target?.quality_profile_id ?? null
+  const shownProfile = profile === undefined && !alreadyThere ? defaultProfile : profile
+  const defaultName = profiles.find((p) => p.id === defaultProfile)?.name
   const decide = async (state: 'approved' | 'declined' | 'available') => {
     setBusy(true)
     setError(null)
@@ -327,13 +333,23 @@ export function Decide({
             <select
               className={ui.select}
               disabled={busy}
-              value={profile ?? ''}
-              onChange={(e) => setProfile(e.target.value === '' ? null : Number(e.target.value))}
+              value={shownProfile === undefined ? 'keep' : (shownProfile ?? '')}
+              onChange={(e) => {
+                const value = e.target.value
+                if (value === 'keep') {
+                  setProfile(undefined)
+                } else {
+                  setProfile(value === '' ? null : Number(value))
+                }
+              }}
             >
-              {/* Already there, it may have one. */}
-              <option value="">
-                {r.library_id != null && r.library_id === library ? 'Don’t change' : 'None'}
-              </option>
+              {/* One a scan found gets the default, as nobody has monitored it yet. */}
+              {alreadyThere && (
+                <option value="keep">
+                  {defaultName ? `Don’t change (${defaultName} if never set)` : 'Don’t change'}
+                </option>
+              )}
+              <option value="">None</option>
               {profiles.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}

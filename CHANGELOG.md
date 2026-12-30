@@ -27,6 +27,8 @@ Details belong in the commit, docs or API reference.
 - Everyone but guests sees all requests in Requests, and can vote and comment on them; only admins see who asked. Adding a title by hand approves the requests it covers. A request is for one library; for folder libraries you describe what you want.
 - Titles without any files yet are grey in the library.
 - Admins can add a show or movie to a library by hand, before it has files, with the button at the top of the library.
+- Libraries have a default quality profile for titles that are requested or added by hand, under New items & inbox in the library's settings: 1080p unless you change it. Titles you already have keep theirs.
+- API: `quality_profile_id` on `/api/libraries`. When adding a title or approving a request, leaving it out now uses the library's default for a new title, and null means none.
 - API: `/api/me/requests`, `/api/requests`, and the events `request.created`, `request.voted`, `request.commented`, `request.withdrawn` and `request.decided`.
 - Refreshing a library's metadata by hand and importing from the inbox no longer wait behind scans and scheduled refreshes.
 

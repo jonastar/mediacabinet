@@ -128,6 +128,11 @@ async fn exports_hold_no_secrets_and_import_elsewhere() {
     let (dir, pool) = db().await;
     folders(dir.path());
     import(&pool, dir.path(), FILE).await;
+    // One without a quality profile stays so, rather than getting the default.
+    let first = cabinet_core::library::list(&pool).await.unwrap()[0].id;
+    cabinet_core::library::set_quality_profile(&pool, first, None)
+        .await
+        .unwrap();
     let exported = settings::export(&pool).await.unwrap();
     let json = serde_json::to_string_pretty(&exported).unwrap();
     for secret in ["correct horse", "hush", "whsec_", "argon2", "client_secret"] {

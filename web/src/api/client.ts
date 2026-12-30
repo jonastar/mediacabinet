@@ -325,6 +325,9 @@ export const api = {
   /** The writable folder new series and movies go to. */
   setNewItemsRoot: (id: number, rootId: number) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { new_items_root_id: rootId }),
+  /** What titles get when they're requested or added by hand; null for none. */
+  setLibraryQualityProfile: (id: number, profileId: number | null) =>
+    request<Library>('PATCH', `/api/libraries/${id}`, { quality_profile_id: profileId }),
   /** An empty path clears the inbox. */
   setInbox: (id: number, path: string) =>
     request<Library>('PATCH', `/api/libraries/${id}`, { inbox_path: path }),

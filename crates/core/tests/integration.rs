@@ -148,9 +148,17 @@ async fn adding_by_provider_id_imports_and_monitors() {
     assert_eq!(wanted, 0, "unmonitored on the second add");
 
     assert!(
-        cabinet_core::items::add(&pool, &provider, "series", "99010", None, true, Some(999))
-            .await
-            .is_err()
+        cabinet_core::items::add(
+            &pool,
+            &provider,
+            "series",
+            "99010",
+            None,
+            true,
+            Some(Some(999))
+        )
+        .await
+        .is_err()
     );
     assert!(
         cabinet_core::items::add(&pool, &provider, "podcast", "1", None, true, None)

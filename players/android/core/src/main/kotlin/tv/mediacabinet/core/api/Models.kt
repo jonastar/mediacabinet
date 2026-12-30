@@ -117,6 +117,10 @@ data class AddItem(
     val monitored: Boolean? = null,
     /** The metadata provider's ID (TMDB). */
     @SerialName("provider_id") val providerId: String,
+    /**
+     * A quality profile ID, or null for none. Left out, a new title gets the
+     * library's default and one already monitored keeps its own.
+     */
     @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
 )
 
@@ -456,7 +460,10 @@ data class DecideRequest(
      * where it isn't monitored. The default library for its kind if left out.
      */
     @SerialName("library_id") val libraryId: Long? = null,
-    /** The quality profile to give it when approving. Left out, one it already has stays. */
+    /**
+     * The quality profile to give it when approving, or null for none. Left out, a new
+     * title gets the library's default and one already monitored keeps its own.
+     */
     @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
     /** Why it's declined. Everyone who sees the request can read it. */
     val reason: String? = null,
@@ -1495,6 +1502,11 @@ data class Library(
     val name: String,
     /** The writable folder new series and movies go to. */
     @SerialName("new_items_root_id") val newItemsRootId: Long? = null,
+    /**
+     * The quality profile titles get when they're requested or added by hand, unless
+     * another is chosen. Null for none, always so in a folder library.
+     */
+    @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
     /** Set while the library's metadata is refreshed; filled in by whoever runs tasks. */
     val refreshing: RefreshProgress? = null,
     val roots: List<Root> = emptyList(),
@@ -2740,6 +2752,11 @@ data class RenameLibrary(
     val name: String? = null,
     /** The writable folder of the library new series and movies go to. */
     @SerialName("new_items_root_id") val newItemsRootId: Long? = null,
+    /**
+     * The quality profile titles get when they're requested or added by hand, or null
+     * for none. Titles already in the library keep theirs.
+     */
+    @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
 )
 
 @Serializable

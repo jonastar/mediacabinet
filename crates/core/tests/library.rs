@@ -711,3 +711,40 @@ async fn stats_count_what_there_is_to_watch() {
         [(1, 2, 0, 200, 3000), (0, 0, 2, 400, 10600), (0, 0, 0, 0, 0)]
     );
 }
+
+#[tokio::test]
+async fn new_libraries_default_to_1080p() {
+    let (_dir, pool) = db().await;
+    let name = async |id: Option<i64>| -> Option<String> {
+        sqlx::query_scalar("SELECT name FROM quality_profile WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&pool)
+            .await
+            .unwrap()
+    };
+    let tv = library::create(&pool, "TV", "tv").await.unwrap();
+    assert_eq!(
+        name(tv.quality_profile_id).await.as_deref(),
+        Some("HD 1080p")
+    );
+    let tv = library::set_quality_profile(&pool, tv.id, None)
+        .await
+        .unwrap();
+    assert_eq!(tv.quality_profile_id, None);
+    assert_eq!(
+        message(
+            library::set_quality_profile(&pool, tv.id, Some(999))
+                .await
+                .unwrap_err()
+        ),
+        "No such quality profile."
+    );
+    // Nothing in a folder library is monitored.
+    let clips = library::create(&pool, "Clips", "folders").await.unwrap();
+    assert_eq!(clips.quality_profile_id, None);
+    assert!(
+        library::set_quality_profile(&pool, clips.id, Some(1))
+            .await
+            .is_err()
+    );
+}

@@ -3,9 +3,10 @@
 
 use std::sync::Arc;
 
-use cabinet_core::activity::library;
+use cabinet_core::activity::library as library_activity;
 use cabinet_core::events;
 use cabinet_core::items::ItemError;
+use cabinet_core::library;
 use cabinet_core::metadata::Provider;
 use cabinet_core::metadata::fake::Catalog;
 use cabinet_core::requests::{self, NewRequest, RequestKind, RequestScope, RequestState};
@@ -484,7 +485,7 @@ async fn an_approved_title_gets_the_chosen_quality_profile() {
         .unwrap();
     // A wrong one adds nothing and leaves it waiting.
     assert!(matches!(
-        requests::approve(&pool, &p, r.id, Some(3), Some(9999), Some(1)).await,
+        requests::approve(&pool, &p, r.id, Some(3), Some(Some(9999)), Some(1)).await,
         Err(ItemError::Invalid(_))
     ));
     let items: i64 = sqlx::query_scalar("SELECT count(*) FROM item")
@@ -492,7 +493,7 @@ async fn an_approved_title_gets_the_chosen_quality_profile() {
         .await
         .unwrap();
     assert_eq!(items, 0);
-    let r = requests::approve(&pool, &p, r.id, Some(3), Some(profile), Some(1))
+    let r = requests::approve(&pool, &p, r.id, Some(3), Some(Some(profile)), Some(1))
         .await
         .unwrap();
 
@@ -513,6 +514,66 @@ async fn an_approved_title_gets_the_chosen_quality_profile() {
 }
 
 #[tokio::test]
+async fn an_approved_title_gets_its_librarys_quality_profile() {
+    let (_dir, pool, p) = setup().await;
+    let movies = library::create(&pool, "Films", "movies").await.unwrap();
+    let default: i64 =
+        sqlx::query_scalar("SELECT id FROM quality_profile WHERE cutoff_height = 1080")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(movies.quality_profile_id, Some(default));
+    let profile = async |item: Option<i64>| -> Option<i64> {
+        sqlx::query_scalar("SELECT quality_profile_id FROM monitor WHERE item_id = ?")
+            .bind(item)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+
+    let r = requests::create(&pool, &p, ROBIN, &movie(None))
+        .await
+        .unwrap();
+    let r = requests::approve(&pool, &p, r.id, Some(movies.id), None, Some(1))
+        .await
+        .unwrap();
+    assert_eq!(profile(r.item_id).await, Some(default));
+
+    // None can be chosen, and it stays when more is approved or it's added again.
+    library::set_quality_profile(&pool, 3, Some(default))
+        .await
+        .unwrap();
+    let season = requests::create(&pool, &p, ROBIN, &series(RequestScope::Season, Some(1)))
+        .await
+        .unwrap();
+    let season = requests::approve(&pool, &p, season.id, Some(3), Some(None), Some(1))
+        .await
+        .unwrap();
+    assert_eq!(profile(season.item_id).await, None);
+    let all = requests::create(&pool, &p, SAM, &series(RequestScope::All, None))
+        .await
+        .unwrap();
+    requests::approve(&pool, &p, all.id, Some(3), None, Some(1))
+        .await
+        .unwrap();
+    assert_eq!(profile(season.item_id).await, None);
+    cabinet_core::items::add(&pool, &p, "series", NIGHT_HARBOR, Some(3), true, None)
+        .await
+        .unwrap();
+    assert_eq!(profile(season.item_id).await, None);
+
+    // One a scan found was never monitored, so it gets the default.
+    sqlx::query("DELETE FROM monitor")
+        .execute(&pool)
+        .await
+        .unwrap();
+    cabinet_core::items::add(&pool, &p, "series", NIGHT_HARBOR, Some(3), true, None)
+        .await
+        .unwrap();
+    assert_eq!(profile(season.item_id).await, Some(default));
+}
+
+#[tokio::test]
 async fn a_title_is_news_once_it_has_a_file() {
     let (_dir, pool, p) = setup().await;
     let r = requests::create(&pool, &p, ROBIN, &movie(None))
@@ -522,7 +583,7 @@ async fn a_title_is_news_once_it_has_a_file() {
         .await
         .unwrap();
     let added = async || {
-        library::sync(&pool).await.unwrap();
+        library_activity::sync(&pool).await.unwrap();
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM activity WHERE kind = 'items_added'")
             .fetch_one(&pool)
             .await

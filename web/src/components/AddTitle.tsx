@@ -130,7 +130,7 @@ function Options({
   const show = title.kind === 'series'
   const profiles = useApi('quality-profiles', api.qualityProfiles)
   const [mode, setMode] = useState<MonitorMode>('all')
-  const [profile, setProfile] = useState<number | null>(null)
+  const [profile, setProfile] = useState<number | null>(library.quality_profile_id ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const add = async () => {

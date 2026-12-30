@@ -124,7 +124,7 @@ pub struct Monitoring {
 }
 
 /// Tells a field that's present (even as null) from one that's absent.
-fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
+pub(super) fn present<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
     D: serde::Deserializer<'de>,

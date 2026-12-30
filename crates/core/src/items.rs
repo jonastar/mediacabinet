@@ -252,10 +252,42 @@ pub(crate) async fn library_for(
     })
 }
 
+/// Gives a title a quality profile (`Some(None)`: none). Left out, one that was never
+/// monitored gets its library's default, and any other keeps what it has. Run before
+/// monitoring it, which makes it look like it was already.
+pub(crate) async fn set_added_profile(
+    conn: &mut sqlx::SqliteConnection,
+    item: i64,
+    profile: Option<Option<i64>>,
+) -> Result<(), ItemError> {
+    let query = match profile {
+        Some(profile) => sqlx::query(
+            "INSERT INTO monitor (item_id, quality_profile_id) VALUES (?1, ?2)
+             ON CONFLICT (item_id) DO UPDATE SET quality_profile_id = ?2",
+        )
+        .bind(item)
+        .bind(profile),
+        None => sqlx::query(
+            "INSERT INTO monitor (item_id, quality_profile_id)
+             SELECT i.id, l.quality_profile_id FROM item i JOIN library l ON l.id = i.library_id
+             WHERE i.id = ?
+             ON CONFLICT (item_id) DO NOTHING",
+        )
+        .bind(item),
+    };
+    query.execute(conn).await.map_err(|e| match &e {
+        sqlx::Error::Database(d) if d.is_foreign_key_violation() => {
+            ItemError::Invalid("No such quality profile.".into())
+        }
+        _ => e.into(),
+    })?;
+    Ok(())
+}
+
 /// Adds a series or movie by its provider ID, as an *arr or a person would:
 /// imports it (no files yet) into `library` (see [`library_for`]) and sets
-/// monitoring. Already in that library: it's refreshed and the monitoring is
-/// updated.
+/// monitoring and its quality profile (see [`set_added_profile`]). Already in that
+/// library: it's refreshed and the monitoring is updated.
 pub async fn add(
     pool: &SqlitePool,
     provider: &Provider,
@@ -263,7 +295,7 @@ pub async fn add(
     provider_id: &str,
     library: Option<i64>,
     monitored: bool,
-    quality_profile_id: Option<i64>,
+    quality_profile_id: Option<Option<i64>>,
 ) -> Result<ImportReport, ItemError> {
     let library = library_for(pool, kind, library).await?;
     let report = match kind {
@@ -288,24 +320,17 @@ pub async fn add(
         _ => return Err(ItemError::Invalid("kind is series or movie".into())),
     };
     let mut tx = crate::db::begin_write(pool).await?;
+    set_added_profile(&mut tx, report.item_id, quality_profile_id).await?;
     // A movie's flag is its own; a series' is its mode, `all` or `none`.
     let own = (kind == "movie").then_some(monitored);
     sqlx::query(
-        "INSERT INTO monitor (item_id, monitored, quality_profile_id) VALUES (?1, ?2, ?3)
-         ON CONFLICT (item_id) DO UPDATE SET
-             monitored = ?2, quality_profile_id = coalesce(?3, quality_profile_id)",
+        "INSERT INTO monitor (item_id, monitored) VALUES (?1, ?2)
+         ON CONFLICT (item_id) DO UPDATE SET monitored = ?2",
     )
     .bind(report.item_id)
     .bind(own)
-    .bind(quality_profile_id)
     .execute(&mut *tx)
-    .await
-    .map_err(|e| match &e {
-        sqlx::Error::Database(d) if d.is_foreign_key_violation() => {
-            ItemError::Invalid("No such quality profile.".into())
-        }
-        _ => e.into(),
-    })?;
+    .await?;
     if kind == "series" {
         // Episodes are set again only when the mode changes, so choices made for
         // single episodes survive adding the series a second time.

@@ -250,6 +250,19 @@ async fn files_below_the_cutoff_are_wanted_as_upgrades() {
     .await;
     assert_eq!(state(&pool, 2).await.2, None);
 
+    // Not probed yet, so nothing says it's too small.
+    exec(
+        &pool,
+        "UPDATE media_stream SET height = NULL WHERE file_id = 1",
+    )
+    .await;
+    assert_eq!(state(&pool, 2).await.2, None);
+    exec(
+        &pool,
+        "UPDATE media_stream SET height = 800 WHERE file_id = 1",
+    )
+    .await;
+
     exec(&pool, "UPDATE monitor SET quality_profile_id = (SELECT id FROM quality_profile WHERE name = 'UHD 2160p') WHERE item_id = 1").await;
     assert_eq!(state(&pool, 2).await.2.as_deref(), Some("upgrade"));
 }

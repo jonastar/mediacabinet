@@ -21,6 +21,7 @@ use super::ApiError;
 use super::activity::config_changed;
 use super::auth::{ActingUser, Actor, Viewer, for_viewer};
 use super::error::ErrorBody;
+use super::wanted::present;
 use crate::AppState;
 
 fn with_progress(state: &AppState, mut libraries: Vec<Library>) -> Vec<Library> {
@@ -155,6 +156,11 @@ pub struct RenameLibrary {
     layout_template: Option<String>,
     /// The writable folder of the library new series and movies go to.
     new_items_root_id: Option<i64>,
+    /// The quality profile titles get when they're requested or added by hand, or null
+    /// for none. Titles already in the library keep theirs.
+    #[schema(value_type = Option<i64>)]
+    #[serde(default, deserialize_with = "present")]
+    quality_profile_id: Option<Option<i64>>,
 }
 
 #[utoipa::path(
@@ -198,6 +204,10 @@ pub async fn rename_library(
     if let Some(root) = body.new_items_root_id {
         changed = library::set_new_items_root(&state.db, id, root).await?;
         fields.push("new_items_root_id");
+    }
+    if let Some(profile) = body.quality_profile_id {
+        changed = library::set_quality_profile(&state.db, id, profile).await?;
+        fields.push("quality_profile_id");
     }
     if !fields.is_empty() {
         let name = Some(changed.name.as_str());

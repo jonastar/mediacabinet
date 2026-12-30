@@ -75,6 +75,60 @@ function NewItems({ library, onChanged }: { library: Library; onChanged: () => v
   )
 }
 
+/** The quality profile titles get when they're requested or added by hand. */
+function DefaultProfile({ library, onChanged }: { library: Library; onChanged: () => void }) {
+  const profiles = useApi('quality-profiles', api.qualityProfiles)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const things = library.kind === 'movies' ? 'movies' : 'series'
+
+  const choose = async (profile: number | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await api.setLibraryQualityProfile(library.id, profile)
+      onChanged()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const problem = error ?? profiles.error?.message
+  return (
+    <section aria-labelledby="library-quality" className={styles.panel}>
+      <h2 id="library-quality">Default quality profile</h2>
+      <label className={styles.field} htmlFor="library-quality-profile">
+        For {things} that are requested or added by hand
+      </label>
+      <select
+        id="library-quality-profile"
+        className={styles.input}
+        value={library.quality_profile_id ?? ''}
+        disabled={busy || !profiles.data}
+        onChange={(e) => choose(e.target.value === '' ? null : Number(e.target.value))}
+      >
+        <option value="">None: any file will do</option>
+        {profiles.data?.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <p className={styles.muted}>
+        You can pick another when you approve or add one. Changing this leaves {things} already in{' '}
+        {library.name} as they are.
+      </p>
+      {problem && (
+        <p className={styles.error} role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  )
+}
+
 /** The inbox's transfer choices: the import tool's, worded for files that land in a folder. */
 const TRANSFERS: { mode: TransferMode; label: string; note: string }[] = [
   {
@@ -266,16 +320,22 @@ function InboxPanel({ library, onChanged }: { library: Library; onChanged: () =>
   )
 }
 
-/** Where new things go, and the folder they can arrive in. */
+/** Where new things go, the quality they should have, and the folder they can arrive in. */
 export function NewItemsTab({ library, onChanged }: { library: Library; onChanged: () => void }) {
   if (library.roots.length === 0) {
-    return <div className={ui.empty}>Add a folder first.</div>
+    return (
+      <>
+        <div className={ui.empty}>Add a folder first.</div>
+        <DefaultProfile library={library} onChanged={onChanged} />
+      </>
+    )
   }
   // Changes to roots change the placement example; refetch it when they do.
   const version = library.roots.map((r) => `${r.id}:${r.read_only}:${r.layout_template}`).join('|')
   return (
     <>
       <NewItems library={library} onChanged={onChanged} />
+      <DefaultProfile library={library} onChanged={onChanged} />
       {library.roots.some((r) => !r.read_only) && (
         <InboxPanel key={library.inbox_path ?? ''} library={library} onChanged={onChanged} />
       )}

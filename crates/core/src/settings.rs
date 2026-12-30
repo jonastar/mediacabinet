@@ -6,6 +6,7 @@
 //! removed. Exports hold no passwords or secrets; an import may.
 //! Format: docs/settings-file.md.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -83,6 +84,9 @@ pub struct LibraryEntry {
     /// (the default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inbox_adds: Option<bool>,
+    /// The name of the quality profile new titles get, empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality_profile: Option<String>,
     #[serde(default)]
     pub roots: Vec<RootEntry>,
 }
@@ -201,11 +205,21 @@ pub async fn export(pool: &SqlitePool) -> Result<SettingsFile, SettingsError> {
             password: None,
         })
         .collect();
+    let profiles: HashMap<i64, String> = sqlx::query_as("SELECT id, name FROM quality_profile")
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect();
     let libraries = library::list(pool)
         .await
         .map_err(library_error)?
         .into_iter()
         .map(|l| LibraryEntry {
+            quality_profile: (l.kind != "folders").then(|| {
+                l.quality_profile_id
+                    .and_then(|id| profiles.get(&id).cloned())
+                    .unwrap_or_default()
+            }),
             layout: (l.kind != "folders").then_some(l.layout_template.clone()),
             name: l.name,
             kind: l.kind,
@@ -446,6 +460,21 @@ async fn import_library(
             Ok(_) => {}
             Err(LibraryError::Db(e)) => return Err(e.into()),
             Err(e) => report.warnings.push(format!("inbox settings: {e}")),
+        }
+    }
+    if let Some(name) = &entry.quality_profile {
+        let id: Option<i64> = sqlx::query_scalar("SELECT id FROM quality_profile WHERE name = ?")
+            .bind(name)
+            .fetch_optional(pool)
+            .await?;
+        if id.is_none() && !name.is_empty() {
+            report
+                .warnings
+                .push(format!("{what}: there is no quality profile {name}"));
+        } else {
+            library::set_quality_profile(pool, library.id, id)
+                .await
+                .map_err(library_error)?;
         }
     }
     Ok(())

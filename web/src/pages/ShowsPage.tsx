@@ -1,5 +1,6 @@
 import { api, type Library } from '../api/client'
 import { useApi } from '../api/useApi'
+import { LibraryHeader } from '../components/AddTitle'
 import { Poster } from '../components/Poster'
 import { Failed, Loading } from '../components/Status'
 import { useMode } from '../lib/prefs'
@@ -17,7 +18,7 @@ export function ShowsPage({ library }: { library: Library }) {
   }
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>{library.name}</h1>
+      <LibraryHeader library={library} onAdded={shows.reload} />
       {shows.data.length === 0 ? (
         <p className={styles.muted}>No shows in this library yet.</p>
       ) : (

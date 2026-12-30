@@ -119,8 +119,8 @@ function UserRow({ user, onChange }: { user: ManagedUser; onChange: () => void }
       onClick: () =>
         act(() => api.updateUser(user.id, { role: user.role === 'admin' ? 'user' : 'admin' })),
     },
-    // TODO: overrides of the request rules, once requests are built.
-    { label: 'Request rules…', disabled: true, title: 'Requests aren’t built yet' },
+    // TODO: overrides of the request rules, once they're built.
+    { label: 'Request rules…', disabled: true, title: 'Request rules aren’t built yet' },
   ]
   for (const l of user.logins) {
     actions.push({

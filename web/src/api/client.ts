@@ -21,6 +21,12 @@ export type LinkedFile = Schemas['LinkedFile']
 export type Acquisition = Schemas['Acquisition']
 export type AcquisitionState = Schemas['AcquisitionState']
 export type Problem = Schemas['Problem']
+export type RequestScope = Schemas['RequestScope']
+export type RequestState = Schemas['RequestState']
+export type RequestThread = Schemas['RequestThread']
+export type RequestComment = Schemas['RequestComment']
+export type TitleRequest = Schemas['TitleRequest']
+export type RequestableTitle = Schemas['RequestableTitle']
 export type FlagReason = Schemas['FlagReason']
 export type FlagState = Schemas['FlagState']
 export type FlaggedItem = Schemas['FlaggedItem']
@@ -592,6 +598,38 @@ export const api = {
   /** Tells an admin something's wrong with a movie or episode. */
   reportProblem: (itemId: number, report: NewReport) =>
     request<Problem>('POST', `/api/items/${itemId}/flags`, report),
+  /** Movies and shows at the metadata provider that can be asked for. */
+  requestableTitles: (q: string, library?: Library) => {
+    const query = new URLSearchParams({ q })
+    if (library) {
+      query.set('kind', library.kind === 'movies' ? 'movie' : 'series')
+      query.set('library_id', String(library.id))
+    }
+    return request<RequestableTitle[]>('GET', `/api/me/requests/titles?${query}`)
+  },
+  requestableSeasons: (providerId: string) =>
+    request<Schemas['RequestableSeason'][]>(
+      'GET',
+      `/api/me/requests/titles/${encodeURIComponent(providerId)}/seasons`,
+    ),
+  /** Everyone's requests. */
+  requests: () => request<TitleRequest[]>('GET', '/api/requests'),
+  requestThread: (id: number) => request<RequestThread>('GET', `/api/requests/${id}`),
+  requestTitle: (body: Schemas['NewRequest']) =>
+    request<TitleRequest>('POST', '/api/me/requests', body),
+  voteForRequest: (id: number) => request<TitleRequest>('PUT', `/api/requests/${id}/vote`),
+  /** Takes back a vote, or one's own request. */
+  withdrawRequest: (id: number) => request<void>('DELETE', `/api/requests/${id}/vote`),
+  commentOnRequest: (id: number, text: string) =>
+    request<RequestThread>('POST', `/api/requests/${id}/comments`, { text }),
+  deleteRequestComment: (id: number, comment: number) =>
+    request<void>('DELETE', `/api/requests/${id}/comments/${comment}`),
+  /** Admins only. */
+  /** Adds a show or movie without files. */
+  addTitle: (kind: RequestableTitle['kind'], body: Schemas['AddItem']) =>
+    request<ImportReport>('POST', kind === 'movie' ? '/api/movies' : '/api/series', body),
+  decideRequest: (id: number, decision: Schemas['DecideRequest']) =>
+    request<TitleRequest>('PUT', `/api/requests/${id}`, decision),
   /** What you've sent to the developers of Media Cabinet. */
   myFeedback: () => request<FeedbackThread[]>('GET', '/api/me/feedback'),
   sendFeedback: (feedback: NewFeedback) =>

@@ -7,6 +7,7 @@ import {
   ChevronDownIcon,
   IncognitoIcon,
   MyFeedbackIcon,
+  RequestsIcon,
   RemoteIcon,
   SendFeedbackIcon,
   SignOutIcon,
@@ -172,6 +173,17 @@ export function UserMenu({ path }: { path: string }) {
               <SendFeedbackIcon />
               Send feedback
             </button>
+          )}
+          {!guest && (
+            <Link
+              to="/requests?show=mine"
+              role="menuitem"
+              className={styles.item}
+              onClick={() => setOpen(false)}
+            >
+              <RequestsIcon />
+              My requests
+            </Link>
           )}
           {!guest && (
             <Link

@@ -1,5 +1,5 @@
 import { episodeLabel } from '@core/episode'
-import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '@core/wording'
+import { moviePosterLine, seriesIsEmpty, seriesPosterBadge, seriesPosterLine } from '@core/wording'
 import { useEffect, useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import { api, mediaToken } from '../api'
@@ -75,6 +75,7 @@ export function Search({ open }: { open: (screen: Screen) => void }) {
               focusKey={`series-${show.id}`}
               title={show.title}
               detail={seriesPosterLine(show)}
+              empty={seriesIsEmpty(show)}
               badge={seriesPosterBadge(show)}
               image={poster(show.id, show.artwork)}
               onSelect={() => open({ name: 'series', seriesId: show.id, title: show.title })}
@@ -90,6 +91,7 @@ export function Search({ open }: { open: (screen: Screen) => void }) {
               focusKey={`movie-${movie.id}`}
               title={movie.title}
               detail={moviePosterLine(movie)}
+              empty={movie.presence === 'absent'}
               badge={movie.watch?.played ? 'Watched' : null}
               image={poster(movie.id, movie.artwork)}
               onSelect={() => open({ name: 'movie', movieId: movie.id, title: movie.title })}

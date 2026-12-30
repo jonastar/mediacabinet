@@ -95,16 +95,28 @@ export function seriesPosterBadge(s: SeriesSummary, now = Date.now() / 1000): st
   return s.new_episodes > 0 ? `${s.new_episodes} new` : null
 }
 
-/** Under a series poster: "24 episodes", or "20 episodes ready" while some aren't there. */
-export function seriesPosterLine(s: SeriesSummary): string {
-  const c = s.counts
-  return c.present === c.total ? `${c.total} episodes` : `${c.present} episodes ready`
+/** Whether a series never had a file: added or approved, and still on its way. Its poster is grey. */
+export function seriesIsEmpty(s: Pick<SeriesSummary, 'counts'>): boolean {
+  return s.counts.present + s.counts.offline === 0
 }
 
-/** Under a movie poster: "1999 · 2 h 16 min". */
+/** Under a series poster: "24 episodes", or "20 episodes ready" while some aren't there. */
+export function seriesPosterLine(s: Pick<SeriesSummary, 'counts'>): string {
+  const c = s.counts
+  if (seriesIsEmpty(s)) {
+    return 'No episodes yet'
+  }
+  const episodes = `${c.present} ${c.present === 1 ? 'episode' : 'episodes'}`
+  return c.present === c.total ? episodes : `${episodes} ready`
+}
+
+/** Under a movie poster: "1999 · 2 h 16 min", or "1999 · Not here yet" before it has a file. */
 export function moviePosterLine(m: {
   year?: number | null
   runtime_seconds?: number | null
+  presence: Presence
 }): string {
-  return [m.year, runtime(m.runtime_seconds)].filter(Boolean).join(' · ')
+  return [m.year, m.presence === 'absent' ? 'Not here yet' : runtime(m.runtime_seconds)]
+    .filter(Boolean)
+    .join(' · ')
 }

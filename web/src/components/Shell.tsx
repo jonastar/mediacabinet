@@ -8,7 +8,7 @@ import { MotdBanner } from './MotdBanner'
 import { useUser } from '../lib/session'
 import { ManageSidebar } from '../pages/manage/ManageSidebar'
 import { TopBar } from './TopBar'
-import { CalendarIcon, FolderIcon, HomeIcon, MoviesIcon, TvIcon } from './Icons'
+import { CalendarIcon, FolderIcon, HomeIcon, MoviesIcon, RequestsIcon, TvIcon } from './Icons'
 import styles from './Shell.module.css'
 
 interface NavItem {
@@ -18,6 +18,7 @@ interface NavItem {
 }
 
 const HOME: NavItem = { to: '/', label: 'Home', icon: <HomeIcon /> }
+const REQUESTS: NavItem = { to: '/requests', label: 'Requests', icon: <RequestsIcon /> }
 const CALENDAR: NavItem = { to: '/calendar', label: 'Calendar', icon: <CalendarIcon /> }
 
 const LIBRARY_ICONS: Record<LibraryKind, ReactNode> = {
@@ -90,6 +91,7 @@ function ServerName({ name }: { name: string }) {
 
 function MainSidebar({ path }: { path: string }) {
   const libraries = useLibraryList()
+  const { role } = useUser()
   const server = useServerInfo()
   const name = server.data?.name
   const showCalendar = server.data?.show_calendar
@@ -107,6 +109,12 @@ function MainSidebar({ path }: { path: string }) {
           {libraries.data.map((library) => (
             <NavLink key={library.id} item={libraryItem(library)} path={path} />
           ))}
+        </>
+      )}
+      {role !== 'guest' && (
+        <>
+          <div className={styles.divider} />
+          <NavLink item={REQUESTS} path={path} />
         </>
       )}
     </nav>

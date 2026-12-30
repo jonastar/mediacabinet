@@ -103,10 +103,16 @@ Absent items that aren't out yet are never wanted. The playlist filter (`wanted_
 
 A request is someone asking for a movie or series, and an admin's decision. It's a record that drives monitoring, not a state of the item.
 
+- **Where**: a request is for a library: the one it's asked from, or the one picked first on the Requests page. That decides what's searched. The admin can pick another when approving, for the title's kind or any folder library, and is told when the title is in a different one already. A folder library holds what's on disk, so approving into one adds and monitors nothing, and an admin marks the request as ready by hand (`ready_at`).
+- **In someone's own words**: how a folder library's requests are made, as it has no provider to search.
 - **What**: a movie or series, by provider ID; linked to the item once it's in a library (it may not be when asked).
 - **Scope** (series): `all`, `future`, or a list of episodes. "Season 2" is turned into that season's episodes in the series' default ordering when it's approved.
-- **People**: one request per title and scope; more people asking join it, each with their own note.
+- **People**: one request per title and scope. Everyone but guests sees every request, can vote for it while it's waiting (asking for the same thing is a vote) and can comment on it at any time. The most votes come first. Only admins see who asked; to others their comments say "Who asked".
 - **State**: `pending`, `approved`, `declined` (with a reason). "Available" isn't stored: it's an approved request whose scope is all present.
+
+Adding a title by hand approves the pending requests whose whole scope it monitors.
+
+Requests and Manage → Requests show the same list (`web/src/pages/RequestList.tsx`), with an admin's controls in it for admins; so does a request's own page. Manage adds the rules.
 
 Approving adds the item if needed and sets monitoring for the scope:
 
@@ -114,6 +120,10 @@ Approving adds the item if needed and sets monitoring for the scope:
 - `all`: series mode all;
 - `future`: series mode future, unless it's already all (switching would unmonitor episodes someone wanted);
 - episodes: each episode set to monitored.
+
+The admin can pick a quality profile while approving; without one, a title that's already there keeps its own.
+
+A title without any files, approved or added by hand, is in its library for everyone, with a grey poster (an offline file still counts as having one). It's new in Recently added when it gets its first file, not when it's approved.
 
 So approved requests appear in Wanted through normal monitoring, with no separate path. The request remembers what it asked for, so My requests and the notification ("Season 2 is ready") can work it out from presence.
 
@@ -168,6 +178,9 @@ Kept as they are, on purpose:
 
 - Should a requester see that the request's title was unmonitored or removed later?
 - Request rules per server and user (auto-approve, limits): a separate design when requests are built.
+- A season asked for while it's airing: only the episodes known when it's approved are monitored, so ones the provider adds later aren't. A mode per season, or the request itself, would have to cover them.
+- How do people learn about an answer to their request? Comments show live on an open page, but nothing says there's a new one (B4).
+- When is a request for a whole series "available"? The prototype counts released episodes only, so it can go back to approved when a new one airs. New episodes only (`future`) never is.
 - Can someone other than an admin reject a file directly, or only through a flag?
 - Should the inbox and import tool report their own `importing` state, or is the task list enough?
 
@@ -199,6 +212,6 @@ Ordered so the small, contained steps go first and the ones that touch every app
 
 - [ ] **B1. Rejected files.** `rejected_at`, `rejected_reason`; reject and un-reject in Manage; wanted reason `replace`; "replaced" files listed for deletion. Useful alone (`work/todo/better_episode_management.md`), and flags need it.
 - [ ] **B2. Flags.** Tables, reporting from the player and title pages (web and players), Manage → Flagged with the fix actions per reason, events. Built ahead of B1 (migration 0045): reporting from the web, the notice on movies and episodes, Manage → Flagged with resolve and dismiss, the events, and the fixes that exist (Edit mode, refresh). Left: reporting from the Android and TV apps; "Replace file" (needs B1) and "Check the file"; "waiting for a replacement"; telling reporters (B4).
-- [ ] **B3. Requests.** Tables, making and joining requests, approving into monitoring, Manage → Requests, My requests, events. Request rules per server and user need their own short design first.
+- [ ] **B3. Requests.** Migrations 0050 and 0051: making requests, votes, comments, plain text requests, approving into monitoring, Manage → Requests, the Requests page and events; adding titles by hand. Left: request rules per server and user (their own short design first), bulk decisions, `request.available`, and asking from the Android and TV apps.
 - [ ] **B4. Telling people.** When a request is available or a flag resolved; depends on how notifications are delivered, which isn't designed yet.
 

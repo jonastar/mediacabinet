@@ -117,15 +117,30 @@ fun runtimeLabel(seconds: Long?): String? {
     }
 }
 
+/** Whether a series never had a file: added or approved, and still on its way. Its poster is grey. */
+fun seriesIsEmpty(counts: StateCounts): Boolean = counts.present + counts.offline == 0L
+
 /** Under a series poster: `24 episodes`, or `20 episodes ready` while some aren't there. */
-fun seriesPosterLine(counts: StateCounts): String = when (counts.present) {
-    counts.total -> "${counts.total} episodes"
-    else -> "${counts.present} episodes ready"
+fun seriesPosterLine(counts: StateCounts): String {
+    val episodes = when (counts.present) {
+        1L -> "1 episode"
+        else -> "${counts.present} episodes"
+    }
+    return when {
+        seriesIsEmpty(counts) -> "No episodes yet"
+        counts.present == counts.total -> episodes
+        else -> "$episodes ready"
+    }
 }
 
-/** Under a movie poster: `1999 · 2 h 16 min`. */
-fun moviePosterLine(year: Long?, runtimeSeconds: Long?): String =
-    listOfNotNull(year?.toString(), runtimeLabel(runtimeSeconds)).joinToString(" · ")
+/** Under a movie poster: `1999 · 2 h 16 min`, or `1999 · Not here yet` before it has a file. */
+fun moviePosterLine(year: Long?, runtimeSeconds: Long?, presence: Presence): String {
+    val second = when (presence) {
+        Presence.Absent -> "Not here yet"
+        else -> runtimeLabel(runtimeSeconds)
+    }
+    return listOfNotNull(year?.toString(), second).joinToString(" · ")
+}
 
 /** On a series poster: `2 new`, or `New season Wed` when a premiere airs this week. */
 fun seriesPosterBadge(series: SeriesSummary, now: Long = Instant.now().epochSecond): String? {

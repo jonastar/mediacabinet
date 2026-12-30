@@ -6,6 +6,7 @@ export function Card({
   detail,
   image,
   badge,
+  empty,
   first,
   focusKey,
   landscape,
@@ -17,6 +18,8 @@ export function Card({
   image: string | null
   /** On the picture, such as "Watched" or "2 new". */
   badge?: string | null
+  /** Nothing to watch yet: the picture is grey. */
+  empty?: boolean
   first?: boolean
   focusKey: string
   landscape?: boolean
@@ -31,7 +34,7 @@ export function Card({
       data-key={focusKey}
       onClick={onSelect}
     >
-      <span className="poster">
+      <span className={empty ? 'poster empty' : 'poster'}>
         {image ? <img src={image} alt="" /> : <span className="poster-title">{title}</span>}
         {badge && <span className="card-badge">{badge}</span>}
         {!!watched && (

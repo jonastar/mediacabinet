@@ -23,6 +23,11 @@ Details belong in the commit, docs or API reference.
 - API: `/api/me/feedback`, the event `feedback.changed`, and `feedback` in `/api/server-info` and `/api/server-settings`.
 - Making preview frames and thumbnails pauses between files for more important tasks, and tasks started by hand go first.
 - Fixed: starting a task by hand while an automatic one was queued didn't try failed files again.
+- Ask for movies and shows that aren't on the server, from a library, Search or Requests; admins approve or decline right there or in Manage, and approved ones go to Wanted.
+- Everyone but guests sees all requests in Requests, and can vote and comment on them; only admins see who asked. Adding a title by hand approves the requests it covers. A request is for one library; for folder libraries you describe what you want.
+- Titles without any files yet are grey in the library.
+- Admins can add a show or movie to a library by hand, before it has files, with the button at the top of the library.
+- API: `/api/me/requests`, `/api/requests`, and the events `request.created`, `request.voted`, `request.commented`, `request.withdrawn` and `request.decided`.
 - Refreshing a library's metadata by hand and importing from the inbox no longer wait behind scans and scheduled refreshes.
 
 ## 2026.3.2 (2026-12-27)

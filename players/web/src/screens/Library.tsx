@@ -1,4 +1,4 @@
-import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '@core/wording'
+import { moviePosterLine, seriesIsEmpty, seriesPosterBadge, seriesPosterLine } from '@core/wording'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import {
@@ -31,6 +31,8 @@ interface Tile {
   badge?: string | null
   image: string | null
   onSelect: () => void
+  /** Nothing to watch yet. */
+  empty?: boolean
 }
 
 type LibraryScreen = Extract<Screen, { name: 'library' }>
@@ -99,6 +101,7 @@ export function Library({
         key: `series-${show.id}`,
         title: show.title,
         detail: seriesPosterLine(show),
+        empty: seriesIsEmpty(show),
         badge: seriesPosterBadge(show),
         image: poster(show.id, show.artwork),
         onSelect: () => open({ name: 'series', seriesId: show.id, title: show.title }),
@@ -123,6 +126,7 @@ export function Library({
       key: `movie-${movie.id}`,
       title: movie.title,
       detail: moviePosterLine(movie),
+      empty: movie.presence === 'absent',
       badge: movie.watch?.played ? 'Watched' : null,
       image: poster(movie.id, movie.artwork),
       onSelect: () =>
@@ -166,6 +170,7 @@ export function Library({
               title={tile.title}
               detail={tile.detail}
               badge={tile.badge}
+              empty={tile.empty}
               image={tile.image}
               onSelect={tile.onSelect}
             />

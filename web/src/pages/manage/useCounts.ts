@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { api } from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { useLiveEvents } from '../../lib/live'
+import { REQUEST_EVENTS } from '../../lib/reports'
 import { REVIEW_CHANGED_EVENT, USERS_CHANGED_EVENT } from './events'
 
 /** How much waits for an admin; the sidebar and the overview count the same way. */
@@ -29,6 +30,7 @@ export function useCounts() {
       'flag.created',
       'flag.resolved',
       'flag.dismissed',
+      ...REQUEST_EVENTS,
     ],
     reload,
     1000,

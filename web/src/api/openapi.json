@@ -4496,6 +4496,167 @@
         }
       }
     },
+    "/api/me/requests": {
+      "post": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Asks for a movie, or some or all of a series. Joins the request for the same\nthing if someone else asked already.",
+        "operationId": "create_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/requests/titles": {
+      "get": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Searches the metadata provider for movies and series to ask for.",
+        "operationId": "search_requestable",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only `series` or `movie`; both if left out.",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RequestKind"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "library_id",
+            "in": "query",
+            "description": "For a title in several libraries, which one to show it in.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestableTitle"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/me/requests/titles/{provider_id}/seasons": {
+      "get": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "A series' seasons, by its ID at the metadata provider.",
+        "operationId": "requestable_seasons",
+        "parameters": [
+          {
+            "name": "provider_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestableSeason"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/sign-in": {
       "get": {
         "tags": [
@@ -4694,7 +4855,7 @@
         "tags": [
           "integration"
         ],
-        "summary": "Adds a movie by provider ID and monitors it.",
+        "summary": "Adds a movie by provider ID and monitors it. A pending request for it is approved.",
         "operationId": "add_movie",
         "requestBody": {
           "content": {
@@ -5185,6 +5346,323 @@
                   "items": {
                     "$ref": "#/components/schemas/QualityProfile"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests": {
+      "get": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Every request, those waiting first, by votes. Not for guests.",
+        "operationId": "list_requests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TitleRequest"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{id}": {
+      "get": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "A request and its comments. Not for guests.",
+        "operationId": "request_thread",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestThread"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Approves or declines a request. Approving adds the title and monitors what\nwas asked for. Admins only.",
+        "operationId": "decide_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{id}/comments": {
+      "post": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Comments on a request.",
+        "operationId": "comment_on_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRequestComment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{id}/comments/{comment}": {
+      "delete": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Removes one's own comment; an admin can remove anyone's.",
+        "operationId": "delete_request_comment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "comment",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/requests/{id}/vote": {
+      "put": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Votes for a request that isn't decided yet.",
+        "operationId": "vote_for_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TitleRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "requests"
+        ],
+        "summary": "Takes back a vote, or one's own request, before it's decided. The request is\nremoved with its last vote.",
+        "operationId": "withdraw_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -5756,7 +6234,7 @@
         "tags": [
           "integration"
         ],
-        "summary": "Adds a series by provider ID: imports every episode and its orderings, and\nmonitors it. Files arrive later, by scan or import.",
+        "summary": "Adds a series by provider ID: imports every episode and its orderings, and\nmonitors it. Files arrive later, by scan or import. Pending requests that it\ncovers are approved.",
         "operationId": "add_series",
         "requestBody": {
           "content": {
@@ -7899,6 +8377,17 @@
             "format": "int64",
             "description": "The library to add it to. Defaults to the library of that kind with an\nimport target, else the first one."
           },
+          "mode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MonitorMode",
+                "description": "For a series, which episodes to monitor, instead of `monitored`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "monitored": {
             "type": "boolean"
           },
@@ -7998,6 +8487,7 @@
           "in_progress_sources",
           "failed",
           "flagged",
+          "requests",
           "gaps",
           "gap_series"
         ],
@@ -8041,6 +8531,11 @@
             "items": {
               "type": "string"
             }
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Titles people asked for, waiting for a decision."
           },
           "review": {
             "type": "integer",
@@ -8756,6 +9251,41 @@
               "null"
             ],
             "description": "The character for cast and guests, the job for crew."
+          }
+        }
+      },
+      "DecideRequest": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Where to add it when approving: a library for its kind, or any folder library,\nwhere it isn't monitored. The default library for its kind if left out."
+          },
+          "quality_profile_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The quality profile to give it when approving. Left out, one it already has stays."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it's declined. Everyone who sees the request can read it."
+          },
+          "state": {
+            "$ref": "#/components/schemas/RequestState",
+            "description": "`approved` or `declined`; `available` marks one approved for a folder library\nonce it's here."
           }
         }
       },
@@ -12431,6 +12961,76 @@
           }
         }
       },
+      "NewRequest": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RequestKind"
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The library it was asked for from, suggested to the admin. Required for\n`other`: a folder library."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Posted as a comment, which everyone can read."
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The metadata provider's ID, from a search. Not for `other`."
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestScope",
+                "description": "Required for a series; left out for a movie."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The season's number, with the scope `season`."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it is, for `other`."
+          }
+        }
+      },
+      "NewRequestComment": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "NewUser": {
         "type": "object",
         "required": [
@@ -14631,6 +15231,169 @@
           }
         }
       },
+      "RequestComment": {
+        "type": "object",
+        "required": [
+          "id",
+          "admin",
+          "asker",
+          "mine",
+          "text",
+          "created_at"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "The author is an admin."
+          },
+          "asker": {
+            "type": "boolean",
+            "description": "The author is the one who asked."
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None when they've been removed, or asked for it and the viewer isn't an admin."
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The viewer wrote it."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "RequestKind": {
+        "type": "string",
+        "enum": [
+          "series",
+          "movie",
+          "other"
+        ]
+      },
+      "RequestScope": {
+        "type": "string",
+        "description": "How much of a series.",
+        "enum": [
+          "all",
+          "future",
+          "season"
+        ]
+      },
+      "RequestState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "available",
+          "declined"
+        ]
+      },
+      "RequestThread": {
+        "type": "object",
+        "required": [
+          "request",
+          "comments"
+        ],
+        "properties": {
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestComment"
+            }
+          },
+          "request": {
+            "$ref": "#/components/schemas/TitleRequest"
+          }
+        }
+      },
+      "RequestableSeason": {
+        "type": "object",
+        "required": [
+          "number",
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RequestableTitle": {
+        "type": "object",
+        "description": "A title from the metadata provider, with what this server knows about it.",
+        "required": [
+          "kind",
+          "provider_id",
+          "title",
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "A movie that can be watched already."
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The title in a library, if it's in one."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RequestKind"
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "ReviewQueue": {
         "type": "object",
         "required": [
@@ -16696,6 +17459,146 @@
               "null"
             ],
             "description": "Its page at the provider."
+          }
+        }
+      },
+      "TitleRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "created_at",
+          "present",
+          "total",
+          "mine",
+          "votes",
+          "voted",
+          "comments"
+        ],
+        "properties": {
+          "asked_library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The library it was asked for from."
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "decided_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "decided_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decline_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The title in a library, if it's in one."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RequestKind"
+          },
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The viewer is the one who asked."
+          },
+          "present": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many of the movie or episodes asked for are here, of `total`."
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who asked first, of those who still want it. Only admins and themselves see it."
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequestScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RequestState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "voted": {
+            "type": "boolean",
+            "description": "The viewer is one of them."
+          },
+          "votes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many people want it, whoever asked included."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },

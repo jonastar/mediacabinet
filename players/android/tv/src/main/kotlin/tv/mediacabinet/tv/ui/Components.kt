@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,9 +74,11 @@ fun <T> rememberLoad(vararg keys: Any?, fetch: suspend () -> T): State<Load<T>> 
         }
     }
 
+private val Grey = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
 /** A picture from the server, cropped to fill, on the raised surface until it loads. */
 @Composable
-fun Artwork(url: HttpUrl?, modifier: Modifier, alpha: Float = 1f) {
+fun Artwork(url: HttpUrl?, modifier: Modifier, alpha: Float = 1f, grey: Boolean = false) {
     Box(modifier.background(Palette.surfaceRaised)) {
         if (url != null) {
             AsyncImage(
@@ -82,6 +86,7 @@ fun Artwork(url: HttpUrl?, modifier: Modifier, alpha: Float = 1f) {
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alpha = alpha,
+                colorFilter = Grey.takeIf { grey },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -98,7 +103,8 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, height: Dp = tv(
 
 /**
  * A poster, or with `landscape` a 16:9 card, with its title and a line under it.
- * `badge` sits on the picture, and `watched` draws the progress bar.
+ * `badge` sits on the picture, `empty` makes it grey, and `watched` draws the
+ * progress bar.
  */
 @Composable
 fun Card(
@@ -108,6 +114,7 @@ fun Card(
     onClick: () -> Unit,
     detail: String? = null,
     badge: String? = null,
+    empty: Boolean = false,
     first: Boolean = false,
     landscape: Boolean = false,
     watched: Float = 0f,
@@ -131,7 +138,15 @@ fun Card(
     ) {
         Column {
             Box(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(Tv.cardRadius))) {
-                Artwork(image, Modifier.fillMaxSize())
+                Artwork(
+                    image,
+                    Modifier.fillMaxSize(),
+                    alpha = when {
+                        empty -> 0.4f
+                        else -> 1f
+                    },
+                    grey = empty,
+                )
                 if (image == null) {
                     Text(
                         title,

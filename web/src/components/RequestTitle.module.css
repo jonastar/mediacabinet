@@ -1,0 +1,165 @@
+.dialog {
+  position: fixed;
+  width: min(560px, calc(100vw - 32px));
+}
+
+.dialog h2 {
+  padding-right: 36px;
+}
+
+.close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+}
+
+.close:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.search {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 14px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text-muted);
+}
+
+.search:focus-within {
+  border-color: var(--accent);
+}
+
+.search svg {
+  flex: none;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.search input::placeholder {
+  color: var(--text-muted);
+}
+
+/* The dialog's own × is right above it. */
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* On each title found: the action, without a column of filled buttons. */
+.pick {
+  flex: none;
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-soft-text);
+}
+
+.pick:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Beside the main action. */
+.quiet {
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.quiet:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.select {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: 0 12px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.legend {
+  padding: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.results[aria-busy='true'] {
+  opacity: 0.5;
+}
+
+.result {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.results > :first-child {
+  border-top: 0;
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.overview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.muted {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-hover);
+}

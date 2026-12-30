@@ -138,6 +138,12 @@ export const SendFeedbackIcon = () => (
   </svg>
 )
 
+export const RequestsIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
+    <path d="M10 4v12M4 10h12" />
+  </svg>
+)
+
 export const MyFeedbackIcon = () => (
   <svg width="18" height="18" viewBox="0 0 20 20" {...line}>
     <path d="M3 3.5h11v8H8L5 14v-2.5H3zM8.5 14.5H12l3 2.5v-2.5h2V7" strokeLinejoin="round" />
@@ -207,6 +213,12 @@ const stroke = {
 export const PlusIcon = () => (
   <svg width="20" height="20" {...stroke}>
     <path d="M12 5v14M5 12h14" />
+  </svg>
+)
+
+export const CloseIcon = () => (
+  <svg width="20" height="20" {...stroke}>
+    <path d="M6 6l12 12M18 6L6 18" />
   </svg>
 )
 

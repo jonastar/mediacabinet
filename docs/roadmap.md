@@ -403,7 +403,8 @@ States, monitoring, requests and flags: `docs/media-states.md`.
 - [x] Overview counts that link to their lists; Gaps and Files missing pages
 - [x] Task history grouped by run; Schedules with Run now
 - [x] UI placeholders with sample data for Requests, Flagged and what viewers see (`web/src/lib/reports.ts`)
-- [ ] Requests: make, approve or decline, rules per server and user, approved ones in Wanted, webhook events, My requests
+- [x] Requests: make, vote and comment, approve or decline, approved ones in Wanted, webhook events (web)
+- [ ] Requests: rules per server and user, bulk decisions; asking from the Android and TV apps
 - [x] Flags: report from the player and title pages (web), resolve or dismiss, webhook events
 - [ ] Flags: report from the Android and TV apps; fix actions that need rejected files (replace) or a file check
 - [ ] Telling users when a request is available or a flag is resolved

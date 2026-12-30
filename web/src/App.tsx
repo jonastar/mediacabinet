@@ -10,6 +10,7 @@ import { HomePage } from './pages/HomePage'
 import { LibraryItemPage, LibraryPage } from './pages/LibraryPage'
 import { ManagePage } from './pages/manage/ManagePage'
 import { SearchPage } from './pages/SearchPage'
+import { RequestPage, RequestsPage } from './pages/RequestsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PersonPage } from './pages/PersonPage'
 import { holdPairCode, takeHeldPairPath } from './lib/pairCode'
@@ -46,6 +47,13 @@ function Page({ path, admin }: { path: string; admin: boolean }) {
   }
   if (path === '/search') {
     return <SearchPage />
+  }
+  if (path === '/requests') {
+    return <RequestsPage />
+  }
+  const request = match('/requests/:id', path)
+  if (request && /^\d+$/.test(request.id)) {
+    return <RequestPage key={request.id} id={Number(request.id)} />
   }
   if (path === '/feedback') {
     return <FeedbackPage />

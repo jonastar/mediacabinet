@@ -18,6 +18,17 @@
   padding: 10px;
 }
 
+/* Nothing to watch yet. A badge keeps its colours. */
+.empty {
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.empty img {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
 .badge {
   position: relative;
   align-self: flex-start;

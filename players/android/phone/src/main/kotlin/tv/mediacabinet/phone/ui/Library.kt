@@ -37,6 +37,7 @@ import tv.mediacabinet.core.Tokens
 import tv.mediacabinet.core.api.FolderEntry
 import tv.mediacabinet.core.api.FolderPage
 import tv.mediacabinet.core.api.MovieSummary
+import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.SeriesSummary
 import tv.mediacabinet.core.moviePosterLine
 import tv.mediacabinet.phone.AppModel
@@ -123,7 +124,8 @@ fun LibraryScreen(model: AppModel, screen: Screen.Library) {
                                 video.title,
                                 api.artwork(video.id, video.artwork, "poster", "thumbnail"),
                                 width = null,
-                                line = moviePosterLine(video.year, video.runtimeSeconds),
+                                line = moviePosterLine(video.year, video.runtimeSeconds, video.presence),
+                                empty = video.presence == Presence.Absent,
                                 badge = when {
                                     video.watch?.played == true -> "Watched"
                                     else -> null

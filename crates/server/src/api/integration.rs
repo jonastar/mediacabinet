@@ -10,7 +10,9 @@ use cabinet_core::catalog::{self, Episode, ViewRef};
 use cabinet_core::items;
 use cabinet_core::metadata::import::ImportReport;
 use cabinet_core::refs::{self, ItemRef, ItemView, Position, RefError};
+use cabinet_core::requests;
 use cabinet_core::tasks::Trigger;
+use cabinet_core::wanted::{self, MonitorMode};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -121,6 +123,8 @@ pub struct AddItem {
     library_id: Option<i64>,
     #[serde(default = "yes")]
     monitored: bool,
+    /// For a series, which episodes to monitor, instead of `monitored`.
+    mode: Option<MonitorMode>,
     quality_profile_id: Option<i64>,
 }
 
@@ -129,21 +133,31 @@ fn yes() -> bool {
 }
 
 /// Adds a `series` or `movie`: 201 when it's new, 200 when it was there already.
+/// Requests it covers are approved.
 async fn add(
     state: &AppState,
     kind: &str,
     body: AddItem,
+    by: Option<i64>,
 ) -> Result<(StatusCode, Json<ImportReport>), ApiError> {
+    if body.mode.is_some() && kind != "series" {
+        return Err(ApiError::BadRequest("Only a series has a mode.".into()));
+    }
+    let monitored = body.mode.map_or(body.monitored, |m| m == MonitorMode::All);
     let r = items::add(
         &state.db,
         &state.provider,
         kind,
         &body.provider_id,
         body.library_id,
-        body.monitored,
+        monitored,
         body.quality_profile_id,
     )
     .await?;
+    if let Some(mode) = body.mode {
+        wanted::set_monitoring(&state.db, r.item_id, Some(mode), None, None).await?;
+    }
+    requests::approve_covered(&state.db, r.item_id, by).await?;
     let status = if r.created {
         StatusCode::CREATED
     } else {
@@ -153,7 +167,8 @@ async fn add(
 }
 
 /// Adds a series by provider ID: imports every episode and its orderings, and
-/// monitors it. Files arrive later, by scan or import.
+/// monitors it. Files arrive later, by scan or import. Pending requests that it
+/// covers are approved.
 #[utoipa::path(
     post,
     path = "/series",
@@ -163,12 +178,13 @@ async fn add(
 )]
 pub async fn add_series(
     State(state): State<AppState>,
+    ActingUser(by): ActingUser,
     Json(body): Json<AddItem>,
 ) -> Result<(StatusCode, Json<ImportReport>), ApiError> {
-    add(&state, "series", body).await
+    add(&state, "series", body, by).await
 }
 
-/// Adds a movie by provider ID and monitors it.
+/// Adds a movie by provider ID and monitors it. A pending request for it is approved.
 #[utoipa::path(
     post,
     path = "/movies",
@@ -178,9 +194,10 @@ pub async fn add_series(
 )]
 pub async fn add_movie(
     State(state): State<AppState>,
+    ActingUser(by): ActingUser,
     Json(body): Json<AddItem>,
 ) -> Result<(StatusCode, Json<ImportReport>), ApiError> {
-    add(&state, "movie", body).await
+    add(&state, "movie", body, by).await
 }
 
 // ── API keys ───────────────────────────────────────────────────────────────

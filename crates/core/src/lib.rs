@@ -37,6 +37,7 @@ pub mod parse;
 pub mod playback;
 pub mod playlists;
 pub mod refs;
+pub mod requests;
 pub mod scan;
 pub mod server_paths;
 pub mod server_settings;

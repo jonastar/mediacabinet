@@ -381,6 +381,8 @@ pub struct Attention {
     pub failed: i64,
     /// Items someone reported a problem with, not resolved or dismissed yet.
     pub flagged: i64,
+    /// Titles people asked for, waiting for a decision.
+    pub requests: i64,
     pub gaps: i64,
     pub gap_series: i64,
 }
@@ -1327,6 +1329,7 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
     .await?;
     attention.in_progress = in_progress;
     attention.flagged = flags::open_count(&mut conn).await?;
+    attention.requests = crate::requests::pending_count(&mut conn).await?;
     attention.in_progress_sources = sources
         .map(|s| s.split(',').map(String::from).collect())
         .unwrap_or_default();

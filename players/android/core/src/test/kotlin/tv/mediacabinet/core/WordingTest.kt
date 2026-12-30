@@ -3,6 +3,8 @@ package tv.mediacabinet.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import tv.mediacabinet.core.api.Presence
+import tv.mediacabinet.core.api.StateCounts
 
 // Follows `runtime` and `airDate` in web/src/lib/format.ts.
 class WordingTest {
@@ -14,6 +16,18 @@ class WordingTest {
         assertEquals("45 min", runtimeLabel(45 * 60))
         assertEquals("1 h 0 min", runtimeLabel(3600))
         assertEquals("1 h 52 min", runtimeLabel(112 * 60 + 10))
+    }
+
+    // The same cases as web/src/core/wording.test.ts.
+    @Test
+    fun aPosterSaysWhenNothingIsHereYet() {
+        val none = StateCounts(absent = 4, offline = 0, present = 0, total = 4, unannounced = 0, upcoming = 0, wanted = 0)
+        assertEquals("No episodes yet", seriesPosterLine(none))
+        assertEquals("1 episode ready", seriesPosterLine(none.copy(present = 1, absent = 3)))
+        assertEquals(false, seriesIsEmpty(none.copy(offline = 4, absent = 0)))
+        assertEquals("1999 · 2 h 16 min", moviePosterLine(1999, 136 * 60, Presence.Present))
+        assertEquals("1999 · 2 h 16 min", moviePosterLine(1999, 136 * 60, Presence.Offline))
+        assertEquals("1999 · Not here yet", moviePosterLine(1999, 136 * 60, Presence.Absent))
     }
 
     @Test

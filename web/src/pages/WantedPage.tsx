@@ -117,12 +117,12 @@ export function WantedPage() {
               { value: 'absent', label: 'Absent' },
               { value: 'offline', label: 'Offline' },
               { value: 'upgrade', label: 'Upgrades' },
-              // TODO: filter by it once requests are built.
+              // TODO: filter by approved requests.
               {
                 value: 'requested',
                 label: 'Requested',
                 disabled: true,
-                title: 'Requests aren’t built yet',
+                title: 'Filtering by requests isn’t built yet',
               },
             ]}
           />

@@ -101,12 +101,19 @@ fn is_own_change(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     matches!(
         parts.as_slice(),
-        ["", "api", "series", _, "view"] | ["", "api", "items", _, "played" | "play" | "flags"]
+        ["", "api", "series", _, "view"]
+            | ["", "api", "items", _, "played" | "play" | "flags"]
+            | ["", "api", "requests", _, "vote" | "comments"]
+            | ["", "api", "requests", _, "comments", _]
     )
 }
 
-/// Changes a guest may not make, though other users may.
+/// What a guest may not do, though other users may.
 fn refused_to_guests(method: &Method, path: &str) -> bool {
+    // Reading too: it searches the metadata provider, and names people.
+    if path.starts_with("/api/me/requests") || path.starts_with("/api/requests") {
+        return true;
+    }
     if method == Method::GET || method == Method::HEAD {
         return false;
     }
@@ -223,8 +230,7 @@ pub async fn require_auth(
         && user.is_guest()
         && refused_to_guests(request.method(), &path)
     {
-        return ApiError::ForbiddenBecause("Guests can't change their account.".into())
-            .into_response();
+        return ApiError::ForbiddenBecause("Guests can't do that.".into()).into_response();
     }
     let admin = match &caller {
         Caller::Key => true,
@@ -403,6 +409,12 @@ mod tests {
         assert!(needs_admin(&Method::POST, "/api/items/4/acquisition/flags"));
         assert!(needs_admin(&Method::GET, "/api/flags"));
         assert!(needs_admin(&Method::PUT, "/api/flags/3"));
+        assert!(!needs_admin(&Method::POST, "/api/me/requests"));
+        assert!(!needs_admin(&Method::GET, "/api/requests"));
+        assert!(!needs_admin(&Method::PUT, "/api/requests/3/vote"));
+        assert!(!needs_admin(&Method::POST, "/api/requests/3/comments"));
+        assert!(!needs_admin(&Method::DELETE, "/api/requests/3/comments/4"));
+        assert!(needs_admin(&Method::PUT, "/api/requests/3"));
         assert!(needs_admin(&Method::PUT, "/api/series/1/x/view"));
         assert!(!needs_admin(&Method::DELETE, "/api/sessions/abc"));
         assert!(!needs_admin(&Method::POST, "/api/playlists"));
@@ -444,6 +456,9 @@ mod tests {
     #[test]
     fn guests_keep_their_account_as_it_is() {
         assert!(refused_to_guests(&Method::PATCH, "/api/me"));
+        assert!(refused_to_guests(&Method::POST, "/api/me/requests"));
+        assert!(refused_to_guests(&Method::GET, "/api/me/requests/titles"));
+        assert!(refused_to_guests(&Method::GET, "/api/requests"));
         assert!(refused_to_guests(&Method::DELETE, "/api/me/logins/3"));
         assert!(!refused_to_guests(&Method::GET, "/api/me"));
         assert!(!refused_to_guests(&Method::GET, "/api/me/logins"));

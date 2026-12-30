@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { components } from '../api/schema.d.ts'
 import { runtime } from './dates.ts'
-import { stateOf, watchBadge } from './wording.ts'
+import { moviePosterLine, seriesIsEmpty, seriesPosterLine, stateOf, watchBadge } from './wording.ts'
 
 type Episode = components['schemas']['Episode']
 
@@ -47,6 +47,19 @@ test('watchBadge says what a viewer can do with an episode', () => {
     watchBadge(episode({ presence: 'absent', release: 'unannounced' }), false).label,
     'Date TBA',
   )
+})
+
+test('a poster says when nothing is here yet', () => {
+  const counts = { absent: 4, offline: 0, present: 0, total: 4, unannounced: 0, upcoming: 0 }
+  const show = (over: object) => ({ counts: { ...counts, wanted: 0, ...over } })
+  assert.equal(seriesPosterLine(show({})), 'No episodes yet')
+  assert.equal(seriesPosterLine(show({ present: 1, absent: 3 })), '1 episode ready')
+  // A disk that's gone isn't the same as never having had it.
+  assert.equal(seriesIsEmpty(show({ offline: 4, absent: 0 })), false)
+  const film = { year: 1999, runtime_seconds: 136 * 60 }
+  assert.equal(moviePosterLine({ ...film, presence: 'present' }), '1999 · 2 h 16 min')
+  assert.equal(moviePosterLine({ ...film, presence: 'offline' }), '1999 · 2 h 16 min')
+  assert.equal(moviePosterLine({ ...film, presence: 'absent' }), '1999 · Not here yet')
 })
 
 test('runtime is in hours and minutes', () => {

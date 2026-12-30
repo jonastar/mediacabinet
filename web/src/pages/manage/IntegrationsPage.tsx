@@ -247,16 +247,13 @@ const COMMON_EVENTS = [
   'acquisition.changed',
   'flag.created',
   'flag.resolved',
+  'request.created',
+  'request.decided',
   'scan.finished',
 ]
 
-// TODO: sent once requests are built.
-const PLANNED_EVENTS = [
-  'request.created',
-  'request.approved',
-  'request.declined',
-  'request.available',
-]
+// TODO: sent once telling people is built.
+const PLANNED_EVENTS = ['request.available']
 
 function webhookState(w: Webhook) {
   if (!w.enabled) {
@@ -334,7 +331,7 @@ function AddWebhook({
               key={t}
               className={styles.check}
               style={{ opacity: 0.5 }}
-              title="Requests and flags aren’t built yet"
+              title="Telling people a request is ready isn’t built yet"
             >
               <input type="checkbox" disabled />
               <code>{t}</code>

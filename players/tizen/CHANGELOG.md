@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.1.0 (unreleased)
 
+- Titles without any files yet are grey in the library.
 - Pausing and playing show right away in what's playing now on the server.
 - Surround sound that has to be converted stays 5.1 where the player takes Dolby Digital or Dolby Digital+, instead of becoming stereo.
 - The audio menu has an audio quality: the original, 5.1 or stereo, for a slow connection.

@@ -37,6 +37,16 @@ pub const LINK_CHANGED: &str = "link.changed";
 pub const LINK_CREATED: &str = "link.created";
 pub const LINK_REMOVED: &str = "link.removed";
 pub const MATCH_NEEDS_REVIEW: &str = "match.needs_review";
+/// Someone wrote a comment on a request, or one was removed.
+pub const REQUEST_COMMENTED: &str = "request.commented";
+/// Someone asked for a title.
+pub const REQUEST_CREATED: &str = "request.created";
+/// An admin approved or declined a request; `state` says which.
+pub const REQUEST_DECIDED: &str = "request.decided";
+/// Someone voted for a request, or asked for the same thing.
+pub const REQUEST_VOTED: &str = "request.voted";
+/// Someone took back their request or vote.
+pub const REQUEST_WITHDRAWN: &str = "request.withdrawn";
 pub const ROOT_ADDED: &str = "root.added";
 pub const ROOT_CHANGED: &str = "root.changed";
 pub const ROOT_REMOVED: &str = "root.removed";

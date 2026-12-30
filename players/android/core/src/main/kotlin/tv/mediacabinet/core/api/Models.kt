@@ -112,6 +112,8 @@ data class AddItem(
      * import target, else the first one.
      */
     @SerialName("library_id") val libraryId: Long? = null,
+    /** For a series, which episodes to monitor, instead of `monitored`. */
+    val mode: MonitorMode? = null,
     val monitored: Boolean? = null,
     /** The metadata provider's ID (TMDB). */
     @SerialName("provider_id") val providerId: String,
@@ -159,6 +161,8 @@ data class Attention(
     @SerialName("in_progress_sources") val inProgressSources: List<String> = emptyList(),
     @SerialName("missing_files") val missingFiles: Long,
     @SerialName("offline_roots") val offlineRoots: List<String> = emptyList(),
+    /** Titles people asked for, waiting for a decision. */
+    val requests: Long,
     val review: Long,
     val wanted: Long,
 )
@@ -443,6 +447,24 @@ data class Credit(
     @SerialName("person_id") val personId: Long,
     /** The character for cast and guests, the job for crew. */
     val role: String? = null,
+)
+
+@Serializable
+data class DecideRequest(
+    /**
+     * Where to add it when approving: a library for its kind, or any folder library,
+     * where it isn't monitored. The default library for its kind if left out.
+     */
+    @SerialName("library_id") val libraryId: Long? = null,
+    /** The quality profile to give it when approving. Left out, one it already has stays. */
+    @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
+    /** Why it's declined. Everyone who sees the request can read it. */
+    val reason: String? = null,
+    /**
+     * `approved` or `declined`; `available` marks one approved for a folder library
+     * once it's here.
+     */
+    val state: RequestState,
 )
 
 /** A TV or app signed in to an account. */
@@ -1875,6 +1897,31 @@ data class NewReport(
 )
 
 @Serializable
+data class NewRequest(
+    val kind: RequestKind,
+    /**
+     * The library it was asked for from, suggested to the admin. Required for
+     * `other`: a folder library.
+     */
+    @SerialName("library_id") val libraryId: Long? = null,
+    /** Posted as a comment, which everyone can read. */
+    val note: String? = null,
+    /** The metadata provider's ID, from a search. Not for `other`. */
+    @SerialName("provider_id") val providerId: String? = null,
+    /** Required for a series; left out for a movie. */
+    val scope: RequestScope? = null,
+    /** The season's number, with the scope `season`. */
+    val season: Long? = null,
+    /** What it is, for `other`. */
+    val title: String? = null,
+)
+
+@Serializable
+data class NewRequestComment(
+    val text: String,
+)
+
+@Serializable
 data class NewUser(
     val name: String,
     val password: String,
@@ -2696,6 +2743,81 @@ data class RenameLibrary(
 )
 
 @Serializable
+data class RequestComment(
+    /** The author is an admin. */
+    val admin: Boolean = false,
+    /** The author is the one who asked. */
+    val asker: Boolean = false,
+    /** None when they've been removed, or asked for it and the viewer isn't an admin. */
+    val author: String? = null,
+    @SerialName("created_at") val createdAt: Long,
+    val id: Long,
+    /** The viewer wrote it. */
+    val mine: Boolean = false,
+    val text: String,
+)
+
+@Serializable
+@JvmInline
+value class RequestKind(val value: String) {
+    companion object {
+        val Series = RequestKind("series")
+        val Movie = RequestKind("movie")
+        val Other = RequestKind("other")
+    }
+}
+
+/** How much of a series. */
+@Serializable
+@JvmInline
+value class RequestScope(val value: String) {
+    companion object {
+        val All = RequestScope("all")
+        val Future = RequestScope("future")
+        val Season = RequestScope("season")
+    }
+}
+
+@Serializable
+@JvmInline
+value class RequestState(val value: String) {
+    companion object {
+        val Pending = RequestState("pending")
+        val Approved = RequestState("approved")
+        val Available = RequestState("available")
+        val Declined = RequestState("declined")
+    }
+}
+
+@Serializable
+data class RequestThread(
+    val comments: List<RequestComment> = emptyList(),
+    val request: TitleRequest,
+)
+
+@Serializable
+data class RequestableSeason(
+    val episodes: Long,
+    val number: Long,
+    val title: String? = null,
+)
+
+/** A title from the metadata provider, with what this server knows about it. */
+@Serializable
+data class RequestableTitle(
+    /** A movie that can be watched already. */
+    val available: Boolean = false,
+    /** The title in a library, if it's in one. */
+    @SerialName("item_id") val itemId: Long? = null,
+    val kind: RequestKind,
+    @SerialName("library_id") val libraryId: Long? = null,
+    val overview: String? = null,
+    @SerialName("provider_id") val providerId: String,
+    val title: String,
+    val year: Long? = null,
+)
+
+@Serializable
 data class ReviewQueue(
     /** Files with pending candidates. */
     val files: List<FileReview> = emptyList(),
@@ -3428,6 +3550,39 @@ data class TitleCandidate(
     val title: String,
     /** Its page at the provider. */
     val url: String? = null,
+)
+
+@Serializable
+data class TitleRequest(
+    /** The library it was asked for from. */
+    @SerialName("asked_library_id") val askedLibraryId: Long? = null,
+    val comments: Long,
+    @SerialName("created_at") val createdAt: Long,
+    @SerialName("decided_at") val decidedAt: Long? = null,
+    @SerialName("decided_by") val decidedBy: String? = null,
+    @SerialName("decline_reason") val declineReason: String? = null,
+    val id: Long,
+    /** The title in a library, if it's in one. */
+    @SerialName("item_id") val itemId: Long? = null,
+    val kind: RequestKind,
+    @SerialName("library_id") val libraryId: Long? = null,
+    /** The viewer is the one who asked. */
+    val mine: Boolean = false,
+    /** How many of the movie or episodes asked for are here, of `total`. */
+    val present: Long,
+    @SerialName("provider_id") val providerId: String? = null,
+    /** Who asked first, of those who still want it. Only admins and themselves see it. */
+    @SerialName("requested_by") val requestedBy: String? = null,
+    val scope: RequestScope? = null,
+    val season: Long? = null,
+    val state: RequestState,
+    val title: String,
+    val total: Long,
+    /** The viewer is one of them. */
+    val voted: Boolean = false,
+    /** How many people want it, whoever asked included. */
+    val votes: Long,
+    val year: Long? = null,
 )
 
 @Serializable

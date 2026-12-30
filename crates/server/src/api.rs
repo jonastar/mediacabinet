@@ -26,6 +26,7 @@ mod organize;
 mod people;
 mod playback;
 mod playlists;
+mod requests;
 mod review;
 mod server;
 mod sign_in;
@@ -167,6 +168,14 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(flags::report))
         .routes(routes!(flags::list))
         .routes(routes!(flags::close))
+        .routes(routes!(requests::titles))
+        .routes(routes!(requests::seasons))
+        .routes(routes!(requests::create))
+        .routes(routes!(requests::vote, requests::withdraw))
+        .routes(routes!(requests::comment))
+        .routes(routes!(requests::delete_comment))
+        .routes(routes!(requests::list))
+        .routes(routes!(requests::thread, requests::decide))
         .routes(routes!(wanted::quality_profiles))
         .routes(routes!(integration::item))
         .routes(routes!(integration::gaps))

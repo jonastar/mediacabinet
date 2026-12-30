@@ -1,12 +1,25 @@
 import { artworkUrl, type MovieSummary, type SeriesSummary } from '../api/client'
 import { CoverImage } from './Artwork'
 import { seriesTone } from '../lib/format'
-import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '../core/wording'
+import {
+  moviePosterLine,
+  seriesIsEmpty,
+  seriesPosterBadge,
+  seriesPosterLine,
+} from '../core/wording'
 import type { Mode } from '../lib/prefs'
 import { itemPath } from '../lib/router'
 import { stateOf } from '../lib/wording'
 import { Link } from './Link'
 import styles from './Poster.module.css'
+
+/** The picture's box: grey until the title has something to watch. */
+function art(title: string, empty: boolean) {
+  if (empty) {
+    return { className: `${styles.art} ${styles.empty}` }
+  }
+  return { className: styles.art, style: { background: seriesTone(title) } }
+}
 
 export function Poster({ series: s, mode }: { series: SeriesSummary; mode: Mode }) {
   const c = s.counts
@@ -18,7 +31,7 @@ export function Poster({ series: s, mode }: { series: SeriesSummary; mode: Mode 
   const width = (n: number) => `${c.total ? (n / c.total) * 100 : 0}%`
   return (
     <Link to={itemPath(s.id, s.library_id)} className={styles.poster}>
-      <div className={styles.art} style={{ background: seriesTone(s.title) }}>
+      <div {...art(s.title, seriesIsEmpty(s))}>
         <CoverImage src={artworkUrl(s, 'poster')} alt={s.title} />
         {badge && <span className={styles.badge}>{badge}</span>}
         {!s.artwork.includes('poster') && <span className={styles.title}>{s.title}</span>}
@@ -42,7 +55,7 @@ export function MoviePoster({ movie: m, mode }: { movie: MovieSummary; mode: Mod
   const available = m.presence === 'present'
   return (
     <Link to={itemPath(m.id, m.library_id)} className={styles.poster}>
-      <div className={styles.art} style={{ background: seriesTone(m.title) }}>
+      <div {...art(m.title, m.presence === 'absent')}>
         <CoverImage src={artworkUrl(m, 'poster') ?? artworkUrl(m, 'thumbnail')} alt={m.title} />
         {m.watch?.played && <span className={styles.badge}>Watched</span>}
         {!m.artwork.includes('poster') && <span className={styles.title}>{m.title}</span>}

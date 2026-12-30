@@ -41,6 +41,7 @@ import tv.mediacabinet.core.api.WatchState
 import tv.mediacabinet.core.minutesLeft
 import tv.mediacabinet.core.moviePosterLine
 import tv.mediacabinet.core.progress
+import tv.mediacabinet.core.seriesIsEmpty
 import tv.mediacabinet.core.seriesPosterBadge
 import tv.mediacabinet.core.seriesPosterLine
 import kotlinx.coroutines.launch
@@ -56,9 +57,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl
+import tv.mediacabinet.core.api.Presence
 
 /** Something fetched for a screen. */
 sealed interface Load<out T> {
@@ -147,14 +151,22 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
     }
 }
 
+private val Grey = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
+/** `empty`: grey, for a title with nothing to watch yet. */
 @Composable
-fun Artwork(url: HttpUrl?, modifier: Modifier) {
+fun Artwork(url: HttpUrl?, modifier: Modifier, empty: Boolean = false) {
     Box(modifier.clip(CardShape).background(Palette.surfaceRaised)) {
         if (url != null) {
             AsyncImage(
                 model = url.toString(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                alpha = when {
+                    empty -> 0.4f
+                    else -> 1f
+                },
+                colorFilter = Grey.takeIf { empty },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -169,6 +181,7 @@ fun Poster(
     width: Dp? = 120.dp,
     line: String? = null,
     badge: String? = null,
+    empty: Boolean = false,
     onClick: () -> Unit,
 ) {
     val sized = when (width) {
@@ -177,7 +190,7 @@ fun Poster(
     }
     Column(sized.clickable(onClick = onClick)) {
         Box {
-            Artwork(image, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+            Artwork(image, Modifier.fillMaxWidth().aspectRatio(2f / 3f), empty)
             if (image == null) {
                 Text(
                     title,
@@ -224,6 +237,7 @@ fun SeriesPoster(api: Api, series: SeriesSummary, width: Dp? = 120.dp, onClick: 
         width = width,
         line = seriesPosterLine(series.counts),
         badge = seriesPosterBadge(series),
+        empty = seriesIsEmpty(series.counts),
         onClick = onClick,
     )
 }
@@ -235,7 +249,8 @@ fun MoviePoster(api: Api, movie: MovieSummary, width: Dp? = 120.dp, onClick: () 
         movie.title,
         api.artwork(movie.id, movie.artwork, "poster", "thumbnail"),
         width = width,
-        line = moviePosterLine(movie.year, movie.runtimeSeconds),
+        line = moviePosterLine(movie.year, movie.runtimeSeconds, movie.presence),
+        empty = movie.presence == Presence.Absent,
         badge = when {
             movie.watch?.played == true -> "Watched"
             else -> null

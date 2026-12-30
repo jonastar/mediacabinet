@@ -211,7 +211,7 @@ pub async fn rematch_series(
 
 /// The library to add a `kind` item to: `library` if given, else the library
 /// of that kind with an import target, else the first one.
-async fn library_for(
+pub(crate) async fn library_for(
     pool: &SqlitePool,
     kind: &str,
     library: Option<i64>,

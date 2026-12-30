@@ -1,30 +1,75 @@
-import type { FlagReason, Problem } from '../api/client'
+import type {
+  FlagReason,
+  Library,
+  Problem,
+  RequestScope,
+  RequestState,
+  TitleRequest,
+} from '../api/client'
 
-/**
- * What requests will look like, until they're built. TODO: replace the samples
- * with the API's types and data (Manage → Requests and the request controls
- * viewers see). Also the wording of problem reports.
- */
+/** The wording of requests and problem reports. */
 
-export const REQUESTS_TODO = 'Requests aren’t built yet'
+export const REQUEST_RULES_TODO = 'Request rules aren’t built yet'
 
-export type RequestState = 'pending' | 'approved' | 'available' | 'declined'
+export const REQUEST_EVENTS = [
+  'request.commented',
+  'request.created',
+  'request.decided',
+  'request.voted',
+  'request.withdrawn',
+]
 
-export interface MediaRequest {
-  id: number
-  type: 'movie' | 'show'
-  title: string
-  year: number | null
-  /** `Season 2`, `All seasons`; null for a movie. */
-  scope: string | null
-  requested_by: string[]
-  note: string | null
-  /** The part that's in a library already. */
-  have: string | null
-  state: RequestState
-  created_at: number
-  decided_by: string | null
-  decline_reason: string | null
+/** Links and files too: they decide when something is here. */
+export const REQUEST_CHANGES = [...REQUEST_EVENTS, 'link.created', 'file.added', 'file.missing']
+
+export const REQUEST_STATES: Record<RequestState, string> = {
+  pending: 'Waiting',
+  approved: 'Approved',
+  available: 'Ready to watch',
+  declined: 'Declined',
+}
+
+/** The badge colours in Feedback.module.css. */
+export const REQUEST_TONES: Record<RequestState, string> = {
+  pending: 'waiting',
+  approved: 'progress',
+  available: 'done',
+  declined: 'closed',
+}
+
+export const requestKind = (kind: TitleRequest['kind']) =>
+  ({ movie: 'Movie', series: 'Show', other: 'Video' })[kind]
+
+const LIBRARY_KINDS = { movie: 'movies', series: 'tv', other: 'folders' }
+
+/** Where a title can go: libraries for its kind first, then folder libraries, which take anything. */
+export function librariesFor(kind: TitleRequest['kind'], libraries: Library[]): Library[] {
+  const own = libraries.filter((l) => l.kind === LIBRARY_KINDS[kind])
+  return kind === 'other' ? own : [...own, ...libraries.filter((l) => l.kind === 'folders')]
+}
+
+export const commentCount = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`
+
+/** How much of a show was asked for; null for a movie. */
+export function requestScope(scope?: RequestScope | null, season?: number | null): string | null {
+  switch (scope) {
+    case 'all':
+      return 'All seasons'
+    case 'future':
+      return 'New episodes'
+    case 'season':
+      return season === 0 ? 'Specials' : `Season ${season}`
+    default:
+      return null
+  }
+}
+
+/** "3 of 10 episodes here", when a show is in a library. */
+export function requestProgress(r: TitleRequest): string | null {
+  if (r.kind !== 'series' || r.total === 0) {
+    return null
+  }
+  return `${r.present} of ${r.total} ${r.total === 1 ? 'episode' : 'episodes'} here`
 }
 
 /** How each reason reads: short in lists, long in the report dialog. */
@@ -35,70 +80,6 @@ export const FLAG_REASONS: Record<FlagReason, { short: string; long: string }> =
   wrong_details: { short: 'Wrong details', long: 'Wrong details or artwork' },
   other: { short: 'Other', long: 'Something else' },
 }
-
-const now = Math.floor(Date.now() / 1000)
-const HOUR = 3600
-const DAY = 24 * HOUR
-
-const request = (
-  id: number,
-  title: string,
-  age: number,
-  rest: Partial<MediaRequest> = {},
-): MediaRequest => ({
-  id,
-  type: 'movie',
-  title,
-  year: null,
-  scope: null,
-  requested_by: ['sample user'],
-  note: null,
-  have: null,
-  state: 'pending',
-  created_at: now - age,
-  decided_by: null,
-  decline_reason: null,
-  ...rest,
-})
-
-export const SAMPLE_REQUESTS: MediaRequest[] = [
-  request(1, 'Example Show', 2 * DAY, {
-    type: 'show',
-    scope: 'Season 2',
-    requested_by: ['robin', 'sam'],
-    have: 'Season 1 is already in Shows',
-  }),
-  request(2, 'Example Movie', DAY, {
-    year: 2024,
-    requested_by: ['sam'],
-    note: 'The 4K one if possible',
-  }),
-  request(3, 'Another Show', 5 * HOUR, {
-    type: 'show',
-    scope: 'All seasons',
-    requested_by: ['robin'],
-  }),
-  request(4, 'Approved Movie', 3 * DAY, {
-    year: 2023,
-    state: 'approved',
-    requested_by: ['alex'],
-    decided_by: 'admin',
-  }),
-  request(5, 'Available Movie', 9 * DAY, {
-    year: 2021,
-    state: 'available',
-    requested_by: ['robin'],
-    decided_by: 'admin',
-  }),
-  request(6, 'Declined Show', 12 * DAY, {
-    type: 'show',
-    scope: 'All seasons',
-    state: 'declined',
-    requested_by: ['alex'],
-    decided_by: 'admin',
-    decline_reason: 'Not available anywhere yet',
-  }),
-]
 
 /** An item's open problem in a line: "Reported: Won’t play · 2 reports, including yours". */
 export function problemLine(p: Problem): { what: string; who: string } {

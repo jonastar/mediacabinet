@@ -1677,6 +1677,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks for a movie, or some or all of a series. Joins the request for the same
+         *     thing if someone else asked already.
+         */
+        post: operations["create_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/requests/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searches the metadata provider for movies and series to ask for. */
+        get: operations["search_requestable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/requests/titles/{provider_id}/seasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A series' seasons, by its ID at the metadata provider. */
+        get: operations["requestable_seasons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/sign-in": {
         parameters: {
             query?: never;
@@ -1778,7 +1832,7 @@ export interface paths {
         /** All movies, by title. */
         get: operations["list_movies"];
         put?: never;
-        /** Adds a movie by provider ID and monitors it. */
+        /** Adds a movie by provider ID and monitors it. A pending request for it is approved. */
         post: operations["add_movie"];
         delete?: never;
         options?: never;
@@ -1930,6 +1984,99 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every request, those waiting first, by votes. Not for guests. */
+        get: operations["list_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A request and its comments. Not for guests. */
+        get: operations["request_thread"];
+        /**
+         * Approves or declines a request. Approving adds the title and monitors what
+         *     was asked for. Admins only.
+         */
+        put: operations["decide_request"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/requests/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Comments on a request. */
+        post: operations["comment_on_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/requests/{id}/comments/{comment}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes one's own comment; an admin can remove anyone's. */
+        delete: operations["delete_request_comment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/requests/{id}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Votes for a request that isn't decided yet. */
+        put: operations["vote_for_request"];
+        post?: never;
+        /**
+         * Takes back a vote, or one's own request, before it's decided. The request is
+         *     removed with its last vote.
+         */
+        delete: operations["withdraw_request"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2160,7 +2307,8 @@ export interface paths {
         put?: never;
         /**
          * Adds a series by provider ID: imports every episode and its orderings, and
-         *     monitors it. Files arrive later, by scan or import.
+         *     monitors it. Files arrive later, by scan or import. Pending requests that it
+         *     covers are approved.
          */
         post: operations["add_series"];
         delete?: never;
@@ -2902,6 +3050,7 @@ export interface components {
              *     import target, else the first one.
              */
             library_id?: number | null;
+            mode?: components["schemas"]["MonitorMode"] | null;
             monitored?: boolean;
             /** @description The metadata provider's ID (TMDB). */
             provider_id: string;
@@ -2957,6 +3106,11 @@ export interface components {
             /** Format: int64 */
             missing_files: number;
             offline_roots: string[];
+            /**
+             * Format: int64
+             * @description Titles people asked for, waiting for a decision.
+             */
+            requests: number;
             /** Format: int64 */
             review: number;
             /** Format: int64 */
@@ -3229,6 +3383,26 @@ export interface components {
             person_id: number;
             /** @description The character for cast and guests, the job for crew. */
             role?: string | null;
+        };
+        DecideRequest: {
+            /**
+             * Format: int64
+             * @description Where to add it when approving: a library for its kind, or any folder library,
+             *     where it isn't monitored. The default library for its kind if left out.
+             */
+            library_id?: number | null;
+            /**
+             * Format: int64
+             * @description The quality profile to give it when approving. Left out, one it already has stays.
+             */
+            quality_profile_id?: number | null;
+            /** @description Why it's declined. Everyone who sees the request can read it. */
+            reason?: string | null;
+            /**
+             * @description `approved` or `declined`; `available` marks one approved for a folder library
+             *     once it's here.
+             */
+            state: components["schemas"]["RequestState"];
         };
         /** @description A TV or app signed in to an account. */
         Device: {
@@ -4448,6 +4622,30 @@ export interface components {
             position_seconds?: number | null;
             reason: components["schemas"]["FlagReason"];
         };
+        NewRequest: {
+            kind: components["schemas"]["RequestKind"];
+            /**
+             * Format: int64
+             * @description The library it was asked for from, suggested to the admin. Required for
+             *     `other`: a folder library.
+             */
+            library_id?: number | null;
+            /** @description Posted as a comment, which everyone can read. */
+            note?: string | null;
+            /** @description The metadata provider's ID, from a search. Not for `other`. */
+            provider_id?: string | null;
+            scope?: components["schemas"]["RequestScope"] | null;
+            /**
+             * Format: int64
+             * @description The season's number, with the scope `season`.
+             */
+            season?: number | null;
+            /** @description What it is, for `other`. */
+            title?: string | null;
+        };
+        NewRequestComment: {
+            text: string;
+        };
         NewUser: {
             name: string;
             password: string;
@@ -5167,6 +5365,59 @@ export interface components {
              */
             new_items_root_id?: number | null;
         };
+        RequestComment: {
+            /** @description The author is an admin. */
+            admin: boolean;
+            /** @description The author is the one who asked. */
+            asker: boolean;
+            /** @description None when they've been removed, or asked for it and the viewer isn't an admin. */
+            author?: string | null;
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            id: number;
+            /** @description The viewer wrote it. */
+            mine: boolean;
+            text: string;
+        };
+        /** @enum {string} */
+        RequestKind: "series" | "movie" | "other";
+        /**
+         * @description How much of a series.
+         * @enum {string}
+         */
+        RequestScope: "all" | "future" | "season";
+        /** @enum {string} */
+        RequestState: "pending" | "approved" | "available" | "declined";
+        RequestThread: {
+            comments: components["schemas"]["RequestComment"][];
+            request: components["schemas"]["TitleRequest"];
+        };
+        RequestableSeason: {
+            /** Format: int64 */
+            episodes: number;
+            /** Format: int64 */
+            number: number;
+            title?: string | null;
+        };
+        /** @description A title from the metadata provider, with what this server knows about it. */
+        RequestableTitle: {
+            /** @description A movie that can be watched already. */
+            available: boolean;
+            /**
+             * Format: int64
+             * @description The title in a library, if it's in one.
+             */
+            item_id?: number | null;
+            kind: components["schemas"]["RequestKind"];
+            /** Format: int64 */
+            library_id?: number | null;
+            overview?: string | null;
+            provider_id: string;
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
         ReviewQueue: {
             /** @description Files with pending candidates. */
             files: components["schemas"]["FileReview"][];
@@ -5882,6 +6133,57 @@ export interface components {
             title: string;
             /** @description Its page at the provider. */
             url?: string | null;
+        };
+        TitleRequest: {
+            /**
+             * Format: int64
+             * @description The library it was asked for from.
+             */
+            asked_library_id?: number | null;
+            /** Format: int64 */
+            comments: number;
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            decided_at?: number | null;
+            decided_by?: string | null;
+            decline_reason?: string | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The title in a library, if it's in one.
+             */
+            item_id?: number | null;
+            kind: components["schemas"]["RequestKind"];
+            /** Format: int64 */
+            library_id?: number | null;
+            /** @description The viewer is the one who asked. */
+            mine: boolean;
+            /**
+             * Format: int64
+             * @description How many of the movie or episodes asked for are here, of `total`.
+             */
+            present: number;
+            provider_id?: string | null;
+            /** @description Who asked first, of those who still want it. Only admins and themselves see it. */
+            requested_by?: string | null;
+            scope?: components["schemas"]["RequestScope"] | null;
+            /** Format: int64 */
+            season?: number | null;
+            state: components["schemas"]["RequestState"];
+            title: string;
+            /** Format: int64 */
+            total: number;
+            /** @description The viewer is one of them. */
+            voted: boolean;
+            /**
+             * Format: int64
+             * @description How many people want it, whoever asked included.
+             */
+            votes: number;
+            /** Format: int64 */
+            year?: number | null;
         };
         Transcoding: {
             /** @description The H.264 encoder: `libx264`, `h264_nvenc`, `h264_vaapi` or `h264_qsv`. */
@@ -9593,6 +9895,107 @@ export interface operations {
             };
         };
     };
+    create_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    search_requestable: {
+        parameters: {
+            query: {
+                q: string;
+                /** @description Only `series` or `movie`; both if left out. */
+                kind?: components["schemas"]["RequestKind"] | null;
+                /** @description For a title in several libraries, which one to show it in. */
+                library_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestableTitle"][];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    requestable_seasons: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestableSeason"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     my_sign_in: {
         parameters: {
             query?: never;
@@ -10111,6 +10514,244 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QualityProfile"][];
+                };
+            };
+        };
+    };
+    list_requests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"][];
+                };
+            };
+        };
+    };
+    request_thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestThread"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    decide_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    comment_on_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRequestComment"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestThread"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_request_comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                comment: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    vote_for_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdraw_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

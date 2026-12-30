@@ -243,6 +243,12 @@ input:focus {
   object-fit: cover;
 }
 
+/* Nothing to watch yet */
+.poster.empty img {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
 .card-title,
 .card-detail {
   display: block;

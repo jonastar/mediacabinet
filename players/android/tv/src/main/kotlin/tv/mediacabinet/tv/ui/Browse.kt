@@ -26,10 +26,12 @@ import tv.mediacabinet.core.api.Api
 import tv.mediacabinet.core.api.ContinueItem
 import tv.mediacabinet.core.api.FolderPage
 import tv.mediacabinet.core.api.MovieSummary
+import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.SeriesSummary
 import tv.mediacabinet.core.episodeLine
 import tv.mediacabinet.core.moviePosterLine
 import tv.mediacabinet.core.progress
+import tv.mediacabinet.core.seriesIsEmpty
 import tv.mediacabinet.core.seriesPosterBadge
 import tv.mediacabinet.core.seriesPosterLine
 import tv.mediacabinet.tv.AppModel
@@ -136,6 +138,7 @@ fun SeriesCard(api: Api, show: SeriesSummary, first: Boolean = false, onClick: (
         onClick = onClick,
         detail = seriesPosterLine(show.counts),
         badge = seriesPosterBadge(show),
+        empty = seriesIsEmpty(show.counts),
         first = first,
     )
 }
@@ -147,7 +150,8 @@ fun MovieCard(api: Api, movie: MovieSummary, first: Boolean = false, onClick: ()
         image = api.poster(movie.id, movie.artwork),
         focusKey = "movie-${movie.id}",
         onClick = onClick,
-        detail = moviePosterLine(movie.year, movie.runtimeSeconds),
+        detail = moviePosterLine(movie.year, movie.runtimeSeconds, movie.presence),
+        empty = movie.presence == Presence.Absent,
         badge = when {
             movie.watch?.played == true -> "Watched"
             else -> null
@@ -163,6 +167,8 @@ private class Tile(
     val detail: String?,
     val badge: String?,
     val image: HttpUrl?,
+    /** Nothing to watch yet. */
+    val empty: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -206,10 +212,11 @@ fun LibraryScreen(model: AppModel, screen: Screen.Library) {
                 seriesPosterLine(show.counts),
                 seriesPosterBadge(show),
                 api.poster(show.id, show.artwork),
+                seriesIsEmpty(show.counts),
             ) { model.open(Screen.Series(show.id, show.title)) }
         }
         is Shelf.Movies -> shelf.movies.forEach { movie ->
-            tiles += movieTile(api, movie.id, movie.title, movie.year, movie.runtimeSeconds, movie.watch?.played, movie.artwork) {
+            tiles += movieTile(api, movie.id, movie.title, movie.year, movie.runtimeSeconds, movie.watch?.played, movie.artwork, movie.presence) {
                 model.open(Screen.Movie(movie.id, movie.title))
             }
         }
@@ -227,7 +234,7 @@ fun LibraryScreen(model: AppModel, screen: Screen.Library) {
                 ) { model.open(screen.copy(name = folder.name, path = folder.path)) }
             }
             shelf.page.videos.forEach { video ->
-                tiles += movieTile(api, video.id, video.title, video.year, video.runtimeSeconds, video.watch?.played, video.artwork) {
+                tiles += movieTile(api, video.id, video.title, video.year, video.runtimeSeconds, video.watch?.played, video.artwork, video.presence) {
                     model.open(Screen.Movie(video.id, video.title, folder = screen.path))
                 }
             }
@@ -279,6 +286,7 @@ fun LibraryScreen(model: AppModel, screen: Screen.Library) {
                         onClick = tile.onClick,
                         detail = tile.detail,
                         badge = tile.badge,
+                        empty = tile.empty,
                         first = i == 0,
                     )
                 }
@@ -295,16 +303,18 @@ private fun movieTile(
     runtimeSeconds: Long?,
     played: Boolean?,
     artwork: List<String>,
+    presence: Presence,
     onClick: () -> Unit,
 ) = Tile(
     "movie-$id",
     title,
-    moviePosterLine(year, runtimeSeconds),
+    moviePosterLine(year, runtimeSeconds, presence),
     when (played) {
         true -> "Watched"
         else -> null
     },
     api.poster(id, artwork),
+    presence == Presence.Absent,
     onClick,
 )
 

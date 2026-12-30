@@ -1,6 +1,6 @@
 import { episodeLine } from '@core/episode'
 import { progress } from '@core/progress'
-import { moviePosterLine, seriesPosterBadge, seriesPosterLine } from '@core/wording'
+import { moviePosterLine, seriesIsEmpty, seriesPosterBadge, seriesPosterLine } from '@core/wording'
 import { useEffect, useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import { api, hosted, mediaToken, type Home } from '../api'
@@ -122,6 +122,7 @@ export function Browse({
                 focusKey={`series-${show.id}`}
                 title={show.title}
                 detail={seriesPosterLine(show)}
+                empty={seriesIsEmpty(show)}
                 badge={seriesPosterBadge(show)}
                 image={poster(show.id, show.artwork)}
                 onSelect={() => open({ name: 'series', seriesId: show.id, title: show.title })}
@@ -134,6 +135,7 @@ export function Browse({
                 focusKey={`movie-${movie.id}`}
                 title={movie.title}
                 detail={moviePosterLine(movie)}
+                empty={movie.presence === 'absent'}
                 badge={movie.watch?.played ? 'Watched' : null}
                 image={poster(movie.id, movie.artwork)}
                 onSelect={() => open({ name: 'movie', movieId: movie.id, title: movie.title })}

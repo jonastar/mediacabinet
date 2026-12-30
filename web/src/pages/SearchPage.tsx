@@ -2,17 +2,20 @@ import { useState } from 'react'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
 import { Link } from '../components/Link'
+import { RequestDialog } from '../components/RequestTitle'
 import { MoviePoster, Poster } from '../components/Poster'
 import { Failed, Loading } from '../components/Status'
 import { episodeLabel } from '../lib/format'
 import { useMode } from '../lib/prefs'
-import { REQUESTS_TODO } from '../lib/reports'
 import { episodePath, navigate, useQueryParam } from '../lib/router'
+import { useUser } from '../lib/session'
 import styles from './Page.module.css'
 
 export function SearchPage() {
   const [mode] = useMode()
   const q = useQueryParam('q') ?? ''
+  const guest = useUser().role === 'guest'
+  const [asking, setAsking] = useState(false)
   const [draft, setDraft] = useState(q)
   // A search from the top bar changes `q` without remounting this page.
   const [searched, setSearched] = useState(q)
@@ -49,8 +52,7 @@ export function SearchPage() {
       {results.error && <Failed error={results.error} onRetry={results.reload} />}
       {q && !r && !results.error && <Loading label="Searching…" />}
       {empty && <p className={styles.muted}>Nothing in the library matches “{q}”.</p>}
-      {r && (
-        // TODO: look the title up and request it, with which seasons for a show.
+      {r && !guest && (
         <section className={styles.request} aria-label="Request">
           <span>
             <b>Not what you’re looking for?</b>
@@ -58,11 +60,12 @@ export function SearchPage() {
               Ask for a title that isn’t on this server. An admin decides.
             </span>
           </span>
-          <button type="button" className={styles.more} disabled title={REQUESTS_TODO}>
+          <button type="button" className={styles.more} onClick={() => setAsking(true)}>
             Request a title
           </button>
         </section>
       )}
+      {asking && <RequestDialog query={q} onClose={() => setAsking(false)} />}
       {r && r.series.length > 0 && (
         <section className={styles.section}>
           <h2>TV Shows</h2>

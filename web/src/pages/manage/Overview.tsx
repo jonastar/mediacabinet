@@ -73,13 +73,12 @@ function cards(counts: ReturnType<typeof useCounts>): Card[] {
   const first = counts.queue ? entries(counts.queue).find((e) => e.kind !== 'group') : undefined
   return [
     {
-      // TODO: the pending requests, once requests are built.
       to: '/manage/requests',
-      value: 0,
+      value: a?.requests ?? 0,
       color: 'var(--accent-hover)',
       label: 'Requests',
       note: '',
-      none: 'Requests aren’t built yet',
+      none: 'Nobody is waiting for an answer',
     },
     {
       to: '/manage/flagged',

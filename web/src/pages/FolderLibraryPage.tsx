@@ -1,5 +1,6 @@
 import { api, artworkUrl, type FolderVideo, type Library } from '../api/client'
 import { useApi } from '../api/useApi'
+import { LibraryHeader } from '../components/AddTitle'
 import { CoverImage } from '../components/Artwork'
 import { FolderIcon, PlayIcon } from '../components/Icons'
 import { Link } from '../components/Link'
@@ -75,11 +76,7 @@ export function FolderLibraryPage({ library }: { library: Library }) {
 
   return (
     <div className={pageStyles.page}>
-      {path ? (
-        <Breadcrumbs library={library} path={path} />
-      ) : (
-        <h1 className={pageStyles.title}>{library.name}</h1>
-      )}
+      {path ? <Breadcrumbs library={library} path={path} /> : <LibraryHeader library={library} />}
       {folders.length === 0 && videos.length === 0 && (
         <p className={pageStyles.muted}>
           {path ? 'No videos in this folder.' : 'No videos in this library yet.'}

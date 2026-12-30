@@ -1,7 +1,8 @@
 //! Where a new file goes. From the spec's placement rules:
 //!
 //! - A series' folder is resolved once and stored; it's never recomputed from
-//!   metadata, so a genre change never moves files.
+//!   metadata, so a genre change never moves files. Only Organise renames it,
+//!   when someone runs it.
 //! - Managed (an import that renames by the layout, and Organise): placed and
 //!   named by the template.
 //! - Adaptive (an import that keeps names): next to its siblings if their season

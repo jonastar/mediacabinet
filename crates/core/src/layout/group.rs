@@ -124,6 +124,11 @@ pub fn corrected_ids(name: &str, ids: &[(String, String)]) -> Option<String> {
     changed.then(|| fixed.into_owned())
 }
 
+/// Whether a path has provider IDs in a name.
+pub fn has_ids(path: &str) -> bool {
+    INLINE_ID.is_match(path)
+}
+
 /// A folder name without its inline provider IDs.
 pub(super) fn without_ids(name: &str) -> String {
     INLINE_ID.replace_all(name, "").into_owned()

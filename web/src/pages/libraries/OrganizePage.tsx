@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   api,
-  type FailedMove,
+  type FolderRename,
   type Library,
   type OrganizeGroup,
   type OrganizePreview,
@@ -22,7 +22,7 @@ import own from './OrganizePage.module.css'
 const BATCH = 100
 
 /** Where a file is and where it goes, sharing the start of the path they have in common. */
-function MoveLine({ move }: { move: PlannedMove }) {
+function MoveLine({ move }: { move: { from: string; to: string } }) {
   const from = move.from.split('/')
   const to = move.to.split('/')
   let same = 0
@@ -46,6 +46,58 @@ function MoveLine({ move }: { move: PlannedMove }) {
   )
 }
 
+/** What's ticked: files by ID, series folders by [`folderKey`]. */
+type Choice = number | string
+
+const folderKey = (f: { root_id: number; from: string }) => `${f.root_id}:${f.from}`
+
+const choicesOf = (group: OrganizeGroup): Choice[] => [
+  ...(group.folder ? [folderKey(group.folder)] : []),
+  ...group.moves.map((m) => m.file_id),
+]
+
+/** "3 files and 1 folder", leaving out what there's none of. */
+const filesAndFolders = (files: number, folders: number) =>
+  [files || !folders ? count(files, 'file') : null, folders ? count(folders, 'folder') : null]
+    .filter(Boolean)
+    .join(' and ')
+
+function Change({
+  id,
+  move,
+  note,
+  chosen,
+  failed,
+  disabled,
+  onToggle,
+}: {
+  id: Choice
+  move: { from: string; to: string }
+  note?: string
+  chosen: Set<Choice>
+  failed: Map<Choice, string>
+  disabled: boolean
+  onToggle: (ids: Choice[], on: boolean) => void
+}) {
+  return (
+    <li>
+      <label className={own.move}>
+        <input
+          type="checkbox"
+          checked={chosen.has(id)}
+          disabled={disabled}
+          onChange={(e) => onToggle([id], e.target.checked)}
+        />
+        <span>
+          {note && <span className={styles.muted}>{note}</span>}
+          <MoveLine move={move} />
+        </span>
+      </label>
+      {failed.has(id) && <span className={styles.error}>{failed.get(id)}</span>}
+    </li>
+  )
+}
+
 function Group({
   group,
   chosen,
@@ -54,12 +106,12 @@ function Group({
   onToggle,
 }: {
   group: OrganizeGroup
-  chosen: Set<number>
-  failed: Map<number, string>
+  chosen: Set<Choice>
+  failed: Map<Choice, string>
   disabled: boolean
-  onToggle: (ids: number[], on: boolean) => void
+  onToggle: (ids: Choice[], on: boolean) => void
 }) {
-  const ids = group.moves.map((m) => m.file_id)
+  const ids = choicesOf(group)
   const picked = ids.filter((id) => chosen.has(id)).length
   const label = withYear(group.title, group.year)
   return (
@@ -91,21 +143,21 @@ function Group({
       </div>
       {ids.length > 0 && (
         <ul className={own.moves}>
+          {group.folder && (
+            <Change
+              id={folderKey(group.folder)}
+              move={group.folder}
+              note="Series folder, with everything in it"
+              {...{ chosen, failed, disabled, onToggle }}
+            />
+          )}
           {group.moves.map((m) => (
-            <li key={m.file_id}>
-              <label className={own.move}>
-                <input
-                  type="checkbox"
-                  checked={chosen.has(m.file_id)}
-                  disabled={disabled}
-                  onChange={(e) => onToggle([m.file_id], e.target.checked)}
-                />
-                <MoveLine move={m} />
-              </label>
-              {failed.has(m.file_id) && (
-                <span className={styles.error}>{failed.get(m.file_id)}</span>
-              )}
-            </li>
+            <Change
+              key={m.file_id}
+              id={m.file_id}
+              move={m}
+              {...{ chosen, failed, disabled, onToggle }}
+            />
           ))}
         </ul>
       )}
@@ -114,7 +166,7 @@ function Group({
       )}
       {group.skipped.length > 1 && (
         <details className={own.skipped}>
-          <summary>{count(group.skipped.length, 'file')} left as is</summary>
+          <summary>{group.skipped.length.toLocaleString(LOCALE)} left as is</summary>
           <ul className={own.moves}>
             {group.skipped.map((s) => (
               <li key={s}>{s}</li>
@@ -145,14 +197,18 @@ function Plan({ library, rootId }: { library: Library; rootId: number | null }) 
 
 function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => void }) {
   const moves = preview.groups.flatMap((g) => g.moves)
-  const [chosen, setChosen] = useState(() => new Set(moves.map((m) => m.file_id)))
+  const folders = preview.groups.flatMap((g) => (g.folder ? [g.folder] : []))
+  const all = preview.groups.flatMap(choicesOf)
+  const [chosen, setChosen] = useState(() => new Set(all))
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
-  const [failed, setFailed] = useState<Map<number, string>>(new Map())
-  const [result, setResult] = useState<{ moved: number; failed: FailedMove[] } | null>(null)
+  const [failed, setFailed] = useState<Map<Choice, string>>(new Map())
+  const [result, setResult] = useState<{ files: number; folders: number; failed: number } | null>(
+    null,
+  )
   const [error, setError] = useState<string | null>(null)
   const busy = progress != null
 
-  const toggle = (ids: number[], on: boolean) => {
+  const toggle = (ids: Choice[], on: boolean) => {
     setChosen((current) => {
       const next = new Set(current)
       for (const id of ids) {
@@ -170,26 +226,38 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
     const todo = moves.filter((m) => chosen.has(m.file_id))
     setError(null)
     setResult(null)
-    setProgress({ done: 0, total: todo.length })
-    let moved = 0
-    const failures: FailedMove[] = []
+    // Folders last: the files' paths are in the folders as they're named now.
+    const todoFolders = folders.filter((f) => chosen.has(folderKey(f)))
+    const total = todo.length + todoFolders.length
+    setProgress({ done: 0, total })
+    const renamed = { files: 0, folders: 0 }
+    const failures = new Map<Choice, string>()
+    const send = async (moves: PlannedMove[], folders: FolderRename[]) => {
+      const done = await api.applyOrganize(moves, folders)
+      renamed.files += done.moved.length
+      renamed.folders += done.renamed_folders.length
+      done.failed.forEach((f) => failures.set(f.file_id, f.error))
+      done.failed_folders.forEach((f) => failures.set(folderKey(f), f.error))
+    }
     let stopped = false
     try {
       for (let i = 0; i < todo.length; i += BATCH) {
-        const done = await api.applyOrganize(todo.slice(i, i + BATCH))
-        moved += done.moved.length
-        failures.push(...done.failed)
-        setProgress({ done: Math.min(i + BATCH, todo.length), total: todo.length })
+        await send(todo.slice(i, i + BATCH), [])
+        setProgress({ done: Math.min(i + BATCH, todo.length), total })
+      }
+      for (let i = 0; i < todoFolders.length; i += BATCH) {
+        await send([], todoFolders.slice(i, i + BATCH))
+        setProgress({ done: Math.min(todo.length + i + BATCH, total), total })
       }
     } catch (e) {
       stopped = true
       setError((e as Error).message)
     }
     setProgress(null)
-    setFailed(new Map(failures.map((f) => [f.file_id, f.error])))
-    setResult({ moved, failed: failures })
+    setFailed(failures)
+    setResult({ ...renamed, failed: failures.size })
     // A fresh preview replaces this one, so stay when there's an error to read.
-    if (failures.length === 0 && !stopped) {
+    if (failures.size === 0 && !stopped) {
       onDone()
     }
   }
@@ -198,7 +266,7 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
   const summary = [
     count(preview.files, 'file'),
     `${preview.in_place.toLocaleString(LOCALE)} already in place`,
-    moves.length ? `${count(moves.length, 'to rename')}` : null,
+    all.length ? `${filesAndFolders(moves.length, folders.length)} to rename` : null,
     skipped ? `${skipped.toLocaleString(LOCALE)} left as is` : null,
   ]
     .filter(Boolean)
@@ -209,21 +277,21 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
       <p className={styles.muted} role="status">
         {summary}
       </p>
-      {moves.length === 0 && skipped === 0 && (
+      {all.length === 0 && skipped === 0 && (
         <div className={`${styles.fit} ${styles.fitOk}`} role="status">
           <strong>Everything is already where the layout puts it.</strong>
         </div>
       )}
       {result && (
         <div
-          className={`${styles.fit} ${result.failed.length ? styles.fitPartial : styles.fitOk}`}
+          className={`${styles.fit} ${result.failed ? styles.fitPartial : styles.fitOk}`}
           role="status"
         >
           <strong>
-            Renamed {count(result.moved, 'file')}.
-            {result.failed.length > 0 && ` ${count(result.failed.length, 'file')} couldn’t be.`}
+            Renamed {filesAndFolders(result.files, result.folders)}.
+            {result.failed > 0 && ` ${result.failed.toLocaleString(LOCALE)} couldn’t be.`}
           </strong>
-          {result.failed.length > 0 && (
+          {result.failed > 0 && (
             <span>
               Each is marked below.{' '}
               <button type="button" className={styles.link} onClick={onDone}>
@@ -239,7 +307,7 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
         </p>
       )}
 
-      {moves.length > 0 && (
+      {all.length > 0 && (
         <div className={own.bar}>
           <button
             type="button"
@@ -249,19 +317,18 @@ function Changes({ preview, onDone }: { preview: OrganizePreview; onDone: () => 
           >
             {progress
               ? `Renaming… ${progress.done.toLocaleString(LOCALE)} of ${progress.total.toLocaleString(LOCALE)}`
-              : `Rename ${count(chosen.size, 'file')}`}
+              : `Rename ${filesAndFolders(
+                  moves.filter((m) => chosen.has(m.file_id)).length,
+                  folders.filter((f) => chosen.has(folderKey(f))).length,
+                )}`}
           </button>
           <button
             type="button"
             className={`${styles.button} ${styles.small}`}
             disabled={busy}
-            onClick={() =>
-              setChosen(
-                chosen.size === moves.length ? new Set() : new Set(moves.map((m) => m.file_id)),
-              )
-            }
+            onClick={() => setChosen(chosen.size === all.length ? new Set() : new Set(all))}
           >
-            {chosen.size === moves.length ? 'Choose none' : 'Choose all'}
+            {chosen.size === all.length ? 'Choose none' : 'Choose all'}
           </button>
           <span className={styles.muted}>
             Sidecars move with their video. Nothing is overwritten.
@@ -312,7 +379,7 @@ export function OrganizePage({ libraryId }: { libraryId: number }) {
     <ManageFrame
       title="Organise"
       back={{ to: `/manage/libraries/${library.id}`, label: library.name }}
-      subtitle="Rename and move files to match their folder’s layout. Read-only folders are never changed."
+      subtitle="Rename files and series folders to match the layout. Read-only folders are never changed."
     >
       {writable.length === 0 ? (
         <p className={styles.muted}>

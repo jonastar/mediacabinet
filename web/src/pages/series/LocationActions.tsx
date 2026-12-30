@@ -67,6 +67,8 @@ export function LocationActions({
     }
   }
 
+  const changes = plan ? plan.moves.length + plan.folders.length : 0
+
   const cancel = () => {
     asked.current += 1
     setPlan(null)
@@ -107,7 +109,7 @@ export function LocationActions({
       {error && <span className={styles.warning}>{error}</span>}
       {plan && (
         <div className={styles.plan}>
-          {plan.moves.length === 0 && plan.skipped.length === 0 && (
+          {changes === 0 && plan.skipped.length === 0 && (
             <span className={styles.muted}>Nothing to do: every file is already in place.</span>
           )}
           {plan.moves.length > 0 && (
@@ -126,12 +128,18 @@ export function LocationActions({
               <li className={styles.muted}>…and {plan.moves.length - 8} more</li>
             )}
           </ul>
+          {plan.folders.map((f) => (
+            <span key={`${f.root_id}:${f.from}`} className={styles.muted}>
+              {plan.applied ? 'Renamed' : 'Will rename'} the series folder to{' '}
+              <span className={styles.mono}>{f.to}</span>
+            </span>
+          ))}
           {plan.skipped.map((s) => (
             <span key={s} className={styles.muted}>
               Skipped: {s}
             </span>
           ))}
-          {!plan.applied && plan.moves.length > 0 && (
+          {!plan.applied && changes > 0 && (
             <div className={styles.buttons}>
               <button
                 type="button"
@@ -139,7 +147,7 @@ export function LocationActions({
                 disabled={busy}
                 onClick={apply}
               >
-                {busy ? 'Moving…' : action?.kind === 'organize' ? 'Rename files' : 'Move files'}
+                {busy ? 'Moving…' : action?.kind === 'organize' ? 'Rename' : 'Move files'}
               </button>
               <button type="button" className={styles.button} onClick={cancel}>
                 Cancel

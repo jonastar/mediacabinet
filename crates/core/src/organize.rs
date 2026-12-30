@@ -499,7 +499,7 @@ async fn new_series_folder(
     root: &RootRow,
 ) -> Result<String, OrganizeError> {
     let template = root.template()?;
-    let values = values(pool, series).await?;
+    let values = with_letter(values(pool, series).await?);
     Ok(template
         .render_segments(0..template.item_index + 1, &values)
         .map_err(|e| OrganizeError::Invalid(e.0))?
@@ -1070,6 +1070,8 @@ pub struct PlannedMove {
 pub struct MovePlan {
     pub moves: Vec<PlannedMove>,
     /// Files left where they are, and why.
+    /// Series folders Organise renames, after `moves`.
+    pub folders: Vec<FolderRename>,
     pub skipped: Vec<String>,
     pub applied: bool,
 }
@@ -1117,9 +1119,12 @@ pub struct OrganizeGroup {
     pub year: Option<i64>,
     pub root_id: i64,
     pub root_path: String,
+    /// The series' folder, renamed as a whole. Applied after `moves`, whose paths
+    /// are in the folder as it's named now.
+    pub folder: Option<FolderRename>,
     /// Paths relative to the root.
     pub moves: Vec<PlannedMove>,
-    /// Files left where they are, and why.
+    /// Files and folders left as they are, and why.
     pub skipped: Vec<String>,
 }
 
@@ -1222,7 +1227,9 @@ async fn plan_item(
     }
     let mut groups: Vec<OrganizeGroup> = Vec::new();
     let mut targets = std::collections::HashSet::new();
-    let (mut files, mut in_place) = (0, 0);
+    let mut files = 0;
+    // Files already in place, by root.
+    let mut in_place: HashMap<i64, usize> = HashMap::new();
     for f in files_of(pool, top).await? {
         if only_root.is_some_and(|r| r != f.root_id) {
             continue;
@@ -1239,6 +1246,7 @@ async fn plan_item(
                     year,
                     root_id: r.id,
                     root_path: r.path.clone(),
+                    folder: None,
                     moves: Vec::new(),
                     skipped: Vec::new(),
                 });
@@ -1285,7 +1293,7 @@ async fn plan_item(
             }
         };
         if to == f.relative_path {
-            in_place += 1;
+            *in_place.entry(r.id).or_default() += 1;
             continue;
         }
         if !targets.insert((r.id, to.clone())) || Path::new(&r.path).join(&to).exists() {
@@ -1300,10 +1308,59 @@ async fn plan_item(
             to,
         });
     }
-    Ok((groups, files, in_place))
+    if kind == "series" {
+        for group in &mut groups {
+            let r = roots.get(pool, group.root_id).await?;
+            if r.read_only {
+                continue;
+            }
+            match plan_folder(pool, top, r).await? {
+                Some(Ok(folder)) => {
+                    in_place.remove(&r.id);
+                    group.folder = Some(folder);
+                }
+                Some(Err(problem)) => group.skipped.push(format!("The series folder: {problem}")),
+                None => {}
+            }
+        }
+    }
+    Ok((groups, files, in_place.values().sum()))
 }
 
-/// Renames a series' or movie's files on writable roots to match the template.
+/// The rename that brings a series' stored folder in line with the layout, or
+/// why it can't be. None when it's in line already.
+async fn plan_folder(
+    pool: &SqlitePool,
+    series: i64,
+    root: &RootRow,
+) -> Result<Option<Result<FolderRename, String>>, OrganizeError> {
+    let Some(from) = stored_series_folder(pool, series, root.id).await? else {
+        return Ok(None);
+    };
+    let to = match new_series_folder(pool, series, root).await {
+        Ok(to) => to,
+        Err(OrganizeError::Invalid(e)) => {
+            return Ok(Some(Err(format!("the layout can't name it ({e})"))));
+        }
+        Err(e) => return Err(e),
+    };
+    // IDs in the name identify the series, so a layout without any doesn't take
+    // them away.
+    if to == from || (layout::has_ids(&from) && !layout::has_ids(&to)) {
+        return Ok(None);
+    }
+    if let Some(problem) = folder_conflict(pool, series, root, &from, &to).await? {
+        return Ok(Some(Err(problem)));
+    }
+    Ok(Some(Ok(FolderRename {
+        root_id: root.id,
+        from,
+        to,
+    })))
+}
+
+/// Renames a series' or movie's files on writable roots to match the template,
+/// then the series' folder.
 pub async fn organize(
     pool: &SqlitePool,
     top: i64,
@@ -1312,15 +1369,25 @@ pub async fn organize(
     let (groups, _, _) = plan_item(pool, &mut Roots::default(), top, None, !dry_run).await?;
     let mut plan = MovePlan {
         moves: Vec::new(),
+        folders: Vec::new(),
         skipped: Vec::new(),
         applied: false,
     };
     for g in groups {
         plan.moves.extend(g.moves);
+        plan.folders.extend(g.folder);
         plan.skipped.extend(g.skipped);
     }
     if !dry_run {
         apply_moves(pool, &plan.moves, None).await?;
+        for f in std::mem::take(&mut plan.folders) {
+            let r = root(pool, f.root_id).await?;
+            match rename_folder(pool, top, &r, &f.from, &f.to).await {
+                Ok(()) => plan.folders.push(f),
+                Err(OrganizeError::Db(e)) => return Err(e.into()),
+                Err(e) => plan.skipped.push(format!("The series folder: {e}")),
+            }
+        }
         plan.applied = true;
     }
     Ok(plan)
@@ -1389,7 +1456,7 @@ pub async fn preview_organize(
         preview.groups.extend(
             groups
                 .into_iter()
-                .filter(|g| !g.moves.is_empty() || !g.skipped.is_empty()),
+                .filter(|g| g.folder.is_some() || !g.moves.is_empty() || !g.skipped.is_empty()),
         );
     }
     preview.groups.sort_by(|a, b| {
@@ -1412,19 +1479,42 @@ pub struct FailedMove {
 pub struct OrganizeApplied {
     pub moved: Vec<PlannedMove>,
     pub failed: Vec<FailedMove>,
+    pub renamed_folders: Vec<FolderRename>,
+    pub failed_folders: Vec<FailedFolder>,
+}
+
+/// A series' folder that couldn't be renamed.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FailedFolder {
+    pub root_id: i64,
+    pub from: String,
+    pub error: String,
+}
+
+/// Whether `path` names something inside a root it's relative to.
+fn is_inside(path: &str) -> bool {
+    !path.is_empty()
+        && !Path::new(path).is_absolute()
+        && !path
+            .split('/')
+            .any(|part| part == ".." || part == "." || part.is_empty())
 }
 
 /// Applies moves from a preview, each within its file's root. Each is checked
 /// against the file as it is now: still at `from`, on a writable root, with
-/// nothing at `to`. A move that fails is reported and the rest go on.
+/// nothing at `to`. A move that fails is reported and the rest go on. Then
+/// series' folders are renamed, checked the same way.
 pub async fn apply_organize(
     pool: &SqlitePool,
     moves: &[PlannedMove],
+    folders: &[FolderRename],
 ) -> Result<OrganizeApplied, OrganizeError> {
     let mut roots = Roots::default();
     let mut done = OrganizeApplied {
         moved: Vec::new(),
         failed: Vec::new(),
+        renamed_folders: Vec::new(),
+        failed_folders: Vec::new(),
     };
     let mut series_seen = std::collections::HashSet::new();
     for m in moves {
@@ -1452,10 +1542,7 @@ pub async fn apply_organize(
             done.failed.push(fail(format!("{} is read-only.", r.path)));
             continue;
         }
-        if m.to.is_empty()
-            || Path::new(&m.to).is_absolute()
-            || m.to.split('/').any(|part| part == ".." || part.is_empty())
-        {
+        if !is_inside(&m.to) {
             done.failed
                 .push(fail(format!("{} isn't a path inside the folder.", m.to)));
             continue;
@@ -1481,7 +1568,47 @@ pub async fn apply_organize(
             Err(e) => done.failed.push(fail(e.to_string())),
         }
     }
+    for f in folders {
+        match apply_folder(pool, &mut roots, f).await {
+            Ok(()) => done.renamed_folders.push(f.clone()),
+            Err(OrganizeError::Db(e)) => return Err(e.into()),
+            Err(e) => done.failed_folders.push(FailedFolder {
+                root_id: f.root_id,
+                from: f.from.clone(),
+                error: e.to_string(),
+            }),
+        }
+    }
     Ok(done)
+}
+
+/// Renames a series' folder as a preview had it, if it's still the series'.
+async fn apply_folder(
+    pool: &SqlitePool,
+    roots: &mut Roots,
+    f: &FolderRename,
+) -> Result<(), OrganizeError> {
+    let r = roots.get(pool, f.root_id).await?;
+    if r.read_only {
+        return invalid(format!("{} is read-only.", r.path));
+    }
+    if !is_inside(&f.to) {
+        return invalid(format!("{} isn't a path inside the folder.", f.to));
+    }
+    let series: Option<i64> = sqlx::query_scalar(
+        "SELECT series_item_id FROM series_location WHERE root_id = ? AND path = ?",
+    )
+    .bind(f.root_id)
+    .bind(&f.from)
+    .fetch_optional(pool)
+    .await?;
+    let Some(series) = series else {
+        return Err(OrganizeError::Conflict(format!(
+            "{} changed since the preview.",
+            f.from
+        )));
+    };
+    rename_folder(pool, series, r, &f.from, &f.to).await
 }
 
 /// Moves a series' files to another root, into its folder there (resolved by
@@ -1530,6 +1657,7 @@ pub async fn move_series(
 
     let mut plan = MovePlan {
         moves: Vec::new(),
+        folders: Vec::new(),
         skipped: Vec::new(),
         applied: false,
     };
@@ -1626,7 +1754,8 @@ pub fn corrected_folder(path: &str, ids: &[(String, String)]) -> Option<String> 
     })
 }
 
-#[derive(Debug, Clone, Serialize, ToSchema)]
+/// A series' folder renamed as a whole; paths are relative to the root.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct FolderRename {
     pub root_id: i64,
     pub from: String,
@@ -1665,28 +1794,121 @@ pub async fn fix_folder_ids(
     let Some(to) = corrected_folder(&from, &ids) else {
         return invalid("The folder's name already has the series' IDs.");
     };
-    let (old, new) = (Path::new(&r.path).join(&from), Path::new(&r.path).join(&to));
+    rename_folder(pool, series, &r, &from, &to).await?;
+    Ok(FolderRename { root_id, from, to })
+}
+
+/// Why a series' folder can't be renamed from `from` to `to` on `root`, going by
+/// what else is in the folder or has the name.
+async fn folder_conflict(
+    pool: &SqlitePool,
+    series: i64,
+    root: &RootRow,
+    from: &str,
+    to: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    let shared: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM series_location
+                        WHERE root_id = ?1 AND series_item_id <> ?2
+                          AND (path = ?3 OR substr(path, 1, length(?3) + 1) = ?3 || '/'))
+             OR EXISTS (SELECT 1 FROM media_file f JOIN file_link l ON l.file_id = f.id
+                        JOIN item i ON i.id = l.item_id
+                        WHERE f.root_id = ?1 AND f.status = 'present'
+                          AND coalesce(i.parent_id, i.id) <> ?2
+                          AND substr(f.relative_path, 1, length(?3) + 1) = ?3 || '/')",
+    )
+    .bind(root.id)
+    .bind(series)
+    .bind(from)
+    .fetch_one(pool)
+    .await?;
+    if shared {
+        return Ok(Some(format!("{from} has files of another series too")));
+    }
+    let stored: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM series_location WHERE root_id = ? AND path = ?)",
+    )
+    .bind(root.id)
+    .bind(to)
+    .fetch_one(pool)
+    .await?;
+    if stored || Path::new(&root.path).join(to).exists() {
+        return Ok(Some(format!("{to} already exists")));
+    }
+    Ok(None)
+}
+
+/// Renames a series' folder within a root as a whole, with everything in it;
+/// file rows and whatever else is stored by path follow it.
+async fn rename_folder(
+    pool: &SqlitePool,
+    series: i64,
+    root: &RootRow,
+    from: &str,
+    to: &str,
+) -> Result<(), OrganizeError> {
+    let base = PathBuf::from(&root.path);
+    let (old, new) = (base.join(from), base.join(to));
     if !old.is_dir() {
         return Err(OrganizeError::Conflict(format!(
             "{} isn't there.",
             old.display()
         )));
     }
-    if new.exists() {
-        return Err(OrganizeError::Conflict(format!(
-            "{} already exists.",
-            new.display()
-        )));
+    if let Some(problem) = folder_conflict(pool, series, root, from, to).await? {
+        return Err(OrganizeError::Conflict(format!("{problem}.")));
     }
-    tokio::task::spawn_blocking(move || std::fs::rename(old, new))
-        .await
-        .map_err(|e| io::Error::other(e.to_string()))??;
+    tokio::task::spawn_blocking(move || -> io::Result<()> {
+        // Grouping levels of the layout may be new, and old ones left empty.
+        let parent = new.parent().unwrap_or(&base);
+        std::fs::create_dir_all(parent)?;
+        let renamed = std::fs::rename(&old, &new);
+        let left = if renamed.is_ok() {
+            old.parent()
+        } else {
+            new.parent()
+        };
+        if let Some(dir) = left {
+            prune_empty(dir, &base);
+        }
+        renamed
+    })
+    .await
+    .map_err(|e| io::Error::other(e.to_string()))??;
 
     // Everything stored below the old folder on this root follows it.
+    let root_id = root.id;
     let (old_prefix, new_prefix) = (format!("{from}/"), format!("{to}/"));
     let mut tx = crate::db::begin_write(pool).await?;
+    // The new folder wasn't there before: rows in it are from a scan that looked
+    // between the rename and now, or long out of date.
+    sqlx::query(
+        "UPDATE media_file SET status = 'removed'
+         WHERE root_id = ?1 AND substr(relative_path, 1, length(?2)) = ?2 AND status <> 'removed'",
+    )
+    .bind(root_id)
+    .bind(&new_prefix)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM sidecar
+         WHERE root_id = ?1 AND location = 'root' AND substr(relative_path, 1, length(?2)) = ?2",
+    )
+    .bind(root_id)
+    .bind(&new_prefix)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM ignored_folder
+         WHERE root_id = ?1 AND (folder_path = ?2 OR substr(folder_path, 1, length(?2) + 1) = ?2 || '/')",
+    )
+    .bind(root_id)
+    .bind(to)
+    .execute(&mut *tx)
+    .await?;
     let moved: Vec<(i64, String)> = sqlx::query_as(
-        "UPDATE media_file SET relative_path = ?3 || substr(relative_path, length(?2) + 1)
+        "UPDATE media_file SET relative_path = ?3 || substr(relative_path, length(?2) + 1),
+             status = CASE status WHEN 'missing' THEN 'present' ELSE status END
          WHERE root_id = ?1 AND substr(relative_path, 1, length(?2)) = ?2
          RETURNING id, relative_path",
     )
@@ -1716,8 +1938,8 @@ pub async fn fix_folder_ids(
              WHERE root_id = ?1 AND ({column} = ?2 OR substr({column}, 1, length(?2) + 1) = ?2 || '/')"
         )))
         .bind(root_id)
-        .bind(&from)
-        .bind(&to)
+        .bind(from)
+        .bind(to)
         .execute(&mut *tx)
         .await?;
     }
@@ -1737,7 +1959,7 @@ pub async fn fix_folder_ids(
     )
     .await?;
     tx.commit().await?;
-    Ok(FolderRename { root_id, from, to })
+    Ok(())
 }
 
 /// Moves files on disk and updates their rows in place. Within a root, `from`

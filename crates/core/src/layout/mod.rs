@@ -7,7 +7,7 @@ mod place;
 mod propose;
 mod template;
 
-pub use group::{Group, Hints, corrected_ids, group};
+pub use group::{Group, Hints, corrected_ids, group, has_ids};
 pub use place::{Incoming, LayoutExample, Placement, WritePolicy, example, examples, place};
 pub use propose::{Proposal, propose};
 pub use template::{

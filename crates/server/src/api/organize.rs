@@ -281,7 +281,8 @@ pub struct DryRun {
     dry_run: bool,
 }
 
-/// Renames a series' or movie's files on writable roots to match the layout.
+/// Renames a series' or movie's files on writable roots, and a series' folder, to
+/// match the layout.
 #[utoipa::path(
     post,
     path = "/items/{id}/organize",
@@ -339,7 +340,11 @@ pub async fn preview_organize(
 #[derive(Deserialize, ToSchema)]
 pub struct ApplyOrganize {
     /// Moves from a preview, as they were given.
+    #[serde(default)]
     moves: Vec<PlannedMove>,
+    /// Series folders from a preview, renamed after the moves.
+    #[serde(default)]
+    folders: Vec<FolderRename>,
 }
 
 /// Applies moves from an Organise preview. Each is checked against its file as it
@@ -355,12 +360,15 @@ pub async fn apply_organize(
     State(state): State<AppState>,
     Json(body): Json<ApplyOrganize>,
 ) -> Result<Json<OrganizeApplied>, ApiError> {
-    if body.moves.len() > 500 {
+    if body.moves.len() + body.folders.len() > 500 {
         return Err(ApiError::BadRequest(
             "Apply at most 500 moves at a time.".into(),
         ));
     }
-    let done = to_the_end(async move { organize::apply_organize(&state.db, &body.moves).await });
+    let done =
+        to_the_end(
+            async move { organize::apply_organize(&state.db, &body.moves, &body.folders).await },
+        );
     Ok(Json(done.await?))
 }
 

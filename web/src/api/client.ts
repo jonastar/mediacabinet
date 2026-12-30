@@ -81,6 +81,7 @@ export type OrganizeGroup = Schemas['OrganizeGroup']
 export type OrganizePreview = Schemas['OrganizePreview']
 export type OrganizeApplied = Schemas['OrganizeApplied']
 export type FailedMove = Schemas['FailedMove']
+export type FailedFolder = Schemas['FailedFolder']
 export type Inbox = Schemas['Inbox']
 export type ImportListing = Schemas['ImportListing']
 export type ImportGroup = Schemas['ImportGroup']
@@ -477,8 +478,9 @@ export const api = {
     }),
   previewOrganize: (scope: OrganizeScope) =>
     request<OrganizePreview>('POST', '/api/organize/preview', scope),
-  applyOrganize: (moves: PlannedMove[]) =>
-    request<OrganizeApplied>('POST', '/api/organize/apply', { moves }),
+  /** Moves first, then series folders. */
+  applyOrganize: (moves: PlannedMove[], folders: FolderRename[] = []) =>
+    request<OrganizeApplied>('POST', '/api/organize/apply', { moves, folders }),
   moveSeries: (seriesId: number, rootId: number, dryRun: boolean) =>
     request<MovePlan>('POST', `/api/series/${seriesId}/move`, { root_id: rootId, dry_run: dryRun }),
   fixFolderIds: (seriesId: number, rootId: number) =>

@@ -39,6 +39,9 @@ Details belong in the commit, docs or API reference.
 - The layout preview shows where your files are now, with their folders, instead of only their names.
 - API: the examples from `POST /api/templates/check` have `current`, the file's path now.
 - Adding a folder detects TMDB, TVDB and IMDb IDs in its folder names, and suggests a layout that has them.
+- Organise renames series folders to match the layout, with everything in them. IDs already in a name stay when the layout has none.
+- API: `folder` on groups from `POST /api/organize/preview`, `folders` in `POST /api/organize/apply` and on the plan from `POST /api/items/{id}/organize`.
+- Fixed: a layout with `{letter}` couldn't make the folder of a new series.
 
 ## 2026.3.2 (2026-12-27)
 

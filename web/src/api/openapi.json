@@ -3078,7 +3078,7 @@
         "tags": [
           "items"
         ],
-        "summary": "Renames a series' or movie's files on writable roots to match the layout.",
+        "summary": "Renames a series' or movie's files on writable roots, and a series' folder, to\nmatch the layout.",
         "operationId": "organize_item",
         "parameters": [
           {
@@ -8464,10 +8464,14 @@
       },
       "ApplyOrganize": {
         "type": "object",
-        "required": [
-          "moves"
-        ],
         "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderRename"
+            },
+            "description": "Series folders from a preview, renamed after the moves."
+          },
           "moves": {
             "type": "array",
             "items": {
@@ -9766,6 +9770,27 @@
           "other"
         ]
       },
+      "FailedFolder": {
+        "type": "object",
+        "description": "A series' folder that couldn't be renamed.",
+        "required": [
+          "root_id",
+          "from",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "root_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "FailedMove": {
         "type": "object",
         "required": [
@@ -10398,6 +10423,7 @@
       },
       "FolderRename": {
         "type": "object",
+        "description": "A series' folder renamed as a whole; paths are relative to the root.",
         "required": [
           "root_id",
           "from",
@@ -12702,12 +12728,20 @@
         "type": "object",
         "required": [
           "moves",
+          "folders",
           "skipped",
           "applied"
         ],
         "properties": {
           "applied": {
             "type": "boolean"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderRename"
+            },
+            "description": "Files left where they are, and why.\nSeries folders Organise renames, after `moves`."
           },
           "moves": {
             "type": "array",
@@ -12719,8 +12753,7 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "Files left where they are, and why."
+            }
           }
         }
       },
@@ -13260,7 +13293,9 @@
         "type": "object",
         "required": [
           "moved",
-          "failed"
+          "failed",
+          "renamed_folders",
+          "failed_folders"
         ],
         "properties": {
           "failed": {
@@ -13269,10 +13304,22 @@
               "$ref": "#/components/schemas/FailedMove"
             }
           },
+          "failed_folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailedFolder"
+            }
+          },
           "moved": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlannedMove"
+            }
+          },
+          "renamed_folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderRename"
             }
           }
         }
@@ -13290,6 +13337,17 @@
           "skipped"
         ],
         "properties": {
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FolderRename",
+                "description": "The series' folder, renamed as a whole. Applied after `moves`, whose paths\nare in the folder as it's named now."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "item_id": {
             "type": "integer",
             "format": "int64"
@@ -13317,7 +13375,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Files left where they are, and why."
+            "description": "Files and folders left as they are, and why."
           },
           "title": {
             "type": "string"

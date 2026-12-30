@@ -1172,7 +1172,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Renames a series' or movie's files on writable roots to match the layout. */
+        /**
+         * Renames a series' or movie's files on writable roots, and a series' folder, to
+         *     match the layout.
+         */
         post: operations["organize_item"];
         delete?: never;
         options?: never;
@@ -3082,8 +3085,10 @@ export interface components {
             prefix: string;
         };
         ApplyOrganize: {
+            /** @description Series folders from a preview, renamed after the moves. */
+            folders?: components["schemas"]["FolderRename"][];
             /** @description Moves from a preview, as they were given. */
-            moves: components["schemas"]["PlannedMove"][];
+            moves?: components["schemas"]["PlannedMove"][];
         };
         Attention: {
             /**
@@ -3570,6 +3575,13 @@ export interface components {
         };
         /** @enum {string} */
         Extra: "sample" | "trailer" | "featurette" | "behind_the_scenes" | "deleted_scene" | "interview" | "short" | "other";
+        /** @description A series' folder that couldn't be renamed. */
+        FailedFolder: {
+            error: string;
+            from: string;
+            /** Format: int64 */
+            root_id: number;
+        };
         FailedMove: {
             error: string;
             /** Format: int64 */
@@ -3773,6 +3785,7 @@ export interface components {
             path: string;
             pieces: components["schemas"]["TemplatePiece"][];
         };
+        /** @description A series' folder renamed as a whole; paths are relative to the root. */
         FolderRename: {
             from: string;
             /** Format: int64 */
@@ -4569,8 +4582,12 @@ export interface components {
         };
         MovePlan: {
             applied: boolean;
+            /**
+             * @description Files left where they are, and why.
+             *     Series folders Organise renames, after `moves`.
+             */
+            folders: components["schemas"]["FolderRename"][];
             moves: components["schemas"]["PlannedMove"][];
-            /** @description Files left where they are, and why. */
             skipped: string[];
         };
         MoveSeries: {
@@ -4737,10 +4754,13 @@ export interface components {
         };
         OrganizeApplied: {
             failed: components["schemas"]["FailedMove"][];
+            failed_folders: components["schemas"]["FailedFolder"][];
             moved: components["schemas"]["PlannedMove"][];
+            renamed_folders: components["schemas"]["FolderRename"][];
         };
         /** @description One series or movie's changes on one root. */
         OrganizeGroup: {
+            folder?: components["schemas"]["FolderRename"] | null;
             /** Format: int64 */
             item_id: number;
             /** @description `series` or `movie`. */
@@ -4750,7 +4770,7 @@ export interface components {
             /** Format: int64 */
             root_id: number;
             root_path: string;
-            /** @description Files left where they are, and why. */
+            /** @description Files and folders left as they are, and why. */
             skipped: string[];
             title: string;
             /** Format: int64 */

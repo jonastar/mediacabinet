@@ -147,8 +147,10 @@ data class ApiKey(
 
 @Serializable
 data class ApplyOrganize(
+    /** Series folders from a preview, renamed after the moves. */
+    val folders: List<FolderRename>? = null,
     /** Moves from a preview, as they were given. */
-    val moves: List<PlannedMove> = emptyList(),
+    val moves: List<PlannedMove>? = null,
 )
 
 @Serializable
@@ -678,6 +680,14 @@ value class Extra(val value: String) {
     }
 }
 
+/** A series' folder that couldn't be renamed. */
+@Serializable
+data class FailedFolder(
+    val error: String,
+    val from: String,
+    @SerialName("root_id") val rootId: Long,
+)
+
 @Serializable
 data class FailedMove(
     val error: String,
@@ -929,6 +939,7 @@ data class FolderProposal(
     val pieces: List<TemplatePiece> = emptyList(),
 )
 
+/** A series' folder renamed as a whole; paths are relative to the root. */
 @Serializable
 data class FolderRename(
     val from: String,
@@ -1808,8 +1819,12 @@ data class MotdView(
 @Serializable
 data class MovePlan(
     val applied: Boolean = false,
+    /**
+     * Files left where they are, and why.
+     * Series folders Organise renames, after `moves`.
+     */
+    val folders: List<FolderRename> = emptyList(),
     val moves: List<PlannedMove> = emptyList(),
-    /** Files left where they are, and why. */
     val skipped: List<String> = emptyList(),
 )
 
@@ -2036,12 +2051,19 @@ data class OrderingNumber(
 @Serializable
 data class OrganizeApplied(
     val failed: List<FailedMove> = emptyList(),
+    @SerialName("failed_folders") val failedFolders: List<FailedFolder> = emptyList(),
     val moved: List<PlannedMove> = emptyList(),
+    @SerialName("renamed_folders") val renamedFolders: List<FolderRename> = emptyList(),
 )
 
 /** One series or movie's changes on one root. */
 @Serializable
 data class OrganizeGroup(
+    /**
+     * The series' folder, renamed as a whole. Applied after `moves`, whose paths
+     * are in the folder as it's named now.
+     */
+    val folder: FolderRename? = null,
     @SerialName("item_id") val itemId: Long,
     /** `series` or `movie`. */
     val kind: String,
@@ -2049,7 +2071,7 @@ data class OrganizeGroup(
     val moves: List<PlannedMove> = emptyList(),
     @SerialName("root_id") val rootId: Long,
     @SerialName("root_path") val rootPath: String,
-    /** Files left where they are, and why. */
+    /** Files and folders left as they are, and why. */
     val skipped: List<String> = emptyList(),
     val title: String,
     val year: Long? = null,

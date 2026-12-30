@@ -687,7 +687,7 @@ async fn previews_a_library_and_applies_what_was_chosen() {
         to: "../outside.mkv".into(),
         ..managed.moves[1].clone()
     };
-    let done = organize::apply_organize(&lib.pool, &[chosen.clone(), stale, escaping])
+    let done = organize::apply_organize(&lib.pool, &[chosen.clone(), stale, escaping], &[])
         .await
         .unwrap();
     assert_eq!(done.moved.len(), 1);
@@ -1418,4 +1418,175 @@ async fn new_folders_get_the_ids_the_layout_asks_for() {
                 .as_path()
         )
     );
+}
+
+/// Night Harbor's pilot in the adaptive root, with an .nfo, in a folder without IDs.
+async fn series_folder_to_rename(lib: &Lib) -> i64 {
+    let r = lib
+        .import(
+            &lib.download("Night.Harbor.S01E01.mkv"),
+            &[lib.episode(1, 1).await],
+            TransferMode::Copy,
+            false,
+        )
+        .await;
+    fs::write(lib.path("adaptive/Night Harbor/tvshow.nfo"), "nfo").unwrap();
+    r.file_id
+}
+
+async fn set_layout(lib: &Lib, template: &str) {
+    library::update_root(
+        &lib.pool,
+        lib.adaptive,
+        RootChanges {
+            layout_template: Some(template),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+}
+
+async fn location(lib: &Lib) -> String {
+    sqlx::query_scalar("SELECT path FROM series_location WHERE series_item_id = ? AND root_id = ?")
+        .bind(lib.series)
+        .bind(lib.adaptive)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn organising_renames_the_series_folder_with_everything_in_it() {
+    let lib = Lib::new().await;
+    let file = series_folder_to_rename(&lib).await;
+    set_layout(
+        &lib,
+        "{letter}/{series} [tmdbid-{tmdb}]/Season {season:00}/{series} - S{season:00}E{episode:00}.{ext}",
+    )
+    .await;
+
+    let preview = organize::preview_organize(&lib.pool, OrganizeScope::Root(lib.adaptive))
+        .await
+        .unwrap();
+    let group = &preview.groups[0];
+    let folder = group.folder.clone().unwrap();
+    assert_eq!(
+        (folder.from.as_str(), folder.to.as_str()),
+        ("Night Harbor", "N/Night Harbor [tmdbid-99010]")
+    );
+    assert_eq!(
+        group.moves[0].to, "Night Harbor/Season 01/Night Harbor - S01E01.mkv",
+        "files are renamed in the folder as it is"
+    );
+    assert_eq!(preview.in_place, 0);
+
+    // A stale or escaping rename fails on its own.
+    let stale = organize::FolderRename {
+        from: "Elsewhere".into(),
+        ..folder.clone()
+    };
+    let escaping = organize::FolderRename {
+        to: "../Night Harbor".into(),
+        ..folder.clone()
+    };
+    let done = organize::apply_organize(&lib.pool, &group.moves, &[stale, escaping, folder])
+        .await
+        .unwrap();
+    assert_eq!((done.moved.len(), done.renamed_folders.len()), (1, 1));
+    assert_eq!(done.failed_folders.len(), 2, "{:?}", done.failed_folders);
+
+    let new = "N/Night Harbor [tmdbid-99010]";
+    assert!(!lib.path("adaptive/Night Harbor").exists());
+    assert!(lib.path(&format!("adaptive/{new}/tvshow.nfo")).exists());
+    let path: String = sqlx::query_scalar("SELECT relative_path FROM media_file WHERE id = ?")
+        .bind(file)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    assert_eq!(path, format!("{new}/Season 01/Night Harbor - S01E01.mkv"));
+    assert!(lib.path("adaptive").join(&path).exists());
+    assert_eq!(location(&lib).await, new);
+
+    // Nothing is left to do, and a scan finds everything where it's stored.
+    cabinet_core::scan::scan_root(&lib.pool, lib.adaptive)
+        .await
+        .unwrap();
+    let after = organize::preview_organize(&lib.pool, OrganizeScope::Root(lib.adaptive))
+        .await
+        .unwrap();
+    assert!(after.groups.is_empty(), "{:?}", after.groups);
+    assert_eq!((after.files, after.in_place), (1, 1));
+
+    // One series at a time, back out of the letter: the empty level goes.
+    set_layout(
+        &lib,
+        "{series} [tvdbid-{tvdb}]/Season {season:00}/{filename}",
+    )
+    .await;
+    let plan = organize::organize(&lib.pool, lib.series, false)
+        .await
+        .unwrap();
+    assert_eq!(plan.folders.len(), 1, "{:?}", plan.skipped);
+    assert_eq!(location(&lib).await, "Night Harbor [tvdbid-399010]");
+    assert!(!lib.path("adaptive/N").exists());
+
+    // A layout without IDs doesn't take them out of the name.
+    set_layout(&lib, "{series}/Season {season:00}/{filename}").await;
+    let plan = organize::organize(&lib.pool, lib.series, true)
+        .await
+        .unwrap();
+    assert!(plan.folders.is_empty() && plan.moves.is_empty());
+}
+
+#[tokio::test]
+async fn a_series_folder_stays_when_its_new_name_is_taken_or_it_is_shared() {
+    let lib = Lib::new().await;
+    series_folder_to_rename(&lib).await;
+    set_layout(
+        &lib,
+        "{series} [tmdbid-{tmdb}]/Season {season:00}/{filename}",
+    )
+    .await;
+    let taken = lib.path("adaptive/Night Harbor [tmdbid-99010]");
+    fs::create_dir_all(&taken).unwrap();
+    let plan = organize::organize(&lib.pool, lib.series, false)
+        .await
+        .unwrap();
+    assert!(plan.folders.is_empty());
+    assert!(
+        plan.skipped[0].contains("already exists"),
+        "{:?}",
+        plan.skipped
+    );
+    assert_eq!(location(&lib).await, "Night Harbor");
+    fs::remove_dir(&taken).unwrap();
+
+    // Another series' folder inside it.
+    let provider = Provider::Fake(Arc::new(
+        Catalog::from_json(include_str!("data/catalog.json")).unwrap(),
+    ));
+    let other = cabinet_core::items::add(&lib.pool, &provider, "series", "99001", None, true, None)
+        .await
+        .unwrap()
+        .item_id;
+    sqlx::query(
+        "INSERT INTO series_location (series_item_id, root_id, library_id, path)
+         SELECT ?, id, library_id, 'Night Harbor/Glass Orchard' FROM library_root WHERE id = ?",
+    )
+    .bind(other)
+    .bind(lib.adaptive)
+    .execute(&lib.pool)
+    .await
+    .unwrap();
+    let plan = organize::organize(&lib.pool, lib.series, false)
+        .await
+        .unwrap();
+    assert!(plan.folders.is_empty());
+    assert!(
+        plan.skipped[0].contains("another series"),
+        "{:?}",
+        plan.skipped
+    );
+    assert!(lib.path("adaptive/Night Harbor/tvshow.nfo").exists());
 }

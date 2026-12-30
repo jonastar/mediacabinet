@@ -31,6 +31,7 @@ Details belong in the commit, docs or API reference.
 - API: `quality_profile_id` on `/api/libraries`. When adding a title or approving a request, leaving it out now uses the library's default for a new title, and null means none.
 - API: `/api/me/requests`, `/api/requests`, and the events `request.created`, `request.voted`, `request.commented`, `request.withdrawn` and `request.decided`.
 - Refreshing a library's metadata by hand and importing from the inbox no longer wait behind scans and scheduled refreshes.
+- Fixed: password managers' pop-ups had a large white box around them. The sign-in and change password forms also work better with password managers.
 
 ## 2026.3.2 (2026-12-27)
 

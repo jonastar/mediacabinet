@@ -24,6 +24,18 @@
   color-scheme: dark;
 }
 
+/*
+ * What browser extensions add to the page, such as a password manager's "Save
+ * login". Browsers paint a frame's see-through background white when its colour
+ * scheme differs from the page's, and extensions' frames are usually light.
+ * Our own dialogs stay dark. A color-scheme <meta> in index.html would bring the
+ * white back for frames that ask for the normal scheme.
+ */
+:root > :not(head, body),
+body > :not(#root, dialog) {
+  color-scheme: light;
+}
+
 @media (max-width: 800px) {
   :root {
     --top-bar: 56px;

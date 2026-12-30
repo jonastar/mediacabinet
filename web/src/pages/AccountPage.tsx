@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api } from '../api/client'
 import { useApi } from '../api/useApi'
+import { AccountName } from '../components/AccountName'
 import { Failed, Loading } from '../components/Status'
 import { Link } from '../components/Link'
 import { ago } from '../lib/format'
@@ -265,10 +266,12 @@ function OwnAccount() {
               ? 'Changing it signs you out on other devices.'
               : 'You sign in with another account. A password lets you sign in without it too.'}
           </p>
+          <AccountName name={user.name} />
           <div className={styles.row}>
             {hasPassword && (
               <input
                 className={styles.input}
+                name="current-password"
                 aria-label="Current password"
                 placeholder="Current password"
                 type="password"
@@ -279,6 +282,7 @@ function OwnAccount() {
             )}
             <input
               className={styles.input}
+              name="new-password"
               aria-label="New password"
               placeholder="New password (8+ characters)"
               type="password"

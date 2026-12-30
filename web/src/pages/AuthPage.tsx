@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { api, type Confirmation } from '../api/client'
+import { AccountName } from '../components/AccountName'
 import { Brand } from '../components/Brand'
 import {
   checkSession,
@@ -12,12 +13,15 @@ import styles from './AuthPage.module.css'
 
 function Field({
   label,
+  name,
   type = 'text',
   value,
   onChange,
   autoComplete,
 }: {
   label: string
+  /** Also the id; password managers go by both. */
+  name: string
   type?: string
   value: string
   onChange: (value: string) => void
@@ -27,9 +31,13 @@ function Field({
     <label className={styles.field}>
       {label}
       <input
+        id={name}
+        name={name}
         type={type}
         value={value}
         autoComplete={autoComplete}
+        autoCapitalize="none"
+        spellCheck={false}
         required
         onChange={(e) => onChange(e.target.value)}
       />
@@ -178,9 +186,16 @@ export function AuthPage({ setup, options }: { setup: boolean; options?: SignInO
       )}
       {showPassword && (
         <>
-          <Field label="Name" value={name} onChange={setName} autoComplete="username" />
+          <Field
+            label="Name"
+            name="username"
+            value={name}
+            onChange={setName}
+            autoComplete="username"
+          />
           <Field
             label="Password"
+            name="password"
             type="password"
             value={password}
             onChange={setPassword}
@@ -189,6 +204,7 @@ export function AuthPage({ setup, options }: { setup: boolean; options?: SignInO
           {setup && (
             <Field
               label="Password again"
+              name="password-again"
               type="password"
               value={again}
               onChange={setAgain}
@@ -270,8 +286,10 @@ function Confirm({ onCancel }: { onCancel: () => void }) {
       </p>
       {info.has_password && (
         <>
+          <AccountName name={info.account} />
           <Field
             label={`${info.account}'s password`}
+            name="password"
             type="password"
             value={password}
             onChange={setPassword}

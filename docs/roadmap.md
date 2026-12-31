@@ -16,7 +16,7 @@ UI first, then the players, so the players are ported once.
 
 - [x] Top bar, like Plex's: running tasks, and room for a cast and remote button
 - [ ] Casting: AirPlay in Safari; Chromecast with the default receiver and media tokens (a custom receiver needs a Cast developer registration)
-- [ ] Remote control of another device's session: needs a command channel to the players, so a design (`docs/remote.md`) comes first
+- [ ] Remote control of another device's session: needs a command channel to the players, so a design (`docs/remote.md`) comes first. It uses a WebSocket, sharing code with plugins (`docs/plugins.md`)
 - [ ] Player UI adjustments
 - [ ] A pass over the other screens
 - [ ] Hide unfinished features behind one feature flag (on in dev, off in builds) instead of showing them disabled; update the rule in `CLAUDE.md`. Hide the Requests and Flagged placeholders first
@@ -411,6 +411,7 @@ States, monitoring, requests and flags: `docs/media-states.md`.
 
 ## After v1
 
+- Plugins: separate programs that connect to the server, starting with fetchers for wanted items (`docs/plugins.md`). Started early, Dec 30, 2026: all but `wanted.changed` is built
 - Jellyfin-compatible API so existing apps work
 - Optional AI matching (embeddings for fuzzy titles, a local LLM as tie-breaker)
 - Other optional LLM uses, such as suggesting a folder's layout: ideas are collected in `docs/llm-uses.md`

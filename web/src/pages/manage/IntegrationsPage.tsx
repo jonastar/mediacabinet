@@ -4,31 +4,10 @@ import { type ApiState, useApi } from '../../api/useApi'
 import { Failed, Loading } from '../../components/Status'
 import { ago } from '../../lib/format'
 import styles from '../Settings.module.css'
+import { Plugins } from './Plugins'
+import { Secret } from './Secret'
 import { CopyField, ManageFrame, Pill, SectionCard, SidePanel } from './ui'
 import ui from './ui.module.css'
-
-/** A secret shown once, with a copy button. */
-function Secret({ label, value, onDone }: { label: string; value: string; onDone: () => void }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className={styles.secret} role="status">
-      <p className={styles.muted}>{label} It won't be shown again.</p>
-      <code className={styles.code}>{value}</code>
-      <div className={styles.row}>
-        <button
-          type="button"
-          className={styles.button}
-          onClick={() => navigator.clipboard?.writeText(value).then(() => setCopied(true))}
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </button>
-        <button type="button" className={styles.button} onClick={onDone}>
-          Done
-        </button>
-      </div>
-    </div>
-  )
-}
 
 const ARR_KEY_NAME = 'Sonarr & Radarr'
 
@@ -486,6 +465,7 @@ export function IntegrationsPage() {
           keys.reload()
         }}
       />
+      <Plugins />
       <ApiKeys keys={keys} />
       <Webhooks />
     </ManageFrame>

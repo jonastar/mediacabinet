@@ -42,6 +42,10 @@ Details belong in the commit, docs or API reference.
 - Organise renames series folders to match the layout, with everything in them. IDs already in a name stay when the layout has none.
 - API: `folder` on groups from `POST /api/organize/preview`, `folders` in `POST /api/organize/apply` and on the plan from `POST /api/items/{id}/organize`.
 - Fixed: a layout with `{letter}` couldn't make the folder of a new series.
+- Plugins: programs you run yourself that get wanted episodes and movies, added in Manage → Integrations. An example that imports from a folder is in `examples/watched-folder/`.
+- Find on Wanted, and on episodes and movies in Edit mode, searches your plugins and gets the result you pick.
+- Incoming in Manage lists what plugins and other tools say they're getting, what failed, and what's done in the last day.
+- API: `/api/acquisitions`, `/api/plugins`, `/api/plugin/connect`, `/api/items/{id}/fetchers/{plugin}/search`, `/pick` and `/cancel`, and `source_name` on acquisitions a plugin reported.
 
 ## 2026.3.2 (2026-12-27)
 

@@ -51,7 +51,7 @@ export function episodeView(
 
   const live = liveAcquisition(e)
   const statusText = live
-    ? [live.source, acquisitionLabel(live), ago(live.updated_at)].join(' · ')
+    ? [live.source_name ?? live.source, acquisitionLabel(live), ago(live.updated_at)].join(' · ')
     : null
   const tech =
     [

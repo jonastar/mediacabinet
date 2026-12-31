@@ -1,0 +1,374 @@
+//! Plugins: managing them, and the connection they make (`docs/plugins.md`).
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use axum::Json;
+use axum::extract::{Path, Query, State, WebSocketUpgrade};
+use axum::http::StatusCode;
+use axum::response::Response;
+use cabinet_core::plugins::protocol::{
+    FetcherCancel, FetcherCapability, FetcherPick, FetcherResults, FetcherSearch,
+    PluginSettingsCheck, PluginSettingsCheckResult,
+};
+use cabinet_core::plugins::{self, NewPlugin, Plugin, PluginError};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::ToSchema;
+
+use super::ApiError;
+use super::activity::config_changed;
+use super::auth::{ActingUser, PluginCaller};
+use super::error::ErrorBody;
+use super::integration::{PositionQuery, resolve};
+use crate::AppState;
+use crate::plugins::TOKEN_REVOKED;
+use crate::rpc::{self, CallError, Peer};
+
+/// How long a plugin has to check its settings.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long it has to accept or cancel a job.
+const JOB_TIMEOUT: Duration = Duration::from_secs(10);
+
+impl From<PluginError> for ApiError {
+    fn from(err: PluginError) -> Self {
+        match err {
+            PluginError::NotFound => ApiError::NotFound,
+            PluginError::Invalid(m) => ApiError::BadRequest(m),
+            PluginError::Db(e) => ApiError::Internal(e.to_string()),
+        }
+    }
+}
+
+fn away() -> ApiError {
+    ApiError::Conflict("The plugin isn't connected.".into())
+}
+
+/// Why asking plugin `id` something failed, for the admin who asked.
+fn call_failed(id: i64, error: CallError) -> ApiError {
+    match error {
+        CallError::Disconnected => away(),
+        CallError::TimedOut => ApiError::Unavailable("The plugin didn't answer in time.".into()),
+        CallError::Refused(e) if e.message.trim().is_empty() => {
+            ApiError::Unavailable(format!("The plugin answered with error {}.", e.code))
+        }
+        CallError::Refused(e) => ApiError::Unavailable(format!("The plugin says: {}", e.message)),
+        CallError::Unreadable(e) => {
+            tracing::warn!(plugin = id, error = e, "unreadable answer from a plugin");
+            ApiError::Unavailable("The plugin's answer couldn't be read.".into())
+        }
+    }
+}
+
+fn connected(state: &AppState, mut plugin: Plugin) -> Plugin {
+    plugin.connected = state.plugins.is_connected(plugin.id);
+    plugin
+}
+
+/// Where a plugin connects, with its token as `Authorization: Bearer`: a
+/// WebSocket carrying JSON-RPC 2.0. The messages are the `Plugin…` schemas.
+#[utoipa::path(
+    get,
+    path = "/plugin/connect",
+    tag = "plugins",
+    responses(
+        (status = 101, description = "A WebSocket"),
+        (status = 400, body = ErrorBody),
+        (status = 401, body = ErrorBody)
+    )
+)]
+pub async fn connect(
+    PluginCaller(plugin): PluginCaller,
+    State(state): State<AppState>,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    upgrade
+        .max_message_size(rpc::MAX_MESSAGE)
+        .max_frame_size(rpc::MAX_MESSAGE)
+        .on_upgrade(move |socket| async move {
+            state
+                .plugins
+                .serve(socket, state.db.clone(), plugin, state.shutdown.clone())
+                .await;
+        })
+}
+
+#[utoipa::path(
+    get,
+    operation_id = "list_plugins",
+    path = "/plugins",
+    tag = "plugins",
+    responses((status = 200, body = Vec<Plugin>))
+)]
+pub async fn list(State(state): State<AppState>) -> Result<Json<Vec<Plugin>>, ApiError> {
+    let plugins = plugins::list(&state.db).await?;
+    Ok(Json(
+        plugins.into_iter().map(|p| connected(&state, p)).collect(),
+    ))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AddPlugin {
+    name: String,
+}
+
+/// Adds a plugin. Its token is in the response only; give it to the plugin.
+#[utoipa::path(
+    post,
+    path = "/plugins",
+    tag = "plugins",
+    request_body = AddPlugin,
+    responses((status = 201, body = NewPlugin), (status = 400, body = ErrorBody))
+)]
+pub async fn add_plugin(
+    State(state): State<AppState>,
+    ActingUser(actor): ActingUser,
+    Json(body): Json<AddPlugin>,
+) -> Result<(StatusCode, Json<NewPlugin>), ApiError> {
+    let added = plugins::create(&state.db, &body.name).await?;
+    let Plugin { id, name, .. } = &added.plugin;
+    config_changed(&state, actor, "plugin", "created", *id, Some(name), &[]).await;
+    Ok((StatusCode::CREATED, Json(added)))
+}
+
+/// Removes a plugin with its token, settings and acquisition reports.
+#[utoipa::path(
+    delete,
+    path = "/plugins/{id}",
+    tag = "plugins",
+    params(("id" = i64, Path)),
+    responses((status = 204), (status = 404, body = ErrorBody))
+)]
+pub async fn remove_plugin(
+    State(state): State<AppState>,
+    ActingUser(actor): ActingUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let name = plugins::get(&state.db, id).await?.name;
+    let removed = plugins::remove(&state.db, id).await;
+    state.plugins.close(id, TOKEN_REVOKED);
+    removed?;
+    config_changed(&state, actor, "plugin", "removed", id, Some(&name), &[]).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Gives a plugin a new token. The old one stops working at once.
+#[utoipa::path(
+    post,
+    path = "/plugins/{id}/token",
+    tag = "plugins",
+    params(("id" = i64, Path)),
+    responses((status = 200, body = NewPlugin), (status = 404, body = ErrorBody))
+)]
+pub async fn renew_plugin_token(
+    State(state): State<AppState>,
+    ActingUser(actor): ActingUser,
+    Path(id): Path<i64>,
+) -> Result<Json<NewPlugin>, ApiError> {
+    let renewed = plugins::renew_token(&state.db, id).await?;
+    state.plugins.close(id, TOKEN_REVOKED);
+    let name = &renewed.plugin.name;
+    config_changed(
+        &state,
+        actor,
+        "plugin",
+        "changed",
+        id,
+        Some(name),
+        &["token"],
+    )
+    .await;
+    Ok(Json(renewed))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PluginSettingsUpdate {
+    /// Values by key. Null clears one; those left out stay as they are.
+    settings: BTreeMap<String, Value>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PluginSettingsSaved {
+    /// False if there were errors; nothing was changed then.
+    saved: bool,
+    /// What's wrong, by setting key.
+    errors: BTreeMap<String, String>,
+}
+
+/// Changes a plugin's settings, once the plugin has checked them. It has to be
+/// connected.
+#[utoipa::path(
+    put,
+    path = "/plugins/{id}/settings",
+    tag = "plugins",
+    params(("id" = i64, Path)),
+    request_body = PluginSettingsUpdate,
+    responses(
+        (status = 200, body = PluginSettingsSaved),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn set_plugin_settings(
+    State(state): State<AppState>,
+    ActingUser(actor): ActingUser,
+    Path(id): Path<i64>,
+    Json(body): Json<PluginSettingsUpdate>,
+) -> Result<Json<PluginSettingsSaved>, ApiError> {
+    let fields: Vec<String> = body.settings.keys().cloned().collect();
+    let draft = plugins::draft_settings(&state.db, id, body.settings).await?;
+    let peer = state.plugins.peer(id).ok_or_else(away)?;
+    let mut errors = draft.errors.clone();
+    if errors.is_empty() {
+        let check = PluginSettingsCheck {
+            settings: draft.effective.clone(),
+        };
+        let checked = peer
+            .request::<PluginSettingsCheckResult>("settings.check", check, CHECK_TIMEOUT)
+            .await;
+        errors = match checked {
+            Ok(result) => result.errors,
+            // It has nothing to check.
+            Err(CallError::Refused(e)) if e.code == rpc::METHOD_NOT_FOUND => BTreeMap::new(),
+            Err(e) => return Err(call_failed(id, e)),
+        };
+    }
+    if !errors.is_empty() {
+        return Ok(Json(PluginSettingsSaved {
+            saved: false,
+            errors,
+        }));
+    }
+    plugins::save_settings(&state.db, id, &draft).await?;
+    state.plugins.tell_state(&state.db, id).await?;
+    let name = plugins::get(&state.db, id).await?.name;
+    let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+    config_changed(&state, actor, "plugin", "changed", id, Some(&name), &fields).await;
+    Ok(Json(PluginSettingsSaved {
+        saved: true,
+        errors,
+    }))
+}
+
+// ── Fetchers ───────────────────────────────────────────────────────────────
+
+/// A connected fetcher that `can` do what's asked.
+async fn fetcher(
+    state: &AppState,
+    id: i64,
+    can: impl Fn(&FetcherCapability) -> bool,
+) -> Result<Peer, ApiError> {
+    let plugin = plugins::get(&state.db, id).await?;
+    let able = plugin
+        .about
+        .and_then(|a| a.capabilities.fetcher)
+        .is_some_and(|f| can(&f));
+    if !able {
+        return Err(ApiError::Conflict("The plugin can't do that.".into()));
+    }
+    state.plugins.peer(id).ok_or_else(away)
+}
+
+/// Asks a plugin what it can get for an episode or movie, wanted or not.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/fetchers/{plugin}/search",
+    tag = "plugins",
+    params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("plugin" = i64, Path), PositionQuery),
+    responses(
+        (status = 200, body = FetcherResults),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_search(
+    State(state): State<AppState>,
+    Path((r, plugin)): Path<(String, i64)>,
+    Query(position): Query<PositionQuery>,
+) -> Result<Json<FetcherResults>, ApiError> {
+    let id = resolve(&state, &r, &position).await?;
+    let item = plugins::item(&state.db, id).await?;
+    let peer = fetcher(&state, plugin, |f| f.search).await?;
+    let found = peer
+        .request("fetcher.search", FetcherSearch { item }, SEARCH_TIMEOUT)
+        .await
+        .map_err(|e| call_failed(plugin, e))?;
+    Ok(Json(plugins::tidy_results(found)))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PickResult {
+    /// The result's `id`, as the search gave it.
+    result_id: String,
+}
+
+/// Has a plugin get one of the results it found. It reports how that goes as an
+/// acquisition of the item.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/fetchers/{plugin}/pick",
+    tag = "plugins",
+    params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("plugin" = i64, Path), PositionQuery),
+    request_body = PickResult,
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_pick(
+    State(state): State<AppState>,
+    Path((r, plugin)): Path<(String, i64)>,
+    Query(position): Query<PositionQuery>,
+    Json(body): Json<PickResult>,
+) -> Result<StatusCode, ApiError> {
+    let id = resolve(&state, &r, &position).await?;
+    let pick = FetcherPick {
+        item: plugins::item(&state.db, id).await?,
+        result_id: body.result_id,
+    };
+    let peer = fetcher(&state, plugin, |f| f.search).await?;
+    peer.request::<Value>("fetcher.pick", pick, JOB_TIMEOUT)
+        .await
+        .map_err(|e| match e {
+            // Not sent again: it may have been accepted all the same.
+            CallError::TimedOut => ApiError::Unavailable(
+                "The plugin didn't answer in time. It may still be getting it.".into(),
+            ),
+            e => call_failed(plugin, e),
+        })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Has a plugin stop getting an item.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/fetchers/{plugin}/cancel",
+    tag = "plugins",
+    params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("plugin" = i64, Path), PositionQuery),
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_cancel(
+    State(state): State<AppState>,
+    Path((r, plugin)): Path<(String, i64)>,
+    Query(position): Query<PositionQuery>,
+) -> Result<StatusCode, ApiError> {
+    let item_id = resolve(&state, &r, &position).await?;
+    let peer = fetcher(&state, plugin, |f| f.cancel).await?;
+    peer.request::<Value>("fetcher.cancel", FetcherCancel { item_id }, JOB_TIMEOUT)
+        .await
+        .map_err(|e| call_failed(plugin, e))?;
+    Ok(StatusCode::NO_CONTENT)
+}

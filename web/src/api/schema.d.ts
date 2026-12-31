@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/acquisitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything external tools report about getting items, wanted or not: what's in
+         *     progress first, then what failed or went quiet, then what's done.
+         */
+        get: operations["list_acquisitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/activity": {
         parameters: {
             query?: never;
@@ -890,7 +910,8 @@ export interface paths {
         put?: never;
         /**
          * Hands a file over: places it by the naming asked for and the destination
-         *     root's layout, transfers it with its sidecars, and links it. Requires an API key.
+         *     root's layout, transfers it with its sidecars, and links it. Requires an API key or a
+         *     plugin's token.
          */
         post: operations["import"];
         delete?: never;
@@ -1079,6 +1100,60 @@ export interface paths {
         get: operations["item_events"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{id}/fetchers/{plugin}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Has a plugin stop getting an item. */
+        post: operations["fetcher_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{id}/fetchers/{plugin}/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Has a plugin get one of the results it found. It reports how that goes as an
+         *     acquisition of the item.
+         */
+        post: operations["fetcher_pick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{id}/fetchers/{plugin}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Asks a plugin what it can get for an episode or movie, wanted or not. */
+        post: operations["fetcher_search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1973,6 +2048,97 @@ export interface paths {
         head?: never;
         /** Renames a playlist or changes its rules or episodes. */
         patch: operations["update"];
+        trace?: never;
+    };
+    "/api/plugin/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a plugin connects, with its token as `Authorization: Bearer`: a
+         *     WebSocket carrying JSON-RPC 2.0. The messages are the `Plugin…` schemas.
+         */
+        get: operations["connect"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_plugins"];
+        put?: never;
+        /** Adds a plugin. Its token is in the response only; give it to the plugin. */
+        post: operations["add_plugin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a plugin with its token, settings and acquisition reports. */
+        delete: operations["remove_plugin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Changes a plugin's settings, once the plugin has checked them. It has to be
+         *     connected.
+         */
+        put: operations["set_plugin_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/plugins/{id}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives a plugin a new token. The old one stops working at once. */
+        post: operations["renew_plugin_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/quality-profiles": {
@@ -2985,6 +3151,8 @@ export interface components {
             /** @description The tool's own words, shown in place of the state's name. */
             message?: string | null;
             source: string;
+            /** @description The plugin's name, when a plugin reported it. */
+            source_name?: string | null;
             /** @description Past its expiry: the tool stopped reporting. */
             stale: boolean;
             state: components["schemas"]["AcquisitionState"];
@@ -3007,6 +3175,11 @@ export interface components {
             /** @description The tool's own words, like "Ripping disc 2"; without it the state's name is shown. */
             message?: string | null;
             state: components["schemas"]["AcquisitionState"];
+        };
+        AcquisitionsPage: {
+            items: components["schemas"]["ItemAcquisition"][];
+            /** Format: int64 */
+            total: number;
         };
         ActivityEntry: {
             actor?: components["schemas"]["UserRef"] | null;
@@ -3063,6 +3236,9 @@ export interface components {
              *     library's default and one already monitored keeps its own.
              */
             quality_profile_id?: number | null;
+        };
+        AddPlugin: {
+            name: string;
         };
         AddRoot: {
             layout_template: string;
@@ -3644,6 +3820,50 @@ export interface components {
             /** @description The release it's in, when it's done and that's known. */
             version?: string | null;
         };
+        /** @description `fetcher.cancel`, from the server: stop getting this. */
+        FetcherCancel: {
+            /** Format: int64 */
+            item_id: number;
+        };
+        FetcherCapability: {
+            /** @description Answers `fetcher.cancel`. */
+            cancel?: boolean;
+            /** @description Answers `fetcher.search` and `fetcher.pick`. */
+            search?: boolean;
+        };
+        /** @description `fetcher.pick`, from the server: get this one. Answered once it's accepted. */
+        FetcherPick: {
+            item: components["schemas"]["PluginItem"];
+            result_id: string;
+        };
+        /** @description Something a fetcher can get. */
+        FetcherResult: {
+            /**
+             * Format: int64
+             * @description Lines of video, like 1080.
+             */
+            height?: number | null;
+            /** @description Means something only to the plugin; sent back with `fetcher.pick`. */
+            id: string;
+            /** @description Anything else worth knowing, as text. */
+            note?: string | null;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size?: number | null;
+            title: string;
+            /** @description Its own page, for a closer look: `http` or `https`. */
+            url?: string | null;
+        };
+        /** @description The answer to `fetcher.search`, best first. */
+        FetcherResults: {
+            results: components["schemas"]["FetcherResult"][];
+        };
+        /** @description `fetcher.search`, from the server: what can you get for this? */
+        FetcherSearch: {
+            item: components["schemas"]["PluginItem"];
+        };
         FileCounts: {
             /** Format: int64 */
             ignored: number;
@@ -4215,6 +4435,21 @@ export interface components {
         IssuerTest: {
             issuer: string;
         };
+        /** @description A tool's report, and what it's about. */
+        ItemAcquisition: {
+            acquisition: components["schemas"]["Acquisition"];
+            /** Format: int64 */
+            item_id: number;
+            /** @description `episode`, `movie` or `series`. */
+            kind: string;
+            /** Format: int64 */
+            library_id: number;
+            number?: components["schemas"]["EpisodeNumber"] | null;
+            /** Format: int64 */
+            series_id?: number | null;
+            series_title?: string | null;
+            title: string;
+        };
         /** @description Fields people can edit. Absent fields are left alone. */
         ItemEdit: {
             /** @description Lock the edited fields so metadata refreshes never overwrite them. */
@@ -4667,6 +4902,11 @@ export interface components {
             /** @description Up to 5,000 characters. */
             message: string;
         };
+        NewPlugin: {
+            plugin: components["schemas"]["Plugin"];
+            /** @description What the plugin connects with. Shown only now. */
+            token: string;
+        };
         NewReport: {
             /**
              * Format: int64
@@ -4937,6 +5177,10 @@ export interface components {
         };
         /** @enum {string} */
         Phase: "walking" | "hashing" | "probing" | "matching";
+        PickResult: {
+            /** @description The result's `id`, as the search gave it. */
+            result_id: string;
+        };
         /** @description Somewhere to start browsing. */
         Place: {
             /** Format: int64 */
@@ -5154,6 +5398,146 @@ export interface components {
             name?: string | null;
             /** @description Make it everyone's (admins only; create only). */
             shared?: boolean;
+        };
+        Plugin: {
+            about?: components["schemas"]["PluginAbout"] | null;
+            connected: boolean;
+            /** Format: int64 */
+            created_at: number;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            last_connected_at?: number | null;
+            /** @description The admin's name for it. */
+            name: string;
+            /** @description Keys of the secrets that have a value. */
+            secrets_set: string[];
+            /** @description The settings it has. */
+            setting_fields: components["schemas"]["PluginSetting"][];
+            /** @description Their values, without secrets. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** @description What it reports acquisitions as: `plugin:<id>`. */
+            source: string;
+            /** @description The token's first characters, to recognise it. */
+            token_prefix: string;
+        };
+        /** @description How a plugin introduced itself. */
+        PluginAbout: {
+            capabilities: components["schemas"]["PluginCapabilities"];
+            name: string;
+            /** @description Its own page, if it has one. */
+            url?: string | null;
+            version: string;
+        };
+        /** @description What a plugin says it can do. Capabilities the server doesn't know are ignored. */
+        PluginCapabilities: {
+            fetcher?: components["schemas"]["FetcherCapability"] | null;
+        };
+        /** @description `hello`, from the plugin: must be its first message. */
+        PluginHello: {
+            capabilities?: components["schemas"]["PluginCapabilities"];
+            name: string;
+            /**
+             * Format: int64
+             * @description The protocol version it speaks.
+             */
+            protocol: number;
+            settings?: components["schemas"]["PluginSetting"][];
+            /** @description The plugin's own page, if it has one: `http` or `https`. */
+            url?: string | null;
+            version: string;
+        };
+        /** @description An episode or movie, as plugins are told about it. */
+        PluginItem: {
+            /**
+             * Format: int64
+             * @description When it aired or came out.
+             */
+            airs_at?: number | null;
+            /**
+             * Format: int64
+             * @description Height of the best file it has, and what its quality profile asks for.
+             */
+            best_height?: number | null;
+            /** Format: int64 */
+            cutoff_height?: number | null;
+            /** @description Provider IDs, of the series for an episode. */
+            external_ids: [
+                string,
+                string
+            ][];
+            /** Format: int64 */
+            item_id: number;
+            /** @description `episode` or `movie`. */
+            kind: string;
+            number?: components["schemas"]["EpisodeNumber"] | null;
+            /** Format: int64 */
+            series_id?: number | null;
+            series_title?: string | null;
+            title: string;
+        };
+        /** @description A setting a plugin has, shown in Manage. */
+        PluginSetting: {
+            /** @description Used while no value is set. Not for secrets. */
+            default?: unknown;
+            help?: string | null;
+            /** @description Lower case letters, digits and `_`. */
+            key: string;
+            label: string;
+            /** @description What a `choice` can be. */
+            options?: components["schemas"]["PluginSettingOption"][];
+            required?: boolean;
+            type: components["schemas"]["PluginSettingType"];
+        };
+        PluginSettingOption: {
+            label: string;
+            value: string;
+        };
+        /** @enum {string} */
+        PluginSettingType: "text" | "number" | "switch" | "choice" | "secret";
+        /** @description `settings.check`, from the server: would these settings work? */
+        PluginSettingsCheck: {
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description The answer to `settings.check`. */
+        PluginSettingsCheckResult: {
+            /** @description What's wrong, by setting key. Empty when they're fine. */
+            errors?: {
+                [key: string]: string;
+            };
+        };
+        PluginSettingsSaved: {
+            /** @description What's wrong, by setting key. */
+            errors: {
+                [key: string]: string;
+            };
+            /** @description False if there were errors; nothing was changed then. */
+            saved: boolean;
+        };
+        PluginSettingsUpdate: {
+            /** @description Values by key. Null clears one; those left out stay as they are. */
+            settings: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * @description The plugin's source and settings: the answer to `hello`, and sent again with
+         *     `plugin.updated` when any of it changes.
+         */
+        PluginState: {
+            /** Format: int64 */
+            protocol: number;
+            server_version: string;
+            /** @description Every setting with a value, defaults and secrets included. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** @description The source it reports acquisitions as. */
+            source: string;
         };
         PolicyPlacement: components["schemas"]["Placement"] & {
             /** @description `managed`, `adaptive` or `read_only`. */
@@ -6622,6 +7006,29 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_acquisitions: {
+        parameters: {
+            query?: {
+                /** @description At most 1000; 100 by default. */
+                limit?: number | null;
+                offset?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcquisitionsPage"];
+                };
+            };
+        };
+    };
     list_activity: {
         parameters: {
             query?: {
@@ -8702,6 +9109,186 @@ export interface operations {
             };
         };
     };
+    fetcher_cancel: {
+        parameters: {
+            query?: {
+                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
+                ordering?: string | null;
+                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
+                episode?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
+                id: string;
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetcher_pick: {
+        parameters: {
+            query?: {
+                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
+                ordering?: string | null;
+                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
+                episode?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
+                id: string;
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickResult"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetcher_search: {
+        parameters: {
+            query?: {
+                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
+                ordering?: string | null;
+                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
+                episode?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
+                id: string;
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FetcherResults"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     report: {
         parameters: {
             query?: never;
@@ -10555,6 +11142,195 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A WebSocket */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_plugins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plugin"][];
+                };
+            };
+        };
+    };
+    add_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPlugin"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewPlugin"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    remove_plugin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    set_plugin_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginSettingsUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginSettingsSaved"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    renew_plugin_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewPlugin"];
                 };
             };
             404: {

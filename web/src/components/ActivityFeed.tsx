@@ -23,6 +23,7 @@ const TARGETS: Record<string, string> = {
   root: 'the folder',
   api_key: 'the API key',
   webhook: 'the webhook',
+  plugin: 'the plugin',
   sign_in_provider: 'the sign-in provider',
   sign_in: 'the sign-in settings',
   server: 'the server settings',

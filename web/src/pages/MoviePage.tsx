@@ -21,7 +21,9 @@ import {
   seriesTone,
 } from '../lib/format'
 import { crewNames } from '../lib/people'
+import { FindButton } from '../components/Find'
 import { ProblemNotice, ReportButton } from '../components/ReportProblem'
+import { useCanFind } from '../lib/fetchers'
 import { useLiveEvents } from '../lib/live'
 import { useMode } from '../lib/prefs'
 import { itemPath, useCanonicalPath } from '../lib/router'
@@ -68,8 +70,17 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   const versions = useApi(`versions:${id}`, () => api.versions(id))
   const libraries = useLibraryList()
   useCanonicalPath(movie.data ? itemPath(id, movie.data.library_id) : null)
-  useLiveEvents(['flag.created', 'flag.reported', 'flag.resolved', 'flag.dismissed'], () =>
-    movie.reload(),
+  const canFind = useCanFind(mode === 'manage' && !folderVideo)
+  useLiveEvents(
+    [
+      'flag.created',
+      'flag.reported',
+      'flag.resolved',
+      'flag.dismissed',
+      'link.created',
+      'link.removed',
+    ],
+    () => movie.reload(),
   )
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -253,6 +264,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
               {locked ? 'Unlock fields' : 'Lock fields'}
             </button>
           )}
+          {canFind && <FindButton itemId={id} title={m.title} className={detail.secondary} />}
         </div>
       ) : (
         <div className={detail.actions}>

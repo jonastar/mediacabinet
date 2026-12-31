@@ -68,6 +68,8 @@ export type SearchResults = Schemas['SearchResults']
 export type ImportReport = Schemas['ImportReport']
 export type WantedPage = Schemas['WantedPage']
 export type WantedItem = Schemas['WantedItem']
+export type AcquisitionsPage = Schemas['AcquisitionsPage']
+export type ItemAcquisition = Schemas['ItemAcquisition']
 export type CalendarEntry = Schemas['CalendarEntry']
 export type QualityProfile = Schemas['QualityProfile']
 export type MonitorMode = Schemas['MonitorMode']
@@ -75,6 +77,12 @@ export type ApiKey = Schemas['ApiKey']
 export type NewApiKey = Schemas['NewApiKey']
 export type Webhook = Schemas['Webhook']
 export type NewWebhook = Schemas['NewWebhook']
+export type Plugin = Schemas['Plugin']
+export type NewPlugin = Schemas['NewPlugin']
+export type PluginSetting = Schemas['PluginSetting']
+export type PluginSettingsSaved = Schemas['PluginSettingsSaved']
+export type FetcherResult = Schemas['FetcherResult']
+export type FetcherResults = Schemas['FetcherResults']
 export type MovePlan = Schemas['MovePlan']
 export type PlannedMove = Schemas['PlannedMove']
 export type OrganizeGroup = Schemas['OrganizeGroup']
@@ -427,6 +435,9 @@ export const api = {
   rematchSeries: (seriesId: number, providerId: string) =>
     request<ImportReport>('POST', `/api/series/${seriesId}/rematch`, { provider_id: providerId }),
   rescanSeries: (seriesId: number) => request<void>('POST', `/api/series/${seriesId}/rescan`),
+  /** What tools report about getting items, wanted or not. */
+  acquisitions: (limit: number) =>
+    request<AcquisitionsPage>('GET', `/api/acquisitions?limit=${limit}`),
   wanted: (q: WantedQuery = {}) => request<WantedPage>('GET', `/api/wanted?${query(q)}`),
   calendar: (from: number, to: number) =>
     request<CalendarEntry[]>('GET', `/api/calendar?from=${from}&to=${to}`),
@@ -449,6 +460,20 @@ export const api = {
   deleteWebhook: (id: number) => request<void>('DELETE', `/api/webhooks/${id}`),
   testWebhook: (id: number) =>
     request<{ ok: boolean; error?: string | null }>('POST', `/api/webhooks/${id}/test`),
+  plugins: () => request<Plugin[]>('GET', '/api/plugins'),
+  addPlugin: (name: string) => request<NewPlugin>('POST', '/api/plugins', { name }),
+  removePlugin: (id: number) => request<void>('DELETE', `/api/plugins/${id}`),
+  renewPluginToken: (id: number) => request<NewPlugin>('POST', `/api/plugins/${id}/token`),
+  /** The plugin checks them first; with errors, nothing is saved. */
+  setPluginSettings: (id: number, settings: Record<string, unknown>) =>
+    request<PluginSettingsSaved>('PUT', `/api/plugins/${id}/settings`, { settings }),
+  /** What a plugin can get for an episode or movie. */
+  fetcherSearch: (itemId: number, plugin: number) =>
+    request<FetcherResults>('POST', `/api/items/${itemId}/fetchers/${plugin}/search`),
+  fetcherPick: (itemId: number, plugin: number, resultId: string) =>
+    request<void>('POST', `/api/items/${itemId}/fetchers/${plugin}/pick`, { result_id: resultId }),
+  fetcherCancel: (itemId: number, plugin: number) =>
+    request<void>('POST', `/api/items/${itemId}/fetchers/${plugin}/cancel`),
   organize: (itemId: number, dryRun: boolean) =>
     request<MovePlan>('POST', `/api/items/${itemId}/organize`, { dry_run: dryRun }),
   listImports: (libraryId: number, path: string) =>

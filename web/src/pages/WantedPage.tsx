@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { api, type AcquisitionState, type WantedItem, type WantedQuery } from '../api/client'
 import { useApi } from '../api/useApi'
 import { Badge } from '../components/Badge'
+import { FindButton } from '../components/Find'
 import { Link } from '../components/Link'
 import { Segmented } from '../components/Segmented'
 import { Failed, Loading } from '../components/Status'
 import { airDate, ago, episodeLabel, resolution, seriesTone } from '../lib/format'
 import { acquisitionLabel, liveAcquisition, type Badge as BadgeValue } from '../lib/wording'
+import { useCanFind } from '../lib/fetchers'
 import { useLiveEvents } from '../lib/live'
 import { itemPath } from '../lib/router'
 import { ManageFrame } from './manage/ui'
@@ -27,7 +29,7 @@ function statusBadge(i: WantedItem): BadgeValue | null {
     return null
   }
   return {
-    label: `${a.source} · ${acquisitionLabel(a)}`,
+    label: `${a.source_name ?? a.source} · ${acquisitionLabel(a)}`,
     tone: a.state === 'failed' ? 'missing' : 'upcoming',
   }
 }
@@ -75,6 +77,7 @@ export function WantedPage() {
     in_progress: hideFetching ? false : undefined,
     limit: shown,
   }
+  const canFind = useCanFind()
   const page = useApi(`wanted:${reason}:${hideFetching}:${shown}`, () => api.wanted(query))
   useLiveEvents(['item.wanted', 'item.unwanted', 'acquisition.changed'], page.reload)
 
@@ -145,7 +148,7 @@ export function WantedPage() {
               {g.items.map((i) => {
                 const status = statusBadge(i)
                 return (
-                  <li key={i.item_id}>
+                  <li key={i.item_id} className={styles.entry}>
                     <Link to={g.link} className={styles.row}>
                       <span className={styles.tile} style={{ background: seriesTone(g.title) }}>
                         {i.kind === 'movie' ? <small>Movie</small> : episodeLabel(i.number)}
@@ -165,6 +168,15 @@ export function WantedPage() {
                         <Badge badge={REASON_BADGE[i.reason]} small />
                       </span>
                     </Link>
+                    {canFind && (
+                      <FindButton
+                        itemId={i.item_id}
+                        title={
+                          i.series_title ? `${i.series_title} ${episodeLabel(i.number)}` : i.title
+                        }
+                        className={styles.find}
+                      />
+                    )}
                   </li>
                 )
               })}

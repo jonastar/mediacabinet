@@ -10,6 +10,53 @@
     "version": "2026.4.0-dev"
   },
   "paths": {
+    "/api/acquisitions": {
+      "get": {
+        "tags": [
+          "wanted"
+        ],
+        "summary": "Everything external tools report about getting items, wanted or not: what's in\nprogress first, then what failed or went quiet, then what's done.",
+        "operationId": "list_acquisitions",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most 1000; 100 by default.",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcquisitionsPage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/activity": {
       "get": {
         "tags": [
@@ -2177,7 +2224,7 @@
         "tags": [
           "integration"
         ],
-        "summary": "Hands a file over: places it by the naming asked for and the destination\nroot's layout, transfers it with its sidecars, and links it. Requires an API key.",
+        "summary": "Hands a file over: places it by the naming asked for and the destination\nroot's layout, transfers it with its sidecars, and links it. Requires an API key or a\nplugin's token.",
         "operationId": "import",
         "requestBody": {
           "content": {
@@ -2855,6 +2902,300 @@
                   "items": {
                     "$ref": "#/components/schemas/EventRecord"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/items/{id}/fetchers/{plugin}/cancel": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Has a plugin stop getting an item.",
+        "operationId": "fetcher_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/items/{id}/fetchers/{plugin}/pick": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Has a plugin get one of the results it found. It reports how that goes as an\nacquisition of the item.",
+        "operationId": "fetcher_pick",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/items/{id}/fetchers/{plugin}/search": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Asks a plugin what it can get for an episode or movie, wanted or not.",
+        "operationId": "fetcher_search",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FetcherResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -5314,6 +5655,237 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugin/connect": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Where a plugin connects, with its token as `Authorization: Bearer`: a\nWebSocket carrying JSON-RPC 2.0. The messages are the `Plugin…` schemas.",
+        "operationId": "connect",
+        "responses": {
+          "101": {
+            "description": "A WebSocket"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins": {
+      "get": {
+        "tags": [
+          "plugins"
+        ],
+        "operationId": "list_plugins",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Plugin"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Adds a plugin. Its token is in the response only; give it to the plugin.",
+        "operationId": "add_plugin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPlugin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewPlugin"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins/{id}": {
+      "delete": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Removes a plugin with its token, settings and acquisition reports.",
+        "operationId": "remove_plugin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins/{id}/settings": {
+      "put": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Changes a plugin's settings, once the plugin has checked them. It has to be\nconnected.",
+        "operationId": "set_plugin_settings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginSettingsSaved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/plugins/{id}/token": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Gives a plugin a new token. The old one stops working at once.",
+        "operationId": "renew_plugin_token",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewPlugin"
                 }
               }
             }
@@ -8186,6 +8758,13 @@
           "source": {
             "type": "string"
           },
+          "source_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The plugin's name, when a plugin reported it."
+          },
           "stale": {
             "type": "boolean",
             "description": "Past its expiry: the tool stopped reporting."
@@ -8240,6 +8819,25 @@
           },
           "state": {
             "$ref": "#/components/schemas/AcquisitionState"
+          }
+        }
+      },
+      "AcquisitionsPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemAcquisition"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -8402,6 +9000,17 @@
             ],
             "format": "int64",
             "description": "A quality profile ID, or null for none. Left out, a new title gets the\nlibrary's default and one already monitored keeps its own."
+          }
+        }
+      },
+      "AddPlugin": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -9968,6 +10577,122 @@
               "null"
             ],
             "description": "The release it's in, when it's done and that's known."
+          }
+        }
+      },
+      "FetcherCancel": {
+        "type": "object",
+        "description": "`fetcher.cancel`, from the server: stop getting this.",
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FetcherCapability": {
+        "type": "object",
+        "properties": {
+          "cancel": {
+            "type": "boolean",
+            "description": "Answers `fetcher.cancel`."
+          },
+          "search": {
+            "type": "boolean",
+            "description": "Answers `fetcher.search` and `fetcher.pick`."
+          }
+        }
+      },
+      "FetcherPick": {
+        "type": "object",
+        "description": "`fetcher.pick`, from the server: get this one. Answered once it's accepted.",
+        "required": [
+          "item",
+          "result_id"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/PluginItem"
+          },
+          "result_id": {
+            "type": "string"
+          }
+        }
+      },
+      "FetcherResult": {
+        "type": "object",
+        "description": "Something a fetcher can get.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lines of video, like 1080."
+          },
+          "id": {
+            "type": "string",
+            "description": "Means something only to the plugin; sent back with `fetcher.pick`."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Anything else worth knowing, as text."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its own page, for a closer look: `http` or `https`."
+          }
+        }
+      },
+      "FetcherResults": {
+        "type": "object",
+        "description": "The answer to `fetcher.search`, best first.",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FetcherResult"
+            }
+          }
+        }
+      },
+      "FetcherSearch": {
+        "type": "object",
+        "description": "`fetcher.search`, from the server: what can you get for this?",
+        "required": [
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/PluginItem"
           }
         }
       },
@@ -11648,6 +12373,61 @@
           }
         }
       },
+      "ItemAcquisition": {
+        "type": "object",
+        "description": "A tool's report, and what it's about.",
+        "required": [
+          "item_id",
+          "library_id",
+          "kind",
+          "title",
+          "acquisition"
+        ],
+        "properties": {
+          "acquisition": {
+            "$ref": "#/components/schemas/Acquisition"
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`episode`, `movie` or `series`."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeNumber",
+                "description": "Number in the series' default ordering."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "series_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "ItemEdit": {
         "type": "object",
         "description": "Fields people can edit. Absent fields are left alone.",
@@ -13018,6 +13798,22 @@
           }
         }
       },
+      "NewPlugin": {
+        "type": "object",
+        "required": [
+          "plugin",
+          "token"
+        ],
+        "properties": {
+          "plugin": {
+            "$ref": "#/components/schemas/Plugin"
+          },
+          "token": {
+            "type": "string",
+            "description": "What the plugin connects with. Shown only now."
+          }
+        }
+      },
       "NewReport": {
         "type": "object",
         "required": [
@@ -13926,6 +14722,18 @@
           "matching"
         ]
       },
+      "PickResult": {
+        "type": "object",
+        "required": [
+          "result_id"
+        ],
+        "properties": {
+          "result_id": {
+            "type": "string",
+            "description": "The result's `id`, as the search gave it."
+          }
+        }
+      },
       "Place": {
         "type": "object",
         "description": "Somewhere to start browsing.",
@@ -14528,6 +15336,419 @@
           "shared": {
             "type": "boolean",
             "description": "Make it everyone's (admins only; create only)."
+          }
+        }
+      },
+      "Plugin": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "source",
+          "token_prefix",
+          "created_at",
+          "connected",
+          "setting_fields",
+          "settings",
+          "secrets_set"
+        ],
+        "properties": {
+          "about": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PluginAbout",
+                "description": "None until it has connected."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "last_connected_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "description": "The admin's name for it."
+          },
+          "secrets_set": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys of the secrets that have a value."
+          },
+          "setting_fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginSetting"
+            },
+            "description": "The settings it has."
+          },
+          "settings": {
+            "type": "object",
+            "description": "Their values, without secrets.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "What it reports acquisitions as: `plugin:<id>`."
+          },
+          "token_prefix": {
+            "type": "string",
+            "description": "The token's first characters, to recognise it."
+          }
+        }
+      },
+      "PluginAbout": {
+        "type": "object",
+        "description": "How a plugin introduced itself.",
+        "required": [
+          "name",
+          "version",
+          "capabilities"
+        ],
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/PluginCapabilities"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its own page, if it has one."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginCapabilities": {
+        "type": "object",
+        "description": "What a plugin says it can do. Capabilities the server doesn't know are ignored.",
+        "properties": {
+          "fetcher": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FetcherCapability"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PluginHello": {
+        "type": "object",
+        "description": "`hello`, from the plugin: must be its first message.",
+        "required": [
+          "protocol",
+          "name",
+          "version"
+        ],
+        "properties": {
+          "capabilities": {
+            "$ref": "#/components/schemas/PluginCapabilities"
+          },
+          "name": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The protocol version it speaks."
+          },
+          "settings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginSetting"
+            }
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The plugin's own page, if it has one: `http` or `https`."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginItem": {
+        "type": "object",
+        "description": "An episode or movie, as plugins are told about it.",
+        "required": [
+          "item_id",
+          "kind",
+          "title",
+          "external_ids"
+        ],
+        "properties": {
+          "airs_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it aired or came out."
+          },
+          "best_height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Height of the best file it has, and what its quality profile asks for."
+          },
+          "cutoff_height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "external_ids": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Provider IDs, of the series for an episode."
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`episode` or `movie`."
+          },
+          "number": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeNumber",
+                "description": "Number in the series' default ordering."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "series_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginSetting": {
+        "type": "object",
+        "description": "A setting a plugin has, shown in Manage.",
+        "required": [
+          "key",
+          "type",
+          "label"
+        ],
+        "properties": {
+          "default": {
+            "description": "Used while no value is set. Not for secrets."
+          },
+          "help": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "Lower case letters, digits and `_`."
+          },
+          "label": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginSettingOption"
+            },
+            "description": "What a `choice` can be."
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "$ref": "#/components/schemas/PluginSettingType"
+          }
+        }
+      },
+      "PluginSettingOption": {
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginSettingType": {
+        "type": "string",
+        "enum": [
+          "text",
+          "number",
+          "switch",
+          "choice",
+          "secret"
+        ]
+      },
+      "PluginSettingsCheck": {
+        "type": "object",
+        "description": "`settings.check`, from the server: would these settings work?",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PluginSettingsCheckResult": {
+        "type": "object",
+        "description": "The answer to `settings.check`.",
+        "properties": {
+          "errors": {
+            "type": "object",
+            "description": "What's wrong, by setting key. Empty when they're fine.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PluginSettingsSaved": {
+        "type": "object",
+        "required": [
+          "saved",
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "object",
+            "description": "What's wrong, by setting key.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "False if there were errors; nothing was changed then."
+          }
+        }
+      },
+      "PluginSettingsUpdate": {
+        "type": "object",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "settings": {
+            "type": "object",
+            "description": "Values by key. Null clears one; those left out stay as they are.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PluginState": {
+        "type": "object",
+        "description": "The plugin's source and settings: the answer to `hello`, and sent again with\n`plugin.updated` when any of it changes.",
+        "required": [
+          "protocol",
+          "server_version",
+          "source",
+          "settings"
+        ],
+        "properties": {
+          "protocol": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_version": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "object",
+            "description": "Every setting with a value, defaults and secrets included.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "The source it reports acquisitions as."
           }
         }
       },

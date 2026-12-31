@@ -4,6 +4,7 @@ package tv.mediacabinet.core.api
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /** What a series, episode or movie is beyond its title: people, companies and ratings. */
@@ -38,6 +39,8 @@ data class Acquisition(
     /** The tool's own words, shown in place of the state's name. */
     val message: String? = null,
     val source: String,
+    /** The plugin's name, when a plugin reported it. */
+    @SerialName("source_name") val sourceName: String? = null,
     /** Past its expiry: the tool stopped reporting. */
     val stale: Boolean = false,
     val state: AcquisitionState,
@@ -66,6 +69,12 @@ data class AcquisitionUpdate(
     /** The tool's own words, like "Ripping disc 2"; without it the state's name is shown. */
     val message: String? = null,
     val state: AcquisitionState,
+)
+
+@Serializable
+data class AcquisitionsPage(
+    val items: List<ItemAcquisition> = emptyList(),
+    val total: Long,
 )
 
 @Serializable
@@ -122,6 +131,11 @@ data class AddItem(
      * library's default and one already monitored keeps its own.
      */
     @SerialName("quality_profile_id") val qualityProfileId: Long? = null,
+)
+
+@Serializable
+data class AddPlugin(
+    val name: String,
 )
 
 @Serializable
@@ -777,6 +791,55 @@ data class FeedbackThread(
     val version: String? = null,
 )
 
+/** `fetcher.cancel`, from the server: stop getting this. */
+@Serializable
+data class FetcherCancel(
+    @SerialName("item_id") val itemId: Long,
+)
+
+@Serializable
+data class FetcherCapability(
+    /** Answers `fetcher.cancel`. */
+    val cancel: Boolean? = null,
+    /** Answers `fetcher.search` and `fetcher.pick`. */
+    val search: Boolean? = null,
+)
+
+/** `fetcher.pick`, from the server: get this one. Answered once it's accepted. */
+@Serializable
+data class FetcherPick(
+    val item: PluginItem,
+    @SerialName("result_id") val resultId: String,
+)
+
+/** Something a fetcher can get. */
+@Serializable
+data class FetcherResult(
+    /** Lines of video, like 1080. */
+    val height: Long? = null,
+    /** Means something only to the plugin; sent back with `fetcher.pick`. */
+    val id: String,
+    /** Anything else worth knowing, as text. */
+    val note: String? = null,
+    /** Bytes. */
+    val size: Long? = null,
+    val title: String,
+    /** Its own page, for a closer look: `http` or `https`. */
+    val url: String? = null,
+)
+
+/** The answer to `fetcher.search`, best first. */
+@Serializable
+data class FetcherResults(
+    val results: List<FetcherResult> = emptyList(),
+)
+
+/** `fetcher.search`, from the server: what can you get for this? */
+@Serializable
+data class FetcherSearch(
+    val item: PluginItem,
+)
+
 @Serializable
 data class FileCounts(
     val ignored: Long,
@@ -1414,6 +1477,21 @@ data class IssuerTest(
     val issuer: String,
 )
 
+/** A tool's report, and what it's about. */
+@Serializable
+data class ItemAcquisition(
+    val acquisition: Acquisition,
+    @SerialName("item_id") val itemId: Long,
+    /** `episode`, `movie` or `series`. */
+    val kind: String,
+    @SerialName("library_id") val libraryId: Long,
+    /** Number in the series' default ordering. */
+    val number: EpisodeNumber? = null,
+    @SerialName("series_id") val seriesId: Long? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    val title: String,
+)
+
 /** Fields people can edit. Absent fields are left alone. */
 @Serializable
 data class ItemEdit(
@@ -1936,6 +2014,13 @@ data class NewFeedback(
 )
 
 @Serializable
+data class NewPlugin(
+    val plugin: Plugin,
+    /** What the plugin connects with. Shown only now. */
+    val token: String,
+)
+
+@Serializable
 data class NewReport(
     /** The file being played, when reported from the player. */
     @SerialName("file_id") val fileId: Long? = null,
@@ -2265,6 +2350,12 @@ value class Phase(val value: String) {
     }
 }
 
+@Serializable
+data class PickResult(
+    /** The result's `id`, as the search gave it. */
+    @SerialName("result_id") val resultId: String,
+)
+
 /** Somewhere to start browsing. */
 @Serializable
 data class Place(
@@ -2501,6 +2592,151 @@ data class PlaylistInput(
     val name: String? = null,
     /** Make it everyone's (admins only; create only). */
     val shared: Boolean? = null,
+)
+
+@Serializable
+data class Plugin(
+    /** None until it has connected. */
+    val about: PluginAbout? = null,
+    val connected: Boolean = false,
+    @SerialName("created_at") val createdAt: Long,
+    val id: Long,
+    @SerialName("last_connected_at") val lastConnectedAt: Long? = null,
+    /** The admin's name for it. */
+    val name: String,
+    /** Keys of the secrets that have a value. */
+    @SerialName("secrets_set") val secretsSet: List<String> = emptyList(),
+    /** The settings it has. */
+    @SerialName("setting_fields") val settingFields: List<PluginSetting> = emptyList(),
+    /** Their values, without secrets. */
+    val settings: Map<String, JsonElement>,
+    /** What it reports acquisitions as: `plugin:<id>`. */
+    val source: String,
+    /** The token's first characters, to recognise it. */
+    @SerialName("token_prefix") val tokenPrefix: String,
+)
+
+/** How a plugin introduced itself. */
+@Serializable
+data class PluginAbout(
+    val capabilities: PluginCapabilities,
+    val name: String,
+    /** Its own page, if it has one. */
+    val url: String? = null,
+    val version: String,
+)
+
+/** What a plugin says it can do. Capabilities the server doesn't know are ignored. */
+@Serializable
+data class PluginCapabilities(
+    val fetcher: FetcherCapability? = null,
+)
+
+/** `hello`, from the plugin: must be its first message. */
+@Serializable
+data class PluginHello(
+    val capabilities: PluginCapabilities? = null,
+    val name: String,
+    /** The protocol version it speaks. */
+    val protocol: Long,
+    val settings: List<PluginSetting>? = null,
+    /** The plugin's own page, if it has one: `http` or `https`. */
+    val url: String? = null,
+    val version: String,
+)
+
+/** An episode or movie, as plugins are told about it. */
+@Serializable
+data class PluginItem(
+    /** When it aired or came out. */
+    @SerialName("airs_at") val airsAt: Long? = null,
+    /** Height of the best file it has, and what its quality profile asks for. */
+    @SerialName("best_height") val bestHeight: Long? = null,
+    @SerialName("cutoff_height") val cutoffHeight: Long? = null,
+    /** Provider IDs, of the series for an episode. */
+    @SerialName("external_ids") val externalIds: List<List<String>> = emptyList(),
+    @SerialName("item_id") val itemId: Long,
+    /** `episode` or `movie`. */
+    val kind: String,
+    /** Number in the series' default ordering. */
+    val number: EpisodeNumber? = null,
+    @SerialName("series_id") val seriesId: Long? = null,
+    @SerialName("series_title") val seriesTitle: String? = null,
+    val title: String,
+)
+
+/** A setting a plugin has, shown in Manage. */
+@Serializable
+data class PluginSetting(
+    /** Used while no value is set. Not for secrets. */
+    val default: JsonElement? = null,
+    val help: String? = null,
+    /** Lower case letters, digits and `_`. */
+    val key: String,
+    val label: String,
+    /** What a `choice` can be. */
+    val options: List<PluginSettingOption>? = null,
+    val required: Boolean? = null,
+    val type: PluginSettingType,
+)
+
+@Serializable
+data class PluginSettingOption(
+    val label: String,
+    val value: String,
+)
+
+@Serializable
+@JvmInline
+value class PluginSettingType(val value: String) {
+    companion object {
+        val Text = PluginSettingType("text")
+        val Number = PluginSettingType("number")
+        val Switch = PluginSettingType("switch")
+        val Choice = PluginSettingType("choice")
+        val Secret = PluginSettingType("secret")
+    }
+}
+
+/** `settings.check`, from the server: would these settings work? */
+@Serializable
+data class PluginSettingsCheck(
+    val settings: Map<String, JsonElement>,
+)
+
+/** The answer to `settings.check`. */
+@Serializable
+data class PluginSettingsCheckResult(
+    /** What's wrong, by setting key. Empty when they're fine. */
+    val errors: Map<String, String>? = null,
+)
+
+@Serializable
+data class PluginSettingsSaved(
+    /** What's wrong, by setting key. */
+    val errors: Map<String, String>,
+    /** False if there were errors; nothing was changed then. */
+    val saved: Boolean = false,
+)
+
+@Serializable
+data class PluginSettingsUpdate(
+    /** Values by key. Null clears one; those left out stay as they are. */
+    val settings: Map<String, JsonElement>,
+)
+
+/**
+ * The plugin's source and settings: the answer to `hello`, and sent again with
+ * `plugin.updated` when any of it changes.
+ */
+@Serializable
+data class PluginState(
+    val protocol: Long,
+    @SerialName("server_version") val serverVersion: String,
+    /** Every setting with a value, defaults and secrets included. */
+    val settings: Map<String, JsonElement>,
+    /** The source it reports acquisitions as. */
+    val source: String,
 )
 
 @Serializable

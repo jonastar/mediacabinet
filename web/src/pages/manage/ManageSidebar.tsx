@@ -68,6 +68,7 @@ export function ManageSidebar({ path }: { path: string }) {
     { to: '/manage/flagged', label: 'Flagged', count: a?.flagged, tone: 'amber' },
     { to: '/manage/review', label: 'Review queue', count: counts.review, tone: 'amber' },
     { to: '/manage/wanted', label: 'Wanted' },
+    { to: '/manage/incoming', label: 'Incoming', count: a?.in_progress, countTitle: 'In progress' },
     { to: '/manage/gaps', label: 'Gaps', count: a?.gap_series, countTitle: 'Series with gaps' },
   ]
   if (a?.missing_files || path === '/manage/missing') {

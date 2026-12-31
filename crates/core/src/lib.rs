@@ -36,6 +36,7 @@ pub mod pairing;
 pub mod parse;
 pub mod playback;
 pub mod playlists;
+pub mod plugins;
 pub mod refs;
 pub mod requests;
 pub mod scan;

@@ -10,6 +10,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 mod api;
 mod artwork;
 mod monitor;
+mod plugins;
+mod rpc;
 mod sessions;
 mod split;
 mod transcode;
@@ -39,6 +41,8 @@ pub struct AppState {
     pub transcoder: transcode::Transcoder,
     /// Playback sessions: what's playing right now.
     pub sessions: sessions::Sessions,
+    /// Plugins that are connected.
+    pub plugins: plugins::Plugins,
     /// Bandwidth, CPU and memory over the last hour.
     pub monitor: monitor::Monitor,
     /// Where extracted frames are kept.
@@ -503,6 +507,7 @@ async fn main() -> anyhow::Result<()> {
         artwork: artwork::ArtworkCache(artwork),
         transcoder,
         sessions,
+        plugins: plugins::Plugins::default(),
         monitor,
         thumbnailer,
         trickplayer,

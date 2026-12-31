@@ -1333,25 +1333,29 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
             attention.offline_roots.push(root);
         }
     }
-    let query = sqlx::query_as::<_, (i64, Option<String>)>(
-        "SELECT count(DISTINCT item_id), group_concat(DISTINCT source) FROM acquisition
+    attention.in_progress = sqlx::query_scalar(
+        "SELECT count(DISTINCT item_id) FROM acquisition
          WHERE expires_at > ? AND state IN ('queued', 'active', 'importing')",
     )
-    .bind(now);
-    let (in_progress, sources) = query.fetch_one(&mut *conn).await?;
+    .bind(now)
+    .fetch_one(&mut *conn)
+    .await?;
+    attention.in_progress_sources = sqlx::query_scalar(
+        "SELECT DISTINCT coalesce(p.name, a.source) FROM acquisition a
+         LEFT JOIN plugin p ON a.source = 'plugin:' || p.id
+         WHERE a.expires_at > ? AND a.state IN ('queued', 'active', 'importing') ORDER BY 1",
+    )
+    .bind(now)
+    .fetch_all(&mut *conn)
+    .await?;
     attention.failed = sqlx::query_scalar(
         "SELECT count(DISTINCT item_id) FROM acquisition WHERE expires_at > ? AND state = 'failed'",
     )
     .bind(now)
     .fetch_one(&mut *conn)
     .await?;
-    attention.in_progress = in_progress;
     attention.flagged = flags::open_count(&mut conn).await?;
     attention.requests = crate::requests::pending_count(&mut conn).await?;
-    attention.in_progress_sources = sources
-        .map(|s| s.split(',').map(String::from).collect())
-        .unwrap_or_default();
-    attention.in_progress_sources.sort();
 
     drop(conn);
     let rows: Vec<(i64, String, String)> = sqlx::query_as(

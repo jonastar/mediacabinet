@@ -127,6 +127,9 @@ export function useLiveConnection(): Connection {
   )
 }
 
+/** The longest a call is put off while events keep coming, such as progress of many downloads. */
+const MAX_WAIT_MS = 2000
+
 /**
  * Calls `onEvent` (debounced) whenever an event of one of `types` arrives, until
  * the returned function is called. For use outside components; they use `useLiveEvents`.
@@ -135,10 +138,20 @@ export function onLiveEvents(types: string[], onEvent: () => void, delayMs = 400
   connect()
   const wanted = new Set(types)
   let timer: number | undefined
+  /** When the first event came that `onEvent` hasn't been called for. */
+  let since: number | null = null
   const listener: Listener = (type) => {
     if (wanted.has(type) || wanted.has('*')) {
+      const now = Date.now()
+      since ??= now
       window.clearTimeout(timer)
-      timer = window.setTimeout(onEvent, delayMs)
+      timer = window.setTimeout(
+        () => {
+          since = null
+          onEvent()
+        },
+        Math.max(0, Math.min(delayMs, since + MAX_WAIT_MS - now)),
+      )
     }
   }
   listeners.add(listener)

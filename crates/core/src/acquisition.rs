@@ -7,8 +7,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{SqliteConnection, SqlitePool};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
+use crate::catalog::EpisodeNumber;
 use crate::events;
 use crate::wanted::WantedError;
 
@@ -60,6 +61,8 @@ pub(crate) use in_progress_sql;
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Acquisition {
     pub source: String,
+    /// The plugin's name, when a plugin reported it.
+    pub source_name: Option<String>,
     pub state: AcquisitionState,
     /// The tool's own words, shown in place of the state's name.
     pub message: Option<String>,
@@ -75,6 +78,7 @@ pub struct Acquisition {
 struct Row {
     item_id: i64,
     source: String,
+    source_name: Option<String>,
     state: AcquisitionState,
     message: Option<String>,
     detail: Option<String>,
@@ -86,6 +90,7 @@ impl Row {
     fn into_acquisition(self, now: i64) -> Acquisition {
         Acquisition {
             source: self.source,
+            source_name: self.source_name,
             state: self.state,
             message: self.message,
             detail: self.detail.and_then(|d| serde_json::from_str(&d).ok()),
@@ -97,7 +102,8 @@ impl Row {
 }
 
 const COLUMNS: &str =
-    "a.item_id, a.source, a.state, a.message, a.detail, a.updated_at, a.expires_at";
+    "a.item_id, a.source, a.state, a.message, a.detail, a.updated_at, a.expires_at,
+     (SELECT p.name FROM plugin p WHERE a.source = 'plugin:' || p.id) AS source_name";
 
 /// An item's acquisitions, newest first.
 pub async fn for_item(
@@ -134,6 +140,107 @@ pub async fn for_episodes(
             .push(row.into_acquisition(now));
     }
     Ok(out)
+}
+
+#[derive(Debug, Default, Deserialize, IntoParams)]
+pub struct AcquisitionsPaging {
+    /// At most 1000; 100 by default.
+    pub limit: Option<i64>,
+    pub offset: Option<i64>,
+}
+
+/// A tool's report, and what it's about.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ItemAcquisition {
+    pub item_id: i64,
+    pub library_id: i64,
+    /// `episode`, `movie` or `series`.
+    pub kind: String,
+    pub title: String,
+    pub series_id: Option<i64>,
+    pub series_title: Option<String>,
+    /// Number in the series' default ordering.
+    pub number: Option<EpisodeNumber>,
+    pub acquisition: Acquisition,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AcquisitionsPage {
+    pub items: Vec<ItemAcquisition>,
+    pub total: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct ItemRow {
+    library_id: i64,
+    kind: String,
+    title: String,
+    series_id: Option<i64>,
+    series_title: Option<String>,
+    season: Option<i64>,
+    number: Option<i64>,
+    #[sqlx(flatten)]
+    report: Row,
+}
+
+/// Every report, whether the item is wanted or not. First what's in progress, by
+/// title so that rows stay put; then what failed or went quiet, and what's
+/// done, newest first.
+pub async fn list(
+    pool: &SqlitePool,
+    paging: &AcquisitionsPaging,
+    now: i64,
+) -> Result<AcquisitionsPage, sqlx::Error> {
+    let total = sqlx::query_scalar(
+        "SELECT count(*) FROM acquisition a JOIN item i ON i.id = a.item_id
+         JOIN library l ON l.id = i.library_id",
+    )
+    .fetch_one(pool)
+    .await?;
+    let rows: Vec<ItemRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH report AS (
+             SELECT {COLUMNS}, CASE
+                 WHEN a.state = 'complete' THEN 2
+                 WHEN a.state = 'failed' OR a.expires_at <= ?1 THEN 1
+                 ELSE 0 END AS place
+             FROM acquisition a
+         )
+         SELECT r.*, i.library_id, i.kind, i.title, s.id AS series_id, s.title AS series_title,
+                os.number AS season, oe.episode_number AS number
+         FROM report r
+         JOIN item i ON i.id = r.item_id
+         JOIN library l ON l.id = i.library_id
+         LEFT JOIN item s ON s.id = i.parent_id
+         LEFT JOIN ordering o ON o.series_id = s.id AND o.is_default
+         LEFT JOIN ordering_entry oe ON oe.ordering_id = o.id AND oe.item_id = i.id
+         LEFT JOIN ordering_season os ON os.id = oe.ordering_season_id
+         GROUP BY r.item_id, r.source
+         ORDER BY r.place,
+                  CASE WHEN r.place = 0 THEN coalesce(s.title, i.title) END COLLATE NOCASE,
+                  CASE WHEN r.place = 0 THEN oe.position END,
+                  CASE WHEN r.place > 0 THEN r.updated_at END DESC,
+                  r.item_id, r.source
+         LIMIT ?2 OFFSET ?3"
+    )))
+    .bind(now)
+    .bind(paging.limit.unwrap_or(100).clamp(1, 1000))
+    .bind(paging.offset.unwrap_or(0).max(0))
+    .fetch_all(pool)
+    .await?;
+    let items = rows
+        .into_iter()
+        .map(|r| ItemAcquisition {
+            item_id: r.report.item_id,
+            library_id: r.library_id,
+            kind: r.kind,
+            title: r.title,
+            series_id: r.series_id,
+            series_title: r.series_title,
+            number: EpisodeNumber::from_parts(r.season, r.number),
+            acquisition: r.report.into_acquisition(now),
+        })
+        .collect();
+    Ok(AcquisitionsPage { items, total })
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

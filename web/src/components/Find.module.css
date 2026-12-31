@@ -1,0 +1,42 @@
+.result {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 14px;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+a.title {
+  align-self: flex-start;
+  color: inherit;
+  text-decoration-color: var(--text-muted);
+  text-underline-offset: 3px;
+}
+
+a.title:hover {
+  text-decoration-color: currentColor;
+}
+
+.report {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  background: var(--surface-raised);
+  font-size: 14px;
+}

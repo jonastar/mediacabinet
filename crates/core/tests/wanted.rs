@@ -1,7 +1,7 @@
 //! The derived views (presence, release, monitoring, wanted), wanted events, the
 //! wanted list, the calendar and custom status.
 
-use cabinet_core::acquisition::{self, AcquisitionState, AcquisitionUpdate};
+use cabinet_core::acquisition::{self, AcquisitionState, AcquisitionUpdate, AcquisitionsPaging};
 use cabinet_core::catalog;
 use cabinet_core::wanted::{self, MonitorMode, WantedFilter};
 use sqlx::SqlitePool;
@@ -485,6 +485,61 @@ async fn tools_report_and_clear_acquisitions() {
             .await
             .unwrap();
     assert_eq!(events, 2);
+}
+
+#[tokio::test]
+async fn lists_every_report_in_progress_first() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    exec(
+        &pool,
+        "INSERT INTO item (id, library_id, kind, title) VALUES (8, 1, 'movie', 'A film');
+         INSERT INTO plugin (id, name, token_hash, token_prefix) VALUES (4, 'Mine', 'x', 'x');",
+    )
+    .await;
+    let now = catalog::now();
+    // None of these is monitored, so none is wanted; 2 even has a file.
+    for (item, source, state) in [
+        (2, "sonarr", AcquisitionState::Complete),
+        (3, "sonarr", AcquisitionState::Failed),
+        (4, "sonarr", AcquisitionState::Active),
+        (8, "plugin:4", AcquisitionState::Queued),
+        (1, "ripper", AcquisitionState::Importing),
+    ] {
+        acquisition::set(&pool, item, source, &report(state, None))
+            .await
+            .unwrap();
+    }
+    let list = |limit, offset, now| {
+        let pool = pool.clone();
+        async move {
+            let paging = AcquisitionsPaging { limit, offset };
+            acquisition::list(&pool, &paging, now).await.unwrap()
+        }
+    };
+    let ids = |page: &acquisition::AcquisitionsPage| -> Vec<i64> {
+        page.items.iter().map(|i| i.item_id).collect()
+    };
+    let all = list(None, None, now).await;
+    assert_eq!((ids(&all), all.total), (vec![8, 1, 4, 3, 2], 5));
+    let film = &all.items[0];
+    assert_eq!((film.kind.as_str(), film.series_id), ("movie", None));
+    assert_eq!(film.acquisition.source_name.as_deref(), Some("Mine"));
+    assert_eq!(all.items[2].series_title.as_deref(), Some("Show"));
+
+    let part = list(Some(2), Some(3), now).await;
+    assert_eq!((ids(&part), part.total), (vec![3, 2], 5));
+
+    // Once they stop reporting, they're no longer in progress.
+    let later = list(None, None, now + 7200).await;
+    assert_eq!(later.items.last().unwrap().item_id, 2);
+    assert!(later.items.iter().all(|i| i.acquisition.stale));
+
+    let home = catalog::home(&pool, None, now).await.unwrap();
+    assert_eq!(
+        home.attention.in_progress_sources,
+        ["Mine", "ripper", "sonarr"]
+    );
 }
 
 #[tokio::test]

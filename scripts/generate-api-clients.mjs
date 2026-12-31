@@ -8,8 +8,8 @@
 //
 // The spec uses a small part of OpenAPI 3.1, and anything outside it fails here
 // rather than producing a wrong type: objects, `allOf` to merge objects, `oneOf`
-// with `null` for an optional reference, string enums, arrays, maps and free-form
-// objects.
+// with `null` for an optional reference, string enums, arrays, maps, free-form
+// objects and values of any type.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -106,6 +106,11 @@ function kotlinType(schema, where) {
     return refName(schema.$ref)
   }
   switch (schema.type) {
+    case undefined:
+      if (Object.keys(schema).some((key) => key !== 'description')) {
+        throw new Error(`${where}: unsupported schema ${JSON.stringify(schema)}`)
+      }
+      return 'JsonElement'
     case 'string':
       return 'String'
     case 'boolean':
@@ -218,6 +223,7 @@ package tv.mediacabinet.core.api
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 ${blocks.join('\n\n')}

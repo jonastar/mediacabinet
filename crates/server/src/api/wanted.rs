@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use cabinet_core::acquisition::{self, AcquisitionUpdate};
+use cabinet_core::acquisition::{self, AcquisitionUpdate, AcquisitionsPage, AcquisitionsPaging};
 use cabinet_core::catalog::{self, QualityProfile, ViewRef};
 use cabinet_core::wanted::{self, CalendarEntry, WantedError, WantedFilter, WantedPage};
 use serde::Deserialize;
@@ -66,6 +66,25 @@ pub async fn calendar(
     let from = q.from.unwrap_or(now - 7 * 86400);
     let to = q.to.unwrap_or(now + 28 * 86400);
     Ok(Json(wanted::calendar(&state.db, from, to).await?))
+}
+
+/// Everything external tools report about getting items, wanted or not: what's in
+/// progress first, then what failed or went quiet, then what's done.
+#[utoipa::path(
+    get,
+    operation_id = "list_acquisitions",
+    path = "/acquisitions",
+    tag = "wanted",
+    params(AcquisitionsPaging),
+    responses((status = 200, body = AcquisitionsPage))
+)]
+pub async fn acquisitions(
+    State(state): State<AppState>,
+    Query(paging): Query<AcquisitionsPaging>,
+) -> Result<Json<AcquisitionsPage>, ApiError> {
+    Ok(Json(
+        acquisition::list(&state.db, &paging, catalog::now()).await?,
+    ))
 }
 
 /// Sets an external tool's report on getting an item, e.g. Sonarr downloading it.

@@ -19,7 +19,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use super::ApiError;
-use super::auth::ApiKeyAuth;
+use super::auth::Importer;
 use super::error::ErrorBody;
 use crate::AppState;
 
@@ -201,7 +201,8 @@ pub struct ImportRequest {
 }
 
 /// Hands a file over: places it by the naming asked for and the destination
-/// root's layout, transfers it with its sidecars, and links it. Requires an API key.
+/// root's layout, transfers it with its sidecars, and links it. Requires an API key or a
+/// plugin's token.
 #[utoipa::path(
     post,
     path = "/imports",
@@ -215,7 +216,7 @@ pub struct ImportRequest {
     )
 )]
 pub async fn import(
-    _: ApiKeyAuth,
+    _: Importer,
     State(state): State<AppState>,
     Json(body): Json<ImportRequest>,
 ) -> Result<Json<ImportResult>, ApiError> {

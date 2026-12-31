@@ -4,6 +4,7 @@ import { api, artworkUrl, type Episode, type OrderingNumber } from '../api/clien
 import { useApi } from '../api/useApi'
 import { CoverImage } from '../components/Artwork'
 import { Badge } from '../components/Badge'
+import { FindButton } from '../components/Find'
 import { PlayIcon } from '../components/Icons'
 import { Link } from '../components/Link'
 import { EpisodeCast } from '../components/People'
@@ -21,6 +22,7 @@ import {
   runtime,
   seriesTone,
 } from '../lib/format'
+import { useCanFind } from '../lib/fetchers'
 import { useLiveEvents } from '../lib/live'
 import { useMode } from '../lib/prefs'
 import { episodePath, folderPath, itemPath, seasonPath, useCanonicalPath } from '../lib/router'
@@ -77,6 +79,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const item = useApi(`item:${id}`, () => api.item(id))
   const libraries = useLibraryList()
   const [notice, setNotice] = useState<string | null>(null)
+  const canFind = useCanFind(mode === 'manage')
   useCanonicalPath(series.data ? episodePath(seriesId, id, series.data.library_id) : null)
   useLiveEvents(
     [
@@ -271,6 +274,13 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
           <button type="button" className={detail.secondary} onClick={setPlayed}>
             {played ? 'Mark unwatched' : 'Mark watched'}
           </button>
+        )}
+        {canFind && (
+          <FindButton
+            itemId={e.item_id}
+            title={`${show.title} ${episodeLabel(e.number)}`}
+            className={detail.secondary}
+          />
         )}
         {!manage && available && (
           <ReportButton

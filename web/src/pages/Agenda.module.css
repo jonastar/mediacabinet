@@ -78,6 +78,35 @@
   text-decoration: none;
 }
 
+/* A row with a button beside it. */
+.entry {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.entry > .row {
+  flex: 1;
+  min-width: 0;
+}
+
+.find {
+  flex: none;
+  min-height: var(--touch-target);
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-control);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.find:hover {
+  border-color: var(--text-muted);
+}
+
 a.row:hover {
   border-color: var(--border-control);
 }

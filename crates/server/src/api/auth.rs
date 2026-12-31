@@ -5,6 +5,9 @@
 //! (`X-Api-Key: <key>` or `?apikey=<key>`, for tools), except health, server
 //! info, the login endpoints and the OpenAPI document. API keys act as an admin.
 //!
+//! A plugin's token (`Authorization: Bearer`, `docs/plugins.md`) isn't a user or
+//! an admin: it may do what `plugin_may` lists and nothing else.
+//!
 //! Requests that can't send a header (`<img>`, `<video>`) may use a media token
 //! (`?media_token=<token>`) instead, to read artwork, streams, subtitles and
 //! preview frames, and nothing else.
@@ -26,6 +29,7 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use cabinet_core::accounts::{User, UserStatus};
+use cabinet_core::plugins::{self, Identity};
 
 use super::ApiError;
 use crate::AppState;
@@ -36,6 +40,27 @@ pub const SESSION_COOKIE: &str = "mc_session";
 pub enum Caller {
     User(User),
     Key,
+    Plugin(Identity),
+}
+
+const NOT_FOR_PLUGINS: &str = "Plugins can't do that.";
+
+/// Everything a plugin may do. Its own source only, so that it can't change what
+/// another tool reported.
+fn plugin_may(plugin: &Identity, method: &Method, path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    match parts.as_slice() {
+        ["", "api", "plugin", "connect"] => method == Method::GET,
+        ["", "api", "wanted"] => method == Method::GET,
+        ["", "api", "items", _, "acquisition", source] => {
+            let own = plugins::source(plugin.id);
+            let encoded = own.replace(':', "%3A");
+            (method == Method::PUT || method == Method::DELETE)
+                && (*source == own || source.eq_ignore_ascii_case(&encoded))
+        }
+        ["", "api", "imports"] => method == Method::POST,
+        _ => false,
+    }
 }
 
 fn is_public(path: &str) -> bool {
@@ -66,8 +91,10 @@ fn is_media_read(method: &Method, path: &str) -> bool {
 }
 
 const ADMIN_READS: &[&str] = &[
+    "/api/acquisitions",
     "/api/activity/stats",
     "/api/api-keys",
+    "/api/plugins",
     "/api/auth-providers",
     "/api/webhooks",
     "/api/users",
@@ -147,13 +174,16 @@ pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 /// The token of the session this request claims: a device's bearer token, or
 /// else the session cookie.
 pub fn session_token(headers: &HeaderMap) -> Option<String> {
-    let bearer = headers
+    bearer(headers).or_else(|| cookie(headers, SESSION_COOKIE))
+}
+
+fn bearer(headers: &HeaderMap) -> Option<String> {
+    headers
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.split_once(' '))
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
-        .map(|(_, token)| token.trim().to_string());
-    bearer.or_else(|| cookie(headers, SESSION_COOKIE))
+        .map(|(_, token)| token.trim().to_string())
 }
 
 /// The session cookie's token, unless the request is a device's.
@@ -179,6 +209,14 @@ async fn identify(
     headers: &HeaderMap,
     uri: &Uri,
 ) -> Result<Option<Caller>, ApiError> {
+    if let Some(token) = bearer(headers).filter(|t| plugins::is_plugin_token(t)) {
+        return match plugins::verify(&state.db, &token).await? {
+            Some(plugin) => Ok(Some(Caller::Plugin(plugin))),
+            None => Err(ApiError::Unauthorized(
+                "That plugin token isn't valid.".into(),
+            )),
+        };
+    }
     if let Some(token) = session_token(headers)
         && let Some(user) = cabinet_core::accounts::session_user(&state.db, &token).await?
     {
@@ -232,12 +270,15 @@ pub async fn require_auth(
     {
         return ApiError::ForbiddenBecause("Guests can't do that.".into()).into_response();
     }
-    let admin = match &caller {
-        Caller::Key => true,
-        Caller::User(user) => user.is_admin(),
+    let refused = match &caller {
+        Caller::Key => None,
+        Caller::User(user) => (!user.is_admin() && needs_admin(request.method(), &path))
+            .then_some(ApiError::Forbidden),
+        Caller::Plugin(plugin) => (!plugin_may(plugin, request.method(), &path))
+            .then(|| ApiError::ForbiddenBecause(NOT_FOR_PLUGINS.into())),
     };
-    if !admin && needs_admin(request.method(), &path) {
-        return ApiError::Forbidden.into_response();
+    if let Some(refused) = refused {
+        return refused.into_response();
     }
     request.extensions_mut().insert(caller);
     next.run(request).await
@@ -268,6 +309,7 @@ impl FromRequestParts<AppState> for Viewer {
                 .await?
                 .map(Viewer)
                 .ok_or_else(|| ApiError::BadRequest("There are no users yet.".into())),
+            Caller::Plugin(_) => Err(ApiError::ForbiddenBecause(NOT_FOR_PLUGINS.into())),
         }
     }
 }
@@ -285,6 +327,7 @@ impl FromRequestParts<AppState> for Actor {
         let admin = match caller(parts)? {
             Caller::User(user) => user.is_admin(),
             Caller::Key => true,
+            Caller::Plugin(_) => return Err(ApiError::ForbiddenBecause(NOT_FOR_PLUGINS.into())),
         };
         let Viewer(user) = Viewer::from_request_parts(parts, state).await?;
         Ok(Actor(cabinet_core::playlists::Actor { user, admin }))
@@ -314,6 +357,7 @@ impl FromRequestParts<AppState> for ActingUser {
         match caller(parts)? {
             Caller::User(user) => Ok(ActingUser(Some(user.id))),
             Caller::Key => Ok(ActingUser(None)),
+            Caller::Plugin(_) => Err(ApiError::ForbiddenBecause(NOT_FOR_PLUGINS.into())),
         }
     }
 }
@@ -333,7 +377,44 @@ impl FromRequestParts<AppState> for SignedIn {
             Caller::Key => Err(ApiError::BadRequest(
                 "This needs a signed-in user, not an API key.".into(),
             )),
+            Caller::Plugin(_) => Err(ApiError::ForbiddenBecause(NOT_FOR_PLUGINS.into())),
         }
+    }
+}
+
+/// A plugin, by its token.
+pub struct PluginCaller(pub Identity);
+
+impl FromRequestParts<AppState> for PluginCaller {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        match caller(parts)? {
+            Caller::Plugin(plugin) => Ok(PluginCaller(plugin)),
+            Caller::User(_) | Caller::Key => {
+                Err(ApiError::BadRequest("This needs a plugin's token.".into()))
+            }
+        }
+    }
+}
+
+/// Whoever may hand a file over: a plugin, or a tool with a valid API key.
+pub struct Importer;
+
+impl FromRequestParts<AppState> for Importer {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        if !matches!(caller(parts)?, Caller::Plugin(_)) {
+            ApiKeyAuth::from_request_parts(parts, state).await?;
+        }
+        Ok(Importer)
     }
 }
 
@@ -451,6 +532,64 @@ mod tests {
         assert!(is_public("/api/auth/guest"));
         assert!(is_public("/api/auth/device/guest"));
         assert!(!is_public("/api/me/pair"));
+    }
+
+    #[test]
+    fn plugins_reach_only_whats_listed() {
+        let plugin = Identity {
+            id: 4,
+            ..Identity::default()
+        };
+        let mut allowed = Vec::new();
+        let spec = serde_json::to_value(crate::api::spec()).unwrap();
+        for (path, methods) in spec["paths"].as_object().unwrap() {
+            let real = path.replace("{source}", "plugin:4").replace("{id}", "4");
+            for method in methods.as_object().unwrap().keys() {
+                let method: Method = method.to_uppercase().parse().unwrap();
+                if plugin_may(&plugin, &method, &real) {
+                    allowed.push(format!("{method} {path}"));
+                }
+            }
+        }
+        allowed.sort();
+        assert_eq!(
+            allowed,
+            [
+                "DELETE /api/items/{id}/acquisition/{source}",
+                "GET /api/plugin/connect",
+                "GET /api/wanted",
+                "POST /api/imports",
+                "PUT /api/items/{id}/acquisition/{source}",
+            ]
+        );
+        assert!(needs_admin(&Method::GET, "/api/plugins"));
+        assert!(needs_admin(&Method::GET, "/api/acquisitions"));
+        assert!(needs_admin(&Method::PUT, "/api/plugins/4/settings"));
+    }
+
+    #[test]
+    fn plugins_report_as_themselves_only() {
+        let plugin = Identity {
+            id: 4,
+            ..Identity::default()
+        };
+        let may = |source: &str| {
+            let path = format!("/api/items/tmdb:1/acquisition/{source}");
+            plugin_may(&plugin, &Method::PUT, &path)
+        };
+        assert!(may("plugin:4"));
+        assert!(may("plugin%3A4"));
+        assert!(may("plugin%3a4"));
+        for other in [
+            "sonarr",
+            "plugin:5",
+            "plugin:44",
+            "plugin%3A5",
+            "",
+            "plugin:4/x",
+        ] {
+            assert!(!may(other), "{other}");
+        }
     }
 
     #[test]

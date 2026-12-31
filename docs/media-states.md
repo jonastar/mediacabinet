@@ -45,7 +45,7 @@ Cabinet doesn't download or rip; other tools do, and report through the `acquisi
 
 An optional `message` is the tool's own words ("Ripping disc 2"), shown in place of the state's name, and `detail` holds things like progress. Reports expire (an hour unless the tool says otherwise), so a crashed tool can't leave "downloading" forever; a stale report counts for nothing.
 
-What uses the state: `queued`, `active` and `importing` are in progress. Wanted shows the state per row and can hide items in progress; Manage → Overview counts in progress and `failed`; gaps don't count episodes in progress as missing. `complete` counts for neither.
+What uses the state: `queued`, `active` and `importing` are in progress. Wanted shows the state per row and can hide items in progress; Manage → Overview counts in progress and `failed`; Manage → Incoming lists every report (`GET /acquisitions`), whether the item is wanted or not; gaps don't count episodes in progress as missing. `complete` counts for neither.
 
 Rows are cleared by an hourly job: `complete` ones a day after their last report, kept that long to see what a tool did, and any other a week after it went stale.
 

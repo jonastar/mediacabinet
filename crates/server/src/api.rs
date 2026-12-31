@@ -3,6 +3,7 @@
 use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
+use cabinet_core::plugins::protocol;
 use serde::Serialize;
 use utoipa::{OpenApi, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
@@ -26,6 +27,7 @@ mod organize;
 mod people;
 mod playback;
 mod playlists;
+mod plugins;
 mod requests;
 mod review;
 mod server;
@@ -49,7 +51,19 @@ const MIN_APP_VERSIONS: devices::MinAppVersions = devices::MinAppVersions {
 };
 
 #[derive(OpenApi)]
-#[openapi(info(title = "Media Cabinet API"))]
+#[openapi(
+    info(title = "Media Cabinet API"),
+    // Sent over the plugins' WebSocket, so no endpoint mentions them.
+    components(schemas(
+        protocol::PluginHello,
+        protocol::PluginState,
+        protocol::PluginSettingsCheck,
+        protocol::PluginSettingsCheckResult,
+        protocol::FetcherSearch,
+        protocol::FetcherPick,
+        protocol::FetcherCancel
+    ))
+)]
 struct ApiDoc;
 
 fn routes() -> OpenApiRouter<AppState> {
@@ -157,6 +171,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(items::rematch_series))
         .routes(routes!(items::rescan_series))
         .routes(routes!(wanted::list))
+        .routes(routes!(wanted::acquisitions))
         .routes(routes!(wanted::calendar))
         .routes(routes!(wanted::set_acquisition, wanted::clear_acquisition))
         .routes(routes!(wanted::set_monitoring))
@@ -186,6 +201,14 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(integration::sonarr_list))
         .routes(routes!(integration::radarr_list))
         .routes(routes!(integration::arr_webhook))
+        .routes(routes!(plugins::connect))
+        .routes(routes!(plugins::list, plugins::add_plugin))
+        .routes(routes!(plugins::remove_plugin))
+        .routes(routes!(plugins::renew_plugin_token))
+        .routes(routes!(plugins::set_plugin_settings))
+        .routes(routes!(plugins::fetcher_search))
+        .routes(routes!(plugins::fetcher_pick))
+        .routes(routes!(plugins::fetcher_cancel))
         .routes(routes!(events::events))
         .routes(routes!(events::item_events))
         .routes(routes!(events::list_webhooks, events::create_webhook))

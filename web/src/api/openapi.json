@@ -10630,6 +10630,16 @@
           "title"
         ],
         "properties": {
+          "audio_languages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Languages of its audio, as ISO 639 codes like `en` or `eng`. Left out when\nnot known."
+          },
           "height": {
             "type": [
               "integer",
@@ -10656,6 +10666,16 @@
             ],
             "format": "int64",
             "description": "Bytes."
+          },
+          "subtitle_languages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Languages of the subtitles it comes with, likewise."
           },
           "title": {
             "type": "string"

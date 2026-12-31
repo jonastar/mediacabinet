@@ -57,6 +57,19 @@ export function language(code: string | null | undefined): string | null {
   }
 }
 
+/** `['eng', 'nor']` → `English, Norwegian`; a long list ends in `and 9 more`. */
+export function languageList(codes: string[] | null | undefined, max = 6): string | null {
+  const all = [...new Set((codes ?? []).map(language).filter((name) => name !== null))]
+  if (all.length === 0) {
+    return null
+  }
+  // Never "and 1 more": its name fits as well.
+  if (all.length <= max + 1) {
+    return all.join(', ')
+  }
+  return `${all.slice(0, max).join(', ')} and ${all.length - max} more`
+}
+
 export function bytes(n: number): string {
   if (n >= 1e12) {
     return `${(n / 1e12).toFixed(1)} TB`

@@ -16,7 +16,7 @@ if (!server || !token) {
 const HELLO = {
   protocol: 1,
   name: 'Watched folder',
-  version: '0.4.0',
+  version: '0.5.0',
   capabilities: { fetcher: { search: true, cancel: true } },
   settings: [
     {
@@ -299,16 +299,27 @@ function mockResults(item) {
       title: `${name} 2160p`,
       size: 18.4e9,
       height: 2160,
+      audio_languages: ['en', 'fr'],
+      subtitle_languages: ['en', 'fr', 'de', 'es', 'it', 'nl', 'no', 'sv', 'da', 'fi'],
       note: 'Made up · HDR10',
       url,
     },
-    { id: 'mock:1080', title: `${name} 1080p`, size: 6.2e9, height: 1080, note: 'Made up', url },
+    {
+      id: 'mock:1080',
+      title: `${name} 1080p`,
+      size: 6.2e9,
+      height: 1080,
+      audio_languages: ['en'],
+      subtitle_languages: ['en', 'no'],
+      note: 'Made up',
+      url,
+    },
     {
       id: 'mock:720',
       title: `${name} 720p`,
       size: 1.9e9,
       height: 720,
-      note: 'Made up · English subtitles',
+      note: 'Made up · languages not known',
       url,
     },
   ]

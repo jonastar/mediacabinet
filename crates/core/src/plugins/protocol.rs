@@ -141,6 +141,13 @@ pub struct FetcherResult {
     pub size: Option<i64>,
     /// Lines of video, like 1080.
     pub height: Option<i64>,
+    /// Languages of its audio, as ISO 639 codes like `en` or `eng`. Left out when
+    /// not known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_languages: Option<Vec<String>>,
+    /// Languages of the subtitles it comes with, likewise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle_languages: Option<Vec<String>>,
     /// Anything else worth knowing, as text.
     pub note: Option<String>,
     /// Its own page, for a closer look: `http` or `https`.

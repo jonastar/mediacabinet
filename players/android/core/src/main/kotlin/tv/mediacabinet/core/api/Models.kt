@@ -815,6 +815,11 @@ data class FetcherPick(
 /** Something a fetcher can get. */
 @Serializable
 data class FetcherResult(
+    /**
+     * Languages of its audio, as ISO 639 codes like `en` or `eng`. Left out when
+     * not known.
+     */
+    @SerialName("audio_languages") val audioLanguages: List<String>? = null,
     /** Lines of video, like 1080. */
     val height: Long? = null,
     /** Means something only to the plugin; sent back with `fetcher.pick`. */
@@ -823,6 +828,8 @@ data class FetcherResult(
     val note: String? = null,
     /** Bytes. */
     val size: Long? = null,
+    /** Languages of the subtitles it comes with, likewise. */
+    @SerialName("subtitle_languages") val subtitleLanguages: List<String>? = null,
     val title: String,
     /** Its own page, for a closer look: `http` or `https`. */
     val url: String? = null,

@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 use crate::acquisition;
 use crate::apikeys::{hash_secret, random_token};
 use crate::catalog::EpisodeNumber;
+use crate::scan::sidecar::normalize_language;
 use crate::wanted::WantedError;
 
 pub mod protocol;
@@ -31,6 +32,8 @@ const OPTIONS_MAX: usize = 100;
 const VALUE_MAX: usize = 10_000;
 /// The longest link of a search result.
 const URL_MAX: usize = 2000;
+/// How many languages a result may list.
+const LANGUAGES_MAX: usize = 100;
 /// How many search results are shown.
 const RESULTS_MAX: usize = 200;
 
@@ -444,6 +447,26 @@ pub async fn item(pool: &SqlitePool, id: i64) -> Result<PluginItem, PluginError>
     })
 }
 
+/// Language codes as files have them (`eng`), each once. One we don't know stays
+/// if it looks like a code, such as `pt-BR`. None if there are none.
+fn tidy_languages(given: Option<Vec<String>>) -> Option<Vec<String>> {
+    let mut codes: Vec<String> = Vec::new();
+    for language in given? {
+        let language = language.trim().to_ascii_lowercase();
+        let is_code = (2..=20).contains(&language.len())
+            && language != "und"
+            && language
+                .split('-')
+                .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric()));
+        let code = normalize_language(&language).or_else(|| is_code.then_some(language));
+        if let Some(code) = code.filter(|c| !codes.contains(c)) {
+            codes.push(code);
+        }
+    }
+    codes.truncate(LANGUAGES_MAX);
+    (!codes.is_empty()).then_some(codes)
+}
+
 /// Search results as they may be shown: not too many or too long, and none
 /// that can't be picked.
 pub fn tidy_results(mut found: FetcherResults) -> FetcherResults {
@@ -458,6 +481,8 @@ pub fn tidy_results(mut found: FetcherResults) -> FetcherResults {
         r.url = r.url.take().filter(|u| is_web_url(u) && u.len() <= URL_MAX);
         r.size = r.size.filter(|s| *s > 0);
         r.height = r.height.filter(|h| *h > 0);
+        r.audio_languages = tidy_languages(r.audio_languages.take());
+        r.subtitle_languages = tidy_languages(r.subtitle_languages.take());
     }
     found
 }

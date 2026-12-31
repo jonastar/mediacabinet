@@ -208,7 +208,8 @@ pub fn subtitle_tags(tags: &str) -> (Option<String>, bool, bool) {
     (language, forced, hearing_impaired)
 }
 
-fn normalize_language(token: &str) -> Option<String> {
+/// The ISO 639-2/B code of a language given as `en`, `eng` or `english`.
+pub fn normalize_language(token: &str) -> Option<String> {
     LANGUAGES
         .iter()
         .find(|(two, three, name)| token == *two || token == *three || token == *name)

@@ -3839,6 +3839,11 @@ export interface components {
         /** @description Something a fetcher can get. */
         FetcherResult: {
             /**
+             * @description Languages of its audio, as ISO 639 codes like `en` or `eng`. Left out when
+             *     not known.
+             */
+            audio_languages?: string[] | null;
+            /**
              * Format: int64
              * @description Lines of video, like 1080.
              */
@@ -3852,6 +3857,8 @@ export interface components {
              * @description Bytes.
              */
             size?: number | null;
+            /** @description Languages of the subtitles it comes with, likewise. */
+            subtitle_languages?: string[] | null;
             title: string;
             /** @description Its own page, for a closer look: `http` or `https`. */
             url?: string | null;

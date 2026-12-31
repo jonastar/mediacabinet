@@ -142,6 +142,8 @@ The param is `item`, with fields as in `/wanted`: `item_id`, `kind`, `title`, `a
       "title": "Big Buck Bunny (2008) 1080p",
       "size": 725106140,
       "height": 1080,
+      "audio_languages": ["eng"],
+      "subtitle_languages": ["eng", "nor"],
       "note": "In incoming since yesterday",
       "url": "http://192.168.1.10:9000/files/a81f"
     }
@@ -151,6 +153,7 @@ The param is `item`, with fields as in `/wanted`: `item_id`, `kind`, `title`, `a
 
 - `id` means something only to the plugin. Cabinet sends it back unread.
 - `title` is required, the rest is optional. `note` is for anything else worth knowing.
+- `audio_languages` and `subtitle_languages` are ISO 639 codes, two or three letters (`en`, `eng`), perhaps with a region (`pt-BR`). Leave them out when they aren't known; a plugin that only guesses from a name can say so in `note`. They're only shown: Cabinet doesn't check them against the file.
 - `url` is a page about the result, which the title links to. Where it leads is up to the plugin. Only `http` and `https` are accepted; any other is left out.
 - Results are shown in the plugin's order, at most 200, as plain text. Cabinet doesn't store them.
 

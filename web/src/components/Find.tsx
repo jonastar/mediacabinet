@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, type Acquisition, type FetcherResult, type Plugin } from '../api/client'
 import { useApi } from '../api/useApi'
+import { languageList } from '../core/labels'
 import { searchers } from '../lib/fetchers'
 import { bytes, resolution } from '../lib/format'
 import { useLiveEvents } from '../lib/live'
@@ -16,6 +17,11 @@ function Result({ result, onGet }: { result: FetcherResult; onGet: () => Promise
     result.size == null ? null : bytes(result.size),
     result.note,
   ].filter(Boolean)
+  const audio = languageList(result.audio_languages)
+  const subtitles = languageList(result.subtitle_languages)
+  const languages = [audio && `Audio: ${audio}`, subtitles && `Subtitles: ${subtitles}`].filter(
+    Boolean,
+  )
   return (
     <li className={styles.result}>
       <span className={styles.text}>
@@ -27,6 +33,7 @@ function Result({ result, onGet }: { result: FetcherResult; onGet: () => Promise
           <span className={styles.title}>{result.title}</span>
         )}
         {meta.length > 0 && <span className={ui.muted}>{meta.join(' · ')}</span>}
+        {languages.length > 0 && <span className={ui.muted}>{languages.join(' · ')}</span>}
       </span>
       <button
         type="button"

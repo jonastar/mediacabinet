@@ -207,6 +207,31 @@ fn results_link_only_to_web_pages() {
 }
 
 #[test]
+fn results_languages_become_the_codes_files_have() {
+    let tidy = |languages: Value| {
+        let found = json!({ "results": [{
+            "id": "a", "title": "A", "audio_languages": languages, "subtitle_languages": languages,
+        }] });
+        let found = plugins::tidy_results(serde_json::from_value(found).unwrap());
+        let result = found.results.into_iter().next().unwrap();
+        assert_eq!(result.audio_languages, result.subtitle_languages);
+        result.audio_languages
+    };
+    let codes = |list: &[&str]| Some(list.iter().map(|c| c.to_string()).collect::<Vec<_>>());
+    assert_eq!(
+        tidy(json!(["en", " ENG ", "English", "no", "pt-BR", "isl"])),
+        codes(&["eng", "nor", "pt-br", "isl"])
+    );
+    assert_eq!(
+        tidy(json!(["", "und", "<b>", "a b", "x-", "en"])),
+        codes(&["eng"])
+    );
+    for nothing in [json!(null), json!([]), json!(["und"])] {
+        assert_eq!(tidy(nothing), None);
+    }
+}
+
+#[test]
 fn refuses_a_hello_that_makes_no_sense() {
     let field = |extra: Value| {
         let mut field = json!({ "key": "a", "type": "text", "label": "A" });

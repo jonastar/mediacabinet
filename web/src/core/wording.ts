@@ -19,7 +19,7 @@ export interface Badge {
 
 const ACQUISITION_STATE: Record<AcquisitionState, string> = {
   queued: 'Queued',
-  active: 'Downloading',
+  active: 'In progress',
   importing: 'Importing',
   complete: 'Done',
   failed: 'Failed',
@@ -32,7 +32,7 @@ export function acquisitionLabel(a: Acquisition): string {
   return typeof p === 'number' && a.state === 'active' ? `${name} ${Math.round(p * 100)}%` : name
 }
 
-/** The newest report that isn't stale, e.g. "Downloading 40%". */
+/** The newest report that isn't stale, e.g. "In progress 40%". */
 export function liveAcquisition(e: { acquisitions: Acquisition[] }): Acquisition | null {
   return e.acquisitions.filter((a) => !a.stale)[0] ?? null
 }

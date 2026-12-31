@@ -45,6 +45,7 @@ Details belong in the commit, docs or API reference.
 - Plugins: programs you run yourself that get wanted episodes and movies, added in Manage → Integrations. An example that imports from a folder is in `examples/watched-folder/`.
 - Find on Wanted, and on episodes and movies in Edit mode, searches your plugins and gets the result you pick.
 - Incoming in Manage lists what plugins and other tools say they're getting, what failed, and what's done in the last day.
+- An item a tool is getting says "In progress" instead of "Downloading", unless the tool sends its own words.
 - API: `/api/acquisitions`, `/api/plugins`, `/api/plugin/connect`, `/api/items/{id}/fetchers/{plugin}/search`, `/pick` and `/cancel`, and `source_name` on acquisitions a plugin reported.
 
 ## 2026.3.2 (2026-12-27)

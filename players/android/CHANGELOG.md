@@ -20,6 +20,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Fixed: Try again after a video that couldn't start no longer loses your place.
 - Keep watching has movies and videos you've started, along with shows.
 - Coming back to the app updates what's showing, with what you've watched on other devices.
+- An episode a tool is getting says "In progress" instead of "Downloading", unless the tool sends its own words.
 
 ## 2026.4.0 (2026-12-25)
 

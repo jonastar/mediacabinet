@@ -29,7 +29,7 @@ data class Badge(val label: String, val tone: Tone)
 fun acquisitionLabel(acquisition: Acquisition): String {
     val name = acquisition.message ?: when (acquisition.state) {
         AcquisitionState.Queued -> "Queued"
-        AcquisitionState.Active -> "Downloading"
+        AcquisitionState.Active -> "In progress"
         AcquisitionState.Importing -> "Importing"
         AcquisitionState.Complete -> "Done"
         AcquisitionState.Failed -> "Failed"

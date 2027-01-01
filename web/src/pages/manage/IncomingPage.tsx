@@ -9,11 +9,13 @@ import { useApi } from '../../api/useApi'
 import { Badge } from '../../components/Badge'
 import { FindButton } from '../../components/Find'
 import { Link } from '../../components/Link'
+import { FailureText, RetryButton } from '../../components/Retry'
 import { Failed, Loading } from '../../components/Status'
 import { groupLabel, groupState, searchers } from '../../lib/fetchers'
 import { ago, episodeLabel, seriesTone } from '../../lib/format'
 import { useLiveEvents } from '../../lib/live'
 import { usePoll } from '../../lib/poll'
+import { groupRetrier, retrier } from '../../lib/retry'
 import { episodePath, itemPath } from '../../lib/router'
 import { acquisitionLabel, type Badge as BadgeValue } from '../../lib/wording'
 import agenda from '../Agenda.module.css'
@@ -79,6 +81,7 @@ function Row({
     : item.title
   const plugin = plugins?.find((p) => p.source === a.source)
   const canCancel = plugin?.connected && plugin.about?.capabilities.fetcher?.cancel
+  const retryWith = retrier(plugins, a)
   const cancel = async (id: number) => {
     setBusy(true)
     onError(null)
@@ -109,6 +112,7 @@ function Row({
           <span className={agenda.meta}>
             {a.source_name ?? a.source} · {ago(a.updated_at)}
           </span>
+          <FailureText report={a} />
         </span>
         <span className={agenda.badges}>
           <Badge badge={badge(item)} small />
@@ -124,6 +128,14 @@ function Row({
         >
           Cancel
         </button>
+      )}
+      {retryWith && (
+        <RetryButton
+          title={name}
+          className={agenda.find}
+          retry={() => api.fetcherRetry(item.item_id, retryWith.id)}
+          onError={(e) => onError(e && `${name}: ${e}`)}
+        />
       )}
       {group === 'failed' && item.kind !== 'series' && searchers(plugins).length > 0 && (
         <FindButton itemId={item.item_id} title={name} className={agenda.find} />
@@ -150,6 +162,7 @@ function GroupRow({
   const plugin = plugins?.find((p) => p.source === g.source)
   const canCancel = plugin?.connected && plugin.about?.capabilities.fetcher?.cancel
   const state = groupState(g)
+  const retryWith = state === 'failed' ? groupRetrier(plugins, g, items) : null
   const newest = Math.max(...items.map((i) => i.acquisition.updated_at))
   const cancel = async (id: number) => {
     setBusy(true)
@@ -198,6 +211,14 @@ function GroupRow({
           >
             Cancel
           </button>
+        )}
+        {retryWith && (
+          <RetryButton
+            title={g.title}
+            className={agenda.find}
+            retry={() => api.fetcherRetryGroup(retryWith.id, g.id)}
+            onError={(e) => onError(e && `${g.title}: ${e}`)}
+          />
         )}
       </div>
       {open && (

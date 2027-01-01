@@ -655,6 +655,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fetchers/{plugin}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Has a plugin try again what failed of a group, such as a season. */
+        post: operations["fetcher_retry_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/{id}": {
         parameters: {
             query?: never;
@@ -1194,6 +1211,23 @@ export interface paths {
          *     acquisition of the item.
          */
         post: operations["fetcher_pick"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{id}/fetchers/{plugin}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Has a plugin try again to get an item that failed. */
+        post: operations["fetcher_retry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3243,7 +3277,10 @@ export interface components {
             /** Format: int64 */
             expires_at: number;
             group?: components["schemas"]["AcquisitionGroup"] | null;
-            /** @description The tool's own words, shown in place of the state's name. */
+            /**
+             * @description The tool's own words, shown in place of the state's name. When it
+             *     failed, they say why, and only admins get them.
+             */
             message?: string | null;
             source: string;
             /** @description The plugin's name, when a plugin reported it. */
@@ -3496,10 +3533,6 @@ export interface components {
             series_title?: string | null;
             title: string;
             wanted: boolean;
-        };
-        CancelGroup: {
-            /** @description The group's `id`, from the plugin's reports. */
-            group: string;
         };
         Candidate: {
             /** Format: double */
@@ -3962,6 +3995,8 @@ export interface components {
              *     `fetcher.search_series`, and takes `episodes` in `fetcher.pick`.
              */
             packs?: boolean;
+            /** @description Answers `fetcher.retry`. */
+            retry?: boolean;
             /** @description Answers `fetcher.search` and `fetcher.pick`. */
             search?: boolean;
         };
@@ -3973,6 +4008,10 @@ export interface components {
             seasons?: number[];
             /** @description The whole series, without specials. */
             series?: boolean;
+        };
+        FetcherGroup: {
+            /** @description The group's `id`, from the plugin's reports. */
+            group: string;
         };
         /** @description `fetcher.pick`, from the server: get this one. Answered once it's accepted. */
         FetcherPick: {
@@ -4018,6 +4057,16 @@ export interface components {
             title: string;
             /** @description Its own page, for a closer look: `http` or `https`. */
             url?: string | null;
+        };
+        /**
+         * @description `fetcher.retry`, from the server: try again to get this item, or all that
+         *     failed of this group.
+         */
+        FetcherRetry: {
+            /** @description The `id` the plugin gave the group in its reports. */
+            group?: string | null;
+            /** Format: int64 */
+            item_id?: number | null;
         };
         /** @description `fetcher.search`, from the server: what can you get for this? */
         FetcherSearch: {
@@ -5031,6 +5080,8 @@ export interface components {
             root_id: number;
         };
         MovieDetail: components["schemas"]["MovieSummary"] & {
+            /** @description What external tools report about getting it, newest first. */
+            acquisitions: components["schemas"]["Acquisition"][];
             external_ids: components["schemas"]["ExternalId"][];
             files: components["schemas"]["LinkedFile"][];
             locked_fields: string[];
@@ -8476,7 +8527,54 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CancelGroup"];
+                "application/json": components["schemas"]["FetcherGroup"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetcher_retry_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FetcherGroup"];
             };
         };
         responses: {
@@ -9578,6 +9676,64 @@ export interface operations {
                 "application/json": components["schemas"]["PickResult"];
             };
         };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetcher_retry: {
+        parameters: {
+            query?: {
+                /** @description Ordering kind or name for `episode`: aired, dvd, absolute… or default. */
+                ordering?: string | null;
+                /** @description `S02E05`, `2x05` or an absolute number, within the series in `ref`. */
+                episode?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243 */
+                id: string;
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             204: {
                 headers: {

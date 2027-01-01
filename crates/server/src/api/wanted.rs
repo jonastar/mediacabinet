@@ -10,6 +10,7 @@ use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
+use super::auth::{SeesServerPaths, for_viewer};
 use super::error::ErrorBody;
 use crate::AppState;
 
@@ -35,11 +36,11 @@ impl From<WantedError> for ApiError {
 )]
 pub async fn list(
     State(state): State<AppState>,
+    SeesServerPaths(all): SeesServerPaths,
     Query(filter): Query<WantedFilter>,
 ) -> Result<Json<WantedPage>, ApiError> {
-    Ok(Json(
-        wanted::list(&state.db, &filter, catalog::now()).await?,
-    ))
+    let page = wanted::list(&state.db, &filter, catalog::now()).await?;
+    Ok(Json(for_viewer(page, all)))
 }
 
 #[derive(Deserialize, IntoParams)]

@@ -1,0 +1,8 @@
+/* It can hold a path, which has no spaces to break at. */
+.failure {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

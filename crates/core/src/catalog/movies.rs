@@ -4,6 +4,8 @@ use serde::Serialize;
 use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
+use crate::acquisition::{self, Acquisition};
+
 use super::rules::{Presence, ReleaseState, State};
 use super::{
     CatalogError, ContinueItem, EpisodeNumber, EpisodeRef, ExternalId, FILE_ROWS, LinkedFile,
@@ -69,6 +71,8 @@ pub struct MovieDetail {
     pub locked_fields: Vec<String>,
     pub refreshed_at: Option<i64>,
     pub refresh_error: Option<String>,
+    /// What external tools report about getting it, newest first.
+    pub acquisitions: Vec<Acquisition>,
     /// Someone reported a problem with it, and it isn't resolved yet.
     pub problem: Option<crate::flags::Problem>,
 }
@@ -217,6 +221,7 @@ pub async fn movie_detail(
     .bind(id)
     .fetch_all(&mut *conn)
     .await?;
+    let acquisitions = acquisition::for_item(&mut *conn, id, super::now()).await?;
     let problem = crate::flags::for_item(&mut conn, id, user).await?;
     Ok(MovieDetail {
         summary,
@@ -228,6 +233,7 @@ pub async fn movie_detail(
         locked_fields: serde_json::from_str(&extra.metadata_locked).unwrap_or_default(),
         refreshed_at: extra.refreshed_at,
         refresh_error: extra.refresh_error,
+        acquisitions,
         problem,
     })
 }

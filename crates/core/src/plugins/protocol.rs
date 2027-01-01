@@ -26,6 +26,9 @@ pub struct FetcherCapability {
     /// Answers `fetcher.cancel`.
     #[serde(default)]
     pub cancel: bool,
+    /// Answers `fetcher.retry`.
+    #[serde(default)]
+    pub retry: bool,
     /// Handles results that cover several episodes: answers
     /// `fetcher.search_series`, and takes `episodes` in `fetcher.pick`.
     #[serde(default)]
@@ -249,6 +252,17 @@ pub struct PickedEpisode {
 /// of this group.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FetcherCancel {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<i64>,
+    /// The `id` the plugin gave the group in its reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+}
+
+/// `fetcher.retry`, from the server: try again to get this item, or all that
+/// failed of this group.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FetcherRetry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item_id: Option<i64>,
     /// The `id` the plugin gave the group in its reports.

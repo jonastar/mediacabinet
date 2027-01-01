@@ -37,7 +37,10 @@ data class Acquisition(
     val detail: JsonObject? = null,
     @SerialName("expires_at") val expiresAt: Long,
     val group: AcquisitionGroup? = null,
-    /** The tool's own words, shown in place of the state's name. */
+    /**
+     * The tool's own words, shown in place of the state's name. When it
+     * failed, they say why, and only admins get them.
+     */
     val message: String? = null,
     val source: String,
     /** The plugin's name, when a plugin reported it. */
@@ -299,12 +302,6 @@ data class CalendarEntry(
     @SerialName("series_title") val seriesTitle: String? = null,
     val title: String,
     val wanted: Boolean = false,
-)
-
-@Serializable
-data class CancelGroup(
-    /** The group's `id`, from the plugin's reports. */
-    val group: String,
 )
 
 @Serializable
@@ -843,6 +840,8 @@ data class FetcherCapability(
      * `fetcher.search_series`, and takes `episodes` in `fetcher.pick`.
      */
     val packs: Boolean? = null,
+    /** Answers `fetcher.retry`. */
+    val retry: Boolean? = null,
     /** Answers `fetcher.search` and `fetcher.pick`. */
     val search: Boolean? = null,
 )
@@ -856,6 +855,12 @@ data class FetcherCovers(
     val seasons: List<Long>? = null,
     /** The whole series, without specials. */
     val series: Boolean? = null,
+)
+
+@Serializable
+data class FetcherGroup(
+    /** The group's `id`, from the plugin's reports. */
+    val group: String,
 )
 
 /** `fetcher.pick`, from the server: get this one. Answered once it's accepted. */
@@ -898,6 +903,17 @@ data class FetcherResult(
     val title: String,
     /** Its own page, for a closer look: `http` or `https`. */
     val url: String? = null,
+)
+
+/**
+ * `fetcher.retry`, from the server: try again to get this item, or all that
+ * failed of this group.
+ */
+@Serializable
+data class FetcherRetry(
+    /** The `id` the plugin gave the group in its reports. */
+    val group: String? = null,
+    @SerialName("item_id") val itemId: Long? = null,
 )
 
 /** `fetcher.search`, from the server: what can you get for this? */
@@ -2050,6 +2066,8 @@ data class MovieDetail(
     val wanted: Boolean = false,
     val watch: WatchState? = null,
     val year: Long? = null,
+    /** What external tools report about getting it, newest first. */
+    val acquisitions: List<Acquisition> = emptyList(),
     @SerialName("external_ids") val externalIds: List<ExternalId> = emptyList(),
     val files: List<LinkedFile> = emptyList(),
     @SerialName("locked_fields") val lockedFields: List<String> = emptyList(),

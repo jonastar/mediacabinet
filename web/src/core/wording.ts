@@ -25,8 +25,14 @@ const ACQUISITION_STATE: Record<AcquisitionState, string> = {
   failed: 'Failed',
 }
 
-/** A tool's report in a few words: its own message, or the state, and the progress. */
+/**
+ * A tool's report in a few words: its own message, or the state, and the progress.
+ * Why it failed can be long, so that's left to `failureOf`.
+ */
 export function acquisitionLabel(a: Acquisition): string {
+  if (a.state === 'failed') {
+    return ACQUISITION_STATE.failed
+  }
   const p = (a.detail as { progress?: number } | null)?.progress
   const name = a.message ?? ACQUISITION_STATE[a.state]
   return typeof p === 'number' && a.state === 'active' ? `${name} ${Math.round(p * 100)}%` : name
@@ -35,6 +41,25 @@ export function acquisitionLabel(a: Acquisition): string {
 /** The newest report that isn't stale, e.g. "In progress 40%". */
 export function liveAcquisition(e: { acquisitions: Acquisition[] }): Acquisition | null {
   return e.acquisitions.filter((a) => !a.stale)[0] ?? null
+}
+
+/** Why getting it failed, in the tool's words. Only admins are told. */
+export function failureOf(a: Acquisition | null): string | null {
+  return a?.state === 'failed' ? (a.message ?? null) : null
+}
+
+/**
+ * For something without a file to play: that the file is offline, how getting it
+ * is going, or that it isn't here.
+ */
+export function unavailableBadge(i: { presence: Presence; acquisitions: Acquisition[] }): Badge {
+  if (i.presence === 'offline') {
+    return { label: 'File offline', tone: 'missing' }
+  }
+  const live = liveAcquisition(i)
+  return live
+    ? { label: acquisitionLabel(live), tone: live.state === 'failed' ? 'missing' : 'upcoming' }
+    : { label: 'Not in library', tone: 'neutral' }
 }
 
 /**
@@ -65,13 +90,8 @@ export function watchBadge(e: Episode, isUpNext: boolean): Badge {
         ? { label: 'Watched', tone: 'watched' }
         : { label: 'Ready', tone: 'ready' }
     case 'offline':
-      return { label: 'File offline', tone: 'missing' }
-    case 'absent': {
-      const live = liveAcquisition(e)
-      return live
-        ? { label: acquisitionLabel(live), tone: live.state === 'failed' ? 'missing' : 'upcoming' }
-        : { label: 'Not in library', tone: 'neutral' }
-    }
+    case 'absent':
+      return unavailableBadge(e)
     case 'upcoming':
       return { label: `Airs ${airShortDay(e.airs_at ?? 0, e.airs_time_known)}`, tone: 'upcoming' }
     case 'unannounced':

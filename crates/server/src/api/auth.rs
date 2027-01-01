@@ -334,6 +334,24 @@ impl FromRequestParts<AppState> for Actor {
     }
 }
 
+/// Whether the caller may see absolute paths on the server, for endpoints that
+/// plugins may use too: admins, API keys and plugins do.
+pub struct SeesServerPaths(pub bool);
+
+impl FromRequestParts<AppState> for SeesServerPaths {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(SeesServerPaths(match caller(parts)? {
+            Caller::User(user) => user.is_admin(),
+            Caller::Key | Caller::Plugin(_) => true,
+        }))
+    }
+}
+
 /// A response as the caller may see it: absolute paths on the server are for
 /// admins (`cabinet_core::server_paths`).
 pub fn for_viewer<T: cabinet_core::server_paths::HideServerPaths>(mut value: T, admin: bool) -> T {
@@ -520,6 +538,8 @@ mod tests {
         assert!(needs_admin(&Method::GET, "/api/tasks"));
         assert!(needs_admin(&Method::GET, "/api/tasks/3"));
         assert!(needs_admin(&Method::POST, "/api/tasks/3/cancel"));
+        assert!(needs_admin(&Method::POST, "/api/items/4/fetchers/2/retry"));
+        assert!(needs_admin(&Method::POST, "/api/fetchers/2/retry"));
         assert!(needs_admin(&Method::POST, "/api/libraries/3/thumbnails"));
         assert!(!needs_admin(&Method::GET, "/api/artwork/3/thumbnail"));
         assert!(!needs_admin(&Method::GET, "/api/me/devices"));

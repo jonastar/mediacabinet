@@ -75,7 +75,8 @@ pub struct Acquisition {
     /// The plugin's name, when a plugin reported it.
     pub source_name: Option<String>,
     pub state: AcquisitionState,
-    /// The tool's own words, shown in place of the state's name.
+    /// The tool's own words, shown in place of the state's name. When it
+    /// failed, they say why, and only admins get them.
     pub message: Option<String>,
     #[schema(value_type = Option<Object>)]
     pub detail: Option<serde_json::Value>,

@@ -33,6 +33,8 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - About this TV has a Close button.
 - Keep watching has movies and videos you've started, along with shows.
 - Coming back to the app updates what's showing, with what you've watched on other devices.
+- A movie a tool is getting says so on its page, with the progress, instead of "Not in library".
+- What a tool failed to get says "Failed", without the long reason.
 
 ## 2026.1.0 (2026-12-13)
 

@@ -501,6 +501,12 @@ export const api = {
   /** Stops what's left of a season or another pack. */
   fetcherCancelGroup: (plugin: number, group: string) =>
     request<void>('POST', `/api/fetchers/${plugin}/cancel`, { group }),
+  /** Goes on with what failed, where the plugin can. */
+  fetcherRetry: (itemId: number, plugin: number) =>
+    request<void>('POST', `/api/items/${itemId}/fetchers/${plugin}/retry`),
+  /** Tries again what failed of a season or another pack. */
+  fetcherRetryGroup: (plugin: number, group: string) =>
+    request<void>('POST', `/api/fetchers/${plugin}/retry`, { group }),
   organize: (itemId: number, dryRun: boolean) =>
     request<MovePlan>('POST', `/api/items/${itemId}/organize`, { dry_run: dryRun }),
   listImports: (libraryId: number, path: string) =>

@@ -10,6 +10,7 @@ import { Link } from '../components/Link'
 import { EpisodeCast } from '../components/People'
 import { Progress } from '../components/Progress'
 import { ProblemNotice, ReportButton } from '../components/ReportProblem'
+import { FailureText, RetryItemButton } from '../components/Retry'
 import { Failed, Loading } from '../components/Status'
 import { seasonName } from '../core/episode'
 import {
@@ -25,6 +26,7 @@ import {
 import { useCanFind } from '../lib/fetchers'
 import { useLiveEvents } from '../lib/live'
 import { useMode } from '../lib/prefs'
+import { useUser } from '../lib/session'
 import { episodePath, folderPath, itemPath, seasonPath, useCanonicalPath } from '../lib/router'
 import { NotFoundPage } from './NotFoundPage'
 import {
@@ -41,7 +43,7 @@ import { ranked } from './detail/files'
 import { Versions } from './detail/Versions'
 import { Inspector } from './episode/Inspector'
 import { episodeView } from './series/episodeView'
-import { stateOf } from '../lib/wording'
+import { liveAcquisition, stateOf } from '../lib/wording'
 import styles from './EpisodePage.module.css'
 
 /** How many episodes "More from Season N" shows, starting around this one. */
@@ -73,6 +75,7 @@ function position(e: Episode) {
 /** One episode: what it is, playing it, and the ones around it in the series' ordering. */
 export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) {
   const [mode] = useMode()
+  const admin = useUser().role === 'admin'
   const series = useApi(`series:${seriesId}`, () => api.seriesDetail(seriesId))
   // In the ordering the user picked for the series, so previous and next match its page.
   const episodes = useApi(`episodes:${seriesId}:`, () => api.episodes(seriesId))
@@ -97,6 +100,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
       'link.changed',
       'link.removed',
       'item.edited',
+      'acquisition.changed',
       'flag.created',
       'flag.reported',
       'flag.resolved',
@@ -123,6 +127,8 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const e = list.entries[index]
   const manage = mode === 'manage'
   const v = episodeView(e, index, list.up_next, mode)
+  const live = liveAcquisition(e)
+  const showFailure = admin && (manage || e.presence === 'absent')
   const previous = list.entries[index - 1]
   const next = list.entries[index + 1]
   const link = (other: Episode) => episodePath(seriesId, other.item_id, show.library_id)
@@ -299,6 +305,15 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
             className={detail.secondary}
           />
         )}
+        {showFailure && (
+          <RetryItemButton
+            itemId={e.item_id}
+            report={live}
+            title={`${show.title} ${episodeLabel(e.number)}`}
+            className={detail.secondary}
+            onError={setNotice}
+          />
+        )}
         {!manage && available && (
           <ReportButton
             itemId={e.item_id}
@@ -308,6 +323,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
           />
         )}
       </div>
+      {showFailure && <FailureText report={live} />}
       {notice && (
         <p className={detail.notice} role="status">
           {notice}

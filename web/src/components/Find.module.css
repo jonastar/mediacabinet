@@ -39,6 +39,11 @@ a.title:hover {
   border-radius: var(--radius-control);
   background: var(--surface-raised);
   font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.report button {
+  flex: none;
 }
 
 .picker {

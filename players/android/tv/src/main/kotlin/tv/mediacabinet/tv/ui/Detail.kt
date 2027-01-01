@@ -58,6 +58,7 @@ import tv.mediacabinet.core.resolution
 import tv.mediacabinet.core.runtimeLabel
 import tv.mediacabinet.core.seasonName
 import tv.mediacabinet.core.seasonOf
+import tv.mediacabinet.core.unavailableBadge
 import tv.mediacabinet.tv.AppModel
 import tv.mediacabinet.tv.Screen
 
@@ -511,10 +512,7 @@ fun MovieScreen(model: AppModel, screen: Screen.Movie) {
                 }
             } else {
                 Text(
-                    when (movie.presence) {
-                        Presence.Offline -> "File offline"
-                        else -> "Not in library"
-                    },
+                    unavailableBadge(movie.presence, movie.acquisitions).label,
                     color = Palette.textSecondary,
                 )
             }

@@ -1,11 +1,13 @@
 import type { Episode } from '../api/client'
-import { stateOf, watchBadge, type Badge } from '../core/wording'
+import { liveAcquisition, stateOf, unavailableBadge, watchBadge, type Badge } from '../core/wording'
 import type { Mode } from './prefs'
 
 export {
   acquisitionLabel,
+  failureOf,
   liveAcquisition,
   stateOf,
+  unavailableBadge,
   type Badge,
   type ItemState,
   type Tone,
@@ -22,7 +24,7 @@ export function episodeBadge(e: Episode, mode: Mode, isUpNext: boolean): Badge {
     case 'offline':
       return { label: 'offline', tone: 'missing' }
     case 'absent':
-      return { label: 'absent', tone: 'neutral' }
+      return liveAcquisition(e) ? unavailableBadge(e) : { label: 'absent', tone: 'neutral' }
     case 'upcoming':
       return { label: 'upcoming', tone: 'upcoming' }
     case 'unannounced':

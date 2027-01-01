@@ -61,8 +61,13 @@ Details belong in the commit, docs or API reference.
 - Find missing episodes, on a series and each of its seasons in Edit mode, looks for all of them at once.
 - Incoming in Manage lists what plugins and other tools say they're getting, what failed, and what's done in the last day. A pack is one row.
 - An item a tool is getting says "In progress" instead of "Downloading", unless the tool sends its own words.
-- API: `/api/acquisitions`, `/api/plugins`, `/api/plugin/connect`, `/api/items/{id}/fetchers/{plugin}/search`, `/pick` and `/cancel`, `/api/series/{id}/fetchers/{plugin}/search` and `/pick`, `/api/fetchers/{plugin}/cancel`, `source_name` on acquisitions a plugin reported, and `group` for items a tool gets together.
+- API: `/api/acquisitions`, `/api/plugins`, `/api/plugin/connect`, `/api/items/{id}/fetchers/{plugin}/search`, `/pick`, `/cancel` and `/retry`, `/api/series/{id}/fetchers/{plugin}/search` and `/pick`, `/api/fetchers/{plugin}/cancel` and `/retry`, `source_name` on acquisitions a plugin reported, and `group` for items a tool gets together.
 - API: `DELETE /api/files/{id}`, `PUT /api/files/{id}/links/{item}/preferred`, and `preferred` on an item's files.
+- A movie a tool is getting says so on its page, with the progress, and movie and episode pages update as it goes. In Edit mode, episodes show it in place of "absent".
+- API: `acquisitions` on `GET /api/movies/{id}`.
+- When getting something fails, admins can read all of the reason, on its page and in Incoming, Wanted and Find.
+- Retry on what failed, or on all that failed of a pack, for plugins that can go on from there.
+- API: the `message` of a failed acquisition is only for admins.
 
 ## 2026.3.2 (2026-12-27)
 

@@ -36,9 +36,9 @@ import tv.mediacabinet.core.api.Api
 import tv.mediacabinet.core.api.Credit
 import tv.mediacabinet.core.api.LinkedFile
 import tv.mediacabinet.core.api.MovieDetail
-import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.resolution
 import tv.mediacabinet.core.runtimeLabel
+import tv.mediacabinet.core.unavailableBadge
 import tv.mediacabinet.phone.AppModel
 import tv.mediacabinet.phone.Screen
 import kotlinx.coroutines.CancellationException
@@ -108,10 +108,7 @@ fun MovieScreen(model: AppModel, movieId: Long, title: String) {
                                 )
                             } else {
                                 Text(
-                                    when {
-                                        movie.presence == Presence.Offline -> "File offline"
-                                        else -> "Not in library"
-                                    },
+                                    unavailableBadge(movie.presence, movie.acquisitions).label,
                                     color = Palette.textMuted,
                                 )
                             }

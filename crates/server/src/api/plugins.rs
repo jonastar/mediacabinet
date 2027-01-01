@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use cabinet_core::catalog;
 use cabinet_core::plugins::protocol::{
-    FetcherCancel, FetcherCapability, FetcherPick, FetcherResults, FetcherSearch,
+    FetcherCancel, FetcherCapability, FetcherPick, FetcherResults, FetcherRetry, FetcherSearch,
     FetcherSearchSeries, PickedEpisode, PluginSettingsCheck, PluginSettingsCheckResult,
 };
 use cabinet_core::plugins::{self, FoundResults, NewPlugin, Plugin, PluginError};
@@ -29,7 +29,7 @@ use crate::rpc::{self, CallError, Peer};
 /// How long a plugin has to check its settings.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long it has to accept or cancel a job.
+/// How long it has to accept, cancel or retry a job.
 const JOB_TIMEOUT: Duration = Duration::from_secs(10);
 
 impl From<PluginError> for ApiError {
@@ -497,7 +497,7 @@ pub async fn fetcher_cancel(
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct CancelGroup {
+pub struct FetcherGroup {
     /// The group's `id`, from the plugin's reports.
     group: String,
 }
@@ -508,7 +508,7 @@ pub struct CancelGroup {
     path = "/fetchers/{plugin}/cancel",
     tag = "plugins",
     params(("plugin" = i64, Path)),
-    request_body = CancelGroup,
+    request_body = FetcherGroup,
     responses(
         (status = 204),
         (status = 404, body = ErrorBody),
@@ -519,7 +519,7 @@ pub struct CancelGroup {
 pub async fn fetcher_cancel_group(
     State(state): State<AppState>,
     Path(plugin): Path<i64>,
-    Json(body): Json<CancelGroup>,
+    Json(body): Json<FetcherGroup>,
 ) -> Result<StatusCode, ApiError> {
     let cancel = FetcherCancel {
         item_id: None,
@@ -539,4 +539,234 @@ async fn stop(
         .await
         .map_err(|e| call_failed(plugin, e))?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Has a plugin try again to get an item that failed.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/fetchers/{plugin}/retry",
+    tag = "plugins",
+    params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("plugin" = i64, Path), PositionQuery),
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_retry(
+    State(state): State<AppState>,
+    Path((r, plugin)): Path<(String, i64)>,
+    Query(position): Query<PositionQuery>,
+) -> Result<StatusCode, ApiError> {
+    let item_id = resolve(&state, &r, &position).await?;
+    let retry = FetcherRetry {
+        item_id: Some(item_id),
+        group: None,
+    };
+    try_again(&state, plugin, retry).await
+}
+
+/// Has a plugin try again what failed of a group, such as a season.
+#[utoipa::path(
+    post,
+    path = "/fetchers/{plugin}/retry",
+    tag = "plugins",
+    params(("plugin" = i64, Path)),
+    request_body = FetcherGroup,
+    responses(
+        (status = 204),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_retry_group(
+    State(state): State<AppState>,
+    Path(plugin): Path<i64>,
+    Json(body): Json<FetcherGroup>,
+) -> Result<StatusCode, ApiError> {
+    let retry = FetcherRetry {
+        item_id: None,
+        group: Some(body.group),
+    };
+    try_again(&state, plugin, retry).await
+}
+
+async fn try_again(
+    state: &AppState,
+    plugin: i64,
+    retry: FetcherRetry,
+) -> Result<StatusCode, ApiError> {
+    let is_group = retry.group.is_some();
+    let (peer, _) = fetcher(state, plugin, |f| f.retry && (f.packs || !is_group)).await?;
+    peer.request::<Value>("fetcher.retry", retry, JOB_TIMEOUT)
+        .await
+        .map_err(|e| call_failed(plugin, e))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Router;
+    use axum::body::{Body, to_bytes};
+    use axum::http::Request;
+    use futures::{SinkExt, StreamExt};
+    use serde_json::json;
+    use tempfile::TempDir;
+    use tokio::sync::watch;
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tower::ServiceExt;
+
+    use super::*;
+
+    /// A server with one movie, item 1, and an admin's API key.
+    struct Server {
+        app: Router,
+        db: sqlx::SqlitePool,
+        key: String,
+        url: String,
+        _stop: watch::Sender<bool>,
+        _dir: TempDir,
+    }
+
+    async fn server() -> Server {
+        let dir = tempfile::tempdir().unwrap();
+        let db = cabinet_core::db::open(&dir.path().join("cabinet.db"))
+            .await
+            .unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO library (id, name, kind) VALUES (1, 'Movies', 'movies');
+             INSERT INTO item (id, library_id, kind, title) VALUES (1, 1, 'movie', 'A');",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let key = cabinet_core::apikeys::create(&db, "test")
+            .await
+            .unwrap()
+            .secret;
+        let (stop, shutdown) = watch::channel(false);
+        let state = AppState::for_tests(db.clone(), dir.path(), shutdown).await;
+        let app = crate::api::router(state);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let served = app.clone();
+        tokio::spawn(async move { axum::serve(listener, served).await.unwrap() });
+        Server {
+            app,
+            db,
+            key,
+            url,
+            _stop: stop,
+            _dir: dir,
+        }
+    }
+
+    impl Server {
+        /// Connects a plugin that can do `fetcher`. It answers each request with
+        /// the params it got as an error, or accepts those for item 1.
+        async fn plugin(&self, fetcher: Value) -> i64 {
+            let added = plugins::create(&self.db, "Test").await.unwrap();
+            let mut request = format!("{}/api/plugin/connect", self.url)
+                .into_client_request()
+                .unwrap();
+            let bearer = format!("Bearer {}", added.token).parse().unwrap();
+            request.headers_mut().insert("authorization", bearer);
+            let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+            let hello = json!({
+                "jsonrpc": "2.0", "id": 1, "method": "hello",
+                "params": {
+                    "protocol": 1, "name": "Test", "version": "1",
+                    "capabilities": { "fetcher": fetcher },
+                },
+            });
+            socket.send(Message::text(hello.to_string())).await.unwrap();
+            let answer = socket.next().await.unwrap().unwrap();
+            assert!(answer.to_text().unwrap().contains("result"), "{answer}");
+            tokio::spawn(async move {
+                while let Some(Ok(message)) = socket.next().await {
+                    let Ok(asked) = serde_json::from_slice::<Value>(&message.into_data()) else {
+                        continue;
+                    };
+                    let mut answer = json!({ "jsonrpc": "2.0", "id": asked["id"] });
+                    if asked["params"] == json!({ "item_id": 1 }) {
+                        answer["result"] = json!({});
+                    } else {
+                        let said = format!("{} {}", asked["method"], asked["params"]);
+                        answer["error"] = json!({ "code": 1, "message": said });
+                    }
+                    let _ = socket.send(Message::text(answer.to_string())).await;
+                }
+            });
+            added.plugin.id
+        }
+
+        async fn post(&self, path: &str, key: Option<&str>, body: Value) -> (u16, Value) {
+            let mut request = Request::post(path).header("content-type", "application/json");
+            if let Some(key) = key {
+                request = request.header("x-api-key", key);
+            }
+            let request = request.body(Body::from(body.to_string())).unwrap();
+            let response = self.app.clone().oneshot(request).await.unwrap();
+            let status = response.status().as_u16();
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            (status, serde_json::from_slice(&bytes).unwrap_or_default())
+        }
+
+        async fn retry(&self, plugin: i64) -> (u16, Value) {
+            let path = format!("/api/items/1/fetchers/{plugin}/retry");
+            self.post(&path, Some(&self.key), Value::Null).await
+        }
+
+        async fn retry_group(&self, plugin: i64) -> (u16, Value) {
+            let path = format!("/api/fetchers/{plugin}/retry");
+            self.post(&path, Some(&self.key), json!({ "group": "job-17" }))
+                .await
+        }
+    }
+
+    #[tokio::test]
+    async fn retry_reaches_the_plugin() {
+        let server = server().await;
+        let plugin = server.plugin(json!({ "retry": true, "packs": true })).await;
+        assert_eq!(server.retry(plugin).await, (204, Value::Null));
+        // Refused, with the plugin's own words.
+        let (status, body) = server.retry_group(plugin).await;
+        assert_eq!(status, 503);
+        assert_eq!(
+            body["error"],
+            r#"The plugin says: "fetcher.retry" {"group":"job-17"}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn retry_needs_the_capability() {
+        let server = server().await;
+        let without = server
+            .plugin(json!({ "cancel": true, "packs": true }))
+            .await;
+        assert_eq!(server.retry(without).await.0, 409);
+        assert_eq!(server.retry_group(without).await.0, 409);
+        // A group also needs packs.
+        let single = server.plugin(json!({ "retry": true })).await;
+        assert_eq!(server.retry(single).await.0, 204);
+        assert_eq!(server.retry_group(single).await.0, 409);
+        assert_eq!(server.retry(99).await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn retry_is_for_admins() {
+        let server = server().await;
+        let plugin = server.plugin(json!({ "retry": true, "packs": true })).await;
+        for path in [
+            format!("/api/items/1/fetchers/{plugin}/retry"),
+            format!("/api/fetchers/{plugin}/retry"),
+        ] {
+            let body = json!({ "group": "job-17" });
+            assert_eq!(server.post(&path, None, body).await.0, 401, "{path}");
+        }
+    }
 }

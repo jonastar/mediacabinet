@@ -25,14 +25,19 @@ enum class Tone { Ready, Watched, Next, Missing, Upcoming, Neutral }
 
 data class Badge(val label: String, val tone: Tone)
 
-/** A tool's report in a few words: its own message, or the state, and the progress. */
+/**
+ * A tool's report in a few words: its own message, or the state, and the progress.
+ * Why it failed can be long, and is only for admins, so that's left out.
+ */
 fun acquisitionLabel(acquisition: Acquisition): String {
+    if (acquisition.state == AcquisitionState.Failed) {
+        return "Failed"
+    }
     val name = acquisition.message ?: when (acquisition.state) {
         AcquisitionState.Queued -> "Queued"
         AcquisitionState.Active -> "In progress"
         AcquisitionState.Importing -> "Importing"
         AcquisitionState.Complete -> "Done"
-        AcquisitionState.Failed -> "Failed"
         else -> acquisition.state.value
     }
     val progress = acquisition.detail?.get("progress")?.jsonPrimitive?.doubleOrNull
@@ -44,8 +49,23 @@ fun acquisitionLabel(acquisition: Acquisition): String {
 }
 
 /** The newest report that isn't stale. */
-fun liveAcquisition(episode: Episode): Acquisition? =
-    episode.acquisitions.firstOrNull { !it.stale }
+fun liveAcquisition(acquisitions: List<Acquisition>): Acquisition? =
+    acquisitions.firstOrNull { !it.stale }
+
+/**
+ * For something without a file to play: that the file is offline, how getting it
+ * is going, or that it isn't here.
+ */
+fun unavailableBadge(presence: Presence, acquisitions: List<Acquisition>): Badge {
+    if (presence == Presence.Offline) {
+        return Badge("File offline", Tone.Missing)
+    }
+    val live = liveAcquisition(acquisitions) ?: return Badge("Not in library", Tone.Neutral)
+    return when (live.state) {
+        AcquisitionState.Failed -> Badge(acquisitionLabel(live), Tone.Missing)
+        else -> Badge(acquisitionLabel(live), Tone.Upcoming)
+    }
+}
 
 /** What an episode's badge says to a viewer. */
 fun episodeBadge(episode: Episode, isUpNext: Boolean): Badge {
@@ -57,15 +77,9 @@ fun episodeBadge(episode: Episode, isUpNext: Boolean): Badge {
             true -> Badge("Watched", Tone.Watched)
             else -> Badge("Ready", Tone.Ready)
         }
-        Presence.Offline -> Badge("File offline", Tone.Missing)
+        Presence.Offline -> unavailableBadge(episode.presence, episode.acquisitions)
         else -> when (episode.release) {
-            ReleaseState.Released -> when (val live = liveAcquisition(episode)) {
-                null -> Badge("Not in library", Tone.Neutral)
-                else -> when (live.state) {
-                    AcquisitionState.Failed -> Badge(acquisitionLabel(live), Tone.Missing)
-                    else -> Badge(acquisitionLabel(live), Tone.Upcoming)
-                }
-            }
+            ReleaseState.Released -> unavailableBadge(episode.presence, episode.acquisitions)
             ReleaseState.Upcoming ->
                 Badge("Airs ${airShortDay(episode.airsAt ?: 0, episode.airsTimeKnown)}", Tone.Upcoming)
             else -> Badge("Date TBA", Tone.Neutral)

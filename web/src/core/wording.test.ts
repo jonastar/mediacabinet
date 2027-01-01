@@ -2,7 +2,16 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { components } from '../api/schema.d.ts'
 import { runtime } from './dates.ts'
-import { moviePosterLine, seriesIsEmpty, seriesPosterLine, stateOf, watchBadge } from './wording.ts'
+import {
+  failureOf,
+  liveAcquisition,
+  moviePosterLine,
+  seriesIsEmpty,
+  seriesPosterLine,
+  stateOf,
+  unavailableBadge,
+  watchBadge,
+} from './wording.ts'
 
 type Episode = components['schemas']['Episode']
 
@@ -47,6 +56,39 @@ test('watchBadge says what a viewer can do with an episode', () => {
     watchBadge(episode({ presence: 'absent', release: 'unannounced' }), false).label,
     'Date TBA',
   )
+})
+
+test('something without a file says how getting it is going', () => {
+  const report = (over: object) =>
+    [
+      { source: 'sonarr', state: 'active', stale: false, updated_at: 0, ...over },
+    ] as Episode['acquisitions']
+  const label = (presence: Episode['presence'], acquisitions: Episode['acquisitions']) =>
+    unavailableBadge({ presence, acquisitions }).label
+  assert.equal(label('absent', []), 'Not in library')
+  assert.equal(label('absent', report({ detail: { progress: 0.4 } })), 'In progress 40%')
+  assert.equal(label('absent', report({ stale: true })), 'Not in library')
+  assert.equal(label('offline', report({})), 'File offline')
+})
+
+test('a badge says only that it failed, and why is kept apart', () => {
+  const why = "/downloads/A.Film.2013.1080p/A.Film.2013.1080p.mkv isn't a file the server can read."
+  const report = (over: object) =>
+    [
+      { source: 'plugin:1', stale: false, updated_at: 0, message: why, ...over },
+    ] as Episode['acquisitions']
+  const failed = report({ state: 'failed' })
+  assert.deepEqual(unavailableBadge({ presence: 'absent', acquisitions: failed }), {
+    label: 'Failed',
+    tone: 'missing',
+  })
+  assert.equal(failureOf(liveAcquisition({ acquisitions: failed })), why)
+  assert.equal(failureOf(report({ state: 'failed', message: null })[0]), null)
+  assert.equal(failureOf(null), null)
+  // The other states keep the tool's words.
+  const active = report({ state: 'active', message: 'No seeds', detail: { progress: 0.4 } })
+  assert.equal(unavailableBadge({ presence: 'absent', acquisitions: active }).label, 'No seeds 40%')
+  assert.equal(failureOf(active[0]), null)
 })
 
 test('a poster says when nothing is here yet', () => {

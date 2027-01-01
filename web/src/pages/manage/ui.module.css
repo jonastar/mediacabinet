@@ -333,6 +333,7 @@ a.listRow .grow {
   margin: 0;
   font-size: 13.5px;
   color: var(--state-missing-text);
+  overflow-wrap: anywhere;
 }
 
 .empty {

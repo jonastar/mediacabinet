@@ -1659,7 +1659,67 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CancelGroup"
+                "$ref": "#/components/schemas/FetcherGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fetchers/{plugin}/retry": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Has a plugin try again what failed of a group, such as a season.",
+        "operationId": "fetcher_retry_group",
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FetcherGroup"
               }
             }
           },
@@ -3213,6 +3273,98 @@
           },
           "required": true
         },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/items/{id}/fetchers/{plugin}/retry": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Has a plugin try again to get an item that failed.",
+        "operationId": "fetcher_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "description": "Ordering kind or name for `episode`: aired, dvd, absolute… or default.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "episode",
+            "in": "query",
+            "description": "`S02E05`, `2x05` or an absolute number, within the series in `ref`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "responses": {
           "204": {},
           "400": {
@@ -9078,7 +9230,7 @@
               "string",
               "null"
             ],
-            "description": "The tool's own words, shown in place of the state's name."
+            "description": "The tool's own words, shown in place of the state's name. When it\nfailed, they say why, and only admins get them."
           },
           "source": {
             "type": "string"
@@ -9778,18 +9930,6 @@
           },
           "wanted": {
             "type": "boolean"
-          }
-        }
-      },
-      "CancelGroup": {
-        "type": "object",
-        "required": [
-          "group"
-        ],
-        "properties": {
-          "group": {
-            "type": "string",
-            "description": "The group's `id`, from the plugin's reports."
           }
         }
       },
@@ -11021,6 +11161,10 @@
             "type": "boolean",
             "description": "Handles results that cover several episodes: answers\n`fetcher.search_series`, and takes `episodes` in `fetcher.pick`."
           },
+          "retry": {
+            "type": "boolean",
+            "description": "Answers `fetcher.retry`."
+          },
           "search": {
             "type": "boolean",
             "description": "Answers `fetcher.search` and `fetcher.pick`."
@@ -11050,6 +11194,18 @@
           "series": {
             "type": "boolean",
             "description": "The whole series, without specials."
+          }
+        }
+      },
+      "FetcherGroup": {
+        "type": "object",
+        "required": [
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "The group's `id`, from the plugin's reports."
           }
         }
       },
@@ -11173,6 +11329,26 @@
               "null"
             ],
             "description": "Its own page, for a closer look: `http` or `https`."
+          }
+        }
+      },
+      "FetcherRetry": {
+        "type": "object",
+        "description": "`fetcher.retry`, from the server: try again to get this item, or all that\nfailed of this group.",
+        "properties": {
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `id` the plugin gave the group in its reports."
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -14155,9 +14331,17 @@
             "required": [
               "external_ids",
               "files",
-              "locked_fields"
+              "locked_fields",
+              "acquisitions"
             ],
             "properties": {
+              "acquisitions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Acquisition"
+                },
+                "description": "What external tools report about getting it, newest first."
+              },
               "external_ids": {
                 "type": "array",
                 "items": {

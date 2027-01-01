@@ -3,6 +3,7 @@
 
 use cabinet_core::acquisition::{self, AcquisitionState, AcquisitionUpdate, AcquisitionsPaging};
 use cabinet_core::catalog;
+use cabinet_core::server_paths::HideServerPaths;
 use cabinet_core::wanted::{self, MonitorMode, WantedFilter};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
@@ -564,6 +565,58 @@ async fn tools_report_and_clear_acquisitions() {
             .await
             .unwrap();
     assert_eq!(events, 2);
+}
+
+#[tokio::test]
+async fn a_movie_has_its_reports() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    exec(
+        &pool,
+        "INSERT INTO item (id, library_id, kind, title) VALUES (8, 1, 'movie', 'A film');",
+    )
+    .await;
+    let update = report(AcquisitionState::Active, None);
+    acquisition::set(&pool, 8, "radarr", &update).await.unwrap();
+    let movie = catalog::movies::movie_detail(&pool, 8, None).await.unwrap();
+    assert_eq!(movie.acquisitions.len(), 1);
+    assert_eq!(movie.acquisitions[0].state, AcquisitionState::Active);
+}
+
+#[tokio::test]
+async fn why_it_failed_is_for_admins() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    exec(
+        &pool,
+        "INSERT INTO item (id, library_id, kind, title) VALUES (8, 1, 'movie', 'A film');",
+    )
+    .await;
+    for (source, state, seen) in [
+        ("plugin:1", AcquisitionState::Failed, None),
+        ("plugin:2", AcquisitionState::Active, Some("No seeds")),
+    ] {
+        let update = report(state, Some("No seeds"));
+        acquisition::set(&pool, 8, source, &update).await.unwrap();
+        let mut movie = catalog::movies::movie_detail(&pool, 8, None).await.unwrap();
+        movie.hide_server_paths();
+        let own = movie.acquisitions.iter().find(|a| a.source == source);
+        assert_eq!(own.unwrap().message.as_deref(), seen);
+    }
+
+    // Anyone who's signed in can read Wanted too.
+    mode(&pool, 1, MonitorMode::All).await;
+    let filter = WantedFilter::default();
+    let list = || wanted::list(&pool, &filter, catalog::now());
+    let item = list().await.unwrap().items[0].item_id;
+    let update = report(AcquisitionState::Failed, Some("/downloads/a.mkv"));
+    acquisition::set(&pool, item, "plugin:1", &update)
+        .await
+        .unwrap();
+    let mut page = list().await.unwrap();
+    assert!(page.items[0].acquisitions[0].message.is_some());
+    page.hide_server_paths();
+    assert_eq!(page.items[0].acquisitions[0].message, None);
 }
 
 #[tokio::test]

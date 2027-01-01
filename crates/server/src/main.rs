@@ -68,6 +68,85 @@ pub struct AppState {
     pub benchmark_asked: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 }
 
+#[cfg(test)]
+impl AppState {
+    /// A server's state with its files in `dir`, for trying requests. Nothing
+    /// runs in the background, and there's no ffmpeg or metadata provider.
+    pub async fn for_tests(
+        db: sqlx::SqlitePool,
+        dir: &std::path::Path,
+        shutdown: tokio::sync::watch::Receiver<bool>,
+    ) -> AppState {
+        use cabinet_core::{artwork as art, scan, sign_in, tasks, thumbnails, trickplay};
+        let no_ffmpeg = dir.join("no-ffmpeg");
+        let prober = scan::Prober {
+            program: no_ffmpeg.clone(),
+            ..Default::default()
+        };
+        let provider = cabinet_core::metadata::Provider::None;
+        let tasks = tasks::Tasks::new(
+            db.clone(),
+            tasks::Services {
+                prober: prober.clone(),
+                provider: provider.clone(),
+                match_settings: Default::default(),
+                omdb: None,
+                thumbnailer: None,
+                trickplayer: None,
+                artwork: None,
+                transcoding: std::sync::Arc::new(|| false),
+                inbox_settle: 0,
+                benchmarker: None,
+            },
+        );
+        let transcode_env = transcode::EnvChoices::default();
+        let choices = transcode_env.choices(&Default::default());
+        let transcoder =
+            transcode::Transcoder::new(dir.join("transcode"), no_ffmpeg.clone(), choices).await;
+        AppState {
+            scans: scan::ScanService::new(tasks.clone()),
+            tasks,
+            schedules: Schedules {
+                started_at: 0,
+                scan: 0,
+                watch: false,
+                artwork: 0,
+                metadata: 0,
+                inbox: 0,
+            },
+            provider,
+            omdb: None,
+            match_settings: Default::default(),
+            sign_in: sign_in::SignIn::new(Vec::new(), None, None),
+            server: Default::default(),
+            pairings: Default::default(),
+            guesses: Default::default(),
+            artwork: artwork::ArtworkCache(art::ArtworkStore::new(dir.join("artwork"))),
+            sessions: sessions::Sessions::new(transcoder.clone()),
+            transcoder,
+            plugins: Default::default(),
+            monitor: Default::default(),
+            thumbnailer: thumbnails::Thumbnailer {
+                ffmpeg: no_ffmpeg.clone(),
+                dir: dir.join("thumbnails"),
+            },
+            trickplayer: trickplay::Trickplayer {
+                ffmpeg: no_ffmpeg,
+                dir: dir.join("trickplay"),
+            },
+            cache: dir.join("cache"),
+            prober,
+            import_settle: 0,
+            updates: updates::Updates::from_env().unwrap(),
+            feedback: cabinet_core::feedback::Feedback::new(db.clone(), "0.0.0", None),
+            shutdown,
+            transcode_env,
+            benchmark_asked: Default::default(),
+            db,
+        }
+    }
+}
+
 /// The intervals background work runs at, as configured.
 #[derive(Clone)]
 pub struct Schedules {

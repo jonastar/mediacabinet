@@ -57,6 +57,7 @@ The token is sent as `Authorization: Bearer <token>`, for the WebSocket and for 
 | `fetcher.search_series` | Cabinet | request | Find results for some of a series' episodes |
 | `fetcher.pick` | Cabinet | request | Get this result |
 | `fetcher.cancel` | Cabinet | request | Stop getting this item |
+| `fetcher.retry` | Cabinet | request | Try again what failed |
 
 - **Staying connected**: Cabinet pings every 30 seconds and drops a connection that misses two. Plugins reconnect by themselves, waiting longer each time, up to a minute.
 - **One connection per plugin**: a new one replaces the old one.
@@ -165,6 +166,16 @@ The param is `item`, with fields as in `/wanted`: `item_id`, `kind`, `title`, `a
 If `pick` times out, Cabinet can't know whether it was accepted. It says so, and doesn't send it again. A plugin that gets the same pick twice should treat it as one.
 
 `cancel` takes `item_id`. Without the capability, the UI has no cancel button.
+
+### fetcher.retry
+
+With `"retry": true`, what the plugin reported as `failed` gets a Retry button for admins: on episode and movie pages, in Incoming and in Find. It's for when the cause is fixed, such as a folder the server couldn't read.
+
+It takes `item_id`, and the plugin goes on from where it failed: if only the import was refused, it imports again without getting the file again. It answers `{}` once it's accepted, then reports as after a pick. If it's under way already, it answers `{}` too. Error `1` means there's nothing to go on with, so the admin has to search again.
+
+A report that only went stale has no Retry, as the plugin may still be working on it.
+
+The `message` of a `failed` report says why. Only admins see it, below a badge that says Failed, so it can be as long as it needs to be and name files on the server. Other messages are shown in the badge itself, and to everyone, so keep those to a few words.
 
 ### Errors
 
@@ -298,12 +309,14 @@ The plugin reports on each episode, as for one. All those from one pick have the
 
 `fetcher.cancel` with `item_id` stops one episode, and the others go on. Cancel on the group's row sends `{ "group": "job-17" }` instead: stop all that isn't done. Episodes that were imported stay.
 
+`fetcher.retry` works the same way: `item_id` for one episode, or `group` from the group's row for all that failed of it. The row has Retry once nothing in the group is under way.
+
 ### Endpoints
 
 - `POST /series/{id}/fetchers/{plugin}/search`, with the episodes to find
 - `POST /items/{ref}/fetchers/{plugin}/pick` and `POST /series/{id}/fetchers/{plugin}/pick`, with `episodes` for a pack
 - Both searches answer with `results`, where `covers.episodes` has every episode of a pack, and `episodes`, which says which of them have a file
-- `POST /fetchers/{plugin}/cancel`, with the group
+- `POST /fetchers/{plugin}/cancel` and `POST /fetchers/{plugin}/retry`, with the group
 - `group` in `PUT /items/{ref}/acquisition/{source}`, and on acquisitions
 
 `protocol` stays `1`: everything is new and optional.
@@ -321,7 +334,7 @@ All need an admin. The reads go in `ADMIN_READS`.
 - `GET` and `POST /plugins`, `DELETE /plugins/{id}`: list (with whether it's connected), add, remove
 - `PUT /plugins/{id}/settings`: checked by the plugin, then saved; answers with the errors by setting if there are any
 - `POST /plugins/{id}/token`: a new token; the old one stops working
-- `POST /items/{ref}/fetchers/{plugin}/search`, `/pick` and `/cancel`
+- `POST /items/{ref}/fetchers/{plugin}/search`, `/pick`, `/cancel` and `/retry`
 
 ## Building it
 
@@ -329,7 +342,7 @@ All need an admin. The reads go in `ADMIN_READS`.
 2. Done: the connection, with `hello`, pings, `plugin.updated` and `settings.check`. The WebSocket part (`crates/server/src/rpc.rs`) knows nothing about plugins, so remote control can use it.
 3. Done: Manage → Integrations, to add plugins, change their settings, and see what's connected. Wanted shows a plugin's name instead of its source (`source_name`).
 4. `fetcher` without search, with `wanted.changed`.
-5. Done: Find, with search, pick and cancel.
+5. Done: Find, with search, pick, cancel and retry.
 6. Done: packs, from Find on an episode and from Find missing episodes on a season or series.
 7. The example plugin (`examples/watched-folder/`), built alongside steps 2 to 5. Done: it imports files that match wanted items, offers them in Find, and adds made-up results, packs among them, to try Find with. It's what tests the protocol, and shows others how to write one.
 

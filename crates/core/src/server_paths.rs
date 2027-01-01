@@ -4,10 +4,12 @@
 //!
 //! Fields are blanked rather than left out, as apps already in use expect them.
 
+use crate::acquisition::{Acquisition, AcquisitionState};
 use crate::catalog::movies::MovieDetail;
 use crate::catalog::{Attention, Episode, EpisodeList, Home, LinkedFile, Location, SeriesDetail};
 use crate::library::{Library, Root, ScanRun};
 use crate::refs::ItemView;
+use crate::wanted::WantedPage;
 
 pub trait HideServerPaths {
     fn hide_server_paths(&mut self);
@@ -35,6 +37,15 @@ impl HideServerPaths for LinkedFile {
     }
 }
 
+/// Why getting something failed can name files.
+impl HideServerPaths for Acquisition {
+    fn hide_server_paths(&mut self) {
+        if self.state == AcquisitionState::Failed {
+            self.message = None;
+        }
+    }
+}
+
 impl HideServerPaths for Location {
     fn hide_server_paths(&mut self) {
         self.root_path.clear();
@@ -50,6 +61,7 @@ impl HideServerPaths for SeriesDetail {
 impl HideServerPaths for Episode {
     fn hide_server_paths(&mut self) {
         self.files.hide_server_paths();
+        self.acquisitions.hide_server_paths();
     }
 }
 
@@ -62,12 +74,22 @@ impl HideServerPaths for EpisodeList {
 impl HideServerPaths for MovieDetail {
     fn hide_server_paths(&mut self) {
         self.files.hide_server_paths();
+        self.acquisitions.hide_server_paths();
     }
 }
 
 impl HideServerPaths for ItemView {
     fn hide_server_paths(&mut self) {
         self.files.hide_server_paths();
+        self.acquisitions.hide_server_paths();
+    }
+}
+
+impl HideServerPaths for WantedPage {
+    fn hide_server_paths(&mut self) {
+        for item in &mut self.items {
+            item.acquisitions.hide_server_paths();
+        }
     }
 }
 

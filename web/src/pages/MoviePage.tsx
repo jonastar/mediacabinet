@@ -2,7 +2,9 @@ import { useLibraryList } from '../api/shared'
 import { useRef, useState } from 'react'
 import { api, artworkUrl, type LinkedFile } from '../api/client'
 import { useApi } from '../api/useApi'
+import { Badge } from '../components/Badge'
 import { EditDetails } from '../components/EditDetails'
+import { FailureText, RetryItemButton } from '../components/Retry'
 import { ChevronDownIcon, PencilIcon, PlayIcon, PlusIcon } from '../components/Icons'
 import { LibraryBack } from '../components/LibraryBack'
 import { Link } from '../components/Link'
@@ -17,6 +19,7 @@ import { useLiveEvents } from '../lib/live'
 import { useMode } from '../lib/prefs'
 import { itemPath, useCanonicalPath } from '../lib/router'
 import { useUser } from '../lib/session'
+import { liveAcquisition, unavailableBadge } from '../lib/wording'
 import { DetailArtwork, DetailHeader, MetaLine } from './detail/DetailHeader'
 import detail from './detail/Detail.module.css'
 import { LOCKABLE, facts, lockedLabel, matchedTo } from './detail/metadata'
@@ -52,6 +55,10 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   )
   useLiveEvents(
     [
+      'acquisition.changed',
+      'file.added',
+      'file.missing',
+      'file.restored',
       'flag.created',
       'flag.reported',
       'flag.resolved',
@@ -83,6 +90,16 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   const present = m.files.filter((f) => f.status === 'present')
   const folder = m.files[0]?.relative_path.split('/').slice(0, -1).join('/') ?? ''
   const locked = m.locked_fields.length > 0
+  const live = liveAcquisition(m)
+  const retryButton = admin && (
+    <RetryItemButton
+      itemId={id}
+      report={live}
+      title={m.title}
+      className={detail.secondary}
+      onError={setNotice}
+    />
+  )
   const played = m.watch?.played ?? false
   const resuming = (m.watch?.position_seconds ?? 0) > 0 && !played
 
@@ -241,6 +258,8 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
             </button>
           )}
           {canFind && <FindButton itemId={id} title={m.title} className={detail.secondary} />}
+          {retryButton}
+          {m.presence === 'absent' && live && <Badge badge={unavailableBadge(m)} />}
         </div>
       ) : (
         <div className={detail.actions}>
@@ -321,9 +340,8 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
           ) : (
             <>
               {canFind && <FindButton itemId={id} title={m.title} className={detail.primary} />}
-              <span className={detail.notice}>
-                {m.presence === 'offline' ? 'File offline' : 'Not in library'}
-              </span>
+              {m.presence === 'absent' && retryButton}
+              <Badge badge={unavailableBadge(m)} />
             </>
           )}
           {!folderVideo && (
@@ -339,6 +357,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
           )}
         </div>
       )}
+      {admin && (manage || m.presence === 'absent') && <FailureText report={live} />}
       {m.problem && <ProblemNotice problem={m.problem} />}
       {notice && (
         <p className={detail.notice} role="status">

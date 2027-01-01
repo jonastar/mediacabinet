@@ -6,6 +6,7 @@ import {
   type Episode,
   type FetcherResult,
   type FoundEpisode,
+  type ItemAcquisition,
   type PickedEpisode,
   type Plugin,
 } from '../api/client'
@@ -15,10 +16,12 @@ import { betterReplaced, packChoices, packLabel, picked, plural } from '../core/
 import { groupLabel, groupState, packSearchers, searchers } from '../lib/fetchers'
 import { bytes, resolution } from '../lib/format'
 import { useLiveEvents } from '../lib/live'
+import { groupRetrier, retrier } from '../lib/retry'
 import { acquisitionLabel } from '../lib/wording'
 import { SidePanel } from '../pages/manage/ui'
 import ui from '../pages/manage/ui.module.css'
 import styles from './Find.module.css'
+import { FailureText } from './Retry'
 
 /** What's being looked for: an episode or movie, or some of a series' episodes. */
 type Target = { itemId: number } | { seriesId: number; episodes: number[] }
@@ -221,25 +224,50 @@ function Result({
   )
 }
 
-/** How a plugin is doing with something, and a way to stop it. */
+/** How a plugin is doing with something, and a way to stop it or try again. */
 function Report({
   label,
   failed,
+  report = null,
   cancel,
   onCancel,
+  onRetry,
 }: {
   label: string
   failed: boolean
+  /** Has why it failed. */
+  report?: Acquisition | null
   /** The button's text, when it can be stopped. */
   cancel: string | null
   onCancel: () => void
+  /** When it can be tried again. */
+  onRetry: (() => Promise<void>) | null
 }) {
+  const [retrying, setRetrying] = useState(false)
+  const retry = async (action: () => Promise<void>) => {
+    setRetrying(true)
+    await action()
+    setRetrying(false)
+  }
   return (
     <div className={styles.report} role="status">
-      <span className={failed ? ui.bad : undefined}>{label}</span>
+      <div className={styles.text}>
+        <span className={failed ? ui.bad : undefined}>{label}</span>
+        <FailureText report={report} />
+      </div>
       {cancel && (
         <button type="button" className={ui.textButton} onClick={onCancel}>
           {cancel}
+        </button>
+      )}
+      {onRetry && (
+        <button
+          type="button"
+          className={ui.textButton}
+          disabled={retrying}
+          onClick={() => retry(onRetry)}
+        >
+          Retry
         </button>
       )}
     </div>
@@ -253,6 +281,7 @@ function Fetcher({
   owned = null,
   report,
   groups,
+  incoming = [],
   onPicked,
 }: {
   plugin: Plugin
@@ -262,6 +291,8 @@ function Fetcher({
   report?: Acquisition
   /** What it's getting of the series Find is on. */
   groups?: AcquisitionGroupCounts[]
+  /** The reports in `groups`. */
+  incoming?: ItemAcquisition[]
   onPicked?: () => void
 }) {
   const key =
@@ -305,9 +336,14 @@ function Fetcher({
       {report && 'itemId' in target && (
         <Report
           label={acquisitionLabel(report)}
+          report={report}
           failed={report.state === 'failed'}
           cancel={working && canCancel ? (report.group ? 'Cancel this episode' : 'Cancel') : null}
           onCancel={() => attempt(() => api.fetcherCancel(target.itemId, plugin.id))}
+          onRetry={
+            retrier([plugin], report) &&
+            (() => attempt(() => api.fetcherRetry(target.itemId, plugin.id)))
+          }
         />
       )}
       {groups?.map((g) => (
@@ -317,6 +353,11 @@ function Fetcher({
           failed={groupState(g) === 'failed'}
           cancel={groupState(g) === 'progress' && canCancel ? 'Cancel' : null}
           onCancel={() => attempt(() => api.fetcherCancelGroup(plugin.id, g.id))}
+          onRetry={
+            groupState(g) === 'failed' && groupRetrier([plugin], g, incoming)
+              ? () => attempt(() => api.fetcherRetryGroup(plugin.id, g.id))
+              : null
+          }
         />
       ))}
       {error && (
@@ -447,6 +488,7 @@ export function FindEpisodesPanel({
           plugin={p}
           target={target}
           groups={groupsOf(p.source)}
+          incoming={incoming.data?.items}
           onPicked={onPicked}
         />
       ))}

@@ -3,6 +3,8 @@ package tv.mediacabinet.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import tv.mediacabinet.core.api.Acquisition
+import tv.mediacabinet.core.api.AcquisitionState
 import tv.mediacabinet.core.api.Presence
 import tv.mediacabinet.core.api.StateCounts
 
@@ -28,6 +30,22 @@ class WordingTest {
         assertEquals("1999 · 2 h 16 min", moviePosterLine(1999, 136 * 60, Presence.Present))
         assertEquals("1999 · 2 h 16 min", moviePosterLine(1999, 136 * 60, Presence.Offline))
         assertEquals("1999 · Not here yet", moviePosterLine(1999, 136 * 60, Presence.Absent))
+    }
+
+    // The same cases as web/src/core/wording.test.ts.
+    @Test
+    fun aBadgeSaysOnlyThatItFailed() {
+        val report = Acquisition(
+            expiresAt = 0,
+            source = "plugin:1",
+            stale = false,
+            state = AcquisitionState.Failed,
+            updatedAt = 0,
+            message = "/downloads/A.Film.mkv isn't a file the server can read.",
+        )
+        assertEquals(Badge("Failed", Tone.Missing), unavailableBadge(Presence.Absent, listOf(report)))
+        val active = report.copy(state = AcquisitionState.Active, message = "No seeds")
+        assertEquals("No seeds", unavailableBadge(Presence.Absent, listOf(active)).label)
     }
 
     @Test

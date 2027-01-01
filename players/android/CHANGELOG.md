@@ -22,6 +22,8 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Keep watching has movies and videos you've started, along with shows.
 - Coming back to the app updates what's showing, with what you've watched on other devices.
 - An episode a tool is getting says "In progress" instead of "Downloading", unless the tool sends its own words.
+- A movie a tool is getting says so on its page, with the progress, instead of "Not in library".
+- What a tool failed to get says "Failed", without the long reason.
 
 ## 2026.4.0 (2026-12-25)
 

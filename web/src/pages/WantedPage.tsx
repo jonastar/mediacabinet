@@ -4,6 +4,7 @@ import { useApi } from '../api/useApi'
 import { Badge } from '../components/Badge'
 import { FindButton } from '../components/Find'
 import { Link } from '../components/Link'
+import { FailureText } from '../components/Retry'
 import { Segmented } from '../components/Segmented'
 import { Failed, Loading } from '../components/Status'
 import { airDate, ago, episodeLabel, resolution, seriesTone } from '../lib/format'
@@ -162,6 +163,7 @@ export function WantedPage() {
                             ? ` · last report ${ago(i.acquisitions[0].updated_at)} (stale)`
                             : ''}
                         </span>
+                        <FailureText report={liveAcquisition(i)} />
                       </span>
                       <span className={styles.badges}>
                         {status && <Badge badge={status} small />}

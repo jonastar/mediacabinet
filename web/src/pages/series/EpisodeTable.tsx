@@ -3,6 +3,7 @@ import type { Episode, LinkedFile } from '../../api/client'
 import { Badge } from '../../components/Badge'
 import { Link } from '../../components/Link'
 import { airDate, bytes, fileLabel, runtime } from '../../lib/format'
+import { failureOf, liveAcquisition } from '../../lib/wording'
 import { episodeView, groupBySeason, withIds, type EpisodeView } from './episodeView'
 import styles from './Episodes.module.css'
 
@@ -194,7 +195,10 @@ export function EpisodeTable({
                         onChange={() => onToggleMonitor(e)}
                       />
                     </td>
-                    <td className={styles.statusCell}>
+                    <td
+                      className={styles.statusCell}
+                      title={failureOf(liveAcquisition(e)) ?? undefined}
+                    >
                       <Badge badge={v.badge} small />
                     </td>
                   </tr>

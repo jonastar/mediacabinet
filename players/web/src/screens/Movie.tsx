@@ -1,6 +1,7 @@
 import { runtime } from '@core/dates'
 import { resolution } from '@core/labels'
 import { isStarted, minutesLeft, progress } from '@core/progress'
+import { unavailableBadge } from '@core/wording'
 import { useState } from 'preact/hooks'
 import type { Screen } from '../App'
 import { api, mediaToken, type About, type Library, type MovieDetail } from '../api'
@@ -153,9 +154,7 @@ export function Movie({
             </button>
           </div>
         ) : (
-          <p className="muted">
-            {movie.presence === 'offline' ? 'File offline' : 'Not in library'}
-          </p>
+          <p className="muted">{unavailableBadge(movie).label}</p>
         )}
         {resuming && (
           <span className="hero-progress card-progress">

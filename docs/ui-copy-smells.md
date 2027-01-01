@@ -156,7 +156,7 @@ Audited 2026-12-07: everything in `web/src`, `players/web/src`, `players/android
 - [x] [IntegrationsPage.tsx:79](../web/src/pages/manage/IntegrationsPage.tsx#L79): "No plugins needed." → drop; start at "The lists tell them…"
 - [x] [IntegrationsPage.tsx:109](../web/src/pages/manage/IntegrationsPage.tsx#L109): "…so you can copy and paste. Copy them now: it won't be shown again." → "The key is filled in below. Copy these now: it won't be shown again."
 - [x] [IntegrationsPage.tsx:209](../web/src/pages/manage/IntegrationsPage.tsx#L209): "No keys yet. Each key gets a name, like "Sonarr", so you know what to revoke." → "No keys yet."
-- [ ] [IntegrationsPage.tsx:84](../web/src/pages/manage/IntegrationsPage.tsx#L84): title "Goes by when a key named for Sonarr or Radarr was last used" → remove *(borderline)*
+- [x] [IntegrationsPage.tsx:84](../web/src/pages/manage/IntegrationsPage.tsx#L84): title "Goes by when a key named for Sonarr or Radarr was last used" → remove *(borderline)*
 - [x] [ProviderTest.tsx:170](../web/src/pages/manage/ProviderTest.tsx#L170): "Check asks the provider about these settings…" → drop the first sentence
 - [ ] [ProviderForm.tsx:749](../web/src/pages/manage/ProviderForm.tsx#L749): Groups claim "Where the provider lists someone's groups." → remove *(borderline)*
 - [ ] [ProviderForm.tsx:482](../web/src/pages/manage/ProviderForm.tsx#L482), [:492](../web/src/pages/manage/ProviderForm.tsx#L492): "Where people are sent to sign in." / "Where Media Cabinet trades the code for a token." → remove *(borderline)*

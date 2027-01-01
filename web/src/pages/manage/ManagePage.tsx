@@ -65,7 +65,11 @@ export function ManagePage({ path: given }: { path: string }) {
     case '/manage/users':
       return <UsersPage />
     case '/manage/integrations':
-      return <IntegrationsPage />
+      return <IntegrationsPage tab="apps" />
+    case '/manage/integrations/keys':
+      return <IntegrationsPage tab="keys" />
+    case '/manage/integrations/webhooks':
+      return <IntegrationsPage tab="webhooks" />
     case '/manage/libraries/new':
       return <NewLibraryPage />
   }

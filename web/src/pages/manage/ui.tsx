@@ -48,7 +48,8 @@ export function SubTabs({
   current,
 }: {
   label: string
-  tabs: { id: string; label: string; to: string; count?: number }[]
+  /** `alert` says what's wrong there, and shows as a dot. */
+  tabs: { id: string; label: string; to: string; count?: number; alert?: string }[]
   current: string
 }) {
   return (
@@ -62,6 +63,9 @@ export function SubTabs({
         >
           {t.label}
           {t.count ? ` · ${t.count}` : ''}
+          {t.alert && (
+            <span role="img" aria-label={t.alert} title={t.alert} className={styles.tabAlert} />
+          )}
         </Link>
       ))}
     </nav>
@@ -243,7 +247,10 @@ export function ActionMenu({
   )
 }
 
-/** A form in a drawer at the right edge. Closes with Escape, × or a click beside it. */
+/**
+ * A form in a drawer at the right edge. Closes with Escape, × or a click beside it.
+ * Starts on the field with `data-autofocus`, if any.
+ */
 export function SidePanel({
   title,
   onClose,
@@ -259,6 +266,8 @@ export function SidePanel({
     const el = dialog.current
     if (el && !el.open) {
       el.showModal()
+      // showModal focuses the close button, and autoFocus runs before there's anything to focus.
+      el.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     }
   }, [])
   return (

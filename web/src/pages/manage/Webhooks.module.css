@@ -1,0 +1,54 @@
+/* At the end also when wrapped, so the menu has room to open. */
+.actions {
+  margin-left: auto;
+}
+
+.group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group legend {
+  padding: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.events {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0 12px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 14px;
+}
+
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.check code {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.planned {
+  opacity: 0.5;
+}

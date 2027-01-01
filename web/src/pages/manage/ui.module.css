@@ -233,6 +233,14 @@ a.button:hover,
   font-weight: 600;
 }
 
+.tabAlert {
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--state-missing);
+}
+
 /* ── Sections ── */
 
 .section {

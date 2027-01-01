@@ -4,23 +4,32 @@ import { useApi } from '../../api/useApi'
 import { Failed, Loading } from '../../components/Status'
 import { ago } from '../../lib/format'
 import { usePoll } from '../../lib/poll'
-import styles from '../Settings.module.css'
-import { Secret } from './Secret'
-import { CopyField, SectionCard, SidePanel } from './ui'
+import { SecretPanel } from './Secret'
+import { CopyField, SidePanel } from './ui'
 import ui from './ui.module.css'
 
 /** Connecting has no event, so the list is read again this often. */
 const POLL_MS = 5000
 
-function status(p: Plugin) {
-  const version = p.about ? `${p.about.name} ${p.about.version} · ` : ''
+function Status({ plugin: p }: { plugin: Plugin }) {
+  const version = p.about ? ` · ${p.about.name} ${p.about.version}` : ''
   if (p.connected) {
-    return `${version}connected`
+    return (
+      <p className={ui.muted}>
+        <span className={ui.ok}>Connected</span>
+        {version}
+      </p>
+    )
   }
   if (p.last_connected_at) {
-    return `${version}not connected, last seen ${ago(p.last_connected_at)}`
+    return (
+      <p className={ui.muted}>
+        <span className={ui.hint}>Not connected</span>, last seen {ago(p.last_connected_at)}
+        {version}
+      </p>
+    )
   }
-  return 'Never connected'
+  return <p className={ui.muted}>Never connected</p>
 }
 
 function ErrorText({ children }: { children: ReactNode }) {
@@ -247,7 +256,7 @@ function PluginPanel({
   }
   return (
     <SidePanel title={plugin.name} onClose={onClose}>
-      <p className={ui.muted}>{status(plugin)}</p>
+      <Status plugin={plugin} />
       {plugin.about?.url && (
         <a href={plugin.about.url} target="_blank" rel="noreferrer" className={ui.textButton}>
           Open its own page
@@ -285,110 +294,112 @@ function PluginPanel({
   )
 }
 
+function AddPlugin({
+  onDone,
+  onClose,
+}: {
+  onDone: (created: NewPlugin) => void
+  onClose: () => void
+}) {
+  const [name, setName] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const add = async () => {
+    setError(null)
+    try {
+      onDone(await api.addPlugin(name))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <SidePanel title="Add plugin" onClose={onClose}>
+      <form
+        className={ui.section}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void add()
+        }}
+      >
+        <label className={ui.field}>
+          Name
+          <input
+            className={ui.input}
+            data-autofocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        {error && <ErrorText>{error}</ErrorText>}
+        <div className={ui.cardFooter}>
+          <button type="button" className={ui.button} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!name.trim()}>
+            Add plugin
+          </button>
+        </div>
+      </form>
+    </SidePanel>
+  )
+}
+
 export function Plugins() {
   const plugins = useApi('plugins', api.plugins)
   usePoll(plugins.reload, POLL_MS)
   const server = useApi('server-settings', api.serverSettings)
   const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
   const [created, setCreated] = useState<NewPlugin | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
   if (plugins.error && !plugins.data) {
     return <Failed error={plugins.error} onRetry={plugins.reload} />
   }
-  const add = async () => {
-    setError(null)
-    try {
-      setCreated(await api.addPlugin(name))
-      setName('')
-      setAdding(false)
-      await plugins.reload()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
   const open = plugins.data?.find((p) => p.id === openId)
   return (
-    <SectionCard
-      id="plugins"
-      title="Plugins"
-      description="Programs you run yourself that connect to this server."
-      aside={
-        !adding && (
-          <button
-            type="button"
-            className={`${ui.button} ${ui.primary}`}
-            onClick={() => setAdding(true)}
-          >
-            Add plugin
-          </button>
-        )
-      }
-    >
-      {adding && (
-        <form
-          className={ui.row}
-          onSubmit={(e) => {
-            e.preventDefault()
-            void add()
-          }}
+    <section aria-labelledby="plugins-title" className={ui.section}>
+      <div className={ui.sectionHead}>
+        <div>
+          <h2 id="plugins-title">Plugins</h2>
+          <p className={ui.muted}>Programs you run yourself that connect to this server.</p>
+        </div>
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary}`}
+          onClick={() => setAdding(true)}
         >
-          <input
-            className={styles.input}
-            aria-label="Plugin name"
-            placeholder="Name"
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- just asked for
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!name.trim()}>
-            Add
-          </button>
-          <button type="button" className={ui.button} onClick={() => setAdding(false)}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {error && <ErrorText>{error}</ErrorText>}
-      {created && (
-        <>
-          <Secret
-            key={created.token}
-            label={`Token for ${created.plugin.name}.`}
-            value={created.token}
-            onDone={() => setCreated(null)}
-          />
-          <div className={ui.field}>
-            The server’s address, which the plugin needs too
-            <CopyField value={server.data?.public_url ?? window.location.origin} />
-          </div>
-        </>
-      )}
+          Add plugin
+        </button>
+      </div>
       {!plugins.data && <Loading />}
       {plugins.data && plugins.data.length === 0 && <div className={ui.empty}>No plugins yet.</div>}
       {plugins.data && plugins.data.length > 0 && (
-        <ul className={styles.list}>
+        <ul className={ui.rows}>
           {plugins.data.map((p) => (
-            <li key={p.id} className={styles.item}>
-              <span className={styles.itemText}>
+            <li key={p.id} className={ui.listRow}>
+              <div className={ui.grow}>
                 <b>{p.name}</b>
-                <span className={styles.muted}>{status(p)}</span>
-              </span>
-              <span className={styles.row}>
-                <button
-                  type="button"
-                  className={styles.button}
-                  aria-label={`Set up ${p.name}`}
-                  onClick={() => setOpenId(p.id)}
-                >
-                  Set up
-                </button>
-              </span>
+                <Status plugin={p} />
+              </div>
+              <button
+                type="button"
+                className={`${ui.button} ${ui.small}`}
+                aria-label={`Settings for ${p.name}`}
+                onClick={() => setOpenId(p.id)}
+              >
+                Settings
+              </button>
             </li>
           ))}
         </ul>
+      )}
+      {adding && (
+        <AddPlugin
+          onClose={() => setAdding(false)}
+          onDone={(plugin) => {
+            setAdding(false)
+            setCreated(plugin)
+            void plugins.reload()
+          }}
+        />
       )}
       {open && (
         <PluginPanel
@@ -396,13 +407,26 @@ export function Plugins() {
           plugin={open}
           reload={plugins.reload}
           onToken={(renewed) => {
-            // The token is shown on the page, under the panel.
-            setCreated(renewed)
             setOpenId(null)
+            setCreated(renewed)
           }}
           onClose={() => setOpenId(null)}
         />
       )}
-    </SectionCard>
+      {created && (
+        <SecretPanel
+          key={created.token}
+          title={created.plugin.name}
+          label="Token"
+          value={created.token}
+          onDone={() => setCreated(null)}
+        >
+          <div className={ui.field}>
+            The server’s address, which the plugin needs too
+            <CopyField value={server.data?.public_url ?? window.location.origin} />
+          </div>
+        </SecretPanel>
+      )}
+    </section>
   )
 }

@@ -69,6 +69,7 @@ Details belong in the commit, docs or API reference.
 - Retry on what failed, or on all that failed of a pack, for plugins that can go on from there.
 - API: the `message` of a failed acquisition is only for admins.
 - Fixed: when a file can't be imported, moved or deleted because of permissions, a full disk or a read-only disk, the error says so and names the folder, instead of "internal error".
+- Integrations in Manage has tabs for apps and plugins, API keys and webhooks, with setup in side panels, and a dot on Webhooks when one is failing.
 
 ## 2026.3.2 (2026-12-27)
 

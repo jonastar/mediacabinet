@@ -36,6 +36,7 @@ data class Accept(
 data class Acquisition(
     val detail: JsonObject? = null,
     @SerialName("expires_at") val expiresAt: Long,
+    val group: AcquisitionGroup? = null,
     /** The tool's own words, shown in place of the state's name. */
     val message: String? = null,
     val source: String,
@@ -45,6 +46,27 @@ data class Acquisition(
     val stale: Boolean = false,
     val state: AcquisitionState,
     @SerialName("updated_at") val updatedAt: Long,
+)
+
+/** Items a tool gets together, such as a season in one download. */
+@Serializable
+data class AcquisitionGroup(
+    /** The tool's own, the same in the report on each of the items. */
+    val id: String,
+    /** Shown for all of them, like "Example Show · Season 2". */
+    val title: String,
+)
+
+/** How far a tool is with a group. */
+@Serializable
+data class AcquisitionGroupCounts(
+    val complete: Long,
+    /** Failed, or went quiet. */
+    val failed: Long,
+    val id: String,
+    val source: String,
+    val title: String,
+    val total: Long,
 )
 
 /** Where a tool is with an item. */
@@ -66,6 +88,8 @@ data class AcquisitionUpdate(
     val detail: JsonObject? = null,
     /** Seconds until it counts as stale. Default one hour, at most a week. */
     @SerialName("expires_in_seconds") val expiresInSeconds: Long? = null,
+    /** What it's got together with. Like the rest, it has to be in each report. */
+    val group: AcquisitionGroup? = null,
     /** The tool's own words, like "Ripping disc 2"; without it the state's name is shown. */
     val message: String? = null,
     val state: AcquisitionState,
@@ -73,6 +97,8 @@ data class AcquisitionUpdate(
 
 @Serializable
 data class AcquisitionsPage(
+    /** The groups `items` are in, counting those on other pages. */
+    val groups: List<AcquisitionGroupCounts> = emptyList(),
     val items: List<ItemAcquisition> = emptyList(),
     val total: Long,
 )
@@ -273,6 +299,12 @@ data class CalendarEntry(
     @SerialName("series_title") val seriesTitle: String? = null,
     val title: String,
     val wanted: Boolean = false,
+)
+
+@Serializable
+data class CancelGroup(
+    /** The group's `id`, from the plugin's reports. */
+    val group: String,
 )
 
 @Serializable
@@ -791,25 +823,51 @@ data class FeedbackThread(
     val version: String? = null,
 )
 
-/** `fetcher.cancel`, from the server: stop getting this. */
+/**
+ * `fetcher.cancel`, from the server: stop getting this item, or all that's left
+ * of this group.
+ */
 @Serializable
 data class FetcherCancel(
-    @SerialName("item_id") val itemId: Long,
+    /** The `id` the plugin gave the group in its reports. */
+    val group: String? = null,
+    @SerialName("item_id") val itemId: Long? = null,
 )
 
 @Serializable
 data class FetcherCapability(
     /** Answers `fetcher.cancel`. */
     val cancel: Boolean? = null,
+    /**
+     * Handles results that cover several episodes: answers
+     * `fetcher.search_series`, and takes `episodes` in `fetcher.pick`.
+     */
+    val packs: Boolean? = null,
     /** Answers `fetcher.search` and `fetcher.pick`. */
     val search: Boolean? = null,
+)
+
+/** The episodes a result has, as its source says it. Any of these together. */
+@Serializable
+data class FetcherCovers(
+    /** Single episodes, by item ID. The web UI gets every episode covered here. */
+    val episodes: List<Long>? = null,
+    /** Whole seasons, by number in the default ordering. */
+    val seasons: List<Long>? = null,
+    /** The whole series, without specials. */
+    val series: Boolean? = null,
 )
 
 /** `fetcher.pick`, from the server: get this one. Answered once it's accepted. */
 @Serializable
 data class FetcherPick(
-    val item: PluginItem,
+    /** The episodes to get from a pack, and no others. */
+    val episodes: List<PickedEpisode>? = null,
+    /** What was searched for; none after `fetcher.search_series`. */
+    val item: PluginItem? = null,
     @SerialName("result_id") val resultId: String,
+    /** With `episodes`: the series they're in. */
+    @SerialName("series_id") val seriesId: Long? = null,
 )
 
 /** Something a fetcher can get. */
@@ -820,6 +878,8 @@ data class FetcherResult(
      * not known.
      */
     @SerialName("audio_languages") val audioLanguages: List<String>? = null,
+    /** The episodes it has. Left out for only the one searched for. */
+    val covers: FetcherCovers? = null,
     /** Lines of video, like 1080. */
     val height: Long? = null,
     /** Means something only to the plugin; sent back with `fetcher.pick`. */
@@ -835,16 +895,23 @@ data class FetcherResult(
     val url: String? = null,
 )
 
-/** The answer to `fetcher.search`, best first. */
-@Serializable
-data class FetcherResults(
-    val results: List<FetcherResult> = emptyList(),
-)
-
 /** `fetcher.search`, from the server: what can you get for this? */
 @Serializable
 data class FetcherSearch(
     val item: PluginItem,
+    /** The episode's series, for plugins with `packs`. */
+    val series: PluginSeries? = null,
+)
+
+/**
+ * `fetcher.search_series`, from the server: what can you get for these
+ * episodes? Answered like `fetcher.search`, with `covers` on each result.
+ */
+@Serializable
+data class FetcherSearchSeries(
+    /** The episodes asked for, by item ID. */
+    val find: List<Long> = emptyList(),
+    val series: PluginSeries,
 )
 
 @Serializable
@@ -1053,6 +1120,27 @@ data class FolderVideo(
     val watch: WatchState? = null,
     val year: Long? = null,
     @SerialName("file_name") val fileName: String,
+)
+
+/** A series' episode, for choosing what to get from a pack. */
+@Serializable
+data class FoundEpisode(
+    @SerialName("best_height") val bestHeight: Long? = null,
+    /** False when it's missing. One whose disk is away has a file. */
+    @SerialName("has_file") val hasFile: Boolean = false,
+    /** A tool is getting it already. */
+    @SerialName("in_progress") val inProgress: Boolean = false,
+    @SerialName("item_id") val itemId: Long,
+    val number: EpisodeNumber? = null,
+)
+
+/** What a plugin found, for the web UI. */
+@Serializable
+data class FoundResults(
+    /** The episodes `covers` names, in order. */
+    val episodes: List<FoundEpisode> = emptyList(),
+    /** `covers` has every episode of a pack, seasons included. */
+    val results: List<FetcherResult> = emptyList(),
 )
 
 /** A series with episodes missing before ones it has. */
@@ -2359,8 +2447,21 @@ value class Phase(val value: String) {
 
 @Serializable
 data class PickResult(
+    /**
+     * What to get from a pack, and which files to replace. Left out for a result
+     * that's only the episode or movie searched for.
+     */
+    val episodes: List<PickedEpisode>? = null,
     /** The result's `id`, as the search gave it. */
     @SerialName("result_id") val resultId: String,
+)
+
+/** An episode to get from a pack. */
+@Serializable
+data class PickedEpisode(
+    @SerialName("item_id") val itemId: Long,
+    /** Replace the files it has. */
+    val replace: Boolean? = null,
 )
 
 /** Somewhere to start browsing. */
@@ -2639,6 +2740,18 @@ data class PluginCapabilities(
     val fetcher: FetcherCapability? = null,
 )
 
+/** An episode of a series, as plugins are told about it. */
+@Serializable
+data class PluginEpisode(
+    @SerialName("airs_at") val airsAt: Long? = null,
+    /** Height of the best file it has. */
+    @SerialName("best_height") val bestHeight: Long? = null,
+    @SerialName("item_id") val itemId: Long,
+    /** Number in the series' default ordering. */
+    val number: EpisodeNumber? = null,
+    val title: String,
+)
+
 /** `hello`, from the plugin: must be its first message. */
 @Serializable
 data class PluginHello(
@@ -2669,6 +2782,17 @@ data class PluginItem(
     val number: EpisodeNumber? = null,
     @SerialName("series_id") val seriesId: Long? = null,
     @SerialName("series_title") val seriesTitle: String? = null,
+    val title: String,
+)
+
+/** A series with every episode it has, out or not, in its default order. */
+@Serializable
+data class PluginSeries(
+    /** What its quality profile asks for. */
+    @SerialName("cutoff_height") val cutoffHeight: Long? = null,
+    val episodes: List<PluginEpisode> = emptyList(),
+    @SerialName("external_ids") val externalIds: List<List<String>> = emptyList(),
+    @SerialName("series_id") val seriesId: Long,
     val title: String,
 )
 
@@ -3270,6 +3394,12 @@ data class SearchResults(
     val episodes: List<EpisodeHit> = emptyList(),
     val movies: List<MovieSummary> = emptyList(),
     val series: List<SeriesSummary> = emptyList(),
+)
+
+@Serializable
+data class SearchSeries(
+    /** The episodes to find, by item ID. */
+    val episodes: List<Long> = emptyList(),
 )
 
 @Serializable

@@ -78,6 +78,7 @@ async fn removing_one_clears_only_its_reports() {
         message: None,
         detail: None,
         expires_in_seconds: None,
+        group: None,
     };
     for source in [plugins::source(id).as_str(), "sonarr"] {
         acquisition::set(&pool, 1, source, &report).await.unwrap();
@@ -263,6 +264,120 @@ fn refuses_a_hello_that_makes_no_sense() {
     assert!(plugins::check_hello(&script).is_err());
 }
 
+/// Season 0 with one special, season 1 with three episodes and season 2 with two:
+/// 11 and 13 have files, 22 isn't out yet.
+async fn a_series(pool: &SqlitePool) {
+    sqlx::raw_sql(
+        "INSERT INTO library (id, name, kind) VALUES (1, 'TV', 'tv');
+         INSERT INTO library_root (id, library_id, path) VALUES (1, 1, '/tv');
+         INSERT INTO item (id, library_id, kind, title) VALUES (1, 1, 'series', 'Show'),
+             (2, 1, 'series', 'Other');
+         INSERT INTO series (item_id) VALUES (1), (2);
+         INSERT INTO item (id, library_id, kind, parent_id, title, airs_at) VALUES
+             (5, 1, 'episode', 1, 'Special', 100),
+             (11, 1, 'episode', 1, 'A', 100), (12, 1, 'episode', 1, 'B', 100),
+             (13, 1, 'episode', 1, 'C', 100), (21, 1, 'episode', 1, 'D', 100),
+             (22, 1, 'episode', 1, 'E', 4000000000), (31, 1, 'episode', 2, 'X', 100);
+         INSERT INTO ordering (id, series_id, name, kind, source, is_default)
+             VALUES (1, 1, 'Aired', 'aired', 'tmdb', 1);
+         INSERT INTO ordering_season (id, ordering_id, number) VALUES (1, 1, 0), (2, 1, 1), (3, 1, 2);
+         INSERT INTO ordering_entry (ordering_id, position, ordering_season_id, episode_number, item_id)
+             VALUES (1, 1, 1, 1, 5), (1, 2, 2, 1, 11), (1, 3, 2, 2, 12), (1, 4, 2, 3, 13),
+                    (1, 5, 3, 1, 21), (1, 6, 3, 2, 22);
+         INSERT INTO media_file (id, root_id, library_id, relative_path, size, mtime) VALUES
+             (1, 1, 1, 'a.mkv', 1, 1), (2, 1, 1, 'c.mkv', 1, 1);
+         INSERT INTO file_link (file_id, item_id, library_id, confidence, source) VALUES
+             (1, 11, 1, 1, 'user'), (2, 13, 1, 1, 'user');",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn packs_cover_what_is_out_of_a_season() {
+    let (_dir, pool) = setup().await;
+    a_series(&pool).await;
+    let series = plugins::series(&pool, 1, 1000).await.unwrap();
+    let told: Vec<i64> = series.told.episodes.iter().map(|e| e.item_id).collect();
+    assert_eq!(told, [5, 11, 12, 13, 21, 22], "all of them, in order");
+    assert!(
+        plugins::series(&pool, 11, 1000).await.is_err(),
+        "an episode"
+    );
+
+    let found = |covers: Value, item: Option<i64>| {
+        let result = json!({ "id": "a", "title": "A", "covers": covers });
+        let found = serde_json::from_value(json!({ "results": [result] })).unwrap();
+        let found = series.found(found, item);
+        let covers = found.results.into_iter().next().map(|r| r.covers);
+        (
+            covers.map(|c| c.map(|c| (c.seasons, c.episodes))),
+            found.episodes,
+        )
+    };
+    let pack =
+        |seasons: &[i64], episodes: &[i64]| Some(Some((seasons.to_vec(), episodes.to_vec())));
+    let (covers, episodes) = found(json!({ "seasons": [1] }), None);
+    assert_eq!(covers, pack(&[1], &[11, 12, 13]));
+    let files: Vec<bool> = episodes.iter().map(|e| e.has_file).collect();
+    assert_eq!(files, [true, false, true]);
+
+    for (covers, item, expected) in [
+        // Not what isn't out, nor specials, unless they're named.
+        (
+            json!({ "seasons": [2, 1, 2] }),
+            None,
+            pack(&[1, 2], &[11, 12, 13, 21]),
+        ),
+        (
+            json!({ "series": true }),
+            None,
+            pack(&[], &[11, 12, 13, 21]),
+        ),
+        (
+            json!({ "seasons": [2], "episodes": [22, 5] }),
+            None,
+            pack(&[2], &[5, 21, 22]),
+        ),
+        // Seasons that aren't there and episodes of another series.
+        (json!({ "seasons": [9] }), None, None),
+        (
+            json!({ "seasons": [1, 9], "episodes": [31] }),
+            None,
+            pack(&[1], &[11, 12, 13]),
+        ),
+        (json!(null), None, None),
+        // Searched for from an episode.
+        (json!(null), Some(12), Some(None)),
+        (
+            json!({ "seasons": [1] }),
+            Some(12),
+            pack(&[1], &[11, 12, 13]),
+        ),
+        (json!({ "seasons": [1] }), Some(21), None),
+        (json!({ "episodes": [12] }), Some(12), Some(None)),
+        (json!({ "episodes": [12] }), None, pack(&[], &[12])),
+    ] {
+        assert_eq!(found(covers.clone(), item).0, expected, "{covers} {item:?}");
+    }
+
+    assert!(series.check([11, 22].into_iter()).is_ok());
+    assert!(series.check([11, 31].into_iter()).is_err());
+    assert!(series.check([].into_iter()).is_err());
+}
+
+#[test]
+fn an_episode_is_picked_once() {
+    let picked = serde_json::from_value(json!([
+        { "item_id": 1, "replace": true }, { "item_id": 2 }, { "item_id": 1 },
+    ]))
+    .unwrap();
+    let picked = plugins::tidy_picked(picked);
+    let got: Vec<(i64, bool)> = picked.iter().map(|e| (e.item_id, e.replace)).collect();
+    assert_eq!(got, [(1, true), (2, false)]);
+}
+
 /// The examples in docs/plugins.md are what the code reads and writes.
 #[test]
 fn the_documented_messages_parse() {
@@ -290,6 +405,13 @@ fn the_documented_messages_parse() {
         .iter()
         .find(|e| e["results"].is_array())
         .expect("search results");
+    let report = examples
+        .iter()
+        .find(|e| e["group"].is_object() && e["state"].is_string())
+        .expect("a report on part of a pack");
+    let report: AcquisitionUpdate = serde_json::from_value(report.clone()).unwrap();
+    assert!(report.group.is_some());
+
     let results: FetcherResults = serde_json::from_value(found.clone()).unwrap();
     assert_eq!(serde_json::to_value(results).unwrap(), *found);
 }

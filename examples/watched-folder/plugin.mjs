@@ -3,6 +3,7 @@
 // videos that match a wanted episode or movie. No dependencies.
 // The protocol is in docs/plugins.md.
 
+import { randomUUID } from 'node:crypto'
 import { readdirSync, statSync } from 'node:fs'
 import { dirname, extname, isAbsolute, join } from 'node:path'
 
@@ -16,8 +17,8 @@ if (!server || !token) {
 const HELLO = {
   protocol: 1,
   name: 'Watched folder',
-  version: '0.5.0',
-  capabilities: { fetcher: { search: true, cancel: true } },
+  version: '0.6.0',
+  capabilities: { fetcher: { search: true, cancel: true, packs: true } },
   settings: [
     {
       key: 'folder',
@@ -58,7 +59,7 @@ let timer = null
 let checking = false
 /** Files that failed, so they aren't tried again until they change. */
 const failed = new Set()
-/** Pretend downloads under way, by item: how to stop each. */
+/** Pretend downloads under way, by item: the group each is in, and how to stop it. */
 const jobs = new Map()
 
 const log = (...text) => console.log(new Date().toLocaleTimeString(), ...text)
@@ -86,30 +87,43 @@ const methods = {
     return { errors }
   },
 
-  'fetcher.search': ({ item }) => {
+  'fetcher.search': ({ item, series }) => {
     const results = videos()
       .filter((f) => matches(f.name, item))
-      .map((f) => ({
-        id: `file:${f.path}`,
-        title: f.name,
-        size: f.size,
-        height: heightIn(f.name),
-        note: `In ${dirname(f.path)}`,
-      }))
+      .map(fileResult)
     if (state.settings.mock) {
       results.push(...mockResults(item))
+      if (series && item.number?.season != null) {
+        results.push(...mockPacks(series, [item.number.season]))
+      }
     }
     return { results }
   },
 
-  'fetcher.pick': ({ item, result_id: id }) => {
-    if (jobs.has(item.item_id)) {
-      // Already on it, perhaps asked twice.
-      return {}
+  // Some of a series' episodes, by ID in `find`. Results say what they cover.
+  'fetcher.search_series': ({ series, find }) => {
+    const wanted = series.episodes.filter((e) => find.includes(e.item_id))
+    const files = videos()
+    const results = wanted.flatMap((e) =>
+      files
+        .filter((f) => matches(f.name, asItem(series, e)))
+        .map((f) => ({ ...fileResult(f), covers: { episodes: [e.item_id] } })),
+    )
+    if (state.settings.mock) {
+      const seasons = new Set(wanted.map((e) => e.number?.season).filter((s) => s != null))
+      results.push(...mockPacks(series, [...seasons]))
     }
-    const mock = mockResults(item).find((r) => r.id === id)
-    if (mock && state.settings.mock) {
-      void pretend(item)
+    return { results }
+  },
+
+  'fetcher.pick': ({ item, result_id: id, episodes = [] }) => {
+    if (id.startsWith('mock:')) {
+      const ids = episodes.length > 0 ? episodes.map((e) => e.item_id) : [item.item_id]
+      // Those it's on already stay as they are: it was perhaps asked twice.
+      const fresh = ids.filter((i) => !jobs.has(i))
+      const group =
+        ids.length > 1 ? { id: randomUUID(), title: `Made-up pack of ${ids.length}` } : undefined
+      fresh.forEach((i, at) => void pretend(i, group, at))
       return {}
     }
     // Looked up again, never taken from the ID: it may have gone since.
@@ -117,16 +131,21 @@ const methods = {
     if (!file) {
       throw new PluginError(1, 'That file is gone. Search again.')
     }
-    void importFile(file, item)
+    // A file is one episode, so there's one at most.
+    const [episode] = episodes
+    void importFile(file, item ?? { item_id: episode.item_id, title: file.name }, episode?.replace)
     return {}
   },
 
-  'fetcher.cancel': ({ item_id: id }) => {
-    const stop = jobs.get(id)
-    if (!stop) {
+  // One item, or all that's left of a group.
+  'fetcher.cancel': ({ item_id: id, group }) => {
+    const stopping = [...jobs].filter(([item, job]) =>
+      group === undefined ? item === id : job.group?.id === group,
+    )
+    if (stopping.length === 0) {
       throw new PluginError(1, 'There’s nothing to cancel.')
     }
-    stop()
+    stopping.forEach(([, job]) => job.stop())
     return {}
   },
 }
@@ -281,6 +300,22 @@ function videos() {
   return found
 }
 
+const fileResult = (f) => ({
+  id: `file:${f.path}`,
+  title: f.name,
+  size: f.size,
+  height: heightIn(f.name),
+  note: `In ${dirname(f.path)}`,
+})
+
+/** A series' episode the way `fetcher.search` has one. */
+const asItem = (series, episode) => ({
+  ...episode,
+  kind: 'episode',
+  series_id: series.series_id,
+  series_title: series.title,
+})
+
 const heightIn = (name) => Number(name.match(/\b(480|720|1080|2160)p\b/i)?.[1]) || null
 
 // ── Made-up results ─────────────────────────────────────────────────────────
@@ -325,9 +360,31 @@ function mockResults(item) {
   ]
 }
 
-/** Reports like a download would, then fails, as there's nothing to import. */
-async function pretend(item) {
-  const path = `/items/${item.item_id}/acquisition/${state.source}`
+/** A pack for each season, and one with the whole series. Says no more than a source would. */
+function mockPacks(series, seasons) {
+  const pack = (id, name, covers, count) => ({
+    id: `mock:pack:${id}`,
+    title: `${series.title} ${name} 1080p`,
+    size: count * 5.1e9,
+    height: 1080,
+    audio_languages: ['en'],
+    note: 'Made up',
+    url: `https://example.com/?q=${encodeURIComponent(`${series.title} ${name}`)}`,
+    covers,
+  })
+  const count = (season) => series.episodes.filter((e) => e.number?.season === season).length
+  return [
+    ...seasons.map((s) => pack(s, `Season ${s}`, { seasons: [s] }, count(s))),
+    pack('series', 'Complete', { series: true }, series.episodes.length),
+  ]
+}
+
+/**
+ * Reports like a download would, then fails, as there's nothing to import. Those
+ * of a pack begin one after the other.
+ */
+async function pretend(id, group, place = 0) {
+  const path = `/items/${id}/acquisition/${state.source}`
   let stopped = false
   let wake = () => {}
   const pause = (ms) =>
@@ -335,27 +392,35 @@ async function pretend(item) {
       wake = resolve
       setTimeout(resolve, ms)
     })
-  jobs.set(item.item_id, () => {
+  const stop = () => {
     stopped = true
     wake()
-  })
+  }
+  jobs.set(id, { group, stop })
   try {
-    await api('PUT', path, { state: 'queued' })
+    await api('PUT', path, { state: 'queued', group })
+    if (!stopped) {
+      await pause(place * 1000)
+    }
     for (let step = 0; step <= 10 && !stopped; step++) {
       await pause(1000)
       if (!stopped) {
-        await api('PUT', path, { state: 'active', detail: { progress: step / 10 } })
+        await api('PUT', path, { state: 'active', detail: { progress: step / 10 }, group })
       }
     }
     if (stopped) {
       await api('DELETE', path)
     } else {
-      await api('PUT', path, { state: 'failed', message: 'Made up, so nothing to import' })
+      await api('PUT', path, {
+        state: 'failed',
+        message: 'Made up, so nothing to import',
+        group,
+      })
     }
   } catch (e) {
     log(`pretending failed: ${e.message}`)
   } finally {
-    jobs.delete(item.item_id)
+    jobs.delete(id)
   }
 }
 
@@ -375,7 +440,7 @@ async function wanted() {
   }
 }
 
-async function importFile(file, item) {
+async function importFile(file, item, replace = false) {
   const report = (body) => api('PUT', `/items/${item.item_id}/acquisition/${state?.source}`, body)
   const what = item.series_title ? `${item.series_title}: ${item.title}` : item.title
   try {
@@ -384,6 +449,7 @@ async function importFile(file, item) {
       path: file.path,
       item: `item:${item.item_id}`,
       mode: state?.settings.mode,
+      replace,
     })
     await report({ state: 'complete' })
     log(`imported ${what} to ${done.path}`)

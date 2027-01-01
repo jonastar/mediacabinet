@@ -111,6 +111,21 @@ a.row:hover {
   border-color: var(--border-control);
 }
 
+button.row {
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+button.row:hover {
+  border-color: var(--border-control);
+}
+
+/* A row that opens to the episodes in it. */
+.pack > .list {
+  margin: 6px 0 6px 24px;
+}
+
 .tile {
   flex: 0 0 64px;
   height: 52px;

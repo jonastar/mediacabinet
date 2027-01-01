@@ -430,7 +430,86 @@ fn report(state: AcquisitionState, message: Option<&str>) -> AcquisitionUpdate {
         message: message.map(String::from),
         detail: None,
         expires_in_seconds: None,
+        group: None,
     }
+}
+
+#[tokio::test]
+async fn groups_stay_together_until_all_of_it_is_done() {
+    let (_dir, pool) = db().await;
+    library(&pool).await;
+    let episodes: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM item WHERE kind = 'episode' ORDER BY id LIMIT 4")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let group = |id: &str| {
+        Some(acquisition::AcquisitionGroup {
+            id: id.into(),
+            title: " Season 1 ".into(),
+        })
+    };
+    use AcquisitionState::{Active, Complete, Failed};
+    for (item, state, group) in [
+        (episodes[0], Complete, group("a")),
+        (episodes[1], Active, group("a")),
+        (episodes[2], Failed, group("a")),
+        (episodes[3], Complete, None),
+    ] {
+        let update = AcquisitionUpdate {
+            group,
+            ..report(state, None)
+        };
+        acquisition::set(&pool, item, "plugin:1", &update)
+            .await
+            .unwrap();
+    }
+    let now = catalog::now();
+    let first = AcquisitionsPaging {
+        limit: Some(1),
+        offset: None,
+    };
+    let page = acquisition::list(&pool, &first, now).await.unwrap();
+    assert_eq!((page.items.len(), page.total), (1, 4));
+    let [g] = page.groups.as_slice() else {
+        panic!("one group")
+    };
+    assert_eq!(
+        (g.title.as_str(), g.total, g.complete, g.failed),
+        ("Season 1", 3, 1, 1)
+    );
+    let page = acquisition::list(&pool, &AcquisitionsPaging::default(), now)
+        .await
+        .unwrap();
+    let last = page.items.last().unwrap();
+    assert_eq!(
+        last.item_id, episodes[3],
+        "the group's finished one isn't among the finished"
+    );
+
+    // Two days on, the one that's done stays while another is on its way.
+    let old = now - 2 * 86400;
+    sqlx::query("UPDATE acquisition SET updated_at = ? WHERE state = 'complete'")
+        .bind(old)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(acquisition::prune(&pool, now).await.unwrap(), 1);
+    let done = report(Failed, None);
+    acquisition::set(&pool, episodes[1], "plugin:1", &done)
+        .await
+        .unwrap();
+    assert_eq!(acquisition::prune(&pool, now).await.unwrap(), 1);
+
+    let blank = AcquisitionUpdate {
+        group: group(" "),
+        ..report(Active, None)
+    };
+    assert!(
+        acquisition::set(&pool, episodes[0], "plugin:1", &blank)
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

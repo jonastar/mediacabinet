@@ -26,6 +26,10 @@ pub struct FetcherCapability {
     /// Answers `fetcher.cancel`.
     #[serde(default)]
     pub cancel: bool,
+    /// Handles results that cover several episodes: answers
+    /// `fetcher.search_series`, and takes `episodes` in `fetcher.pick`.
+    #[serde(default)]
+    pub packs: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -125,10 +129,59 @@ pub struct PluginItem {
     pub cutoff_height: Option<i64>,
 }
 
+/// An episode of a series, as plugins are told about it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PluginEpisode {
+    pub item_id: i64,
+    pub title: String,
+    /// Number in the series' default ordering.
+    pub number: Option<EpisodeNumber>,
+    pub airs_at: Option<i64>,
+    /// Height of the best file it has.
+    pub best_height: Option<i64>,
+}
+
+/// A series with every episode it has, out or not, in its default order.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PluginSeries {
+    pub series_id: i64,
+    pub title: String,
+    pub external_ids: Vec<(String, String)>,
+    /// What its quality profile asks for.
+    pub cutoff_height: Option<i64>,
+    pub episodes: Vec<PluginEpisode>,
+}
+
 /// `fetcher.search`, from the server: what can you get for this?
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FetcherSearch {
     pub item: PluginItem,
+    /// The episode's series, for plugins with `packs`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<PluginSeries>,
+}
+
+/// `fetcher.search_series`, from the server: what can you get for these
+/// episodes? Answered like `fetcher.search`, with `covers` on each result.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FetcherSearchSeries {
+    pub series: PluginSeries,
+    /// The episodes asked for, by item ID.
+    pub find: Vec<i64>,
+}
+
+/// The episodes a result has, as its source says it. Any of these together.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct FetcherCovers {
+    /// Whole seasons, by number in the default ordering.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seasons: Vec<i64>,
+    /// The whole series, without specials.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub series: bool,
+    /// Single episodes, by item ID. The web UI gets every episode covered here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub episodes: Vec<i64>,
 }
 
 /// Something a fetcher can get.
@@ -153,9 +206,12 @@ pub struct FetcherResult {
     /// Its own page, for a closer look: `http` or `https`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The episodes it has. Left out for only the one searched for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub covers: Option<FetcherCovers>,
 }
 
-/// The answer to `fetcher.search`, best first.
+/// The answer to `fetcher.search` and `fetcher.search_series`, best first.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct FetcherResults {
     pub results: Vec<FetcherResult>,
@@ -164,12 +220,34 @@ pub struct FetcherResults {
 /// `fetcher.pick`, from the server: get this one. Answered once it's accepted.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FetcherPick {
-    pub item: PluginItem,
+    /// What was searched for; none after `fetcher.search_series`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<PluginItem>,
     pub result_id: String,
+    /// With `episodes`: the series they're in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series_id: Option<i64>,
+    /// The episodes to get from a pack, and no others.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub episodes: Vec<PickedEpisode>,
 }
 
-/// `fetcher.cancel`, from the server: stop getting this.
+/// An episode to get from a pack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PickedEpisode {
+    pub item_id: i64,
+    /// Replace the files it has.
+    #[serde(default)]
+    pub replace: bool,
+}
+
+/// `fetcher.cancel`, from the server: stop getting this item, or all that's left
+/// of this group.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FetcherCancel {
-    pub item_id: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<i64>,
+    /// The `id` the plugin gave the group in its reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }

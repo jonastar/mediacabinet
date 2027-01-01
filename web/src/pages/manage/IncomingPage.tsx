@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import { api, type ItemAcquisition, type Plugin } from '../../api/client'
+import {
+  api,
+  type AcquisitionGroupCounts,
+  type ItemAcquisition,
+  type Plugin,
+} from '../../api/client'
 import { useApi } from '../../api/useApi'
 import { Badge } from '../../components/Badge'
 import { FindButton } from '../../components/Find'
 import { Link } from '../../components/Link'
 import { Failed, Loading } from '../../components/Status'
-import { searchers } from '../../lib/fetchers'
+import { groupLabel, groupState, searchers } from '../../lib/fetchers'
 import { ago, episodeLabel, seriesTone } from '../../lib/format'
 import { useLiveEvents } from '../../lib/live'
 import { usePoll } from '../../lib/poll'
@@ -33,6 +38,8 @@ function groupOf({ acquisition: a }: ItemAcquisition): Group {
   }
   return a.state === 'failed' || a.stale ? 'failed' : 'progress'
 }
+
+const GROUP_TONE = { progress: 'upcoming', failed: 'missing', done: 'ready' } as const
 
 function badge(i: ItemAcquisition): BadgeValue {
   const a = i.acquisition
@@ -125,6 +132,116 @@ function Row({
   )
 }
 
+/** Several episodes from one download: one row, which opens to them. */
+function GroupRow({
+  group: g,
+  items,
+  plugins,
+  onError,
+}: {
+  group: AcquisitionGroupCounts
+  /** Those on this page. */
+  items: ItemAcquisition[]
+  plugins: Plugin[] | null
+  onError: (message: string | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const plugin = plugins?.find((p) => p.source === g.source)
+  const canCancel = plugin?.connected && plugin.about?.capabilities.fetcher?.cancel
+  const state = groupState(g)
+  const newest = Math.max(...items.map((i) => i.acquisition.updated_at))
+  const cancel = async (id: number) => {
+    setBusy(true)
+    onError(null)
+    try {
+      await api.fetcherCancelGroup(id, g.id)
+    } catch (e) {
+      onError(`${g.title}: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <li className={agenda.pack}>
+      <div className={agenda.entry}>
+        <button
+          type="button"
+          className={agenda.row}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          <span
+            className={agenda.tile}
+            style={{ background: seriesTone(items[0].series_title ?? items[0].title) }}
+          >
+            {g.total}
+            <small>Episodes</small>
+          </span>
+          <span className={agenda.text}>
+            <span className={agenda.title}>{g.title}</span>
+            <span className={agenda.meta}>
+              {items[0].acquisition.source_name ?? g.source} · {ago(newest)}
+            </span>
+          </span>
+          <span className={agenda.badges}>
+            <Badge badge={{ label: groupLabel(g), tone: GROUP_TONE[state] }} small />
+          </span>
+        </button>
+        {state === 'progress' && plugin && canCancel && (
+          <button
+            type="button"
+            className={agenda.find}
+            aria-label={`Cancel ${g.title}`}
+            disabled={busy}
+            onClick={() => cancel(plugin.id)}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul className={agenda.list}>
+          {items.map((i) => (
+            <Row key={i.item_id} item={i} plugins={plugins} onError={onError} />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
+/** A report by itself, or a group with those of its reports that are here. */
+type Entry =
+  | { key: string; item: ItemAcquisition }
+  | { key: string; group: AcquisitionGroupCounts; items: ItemAcquisition[] }
+
+function entriesOf(items: ItemAcquisition[], groups: AcquisitionGroupCounts[]): Entry[] {
+  const packs = new Map<
+    string,
+    { key: string; group: AcquisitionGroupCounts; items: ItemAcquisition[] }
+  >()
+  const entries: Entry[] = []
+  for (const item of items) {
+    const { source, group } = item.acquisition
+    const counts = group && groups.find((g) => g.source === source && g.id === group.id)
+    if (!counts) {
+      entries.push({ key: `${item.item_id}:${source}`, item })
+      continue
+    }
+    const key = `group:${source}:${counts.id}`
+    const pack = packs.get(key)
+    if (pack) {
+      pack.items.push(item)
+    } else {
+      const added = { key, group: counts, items: [item] }
+      packs.set(key, added)
+      entries.push(added)
+    }
+  }
+  return entries
+}
+
 /** Everything plugins and other tools say they're getting, wanted or not. */
 export function IncomingPage() {
   const [shown, setShown] = useState(PAGE)
@@ -138,6 +255,7 @@ export function IncomingPage() {
     return <Failed error={page.error} onRetry={page.reload} />
   }
   const data = page.data
+  const all = data ? entriesOf(data.items, data.groups) : []
   return (
     <ManageFrame title="Incoming">
       {error && (
@@ -151,20 +269,27 @@ export function IncomingPage() {
       )}
       {data &&
         GROUPS.map(({ key, title }) => {
-          const items = data.items.filter((i) => groupOf(i) === key)
+          const entries = all.filter(
+            (e) => ('group' in e ? groupState(e.group) : groupOf(e.item)) === key,
+          )
           return (
-            items.length > 0 && (
+            entries.length > 0 && (
               <section key={key} className={agenda.group} aria-label={title}>
                 <h2 className={agenda.groupTitle}>{title}</h2>
                 <ul className={agenda.list}>
-                  {items.map((i) => (
-                    <Row
-                      key={`${i.item_id}:${i.acquisition.source}`}
-                      item={i}
-                      plugins={plugins.data}
-                      onError={setError}
-                    />
-                  ))}
+                  {entries.map((e) =>
+                    'group' in e ? (
+                      <GroupRow
+                        key={e.key}
+                        group={e.group}
+                        items={e.items}
+                        plugins={plugins.data}
+                        onError={setError}
+                      />
+                    ) : (
+                      <Row key={e.key} item={e.item} plugins={plugins.data} onError={setError} />
+                    ),
+                  )}
                 </ul>
               </section>
             )

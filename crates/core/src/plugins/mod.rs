@@ -18,8 +18,9 @@ use crate::wanted::WantedError;
 pub mod protocol;
 
 use protocol::{
-    FetcherResults, PROTOCOL, PluginCapabilities, PluginHello, PluginItem, PluginSetting,
-    PluginSettingType, PluginState,
+    FetcherCovers, FetcherResult, FetcherResults, PROTOCOL, PickedEpisode, PluginCapabilities,
+    PluginEpisode, PluginHello, PluginItem, PluginSeries, PluginSetting, PluginSettingType,
+    PluginState,
 };
 
 /// Marks a token as a plugin's.
@@ -429,13 +430,7 @@ pub async fn item(pool: &SqlitePool, id: i64) -> Result<PluginItem, PluginError>
     };
     Ok(PluginItem {
         item_id: id,
-        external_ids: sqlx::query_as(
-            "SELECT provider, value FROM external_id WHERE item_id = ?
-             ORDER BY is_primary DESC, provider",
-        )
-        .bind(row.series_id.unwrap_or(id))
-        .fetch_all(pool)
-        .await?,
+        external_ids: external_ids(pool, row.series_id.unwrap_or(id)).await?,
         kind: row.kind,
         title: row.title,
         airs_at: row.airs_at,
@@ -445,6 +440,210 @@ pub async fn item(pool: &SqlitePool, id: i64) -> Result<PluginItem, PluginError>
         best_height: row.best_height,
         cutoff_height: row.cutoff_height,
     })
+}
+
+/// A series' episode, for choosing what to get from a pack.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FoundEpisode {
+    pub item_id: i64,
+    pub number: Option<EpisodeNumber>,
+    /// False when it's missing. One whose disk is away has a file.
+    pub has_file: bool,
+    pub best_height: Option<i64>,
+    /// A tool is getting it already.
+    pub in_progress: bool,
+}
+
+/// What a plugin found, for the web UI.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FoundResults {
+    /// `covers` has every episode of a pack, seasons included.
+    pub results: Vec<FetcherResult>,
+    /// The episodes `covers` names, in order.
+    pub episodes: Vec<FoundEpisode>,
+}
+
+/// A series' episodes: what plugins are told, and what decides about packs.
+pub struct Series {
+    pub told: PluginSeries,
+    /// Alongside `told.episodes`.
+    found: Vec<FoundEpisode>,
+    /// Those that aren't out and have no file.
+    ahead: HashSet<i64>,
+}
+
+/// A series as fetchers are told about it, with all its episodes.
+pub async fn series(pool: &SqlitePool, id: i64, now: i64) -> Result<Series, PluginError> {
+    #[derive(sqlx::FromRow)]
+    struct EpisodeRow {
+        item_id: i64,
+        title: String,
+        airs_at: Option<i64>,
+        season: Option<i64>,
+        number: Option<i64>,
+        presence: String,
+        release: String,
+        best_height: Option<i64>,
+        cutoff_height: Option<i64>,
+        in_progress: bool,
+    }
+    let title: Option<String> = sqlx::query_scalar(
+        "SELECT i.title FROM item i JOIN library l ON l.id = i.library_id AND l.kind <> 'folders'
+         WHERE i.id = ? AND i.kind = 'series'",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(title) = title else {
+        return Err(PluginError::NotFound);
+    };
+    let rows: Vec<EpisodeRow> = sqlx::query_as(concat!(
+        "SELECT st.item_id, i.title, i.airs_at, os.number AS season, oe.episode_number AS number,
+                st.presence, st.release, st.best_height, q.cutoff_height, ",
+        acquisition::in_progress_sql!("i.id"),
+        " AS in_progress
+         FROM item_state st
+         JOIN item i ON i.id = st.item_id
+         LEFT JOIN ordering o ON o.series_id = st.parent_id AND o.is_default
+         LEFT JOIN ordering_entry oe ON oe.ordering_id = o.id AND oe.item_id = i.id
+         LEFT JOIN ordering_season os ON os.id = oe.ordering_season_id
+         LEFT JOIN quality_profile q ON q.id = st.quality_profile_id
+         WHERE st.parent_id = ?
+         GROUP BY st.item_id
+         ORDER BY oe.position IS NULL, oe.position, i.airs_at, i.id"
+    ))
+    .bind(now)
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    let mut series = Series {
+        told: PluginSeries {
+            series_id: id,
+            title,
+            external_ids: external_ids(pool, id).await?,
+            cutoff_height: rows.iter().find_map(|r| r.cutoff_height),
+            episodes: Vec::with_capacity(rows.len()),
+        },
+        found: Vec::with_capacity(rows.len()),
+        ahead: HashSet::new(),
+    };
+    for r in rows {
+        let number = EpisodeNumber::from_parts(r.season, r.number);
+        let has_file = r.presence != "absent";
+        if !has_file && r.release != "released" {
+            series.ahead.insert(r.item_id);
+        }
+        series.found.push(FoundEpisode {
+            item_id: r.item_id,
+            number: number.clone(),
+            has_file,
+            best_height: r.best_height,
+            in_progress: r.in_progress,
+        });
+        series.told.episodes.push(PluginEpisode {
+            item_id: r.item_id,
+            title: r.title,
+            number,
+            airs_at: r.airs_at,
+            best_height: r.best_height,
+        });
+    }
+    Ok(series)
+}
+
+impl Series {
+    /// Which episodes a result has, in order. A whole season or series is only
+    /// what's out of it; an episode named by itself counts anyway.
+    fn covered(&self, covers: &FetcherCovers) -> Vec<i64> {
+        self.found
+            .iter()
+            .filter(|e| {
+                let season = e.number.as_ref().map(|n| n.season);
+                let whole = match season {
+                    None => false,
+                    Some(None) => covers.series,
+                    Some(Some(s)) => covers.seasons.contains(&s) || (covers.series && s != 0),
+                };
+                covers.episodes.contains(&e.item_id) || (whole && !self.ahead.contains(&e.item_id))
+            })
+            .map(|e| e.item_id)
+            .collect()
+    }
+
+    /// Puts every episode a pack has in its `covers`, and leaves out results that
+    /// have nothing to do with `item`, or with the series when there's no item.
+    pub fn found(&self, mut found: FetcherResults, item: Option<i64>) -> FoundResults {
+        let mut named = HashSet::new();
+        found.results.retain_mut(|r| {
+            let Some(covers) = &mut r.covers else {
+                return item.is_some();
+            };
+            covers.episodes = self.covered(covers);
+            covers.seasons.sort_unstable();
+            covers.seasons.dedup();
+            covers.seasons.retain(|s| {
+                let has = |e: &&FoundEpisode| {
+                    e.number.as_ref().is_some_and(|n| n.season == Some(*s))
+                        && covers.episodes.contains(&e.item_id)
+                };
+                self.found.iter().any(|e| has(&e))
+            });
+            let fits = match item {
+                Some(item) => covers.episodes.contains(&item),
+                None => !covers.episodes.is_empty(),
+            };
+            // Nothing but the episode that was asked for: no pack.
+            if item.is_some() && covers.episodes.len() == 1 {
+                r.covers = None;
+            } else if fits {
+                named.extend(covers.episodes.iter().copied());
+            }
+            fits
+        });
+        FoundResults {
+            results: found.results,
+            episodes: self
+                .found
+                .iter()
+                .filter(|e| named.contains(&e.item_id))
+                .cloned()
+                .collect(),
+        }
+    }
+
+    /// Checks that `items` are episodes of this series, and at least one.
+    pub fn check(&self, items: impl Iterator<Item = i64>) -> Result<(), PluginError> {
+        let known: HashSet<i64> = self.found.iter().map(|e| e.item_id).collect();
+        let mut any = false;
+        for item in items {
+            if !known.contains(&item) {
+                return invalid(format!("{item} isn't an episode of {}.", self.told.title));
+            }
+            any = true;
+        }
+        if !any {
+            return invalid("Choose at least one episode.");
+        }
+        Ok(())
+    }
+}
+
+/// Each episode once; the first counts.
+pub fn tidy_picked(mut episodes: Vec<PickedEpisode>) -> Vec<PickedEpisode> {
+    let mut seen = HashSet::new();
+    episodes.retain(|e| seen.insert(e.item_id));
+    episodes
+}
+
+/// Provider IDs, the main one first.
+async fn external_ids(pool: &SqlitePool, id: i64) -> Result<Vec<(String, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT provider, value FROM external_id WHERE item_id = ?
+         ORDER BY is_primary DESC, provider",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await
 }
 
 /// Language codes as files have them (`eng`), each once. One we don't know stays

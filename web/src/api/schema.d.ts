@@ -638,6 +638,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/fetchers/{plugin}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Has a plugin stop getting what's left of a group, such as a season. */
+        post: operations["fetcher_cancel_group"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/{id}/ignore": {
         parameters: {
             query?: never;
@@ -2523,6 +2540,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series/{id}/fetchers/{plugin}/pick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Has a plugin get episodes from one of the results it found for a series. */
+        post: operations["fetcher_pick_series"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/{id}/fetchers/{plugin}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks a plugin what it can get for some of a series' episodes, such as those
+         *     that are missing. The plugin needs the `packs` capability.
+         */
+        post: operations["fetcher_search_series"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{id}/fix-folder-ids": {
         parameters: {
             query?: never;
@@ -3148,6 +3202,7 @@ export interface components {
             detail?: Record<string, never> | null;
             /** Format: int64 */
             expires_at: number;
+            group?: components["schemas"]["AcquisitionGroup"] | null;
             /** @description The tool's own words, shown in place of the state's name. */
             message?: string | null;
             source: string;
@@ -3158,6 +3213,28 @@ export interface components {
             state: components["schemas"]["AcquisitionState"];
             /** Format: int64 */
             updated_at: number;
+        };
+        /** @description Items a tool gets together, such as a season in one download. */
+        AcquisitionGroup: {
+            /** @description The tool's own, the same in the report on each of the items. */
+            id: string;
+            /** @description Shown for all of them, like "Example Show · Season 2". */
+            title: string;
+        };
+        /** @description How far a tool is with a group. */
+        AcquisitionGroupCounts: {
+            /** Format: int64 */
+            complete: number;
+            /**
+             * Format: int64
+             * @description Failed, or went quiet.
+             */
+            failed: number;
+            id: string;
+            source: string;
+            title: string;
+            /** Format: int64 */
+            total: number;
         };
         /**
          * @description Where a tool is with an item.
@@ -3172,11 +3249,14 @@ export interface components {
              * @description Seconds until it counts as stale. Default one hour, at most a week.
              */
             expires_in_seconds?: number | null;
+            group?: components["schemas"]["AcquisitionGroup"] | null;
             /** @description The tool's own words, like "Ripping disc 2"; without it the state's name is shown. */
             message?: string | null;
             state: components["schemas"]["AcquisitionState"];
         };
         AcquisitionsPage: {
+            /** @description The groups `items` are in, counting those on other pages. */
+            groups: components["schemas"]["AcquisitionGroupCounts"][];
             items: components["schemas"]["ItemAcquisition"][];
             /** Format: int64 */
             total: number;
@@ -3376,6 +3456,10 @@ export interface components {
             series_title?: string | null;
             title: string;
             wanted: boolean;
+        };
+        CancelGroup: {
+            /** @description The group's `id`, from the plugin's reports. */
+            group: string;
         };
         Candidate: {
             /** Format: double */
@@ -3820,21 +3904,47 @@ export interface components {
             /** @description The release it's in, when it's done and that's known. */
             version?: string | null;
         };
-        /** @description `fetcher.cancel`, from the server: stop getting this. */
+        /**
+         * @description `fetcher.cancel`, from the server: stop getting this item, or all that's left
+         *     of this group.
+         */
         FetcherCancel: {
+            /** @description The `id` the plugin gave the group in its reports. */
+            group?: string | null;
             /** Format: int64 */
-            item_id: number;
+            item_id?: number | null;
         };
         FetcherCapability: {
             /** @description Answers `fetcher.cancel`. */
             cancel?: boolean;
+            /**
+             * @description Handles results that cover several episodes: answers
+             *     `fetcher.search_series`, and takes `episodes` in `fetcher.pick`.
+             */
+            packs?: boolean;
             /** @description Answers `fetcher.search` and `fetcher.pick`. */
             search?: boolean;
         };
+        /** @description The episodes a result has, as its source says it. Any of these together. */
+        FetcherCovers: {
+            /** @description Single episodes, by item ID. The web UI gets every episode covered here. */
+            episodes?: number[];
+            /** @description Whole seasons, by number in the default ordering. */
+            seasons?: number[];
+            /** @description The whole series, without specials. */
+            series?: boolean;
+        };
         /** @description `fetcher.pick`, from the server: get this one. Answered once it's accepted. */
         FetcherPick: {
-            item: components["schemas"]["PluginItem"];
+            /** @description The episodes to get from a pack, and no others. */
+            episodes?: components["schemas"]["PickedEpisode"][];
+            item?: components["schemas"]["PluginItem"] | null;
             result_id: string;
+            /**
+             * Format: int64
+             * @description With `episodes`: the series they're in.
+             */
+            series_id?: number | null;
         };
         /** @description Something a fetcher can get. */
         FetcherResult: {
@@ -3843,6 +3953,7 @@ export interface components {
              *     not known.
              */
             audio_languages?: string[] | null;
+            covers?: components["schemas"]["FetcherCovers"] | null;
             /**
              * Format: int64
              * @description Lines of video, like 1080.
@@ -3863,13 +3974,19 @@ export interface components {
             /** @description Its own page, for a closer look: `http` or `https`. */
             url?: string | null;
         };
-        /** @description The answer to `fetcher.search`, best first. */
-        FetcherResults: {
-            results: components["schemas"]["FetcherResult"][];
-        };
         /** @description `fetcher.search`, from the server: what can you get for this? */
         FetcherSearch: {
             item: components["schemas"]["PluginItem"];
+            series?: components["schemas"]["PluginSeries"] | null;
+        };
+        /**
+         * @description `fetcher.search_series`, from the server: what can you get for these
+         *     episodes? Answered like `fetcher.search`, with `covers` on each result.
+         */
+        FetcherSearchSeries: {
+            /** @description The episodes asked for, by item ID. */
+            find: number[];
+            series: components["schemas"]["PluginSeries"];
         };
         FileCounts: {
             /** Format: int64 */
@@ -4034,6 +4151,25 @@ export interface components {
         };
         FolderVideo: components["schemas"]["MovieSummary"] & {
             file_name: string;
+        };
+        /** @description A series' episode, for choosing what to get from a pack. */
+        FoundEpisode: {
+            /** Format: int64 */
+            best_height?: number | null;
+            /** @description False when it's missing. One whose disk is away has a file. */
+            has_file: boolean;
+            /** @description A tool is getting it already. */
+            in_progress: boolean;
+            /** Format: int64 */
+            item_id: number;
+            number?: components["schemas"]["EpisodeNumber"] | null;
+        };
+        /** @description What a plugin found, for the web UI. */
+        FoundResults: {
+            /** @description The episodes `covers` names, in order. */
+            episodes: components["schemas"]["FoundEpisode"][];
+            /** @description `covers` has every episode of a pack, seasons included. */
+            results: components["schemas"]["FetcherResult"][];
         };
         /** @description A series with episodes missing before ones it has. */
         GapSeries: {
@@ -5185,8 +5321,20 @@ export interface components {
         /** @enum {string} */
         Phase: "walking" | "hashing" | "probing" | "matching";
         PickResult: {
+            /**
+             * @description What to get from a pack, and which files to replace. Left out for a result
+             *     that's only the episode or movie searched for.
+             */
+            episodes?: components["schemas"]["PickedEpisode"][];
             /** @description The result's `id`, as the search gave it. */
             result_id: string;
+        };
+        /** @description An episode to get from a pack. */
+        PickedEpisode: {
+            /** Format: int64 */
+            item_id: number;
+            /** @description Replace the files it has. */
+            replace?: boolean;
         };
         /** @description Somewhere to start browsing. */
         Place: {
@@ -5442,6 +5590,20 @@ export interface components {
         PluginCapabilities: {
             fetcher?: components["schemas"]["FetcherCapability"] | null;
         };
+        /** @description An episode of a series, as plugins are told about it. */
+        PluginEpisode: {
+            /** Format: int64 */
+            airs_at?: number | null;
+            /**
+             * Format: int64
+             * @description Height of the best file it has.
+             */
+            best_height?: number | null;
+            /** Format: int64 */
+            item_id: number;
+            number?: components["schemas"]["EpisodeNumber"] | null;
+            title: string;
+        };
         /** @description `hello`, from the plugin: must be its first message. */
         PluginHello: {
             capabilities?: components["schemas"]["PluginCapabilities"];
@@ -5483,6 +5645,22 @@ export interface components {
             /** Format: int64 */
             series_id?: number | null;
             series_title?: string | null;
+            title: string;
+        };
+        /** @description A series with every episode it has, out or not, in its default order. */
+        PluginSeries: {
+            /**
+             * Format: int64
+             * @description What its quality profile asks for.
+             */
+            cutoff_height?: number | null;
+            episodes: components["schemas"]["PluginEpisode"][];
+            external_ids: [
+                string,
+                string
+            ][];
+            /** Format: int64 */
+            series_id: number;
             title: string;
         };
         /** @description A setting a plugin has, shown in Manage. */
@@ -6032,6 +6210,10 @@ export interface components {
             episodes: components["schemas"]["EpisodeHit"][];
             movies: components["schemas"]["MovieSummary"][];
             series: components["schemas"]["SeriesSummary"][];
+        };
+        SearchSeries: {
+            /** @description The episodes to find, by item ID. */
+            episodes: number[];
         };
         SeriesDetail: components["schemas"]["SeriesSummary"] & {
             external_ids: components["schemas"]["ExternalId"][];
@@ -8200,6 +8382,53 @@ export interface operations {
             };
         };
     };
+    fetcher_cancel_group: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelGroup"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     ignore_file: {
         parameters: {
             query?: never;
@@ -9259,7 +9488,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FetcherResults"];
+                    "application/json": components["schemas"]["FoundResults"];
                 };
             };
             400: {
@@ -12151,6 +12380,120 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetcher_pick_series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickResult"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    fetcher_search_series: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                plugin: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchSeries"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundResults"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

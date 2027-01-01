@@ -5,11 +5,13 @@ import { useApi } from '../api/useApi'
 import { CoverImage } from '../components/Artwork'
 import { Countdown } from '../components/Countdown'
 import { EditDetails } from '../components/EditDetails'
+import { FindEpisodesButton } from '../components/Find'
 import { AirDateIcon, PencilIcon, PlayIcon, PlusIcon } from '../components/Icons'
 import { LibraryBack } from '../components/LibraryBack'
 import { Link } from '../components/Link'
 import { CastSection } from '../components/People'
 import { Progress } from '../components/Progress'
+import { seasonOf } from '../core/episode'
 import { Segmented } from '../components/Segmented'
 import { Failed, Loading } from '../components/Status'
 import {
@@ -23,6 +25,7 @@ import {
   runtime,
   seriesTone,
 } from '../lib/format'
+import { useCanFindPacks } from '../lib/fetchers'
 import { useLiveEvents } from '../lib/live'
 import { useMode } from '../lib/prefs'
 import { episodePath, itemPath, useCanonicalPath, useQueryParam } from '../lib/router'
@@ -34,6 +37,7 @@ import { Neighbour } from './detail/Neighbour'
 import { SearchPicker } from './review/Pickers'
 import { EpisodeTable } from './series/EpisodeTable'
 import { Episodes } from './series/Episodes'
+import episodeStyles from './series/Episodes.module.css'
 import { ManagePanels } from './series/ManagePanels'
 import { PlaylistEditor } from './series/PlaylistEditor'
 import styles from './SeriesPage.module.css'
@@ -57,6 +61,9 @@ function viewNote(view: View | undefined, views: View[]): string | null {
   }
   return view.is_default ? note.replace('.', ' (default).') : note
 }
+
+/** Out by now, or here early. */
+const isOut = (e: Episode) => e.presence !== 'absent' || e.release === 'released'
 
 /** Each file once: an episode in two orderings, or a file shared by episodes, counts once. */
 function onDisk(entries: Episode[]) {
@@ -144,6 +151,8 @@ export function SeriesPage({ id }: { id: number }) {
   /** The playlist being created (no playlist) or changed. */
   const [editor, setEditor] = useState<{ playlist?: Playlist; picks?: number[] } | null>(null)
   const user = useUser()
+
+  const canFind = useCanFindPacks(mode === 'manage')
 
   const view = pickedView ?? series.data?.selected_view ?? null
   const episodes = useApi(series.data ? `episodes:${id}:${view ?? ''}` : null, () =>
@@ -489,6 +498,19 @@ export function SeriesPage({ id }: { id: number }) {
               initialSeason={linkedSeason}
               note={note}
               status={episodesStatus}
+              findSeason={
+                canFind
+                  ? (name, of) => (
+                      <FindEpisodesButton
+                        key={name}
+                        seriesId={id}
+                        name={`${s.title} ${name}`}
+                        episodes={of.filter(isOut)}
+                        className={episodeStyles.tool}
+                      />
+                    )
+                  : undefined
+              }
             />
           ) : (
             <Episodes
@@ -543,6 +565,14 @@ export function SeriesPage({ id }: { id: number }) {
           >
             {locked ? 'Unlock fields' : 'Lock fields'}
           </button>
+          {canFind && (
+            <FindEpisodesButton
+              seriesId={id}
+              name={s.title}
+              episodes={(list?.entries ?? []).filter((e) => isOut(e) && seasonOf(e.number) !== 0)}
+              className={detail.secondary}
+            />
+          )}
         </div>
       ) : (
         <div className={detail.actions}>

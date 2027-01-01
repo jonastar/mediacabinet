@@ -17,6 +17,8 @@ use crate::wanted::WantedError;
 const KEEP_COMPLETE: i64 = 86400;
 /// How long a row stays after its tool stopped reporting.
 const KEEP_STALE: i64 = 7 * 86400;
+/// The longest ID or title of a group.
+const GROUP_TEXT_MAX: usize = 500;
 
 /// Where a tool is with an item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
@@ -57,6 +59,15 @@ macro_rules! in_progress_sql {
 }
 pub(crate) use in_progress_sql;
 
+/// Items a tool gets together, such as a season in one download.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct AcquisitionGroup {
+    /// The tool's own, the same in the report on each of the items.
+    pub id: String,
+    /// Shown for all of them, like "Example Show · Season 2".
+    pub title: String,
+}
+
 /// One tool's report on an item.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Acquisition {
@@ -68,6 +79,7 @@ pub struct Acquisition {
     pub message: Option<String>,
     #[schema(value_type = Option<Object>)]
     pub detail: Option<serde_json::Value>,
+    pub group: Option<AcquisitionGroup>,
     pub updated_at: i64,
     pub expires_at: i64,
     /// Past its expiry: the tool stopped reporting.
@@ -82,6 +94,8 @@ struct Row {
     state: AcquisitionState,
     message: Option<String>,
     detail: Option<String>,
+    group_id: Option<String>,
+    group_title: Option<String>,
     updated_at: i64,
     expires_at: i64,
 }
@@ -94,6 +108,10 @@ impl Row {
             state: self.state,
             message: self.message,
             detail: self.detail.and_then(|d| serde_json::from_str(&d).ok()),
+            group: self
+                .group_id
+                .zip(self.group_title)
+                .map(|(id, title)| AcquisitionGroup { id, title }),
             updated_at: self.updated_at,
             expires_at: self.expires_at,
             stale: self.expires_at <= now,
@@ -102,7 +120,8 @@ impl Row {
 }
 
 const COLUMNS: &str =
-    "a.item_id, a.source, a.state, a.message, a.detail, a.updated_at, a.expires_at,
+    "a.item_id, a.source, a.state, a.message, a.detail, a.group_id, a.group_title,
+     a.updated_at, a.expires_at,
      (SELECT p.name FROM plugin p WHERE a.source = 'plugin:' || p.id) AS source_name";
 
 /// An item's acquisitions, newest first.
@@ -168,6 +187,20 @@ pub struct ItemAcquisition {
 pub struct AcquisitionsPage {
     pub items: Vec<ItemAcquisition>,
     pub total: i64,
+    /// The groups `items` are in, counting those on other pages.
+    pub groups: Vec<AcquisitionGroupCounts>,
+}
+
+/// How far a tool is with a group.
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct AcquisitionGroupCounts {
+    pub source: String,
+    pub id: String,
+    pub title: String,
+    pub total: i64,
+    pub complete: i64,
+    /// Failed, or went quiet.
+    pub failed: i64,
 }
 
 #[derive(sqlx::FromRow)]
@@ -185,7 +218,7 @@ struct ItemRow {
 
 /// Every report, whether the item is wanted or not. First what's in progress, by
 /// title so that rows stay put; then what failed or went quiet, and what's
-/// done, newest first.
+/// done, newest first. A group stays together, by its least finished item.
 pub async fn list(
     pool: &SqlitePool,
     paging: &AcquisitionsPaging,
@@ -204,10 +237,16 @@ pub async fn list(
                  WHEN a.state = 'failed' OR a.expires_at <= ?1 THEN 1
                  ELSE 0 END AS place
              FROM acquisition a
+         ),
+         placed AS (
+             SELECT r.*, min(place) OVER w AS group_place, max(updated_at) OVER w AS group_at
+             FROM report r
+             WINDOW w AS (PARTITION BY source, group_id,
+                          CASE WHEN group_id IS NULL THEN item_id END)
          )
          SELECT r.*, i.library_id, i.kind, i.title, s.id AS series_id, s.title AS series_title,
                 os.number AS season, oe.episode_number AS number
-         FROM report r
+         FROM placed r
          JOIN item i ON i.id = r.item_id
          JOIN library l ON l.id = i.library_id
          LEFT JOIN item s ON s.id = i.parent_id
@@ -215,10 +254,11 @@ pub async fn list(
          LEFT JOIN ordering_entry oe ON oe.ordering_id = o.id AND oe.item_id = i.id
          LEFT JOIN ordering_season os ON os.id = oe.ordering_season_id
          GROUP BY r.item_id, r.source
-         ORDER BY r.place,
-                  CASE WHEN r.place = 0 THEN coalesce(s.title, i.title) END COLLATE NOCASE,
-                  CASE WHEN r.place = 0 THEN oe.position END,
-                  CASE WHEN r.place > 0 THEN r.updated_at END DESC,
+         ORDER BY r.group_place,
+                  CASE WHEN r.group_place = 0 THEN coalesce(s.title, i.title) END COLLATE NOCASE,
+                  CASE WHEN r.group_place > 0 THEN r.group_at END DESC,
+                  r.group_id,
+                  oe.position,
                   r.item_id, r.source
          LIMIT ?2 OFFSET ?3"
     )))
@@ -227,7 +267,7 @@ pub async fn list(
     .bind(paging.offset.unwrap_or(0).max(0))
     .fetch_all(pool)
     .await?;
-    let items = rows
+    let items: Vec<ItemAcquisition> = rows
         .into_iter()
         .map(|r| ItemAcquisition {
             item_id: r.report.item_id,
@@ -240,7 +280,26 @@ pub async fn list(
             acquisition: r.report.into_acquisition(now),
         })
         .collect();
-    Ok(AcquisitionsPage { items, total })
+    let mut groups: Vec<AcquisitionGroupCounts> = sqlx::query_as(
+        "SELECT source, group_id AS id, max(group_title) AS title, count(*) AS total,
+                sum(state = 'complete') AS complete,
+                sum(state = 'failed' OR (state <> 'complete' AND expires_at <= ?)) AS failed
+         FROM acquisition WHERE group_id IS NOT NULL GROUP BY source, group_id",
+    )
+    .bind(now)
+    .fetch_all(pool)
+    .await?;
+    groups.retain(|g| {
+        items.iter().any(|i| {
+            let a = &i.acquisition;
+            a.source == g.source && a.group.as_ref().is_some_and(|own| own.id == g.id)
+        })
+    });
+    Ok(AcquisitionsPage {
+        items,
+        total,
+        groups,
+    })
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -253,6 +312,9 @@ pub struct AcquisitionUpdate {
     pub detail: Option<serde_json::Value>,
     /// Seconds until it counts as stale. Default one hour, at most a week.
     pub expires_in_seconds: Option<i64>,
+    /// What it's got together with. Like the rest, it has to be in each report.
+    #[serde(default)]
+    pub group: Option<AcquisitionGroup>,
 }
 
 /// Sets a tool's report on an item. Reports expire so a crashed tool can't
@@ -276,6 +338,15 @@ pub async fn set(
         .expires_in_seconds
         .unwrap_or(3600)
         .clamp(60, 7 * 86400);
+    if let Some(group) = &update.group
+        && [&group.id, &group.title]
+            .iter()
+            .any(|t| t.trim().is_empty() || t.chars().count() > GROUP_TEXT_MAX)
+    {
+        return Err(WantedError::Invalid(format!(
+            "A group needs an id and a title, of up to {GROUP_TEXT_MAX} characters."
+        )));
+    }
     let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM item WHERE id = ?)")
         .bind(item)
         .fetch_one(pool)
@@ -285,11 +356,13 @@ pub async fn set(
     }
     let mut tx = crate::db::begin_write(pool).await?;
     sqlx::query(
-        "INSERT INTO acquisition (item_id, source, state, message, detail, updated_at, expires_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, unixepoch(), unixepoch() + ?6)
+        "INSERT INTO acquisition (item_id, source, state, message, detail, updated_at, expires_at,
+                                  group_id, group_title)
+         VALUES (?1, ?2, ?3, ?4, ?5, unixepoch(), unixepoch() + ?6, ?7, ?8)
          ON CONFLICT (item_id, source) DO UPDATE SET
              state = excluded.state, message = excluded.message, detail = excluded.detail,
-             updated_at = excluded.updated_at, expires_at = excluded.expires_at",
+             updated_at = excluded.updated_at, expires_at = excluded.expires_at,
+             group_id = excluded.group_id, group_title = excluded.group_title",
     )
     .bind(item)
     .bind(source)
@@ -297,6 +370,8 @@ pub async fn set(
     .bind(message)
     .bind(update.detail.as_ref().map(|d| d.to_string()))
     .bind(ttl)
+    .bind(update.group.as_ref().map(|g| &g.id))
+    .bind(update.group.as_ref().map(|g| g.title.trim()))
     .execute(&mut *tx)
     .await?;
     events::emit(
@@ -337,14 +412,19 @@ pub async fn clear(pool: &SqlitePool, item: i64, source: &str) -> Result<(), Wan
 }
 
 /// Removes finished rows after a day, and any other row a week after its
-/// tool stopped reporting.
+/// tool stopped reporting. What's finished of a group stays while the tool is
+/// working on the rest, so that the group's count is right.
 pub async fn prune(pool: &SqlitePool, now: i64) -> Result<u64, sqlx::Error> {
     let done = sqlx::query(
         "DELETE FROM acquisition
-         WHERE (state = 'complete' AND updated_at < ?1) OR expires_at < ?2",
+         WHERE ((state = 'complete' AND updated_at < ?1) OR expires_at < ?2)
+           AND NOT EXISTS (SELECT 1 FROM acquisition x
+                           WHERE x.source = acquisition.source AND x.group_id = acquisition.group_id
+                             AND x.expires_at > ?3 AND x.state IN ('queued', 'active', 'importing'))",
     )
     .bind(now - KEEP_COMPLETE)
     .bind(now - KEEP_STALE)
+    .bind(now)
     .execute(pool)
     .await?;
     Ok(done.rows_affected())

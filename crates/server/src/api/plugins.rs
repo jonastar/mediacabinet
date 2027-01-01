@@ -7,11 +7,12 @@ use axum::Json;
 use axum::extract::{Path, Query, State, WebSocketUpgrade};
 use axum::http::StatusCode;
 use axum::response::Response;
+use cabinet_core::catalog;
 use cabinet_core::plugins::protocol::{
     FetcherCancel, FetcherCapability, FetcherPick, FetcherResults, FetcherSearch,
-    PluginSettingsCheck, PluginSettingsCheckResult,
+    FetcherSearchSeries, PickedEpisode, PluginSettingsCheck, PluginSettingsCheckResult,
 };
-use cabinet_core::plugins::{self, NewPlugin, Plugin, PluginError};
+use cabinet_core::plugins::{self, FoundResults, NewPlugin, Plugin, PluginError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
@@ -254,21 +255,33 @@ pub async fn set_plugin_settings(
 
 // ── Fetchers ───────────────────────────────────────────────────────────────
 
-/// A connected fetcher that `can` do what's asked.
+/// A connected fetcher that `can` do what's asked, and all it can do.
 async fn fetcher(
     state: &AppState,
     id: i64,
     can: impl Fn(&FetcherCapability) -> bool,
-) -> Result<Peer, ApiError> {
+) -> Result<(Peer, FetcherCapability), ApiError> {
     let plugin = plugins::get(&state.db, id).await?;
     let able = plugin
         .about
         .and_then(|a| a.capabilities.fetcher)
-        .is_some_and(|f| can(&f));
-    if !able {
-        return Err(ApiError::Conflict("The plugin can't do that.".into()));
-    }
-    state.plugins.peer(id).ok_or_else(away)
+        .filter(|f| can(f))
+        .ok_or_else(|| ApiError::Conflict("The plugin can't do that.".into()))?;
+    Ok((state.plugins.peer(id).ok_or_else(away)?, able))
+}
+
+/// Has a plugin get something it found.
+async fn pick(peer: &Peer, plugin: i64, pick: FetcherPick) -> Result<StatusCode, ApiError> {
+    peer.request::<Value>("fetcher.pick", pick, JOB_TIMEOUT)
+        .await
+        .map_err(|e| match e {
+            // Not sent again: it may have been accepted all the same.
+            CallError::TimedOut => ApiError::Unavailable(
+                "The plugin didn't answer in time. It may still be getting it.".into(),
+            ),
+            e => call_failed(plugin, e),
+        })?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Asks a plugin what it can get for an episode or movie, wanted or not.
@@ -278,7 +291,7 @@ async fn fetcher(
     tag = "plugins",
     params(("id" = String, Path, description = "A reference: an item ID, item:<id>, or <provider>:<id> such as tmdb:57243"), ("plugin" = i64, Path), PositionQuery),
     responses(
-        (status = 200, body = FetcherResults),
+        (status = 200, body = FoundResults),
         (status = 400, body = ErrorBody),
         (status = 404, body = ErrorBody),
         (status = 409, body = ErrorBody),
@@ -289,21 +302,86 @@ pub async fn fetcher_search(
     State(state): State<AppState>,
     Path((r, plugin)): Path<(String, i64)>,
     Query(position): Query<PositionQuery>,
-) -> Result<Json<FetcherResults>, ApiError> {
+) -> Result<Json<FoundResults>, ApiError> {
     let id = resolve(&state, &r, &position).await?;
     let item = plugins::item(&state.db, id).await?;
-    let peer = fetcher(&state, plugin, |f| f.search).await?;
-    let found = peer
-        .request("fetcher.search", FetcherSearch { item }, SEARCH_TIMEOUT)
+    let (peer, can) = fetcher(&state, plugin, |f| f.search).await?;
+    let series = match item.series_id.filter(|_| can.packs) {
+        Some(series) => Some(plugins::series(&state.db, series, catalog::now()).await?),
+        None => None,
+    };
+    let search = FetcherSearch {
+        item,
+        series: series.as_ref().map(|s| s.told.clone()),
+    };
+    let found: FetcherResults = peer
+        .request("fetcher.search", search, SEARCH_TIMEOUT)
         .await
         .map_err(|e| call_failed(plugin, e))?;
-    Ok(Json(plugins::tidy_results(found)))
+    let mut found = plugins::tidy_results(found);
+    Ok(Json(match series {
+        Some(series) => series.found(found, Some(id)),
+        None => {
+            for result in &mut found.results {
+                result.covers = None;
+            }
+            FoundResults {
+                results: found.results,
+                episodes: Vec::new(),
+            }
+        }
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct SearchSeries {
+    /// The episodes to find, by item ID.
+    episodes: Vec<i64>,
+}
+
+/// Asks a plugin what it can get for some of a series' episodes, such as those
+/// that are missing. The plugin needs the `packs` capability.
+#[utoipa::path(
+    post,
+    path = "/series/{id}/fetchers/{plugin}/search",
+    tag = "plugins",
+    params(("id" = i64, Path), ("plugin" = i64, Path)),
+    request_body = SearchSeries,
+    responses(
+        (status = 200, body = FoundResults),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_search_series(
+    State(state): State<AppState>,
+    Path((id, plugin)): Path<(i64, i64)>,
+    Json(body): Json<SearchSeries>,
+) -> Result<Json<FoundResults>, ApiError> {
+    let series = plugins::series(&state.db, id, catalog::now()).await?;
+    series.check(body.episodes.iter().copied())?;
+    let (peer, _) = fetcher(&state, plugin, |f| f.search && f.packs).await?;
+    let search = FetcherSearchSeries {
+        series: series.told.clone(),
+        find: body.episodes,
+    };
+    let found = peer
+        .request("fetcher.search_series", search, SEARCH_TIMEOUT)
+        .await
+        .map_err(|e| call_failed(plugin, e))?;
+    Ok(Json(series.found(plugins::tidy_results(found), None)))
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct PickResult {
     /// The result's `id`, as the search gave it.
     result_id: String,
+    /// What to get from a pack, and which files to replace. Left out for a result
+    /// that's only the episode or movie searched for.
+    #[serde(default)]
+    episodes: Vec<PickedEpisode>,
 }
 
 /// Has a plugin get one of the results it found. It reports how that goes as an
@@ -329,21 +407,61 @@ pub async fn fetcher_pick(
     Json(body): Json<PickResult>,
 ) -> Result<StatusCode, ApiError> {
     let id = resolve(&state, &r, &position).await?;
-    let pick = FetcherPick {
-        item: plugins::item(&state.db, id).await?,
+    let item = plugins::item(&state.db, id).await?;
+    let episodes = plugins::tidy_picked(body.episodes);
+    let is_pack = !episodes.is_empty();
+    let mut series_id = None;
+    if is_pack {
+        let Some(series) = item.series_id else {
+            return Err(ApiError::BadRequest("Only a series has episodes.".into()));
+        };
+        plugins::series(&state.db, series, catalog::now())
+            .await?
+            .check(episodes.iter().map(|e| e.item_id))?;
+        series_id = Some(series);
+    }
+    let (peer, _) = fetcher(&state, plugin, |f| f.search && (f.packs || !is_pack)).await?;
+    let wanted = FetcherPick {
+        item: Some(item),
         result_id: body.result_id,
+        series_id,
+        episodes,
     };
-    let peer = fetcher(&state, plugin, |f| f.search).await?;
-    peer.request::<Value>("fetcher.pick", pick, JOB_TIMEOUT)
-        .await
-        .map_err(|e| match e {
-            // Not sent again: it may have been accepted all the same.
-            CallError::TimedOut => ApiError::Unavailable(
-                "The plugin didn't answer in time. It may still be getting it.".into(),
-            ),
-            e => call_failed(plugin, e),
-        })?;
-    Ok(StatusCode::NO_CONTENT)
+    pick(&peer, plugin, wanted).await
+}
+
+/// Has a plugin get episodes from one of the results it found for a series.
+#[utoipa::path(
+    post,
+    path = "/series/{id}/fetchers/{plugin}/pick",
+    tag = "plugins",
+    params(("id" = i64, Path), ("plugin" = i64, Path)),
+    request_body = PickResult,
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_pick_series(
+    State(state): State<AppState>,
+    Path((id, plugin)): Path<(i64, i64)>,
+    Json(body): Json<PickResult>,
+) -> Result<StatusCode, ApiError> {
+    let episodes = plugins::tidy_picked(body.episodes);
+    plugins::series(&state.db, id, catalog::now())
+        .await?
+        .check(episodes.iter().map(|e| e.item_id))?;
+    let (peer, _) = fetcher(&state, plugin, |f| f.search && f.packs).await?;
+    let wanted = FetcherPick {
+        item: None,
+        result_id: body.result_id,
+        series_id: Some(id),
+        episodes,
+    };
+    pick(&peer, plugin, wanted).await
 }
 
 /// Has a plugin stop getting an item.
@@ -366,8 +484,53 @@ pub async fn fetcher_cancel(
     Query(position): Query<PositionQuery>,
 ) -> Result<StatusCode, ApiError> {
     let item_id = resolve(&state, &r, &position).await?;
-    let peer = fetcher(&state, plugin, |f| f.cancel).await?;
-    peer.request::<Value>("fetcher.cancel", FetcherCancel { item_id }, JOB_TIMEOUT)
+    let cancel = FetcherCancel {
+        item_id: Some(item_id),
+        group: None,
+    };
+    stop(&state, plugin, cancel).await
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CancelGroup {
+    /// The group's `id`, from the plugin's reports.
+    group: String,
+}
+
+/// Has a plugin stop getting what's left of a group, such as a season.
+#[utoipa::path(
+    post,
+    path = "/fetchers/{plugin}/cancel",
+    tag = "plugins",
+    params(("plugin" = i64, Path)),
+    request_body = CancelGroup,
+    responses(
+        (status = 204),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody),
+        (status = 503, body = ErrorBody)
+    )
+)]
+pub async fn fetcher_cancel_group(
+    State(state): State<AppState>,
+    Path(plugin): Path<i64>,
+    Json(body): Json<CancelGroup>,
+) -> Result<StatusCode, ApiError> {
+    let cancel = FetcherCancel {
+        item_id: None,
+        group: Some(body.group),
+    };
+    stop(&state, plugin, cancel).await
+}
+
+async fn stop(
+    state: &AppState,
+    plugin: i64,
+    cancel: FetcherCancel,
+) -> Result<StatusCode, ApiError> {
+    let is_group = cancel.group.is_some();
+    let (peer, _) = fetcher(state, plugin, |f| f.cancel && (f.packs || !is_group)).await?;
+    peer.request::<Value>("fetcher.cancel", cancel, JOB_TIMEOUT)
         .await
         .map_err(|e| call_failed(plugin, e))?;
     Ok(StatusCode::NO_CONTENT)

@@ -1637,6 +1637,66 @@
         }
       }
     },
+    "/api/fetchers/{plugin}/cancel": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Has a plugin stop getting what's left of a group, such as a season.",
+        "operationId": "fetcher_cancel_group",
+        "parameters": [
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/files/{id}/ignore": {
       "post": {
         "tags": [
@@ -3159,7 +3219,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FetcherResults"
+                  "$ref": "#/components/schemas/FoundResults"
                 }
               }
             }
@@ -6950,6 +7010,170 @@
         }
       }
     },
+    "/api/series/{id}/fetchers/{plugin}/pick": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Has a plugin get episodes from one of the results it found for a series.",
+        "operationId": "fetcher_pick_series",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickResult"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/series/{id}/fetchers/{plugin}/search": {
+      "post": {
+        "tags": [
+          "plugins"
+        ],
+        "summary": "Asks a plugin what it can get for some of a series' episodes, such as those\nthat are missing. The plugin needs the `packs` capability.",
+        "operationId": "fetcher_search_series",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "plugin",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchSeries"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/series/{id}/fix-folder-ids": {
       "post": {
         "tags": [
@@ -8748,6 +8972,16 @@
             "type": "integer",
             "format": "int64"
           },
+          "group": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AcquisitionGroup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "message": {
             "type": [
               "string",
@@ -8773,6 +9007,60 @@
             "$ref": "#/components/schemas/AcquisitionState"
           },
           "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AcquisitionGroup": {
+        "type": "object",
+        "description": "Items a tool gets together, such as a season in one download.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The tool's own, the same in the report on each of the items."
+          },
+          "title": {
+            "type": "string",
+            "description": "Shown for all of them, like \"Example Show · Season 2\"."
+          }
+        }
+      },
+      "AcquisitionGroupCounts": {
+        "type": "object",
+        "description": "How far a tool is with a group.",
+        "required": [
+          "source",
+          "id",
+          "title",
+          "total",
+          "complete",
+          "failed"
+        ],
+        "properties": {
+          "complete": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failed, or went quiet."
+          },
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "total": {
             "type": "integer",
             "format": "int64"
           }
@@ -8810,6 +9098,17 @@
             "format": "int64",
             "description": "Seconds until it counts as stale. Default one hour, at most a week."
           },
+          "group": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AcquisitionGroup",
+                "description": "What it's got together with. Like the rest, it has to be in each report."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "message": {
             "type": [
               "string",
@@ -8826,9 +9125,17 @@
         "type": "object",
         "required": [
           "items",
-          "total"
+          "total",
+          "groups"
         ],
         "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcquisitionGroupCounts"
+            },
+            "description": "The groups `items` are in, counting those on other pages."
+          },
           "items": {
             "type": "array",
             "items": {
@@ -9380,6 +9687,18 @@
           },
           "wanted": {
             "type": "boolean"
+          }
+        }
+      },
+      "CancelGroup": {
+        "type": "object",
+        "required": [
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "description": "The group's `id`, from the plugin's reports."
           }
         }
       },
@@ -10582,13 +10901,20 @@
       },
       "FetcherCancel": {
         "type": "object",
-        "description": "`fetcher.cancel`, from the server: stop getting this.",
-        "required": [
-          "item_id"
-        ],
+        "description": "`fetcher.cancel`, from the server: stop getting this item, or all that's left\nof this group.",
         "properties": {
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `id` the plugin gave the group in its reports."
+          },
           "item_id": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           }
         }
@@ -10600,9 +10926,39 @@
             "type": "boolean",
             "description": "Answers `fetcher.cancel`."
           },
+          "packs": {
+            "type": "boolean",
+            "description": "Handles results that cover several episodes: answers\n`fetcher.search_series`, and takes `episodes` in `fetcher.pick`."
+          },
           "search": {
             "type": "boolean",
             "description": "Answers `fetcher.search` and `fetcher.pick`."
+          }
+        }
+      },
+      "FetcherCovers": {
+        "type": "object",
+        "description": "The episodes a result has, as its source says it. Any of these together.",
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Single episodes, by item ID. The web UI gets every episode covered here."
+          },
+          "seasons": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Whole seasons, by number in the default ordering."
+          },
+          "series": {
+            "type": "boolean",
+            "description": "The whole series, without specials."
           }
         }
       },
@@ -10610,15 +10966,37 @@
         "type": "object",
         "description": "`fetcher.pick`, from the server: get this one. Answered once it's accepted.",
         "required": [
-          "item",
           "result_id"
         ],
         "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickedEpisode"
+            },
+            "description": "The episodes to get from a pack, and no others."
+          },
           "item": {
-            "$ref": "#/components/schemas/PluginItem"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PluginItem",
+                "description": "What was searched for; none after `fetcher.search_series`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "result_id": {
             "type": "string"
+          },
+          "series_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "With `episodes`: the series they're in."
           }
         }
       },
@@ -10639,6 +11017,17 @@
               "type": "string"
             },
             "description": "Languages of its audio, as ISO 639 codes like `en` or `eng`. Left out when\nnot known."
+          },
+          "covers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FetcherCovers",
+                "description": "The episodes it has. Left out for only the one searched for."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "height": {
             "type": [
@@ -10689,21 +11078,6 @@
           }
         }
       },
-      "FetcherResults": {
-        "type": "object",
-        "description": "The answer to `fetcher.search`, best first.",
-        "required": [
-          "results"
-        ],
-        "properties": {
-          "results": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FetcherResult"
-            }
-          }
-        }
-      },
       "FetcherSearch": {
         "type": "object",
         "description": "`fetcher.search`, from the server: what can you get for this?",
@@ -10713,6 +11087,38 @@
         "properties": {
           "item": {
             "$ref": "#/components/schemas/PluginItem"
+          },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PluginSeries",
+                "description": "The episode's series, for plugins with `packs`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FetcherSearchSeries": {
+        "type": "object",
+        "description": "`fetcher.search_series`, from the server: what can you get for these\nepisodes? Answered like `fetcher.search`, with `covers` on each result.",
+        "required": [
+          "series",
+          "find"
+        ],
+        "properties": {
+          "find": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The episodes asked for, by item ID."
+          },
+          "series": {
+            "$ref": "#/components/schemas/PluginSeries"
           }
         }
       },
@@ -11252,6 +11658,70 @@
             }
           }
         ]
+      },
+      "FoundEpisode": {
+        "type": "object",
+        "description": "A series' episode, for choosing what to get from a pack.",
+        "required": [
+          "item_id",
+          "has_file",
+          "in_progress"
+        ],
+        "properties": {
+          "best_height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "has_file": {
+            "type": "boolean",
+            "description": "False when it's missing. One whose disk is away has a file."
+          },
+          "in_progress": {
+            "type": "boolean",
+            "description": "A tool is getting it already."
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeNumber"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FoundResults": {
+        "type": "object",
+        "description": "What a plugin found, for the web UI.",
+        "required": [
+          "results",
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FoundEpisode"
+            },
+            "description": "The episodes `covers` names, in order."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FetcherResult"
+            },
+            "description": "`covers` has every episode of a pack, seasons included."
+          }
+        }
       },
       "GapSeries": {
         "type": "object",
@@ -14748,9 +15218,33 @@
           "result_id"
         ],
         "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickedEpisode"
+            },
+            "description": "What to get from a pack, and which files to replace. Left out for a result\nthat's only the episode or movie searched for."
+          },
           "result_id": {
             "type": "string",
             "description": "The result's `id`, as the search gave it."
+          }
+        }
+      },
+      "PickedEpisode": {
+        "type": "object",
+        "description": "An episode to get from a pack.",
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Replace the files it has."
           }
         }
       },
@@ -15481,6 +15975,49 @@
           }
         }
       },
+      "PluginEpisode": {
+        "type": "object",
+        "description": "An episode of a series, as plugins are told about it.",
+        "required": [
+          "item_id",
+          "title"
+        ],
+        "properties": {
+          "airs_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "best_height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Height of the best file it has."
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpisodeNumber",
+                "description": "Number in the series' default ordering."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "PluginHello": {
         "type": "object",
         "description": "`hello`, from the plugin: must be its first message.",
@@ -15599,6 +16136,54 @@
               "string",
               "null"
             ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PluginSeries": {
+        "type": "object",
+        "description": "A series with every episode it has, out or not, in its default order.",
+        "required": [
+          "series_id",
+          "title",
+          "external_ids",
+          "episodes"
+        ],
+        "properties": {
+          "cutoff_height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What its quality profile asks for."
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginEpisode"
+            }
+          },
+          "external_ids": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": false,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "series_id": {
+            "type": "integer",
+            "format": "int64"
           },
           "title": {
             "type": "string"
@@ -17176,6 +17761,22 @@
             "items": {
               "$ref": "#/components/schemas/SeriesSummary"
             }
+          }
+        }
+      },
+      "SearchSeries": {
+        "type": "object",
+        "required": [
+          "episodes"
+        ],
+        "properties": {
+          "episodes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The episodes to find, by item ID."
           }
         }
       },

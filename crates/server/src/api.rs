@@ -60,6 +60,7 @@ const MIN_APP_VERSIONS: devices::MinAppVersions = devices::MinAppVersions {
         protocol::PluginSettingsCheck,
         protocol::PluginSettingsCheckResult,
         protocol::FetcherSearch,
+        protocol::FetcherSearchSeries,
         protocol::FetcherPick,
         protocol::FetcherCancel
     ))
@@ -209,6 +210,9 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(plugins::fetcher_search))
         .routes(routes!(plugins::fetcher_pick))
         .routes(routes!(plugins::fetcher_cancel))
+        .routes(routes!(plugins::fetcher_search_series))
+        .routes(routes!(plugins::fetcher_pick_series))
+        .routes(routes!(plugins::fetcher_cancel_group))
         .routes(routes!(events::events))
         .routes(routes!(events::item_events))
         .routes(routes!(events::list_webhooks, events::create_webhook))

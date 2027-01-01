@@ -54,6 +54,7 @@ The token is sent as `Authorization: Bearer <token>`, for the WebSocket and for 
 | `settings.check` | Cabinet | request | Are these settings valid? Sent before saving |
 | `wanted.changed` | Cabinet | notification | Something changed in Wanted; read it again |
 | `fetcher.search` | Cabinet | request | Find results for an item |
+| `fetcher.search_series` | Cabinet | request | Find results for some of a series' episodes |
 | `fetcher.pick` | Cabinet | request | Get this result |
 | `fetcher.cancel` | Cabinet | request | Stop getting this item |
 
@@ -61,7 +62,7 @@ The token is sent as `Authorization: Bearer <token>`, for the WebSocket and for 
 - **One connection per plugin**: a new one replaces the old one.
 - **Hello comes first**, within 10 seconds.
 - **Missed messages** aren't kept. After `hello`, the plugin reads `/wanted`.
-- **Time limits**: 30 seconds for `fetcher.search`, 10 for the rest. A late answer is dropped.
+- **Time limits**: 30 seconds for `fetcher.search` and `fetcher.search_series`, 10 for the rest. A late answer is dropped.
 - **Size limits**: 1 MB per message.
 
 When Cabinet closes a connection, the WebSocket close code says why:
@@ -180,6 +181,129 @@ JSON-RPC's own codes, and these. A plugin's `message` is shown to the admin, so 
 
 `POST /imports` takes a path as the server sees it. A plugin in another container must have the folder mounted at the same path. If the folder is one of its settings, it can check it in `settings.check` and say what's wrong. Mapping one path to another can come later.
 
+## Packs
+
+One download that covers several episodes: a few of them, a season, several seasons or a whole series. They're all the same thing here, a result that covers a list of episodes, so several seasons need nothing that one doesn't.
+
+A plugin that can handle them says so with `"packs": true` in its `fetcher` capability. Others get nothing in this section, and Cabinet ignores `covers` from them.
+
+### Finding them
+
+- **Find** on an episode works as before, and packs that have the episode may be among the results.
+- **Find missing episodes** is a new button, for admins in Edit mode: on a season with episodes missing, and on the series for all of them. It opens the same panel. Where nothing is missing it's called Find, for getting a season again in better quality. The one on the series leaves out specials.
+
+Missing means it's out and has no file, whether it's monitored or not: the admin asked for these. An `offline` episode isn't missing, as its disk may only be unplugged.
+
+The new buttons send `fetcher.search_series`, only to plugins with `packs`. `fetcher.search` stays as it is, and also gets `series`, so that the plugin knows which episodes a pack could have.
+
+```json
+{
+  "series": {
+    "series_id": 790,
+    "title": "Example Show",
+    "external_ids": [["tmdb", "57243"], ["tvdb", "78804"]],
+    "episodes": [
+      { "item_id": 811, "title": "Four", "number": { "style": "season", "season": 2, "number": 4 }, "airs_at": 1766534400, "best_height": 720 },
+      { "item_id": 812, "title": "Five", "number": { "style": "season", "season": 2, "number": 5 }, "airs_at": 1767139200, "best_height": null }
+    ],
+    "cutoff_height": 1080
+  },
+  "find": [812]
+}
+```
+
+- `series.episodes` is every episode of the series in its default order, also those that aren't out or have a file. A pack may bring any of them, and the plugin needs their IDs.
+- `find` is what the admin is looking for: the missing episodes, or all of a season. In `fetcher.search` it's `item`.
+- The plugin decides how to look. Searching for each of 40 episodes would take too long and bother the sources, so look for packs first. Results for single episodes are welcome too, with `covers`. The mark of a missing file, `best_height` being null, can also mean that a file's height isn't known; `find` is what counts.
+- The time limit is 30 seconds, as for `fetcher.search`.
+
+The panel lists results as the plugin sorted them. Getting everything that's missing with one press, from several results, isn't part of this: it needs rules for choosing.
+
+### What a result covers
+
+A source often says only "season 2", without listing the episodes. So `covers` takes either:
+
+| `covers` | Means |
+| --- | --- |
+| `{ "seasons": [2] }` | All of season 2 |
+| `{ "seasons": [1, 2, 3] }` | All of these seasons |
+| `{ "series": true }` | Everything but specials |
+| `{ "episodes": [811, 812] }` | Just these, by `item_id` |
+| left out | The episode that was searched for |
+
+- `seasons` and `episodes` can be combined: a season and two specials.
+- Say what the source says. If it names a season, send `seasons`, not a list of episodes made up from it. That's how Cabinet knows it's a season pack.
+- Cabinet works out which episodes a season has, in the default order, and leaves out those that aren't out yet.
+- Seasons that don't exist, and IDs from other series, are ignored. A result with nothing left isn't shown. Neither is one from `fetcher.search_series` without `covers`, or one from `fetcher.search` that covers other episodes only.
+- A series without seasons can only use `series` and `episodes`.
+
+The panel then says "Season 2 · 8 episodes, 3 missing", "Seasons 1–3 · 24 episodes, 9 missing" or "S02E05, S02E06 · 2 episodes, 1 missing". Because it's a claim by the source and not a list of files, it can be wrong: see "When the files are known".
+
+### Choosing what to get
+
+Get on a result for one episode works as before, unless that would replace a file nobody asked about. On a pack, it first asks:
+
+- **Only S02E05**, when Find was on one episode
+- **Missing episodes (3)**, chosen from the start
+- **All 8, and replace the 5 you have**
+
+Replacing is never chosen from the start, even when it's all there is to choose. It warns when files that would be replaced are better than what `height` says of the pack. Episodes that a tool is getting already are left out.
+
+The episode that Find was on is always included. If it has a file already, that one is replaced: getting it again is what was asked for. So the second choice becomes "S02E05 and the missing episodes (4)".
+
+`fetcher.pick` then has the choice, for packs:
+
+```json
+{
+  "result_id": "c90d",
+  "series_id": 790,
+  "episodes": [
+    { "item_id": 811, "replace": true },
+    { "item_id": 812, "replace": false }
+  ]
+}
+```
+
+- `item` is there too when Find was on one episode.
+- Get these episodes and no others, even if the pack has more. A plugin that has to download all of it, for a source that wants that, still imports only these.
+- `replace` goes along to `POST /imports` for that episode's file. The old file is deleted once the new one is in place, one episode at a time, so a pack that fails halfway costs nothing.
+- For a file with two episodes, use `replace` only if it's true for both.
+- Where Cabinet says `replace`, it goes before a plugin's own setting for it.
+
+A result for only the episode that Find was on still gets `item` and `result_id` alone. After `fetcher.search_series` there are always `episodes`, even if it's one.
+
+### When the files are known
+
+The plugin should compare the files with the episodes before importing any:
+
+- An episode that isn't among them is reported as `failed`: "Not in this pack."
+- If the numbers don't fit, such as 13 files for a season of 10, the pack follows another order. Fail all of it and say so. A wrong import of a whole season is much worse than none.
+- Import each file when it's done. There's no need to wait for the rest.
+
+### Reporting and cancelling
+
+The plugin reports on each episode, as for one. All those from one pick have the same `group`:
+
+```json
+{ "state": "active", "detail": { "progress": 0.4 }, "group": { "id": "job-17", "title": "Example Show · Season 2" } }
+```
+
+- `id` is the plugin's own, and different for each pick. `title` is shown. Like the rest of a report, `group` has to be in each one.
+- Incoming shows a group as one row, "3 of 8 done", that opens to the episodes. Episode badges and Wanted stay as they are. What's done stays until the rest is, rather than for a day, so that the count is right.
+- Report an episode when something changed for it, not all 40 each time.
+
+`fetcher.cancel` with `item_id` stops one episode, and the others go on. Cancel on the group's row sends `{ "group": "job-17" }` instead: stop all that isn't done. Episodes that were imported stay.
+
+### Endpoints
+
+- `POST /series/{id}/fetchers/{plugin}/search`, with the episodes to find
+- `POST /items/{ref}/fetchers/{plugin}/pick` and `POST /series/{id}/fetchers/{plugin}/pick`, with `episodes` for a pack
+- Both searches answer with `results`, where `covers.episodes` has every episode of a pack, and `episodes`, which says which of them have a file
+- `POST /fetchers/{plugin}/cancel`, with the group
+- `group` in `PUT /items/{ref}/acquisition/{source}`, and on acquisitions
+
+`protocol` stays `1`: everything is new and optional.
+
 ## The specification
 
 The messages are Rust structs with `ToSchema`, added to the schemas in `openapi.json`. That gives typed messages in the format the rest of the API uses, without protobuf or another generator. OpenAPI can't say which method takes which message, so the method table above does. A test parses the examples in this document into the structs, so the two can't drift apart.
@@ -202,13 +326,13 @@ All need an admin. The reads go in `ADMIN_READS`.
 3. Done: Manage → Integrations, to add plugins, change their settings, and see what's connected. Wanted shows a plugin's name instead of its source (`source_name`).
 4. `fetcher` without search, with `wanted.changed`.
 5. Done: Find, with search, pick and cancel.
-6. The example plugin (`examples/watched-folder/`), built alongside steps 2 to 5. Done: it imports files that match wanted items, offers them in Find, and adds made-up results to try Find with. It's what tests the protocol, and shows others how to write one.
+6. Done: packs, from Find on an episode and from Find missing episodes on a season or series.
+7. The example plugin (`examples/watched-folder/`), built alongside steps 2 to 5. Done: it imports files that match wanted items, offers them in Find, and adds made-up results, packs among them, to try Find with. It's what tests the protocol, and shows others how to write one.
 
 ## Not in version 1
 
 - **Limits per plugin**: approving what it can do, the folders it may import from, and whether it may replace files. It was built and taken out again (Dec 30, 2026), as it was too much this early.
 - **Buttons and other additions to the apps.** A plugin would describe a button (label, icon, where it goes) and what comes back (a message, a list, a form), and each app would draw it. Never HTML or JavaScript. Every place a button can go is something all the apps must then support for years, so it waits until a real plugin needs it.
-- **Searching for a whole season.** A result may already cover several episodes.
 - **Other kinds of plugin**, such as subtitles or metadata.
 
 ## Where the project stands
@@ -222,4 +346,5 @@ Dec 30, 2026:
 - **Remote control shares the WebSocket code**, with its own endpoint, messages and permissions (`docs/remote.md`, once it exists). Browsers can't set a header on a WebSocket, so players send their token as the first message.
 - **API keys keep acting as an admin** for now. Only plugin tokens are limited.
 - **Results may link to a page.** A link is neutral, and the plugin decides where it leads.
+- **Packs get only what's missing unless told otherwise** (Dec 31), and replacing what's there is a choice each time.
 - **A basic example plugin lives in this repository**, in `examples/watched-folder/`, so it changes together with the protocol.

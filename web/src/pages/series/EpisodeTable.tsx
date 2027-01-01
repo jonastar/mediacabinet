@@ -31,6 +31,7 @@ export function EpisodeTable({
   initialSeason,
   note,
   status,
+  findSeason,
 }: {
   entries: Episode[]
   upNext: number | null | undefined
@@ -45,6 +46,8 @@ export function EpisodeTable({
   initialSeason: string | null
   note: ReactNode
   status?: ReactNode
+  /** A button that finds a season's episodes. */
+  findSeason?: (name: string, episodes: Episode[]) => ReactNode
 }) {
   const [picked, setPicked] = useState(initialSeason)
   const [filter, setFilter] = useState('')
@@ -81,6 +84,13 @@ export function EpisodeTable({
             </select>
           )}
           {order}
+          {seasons.length > 1 &&
+            season !== 'all' &&
+            inSeason[0] &&
+            findSeason?.(
+              inSeason[0].name,
+              inSeason[0].views.map((v) => v.episode),
+            )}
           <input
             className={styles.filter}
             aria-label="Filter episodes"

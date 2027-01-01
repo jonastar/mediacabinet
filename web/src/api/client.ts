@@ -82,7 +82,11 @@ export type NewPlugin = Schemas['NewPlugin']
 export type PluginSetting = Schemas['PluginSetting']
 export type PluginSettingsSaved = Schemas['PluginSettingsSaved']
 export type FetcherResult = Schemas['FetcherResult']
-export type FetcherResults = Schemas['FetcherResults']
+export type FetcherCovers = Schemas['FetcherCovers']
+export type FoundEpisode = Schemas['FoundEpisode']
+export type FoundResults = Schemas['FoundResults']
+export type PickedEpisode = Schemas['PickedEpisode']
+export type AcquisitionGroupCounts = Schemas['AcquisitionGroupCounts']
 export type MovePlan = Schemas['MovePlan']
 export type PlannedMove = Schemas['PlannedMove']
 export type OrganizeGroup = Schemas['OrganizeGroup']
@@ -469,11 +473,29 @@ export const api = {
     request<PluginSettingsSaved>('PUT', `/api/plugins/${id}/settings`, { settings }),
   /** What a plugin can get for an episode or movie. */
   fetcherSearch: (itemId: number, plugin: number) =>
-    request<FetcherResults>('POST', `/api/items/${itemId}/fetchers/${plugin}/search`),
-  fetcherPick: (itemId: number, plugin: number, resultId: string) =>
-    request<void>('POST', `/api/items/${itemId}/fetchers/${plugin}/pick`, { result_id: resultId }),
+    request<FoundResults>('POST', `/api/items/${itemId}/fetchers/${plugin}/search`),
+  /** What a plugin can get for some of a series' episodes. */
+  fetcherSearchSeries: (seriesId: number, plugin: number, episodes: number[]) =>
+    request<FoundResults>('POST', `/api/series/${seriesId}/fetchers/${plugin}/search`, {
+      episodes,
+    }),
+  /** `episodes` are what to get from a pack. */
+  fetcherPick: (
+    from: { itemId: number } | { seriesId: number },
+    plugin: number,
+    resultId: string,
+    episodes: PickedEpisode[] = [],
+  ) =>
+    request<void>(
+      'POST',
+      `/api/${'itemId' in from ? `items/${from.itemId}` : `series/${from.seriesId}`}/fetchers/${plugin}/pick`,
+      { result_id: resultId, episodes },
+    ),
   fetcherCancel: (itemId: number, plugin: number) =>
     request<void>('POST', `/api/items/${itemId}/fetchers/${plugin}/cancel`),
+  /** Stops what's left of a season or another pack. */
+  fetcherCancelGroup: (plugin: number, group: string) =>
+    request<void>('POST', `/api/fetchers/${plugin}/cancel`, { group }),
   organize: (itemId: number, dryRun: boolean) =>
     request<MovePlan>('POST', `/api/items/${itemId}/organize`, { dry_run: dryRun }),
   listImports: (libraryId: number, path: string) =>

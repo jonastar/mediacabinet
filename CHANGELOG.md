@@ -45,9 +45,11 @@ Details belong in the commit, docs or API reference.
 - Plugins: programs you run yourself that get wanted episodes and movies, added in Manage → Integrations. An example that imports from a folder is in `examples/watched-folder/`.
 - Find on Wanted, and on episodes and movies in Edit mode, searches your plugins and gets the result you pick.
 - Find shows the audio and subtitle languages of a result, when the plugin says.
-- Incoming in Manage lists what plugins and other tools say they're getting, what failed, and what's done in the last day.
+- Find shows season packs and whole series, and asks whether to get only the missing episodes or replace the ones you have too.
+- Find missing episodes, on a series and each of its seasons in Edit mode, looks for all of them at once.
+- Incoming in Manage lists what plugins and other tools say they're getting, what failed, and what's done in the last day. A pack is one row.
 - An item a tool is getting says "In progress" instead of "Downloading", unless the tool sends its own words.
-- API: `/api/acquisitions`, `/api/plugins`, `/api/plugin/connect`, `/api/items/{id}/fetchers/{plugin}/search`, `/pick` and `/cancel`, and `source_name` on acquisitions a plugin reported.
+- API: `/api/acquisitions`, `/api/plugins`, `/api/plugin/connect`, `/api/items/{id}/fetchers/{plugin}/search`, `/pick` and `/cancel`, `/api/series/{id}/fetchers/{plugin}/search` and `/pick`, `/api/fetchers/{plugin}/cancel`, `source_name` on acquisitions a plugin reported, and `group` for items a tool gets together.
 
 ## 2026.3.2 (2026-12-27)
 

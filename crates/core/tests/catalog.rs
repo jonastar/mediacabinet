@@ -96,6 +96,7 @@ async fn an_episode_being_fetched_is_no_gap() {
         message: None,
         detail: None,
         expires_in_seconds: None,
+        group: None,
     };
     acquisition::set(
         &pool,

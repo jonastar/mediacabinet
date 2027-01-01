@@ -13,6 +13,6 @@ Needs Node 22 or later, and nothing else.
 
 3. Back in Manage, press Set up and enter the folder. The plugin must see it at the same path as the server does.
 
-It also answers the Find button in Manage: with the matching files in its folder, and with made-up results for trying it out. Those pretend to download for ten seconds and then fail. Turn them off in the plugin's settings.
+It also answers the Find button in Manage: with the matching files in its folder, and with made-up results for trying it out, including season packs. Those pretend to download for ten seconds and then fail. Turn them off in the plugin's settings.
 
 Files are matched by name, strictly: `Series Name S01E02.mkv` for an episode, `Movie Title (2008).mkv` for a movie. It only imports what's in Wanted and has no file yet, and leaves a file alone until it has been still for 10 seconds.

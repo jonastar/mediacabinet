@@ -655,6 +655,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a file from the disk, with its subtitles. Every episode in it loses
+         *     it. Files in read-only folders are never deleted.
+         */
+        delete: operations["delete_file"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files/{id}/ignore": {
         parameters: {
             query?: never;
@@ -708,6 +728,26 @@ export interface paths {
         head?: never;
         /** Changes a link: which edition the file is. */
         patch: operations["edit_link"];
+        trace?: never;
+    };
+    "/api/files/{id}/links/{item}/preferred": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Makes a file the one the item plays when it has several and nobody picks
+         *     another.
+         */
+        put: operations["prefer_file"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/files/{id}/probe": {
@@ -3939,6 +3979,11 @@ export interface components {
             /** @description The episodes to get from a pack, and no others. */
             episodes?: components["schemas"]["PickedEpisode"][];
             item?: components["schemas"]["PluginItem"] | null;
+            /**
+             * @description Without `episodes`, when `item` has a file: whether to replace it, or
+             *     keep both. Left out when it has none.
+             */
+            replace?: boolean | null;
             result_id: string;
             /**
              * Format: int64
@@ -4316,7 +4361,10 @@ export interface components {
             part?: number | null;
             /** @description Absolute path of the video on the server. */
             path: string;
-            /** @description Remove the items' existing files (an upgrade). Off by default. */
+            /**
+             * @description Remove the items' existing files. Off by default: they're kept as other
+             *     versions, and the new one plays first.
+             */
             replace?: boolean;
             /**
              * @description The subtitles to bring, each named for the video by its language. Left
@@ -4439,14 +4487,18 @@ export interface components {
             ordering?: string | null;
             /** @description Absolute path of the file on the server. */
             path: string;
-            /** @description Remove the items' existing files (an upgrade). Off by default. */
+            /**
+             * @description Remove the items' existing files. Off by default: they're kept as other
+             *     versions, and the new one plays first.
+             */
             replace?: boolean;
         };
         ImportResult: {
             /**
              * @description Files the items already have, kept next to this one: all of them unless
-             *     `replace` was asked, and otherwise those that also hold other episodes,
-             *     other parts of the movie, and files on read-only folders.
+             *     `replace` was asked, and otherwise those that also hold other episodes
+             *     not replaced yet, other parts of the movie, and files on read-only
+             *     folders.
              */
             existing: string[];
             /** Format: int64 */
@@ -4764,6 +4816,8 @@ export interface components {
              */
             part?: number | null;
             pinned: boolean;
+            /** @description Chosen to play first. Without one, the best file does. */
+            preferred: boolean;
             relative_path: string;
             root_path: string;
             /** Format: int64 */
@@ -5326,6 +5380,11 @@ export interface components {
              *     that's only the episode or movie searched for.
              */
             episodes?: components["schemas"]["PickedEpisode"][];
+            /**
+             * @description Without `episodes`, for an episode or movie that has a file: whether to
+             *     replace it, or keep both.
+             */
+            replace?: boolean | null;
             /** @description The result's `id`, as the search gave it. */
             result_id: string;
         };
@@ -5333,7 +5392,7 @@ export interface components {
         PickedEpisode: {
             /** Format: int64 */
             item_id: number;
-            /** @description Replace the files it has. */
+            /** @description Replace the files it has, instead of keeping both. */
             replace?: boolean;
         };
         /** @description Somewhere to start browsing. */
@@ -8429,6 +8488,49 @@ export interface operations {
             };
         };
     };
+    delete_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     ignore_file: {
         parameters: {
             query?: never;
@@ -8538,6 +8640,34 @@ export interface operations {
                 "application/json": components["schemas"]["EditLink"];
             };
         };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    prefer_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                item: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             204: {
                 headers: {

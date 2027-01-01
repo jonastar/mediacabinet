@@ -17,7 +17,7 @@ if (!server || !token) {
 const HELLO = {
   protocol: 1,
   name: 'Watched folder',
-  version: '0.6.0',
+  version: '0.7.0',
   capabilities: { fetcher: { search: true, cancel: true, packs: true } },
   settings: [
     {
@@ -116,7 +116,7 @@ const methods = {
     return { results }
   },
 
-  'fetcher.pick': ({ item, result_id: id, episodes = [] }) => {
+  'fetcher.pick': ({ item, result_id: id, replace, episodes = [] }) => {
     if (id.startsWith('mock:')) {
       const ids = episodes.length > 0 ? episodes.map((e) => e.item_id) : [item.item_id]
       // Those it's on already stay as they are: it was perhaps asked twice.
@@ -133,7 +133,11 @@ const methods = {
     }
     // A file is one episode, so there's one at most.
     const [episode] = episodes
-    void importFile(file, item ?? { item_id: episode.item_id, title: file.name }, episode?.replace)
+    void importFile(
+      file,
+      item ?? { item_id: episode.item_id, title: file.name },
+      episode?.replace ?? replace,
+    )
     return {}
   },
 

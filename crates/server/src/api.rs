@@ -149,6 +149,8 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(review::reject))
         .routes(routes!(review::link_file))
         .routes(routes!(review::unlink_file, review::edit_link))
+        .routes(routes!(review::prefer_file))
+        .routes(routes!(review::delete_file))
         .routes(routes!(review::ignore_file))
         .routes(routes!(review::identify_folder))
         .routes(routes!(review::ignore_folder))

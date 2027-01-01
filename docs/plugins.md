@@ -241,15 +241,18 @@ The panel then says "Season 2 · 8 episodes, 3 missing", "Seasons 1–3 · 24 ep
 
 ### Choosing what to get
 
-Get on a result for one episode works as before, unless that would replace a file nobody asked about. On a pack, it first asks:
+Get on a result for one missing episode, or a movie without a file, gets it right away. On a pack, it first asks which episodes:
 
 - **Only S02E05**, when Find was on one episode
 - **Missing episodes (3)**, chosen from the start
-- **All 8, and replace the 5 you have**
+- **All 8 episodes, also the 5 you have**
 
-Replacing is never chosen from the start, even when it's all there is to choose. It warns when files that would be replaced are better than what `height` says of the pack. Episodes that a tool is getting already are left out.
+The episode that Find was on is always included, also when it has a file. Episodes that a tool is getting already are left out.
 
-The episode that Find was on is always included. If it has a file already, that one is replaced: getting it again is what was asked for. So the second choice becomes "S02E05 and the missing episodes (4)".
+When there are files already, it also asks what to do with them:
+
+- **Keep**, chosen from the start. The item then has several versions, and the new one plays first.
+- **Delete**, once the new one is in. It warns when those files are better than what `height` says of the result.
 
 `fetcher.pick` then has the choice, for packs:
 
@@ -265,12 +268,13 @@ The episode that Find was on is always included. If it has a file already, that 
 ```
 
 - `item` is there too when Find was on one episode.
+- For a result without `covers`, `replace` is next to `result_id` instead, and only there when the item has a file: `{ "item": { … }, "result_id": "a81f", "replace": false }`. That goes for movies too, and for plugins without `packs`.
 - Get these episodes and no others, even if the pack has more. A plugin that has to download all of it, for a source that wants that, still imports only these.
-- `replace` goes along to `POST /imports` for that episode's file. The old file is deleted once the new one is in place, one episode at a time, so a pack that fails halfway costs nothing.
-- For a file with two episodes, use `replace` only if it's true for both.
+- `replace` goes along to `POST /imports` for that episode's file. With true, the old file is deleted once the new one is in place, one episode at a time, so a pack that fails halfway costs nothing. With false, both are kept.
+- For a file with two episodes, use `replace` only if it's true for both. The other way round, an old file with two episodes stays until both are replaced.
 - Where Cabinet says `replace`, it goes before a plugin's own setting for it.
 
-A result for only the episode that Find was on still gets `item` and `result_id` alone. After `fetcher.search_series` there are always `episodes`, even if it's one.
+A result for only the episode that Find was on has no `episodes`. After `fetcher.search_series` there are always `episodes`, even if it's one.
 
 ### When the files are known
 

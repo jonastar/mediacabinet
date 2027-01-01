@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { betterReplaced, packChoices, packLabel, seasonsLabel } from './packs.ts'
+import { betterReplaced, packChoices, packLabel, picked, seasonsLabel } from './packs.ts'
 
 const episode = (id: number, has_file = false, more = {}) => ({
   item_id: id,
@@ -11,11 +11,7 @@ const episode = (id: number, has_file = false, more = {}) => ({
   ...more,
 })
 const summary = (c: ReturnType<typeof packChoices>) =>
-  c.choices.map((x) => [
-    x.key,
-    x.label,
-    x.episodes.map((e) => `${e.item_id}${e.replace ? 'r' : ''}`).join(' '),
-  ])
+  c.choices.map((x) => [x.key, x.label, x.episodes.map((e) => e.item_id).join(' ')])
 
 test('packs are named by their seasons, or by their episodes', () => {
   assert.equal(seasonsLabel([2]), 'Season 2')
@@ -40,23 +36,23 @@ test('a pack gets what is missing unless told otherwise', () => {
   assert.deepEqual(summary(choices), [
     ['only', 'Only S02E02', '2'],
     ['missing', 'Missing episodes (2)', '2 3'],
-    ['all', 'All 3, and replace the 1 you have', '1r 2 3'],
+    ['all', 'All 3 episodes, also the 1 you have', '1 2 3'],
   ])
 })
 
-test('the episode asked for is always got again, and others only when chosen', () => {
+test('the episode asked for is in every choice, also when it has a file', () => {
   const choices = packChoices([episode(1, true), episode(2, true), episode(3)], 2)
   assert.deepEqual(summary(choices), [
-    ['only', 'Only S02E02, and replace the one you have', '2r'],
-    ['missing', 'S02E02 and the missing episodes (2)', '2r 3'],
-    ['all', 'All 3, and replace the 2 you have', '1r 2r 3'],
+    ['only', 'Only S02E02', '2'],
+    ['missing', 'S02E02 and the missing episodes (2)', '2 3'],
+    ['all', 'All 3 episodes, also the 2 you have', '1 2 3'],
   ])
 })
 
-test('nothing is chosen from the start when it could only replace files', () => {
+test('with nothing missing, all of it can be got again', () => {
   const choices = packChoices([episode(1, true), episode(2, true)], null)
-  assert.equal(choices.initial, null)
-  assert.deepEqual(summary(choices), [['all', 'All 2, and replace the ones you have', '1r 2r']])
+  assert.equal(choices.initial, 'all')
+  assert.deepEqual(summary(choices), [['all', 'All 2 episodes', '1 2']])
 })
 
 test('episodes on their way are left out', () => {
@@ -67,10 +63,21 @@ test('episodes on their way are left out', () => {
   assert.deepEqual(packChoices([episode(2, false, on)], null).choices, [])
 })
 
+test('files are kept unless replacing them was asked', () => {
+  const list = [episode(1, true), episode(2)]
+  assert.deepEqual(
+    picked(list, false).map((e) => e.replace),
+    [false, false],
+  )
+  assert.deepEqual(
+    picked(list, true).map((e) => e.replace),
+    [true, false],
+  )
+})
+
 test('replacing better files is counted', () => {
   const list = [episode(1, true), episode(2, true, { best_height: 720 }), episode(3)]
-  const all = packChoices(list, null).choices[1].episodes
-  assert.equal(betterReplaced(all, list, 720), 1)
-  assert.equal(betterReplaced(all, list, 1080), 0)
-  assert.equal(betterReplaced(all, list, null), 0)
+  assert.equal(betterReplaced(list, 720), 1)
+  assert.equal(betterReplaced(list, 1080), 0)
+  assert.equal(betterReplaced(list, null), 0)
 })

@@ -23,7 +23,7 @@ Findings are from reading the code unless marked *reproduced* or *not confirmed*
   - [x] List what's kept in the preview (`existing`)
   - [x] A test for each case
 
-Decided: a replaced file that also holds other episodes is kept, and listed in `existing`.
+Decided: a replaced file that also holds other episodes is kept, and listed in `existing`. It's deleted once each of its episodes has been replaced, by the import that replaces the last one (`file_link.replaced`). Without `replace`, every file is kept and the newest import plays first (`file_link.preferred`).
 
 ## Step 2: Quick fixes
 

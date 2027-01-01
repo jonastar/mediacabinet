@@ -52,39 +52,31 @@ export function packLabel(covers: Covers, episodes: FoundEpisode[]): string {
 export interface PackChoice {
   key: 'only' | 'missing' | 'all'
   label: string
-  episodes: PickedEpisode[]
+  episodes: FoundEpisode[]
 }
 
 export interface PackChoices {
   choices: PackChoice[]
-  /** Chosen from the start: never one that replaces files nobody asked about. */
+  /** Chosen from the start: what's missing, when something is. */
   initial: PackChoice['key'] | null
   /** Left out, as something is getting them already. */
   underWay: number
 }
 
-/**
- * What can be got from a pack. `asked` is the episode Find was on: it's in every
- * choice, and a file it has is replaced, since getting it again is the point.
- */
+/** What can be got from a pack. `asked` is the episode Find was on: it's in every choice. */
 export function packChoices(episodes: FoundEpisode[], asked: number | null): PackChoices {
   const target = episodes.find((e) => e.item_id === asked)
   const others = episodes.filter((e) => e !== target)
   const free = others.filter((e) => !e.in_progress)
   const missing = free.filter((e) => !e.has_file)
-  const owned = free.filter((e) => e.has_file)
-  const pick = (list: FoundEpisode[]): PickedEpisode[] =>
-    // In the pack's order.
-    episodes
-      .filter((e) => e === target || list.includes(e))
-      .map((e) => ({ item_id: e.item_id, replace: e.has_file }))
+  // In the pack's order.
+  const pick = (list: FoundEpisode[]) => episodes.filter((e) => e === target || list.includes(e))
 
   const choices: PackChoice[] = []
   if (target) {
-    const name = episodeLabel(target.number)
     choices.push({
       key: 'only',
-      label: target.has_file ? `Only ${name}, and replace the one you have` : `Only ${name}`,
+      label: `Only ${episodeLabel(target.number)}`,
       episodes: pick([]),
     })
   }
@@ -95,35 +87,34 @@ export function packChoices(episodes: FoundEpisode[], asked: number | null): Pac
         : `Missing episodes (${missing.length + (target ? 1 : 0)})`
     choices.push({ key: 'missing', label, episodes: pick(missing) })
   }
-  if (owned.length > 0) {
+  if (missing.length < free.length) {
     const all = pick(free)
-    const replaced = all.filter((e) => e.replace).length
+    const owned = all.filter((e) => e.has_file).length
     choices.push({
       key: 'all',
       label:
-        all.length === 1
-          ? `Replace the one you have`
-          : replaced === all.length
-            ? `All ${all.length}, and replace the ones you have`
-            : `All ${all.length}, and replace the ${replaced} you have`,
+        owned === all.length
+          ? `All ${plural(all.length, 'episode')}`
+          : `All ${plural(all.length, 'episode')}, also the ${owned} you have`,
       episodes: all,
     })
   }
-  const initial = choices.find((c) => c.key === 'missing') ?? choices.find((c) => c.key === 'only')
+  const initial = choices.find((c) => c.key === 'missing') ?? choices[0]
   return { choices, initial: initial?.key ?? null, underWay: others.length - free.length }
 }
 
-/** How many files a choice replaces that are better than the pack says it is. */
+/** What to ask the plugin for. Without `replace`, files they have are kept too. */
+export const picked = (episodes: FoundEpisode[], replace: boolean): PickedEpisode[] =>
+  episodes.map((e) => ({ item_id: e.item_id, replace: replace && e.has_file }))
+
+/** How many files would be replaced that are better than the new ones say they are. */
 export function betterReplaced(
-  picked: PickedEpisode[],
-  episodes: FoundEpisode[],
+  episodes: Pick<FoundEpisode, 'has_file' | 'best_height'>[],
   height: number | null | undefined,
 ): number {
   if (!height) {
     return 0
   }
-  const replaced = new Set(picked.filter((p) => p.replace).map((p) => p.item_id))
   // Some room, as the same resolution can be a few lines more or less.
-  return episodes.filter((e) => replaced.has(e.item_id) && (e.best_height ?? 0) > height * 1.1)
-    .length
+  return episodes.filter((e) => e.has_file && (e.best_height ?? 0) > height * 1.1).length
 }

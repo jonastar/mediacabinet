@@ -224,6 +224,10 @@ pub struct FetcherPick {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item: Option<PluginItem>,
     pub result_id: String,
+    /// Without `episodes`, when `item` has a file: whether to replace it, or
+    /// keep both. Left out when it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replace: Option<bool>,
     /// With `episodes`: the series they're in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub series_id: Option<i64>,
@@ -236,7 +240,7 @@ pub struct FetcherPick {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct PickedEpisode {
     pub item_id: i64,
-    /// Replace the files it has.
+    /// Replace the files it has, instead of keeping both.
     #[serde(default)]
     pub replace: bool,
 }

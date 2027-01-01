@@ -7,6 +7,7 @@ import { ActivityList } from '../../components/ActivityFeed'
 import { Segmented } from '../../components/Segmented'
 import { Streams } from '../../components/Streams'
 import { orderingCode } from '../detail/metadata'
+import { FileActions } from '../detail/Versions'
 import styles from './Inspector.module.css'
 
 /** `aired S01E08`, `absolute 8`. */
@@ -34,7 +35,7 @@ function describe(e: EventRecord, paths: Map<number, string>) {
       case 'link.created':
         return [p.source, typeof p.confidence === 'number' ? p.confidence.toFixed(2) : null, file]
       case 'link.changed':
-        return [`edition ${p.edition ?? 'cleared'}`, file]
+        return [p.preferred ? 'plays first' : `edition ${p.edition ?? 'cleared'}`, file]
       case 'item.edited':
         return [
           Array.isArray(p.fields) ? p.fields.join(', ') : Array.isArray(p.tags) ? 'tags' : null,
@@ -52,11 +53,15 @@ function describe(e: EventRecord, paths: Map<number, string>) {
 
 function LinkRow({
   file,
+  files,
   itemId,
+  alsoIn,
   onChanged,
 }: {
   file: LinkedFile
+  files: LinkedFile[]
   itemId: number
+  alsoIn: string[]
   onChanged: () => void
 }) {
   const [edition, setEdition] = useState<string | null>(null)
@@ -86,6 +91,13 @@ function LinkRow({
       </span>
       <span className={styles.meta}>{linkMeta(file)}</span>
       <Streams fileId={file.file_id} />
+      <FileActions
+        file={file}
+        files={files}
+        itemId={itemId}
+        alsoIn={alsoIn}
+        onChanged={onChanged}
+      />
       {edition === null ? (
         <div className={styles.actions}>
           <button type="button" className={styles.button} onClick={unlink}>
@@ -135,10 +147,13 @@ function LinkRow({
 export function Inspector({
   itemId,
   files,
+  alsoIn,
   onChanged,
 }: {
   itemId: number
   files: LinkedFile[]
+  /** The other episodes in a file. */
+  alsoIn: (fileId: number) => string[]
   onChanged: () => void
 }) {
   const item = useApi(`item:${itemId}`, () => api.item(itemId))
@@ -198,7 +213,14 @@ export function Inspector({
         ) : (
           <ul className={styles.links}>
             {files.map((f) => (
-              <LinkRow key={f.file_id} file={f} itemId={itemId} onChanged={onChanged} />
+              <LinkRow
+                key={f.file_id}
+                file={f}
+                files={files}
+                itemId={itemId}
+                alsoIn={alsoIn(f.file_id)}
+                onChanged={onChanged}
+              />
             ))}
           </ul>
         )}

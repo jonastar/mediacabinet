@@ -1697,6 +1697,56 @@
         }
       }
     },
+    "/api/files/{id}": {
+      "delete": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Deletes a file from the disk, with its subtitles. Every episode in it loses\nit. Files in read-only folders are never deleted.",
+        "operationId": "delete_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/files/{id}/ignore": {
       "post": {
         "tags": [
@@ -1856,6 +1906,47 @@
           },
           "required": true
         },
+        "responses": {
+          "204": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/files/{id}/links/{item}/preferred": {
+      "put": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Makes a file the one the item plays when it has several and nobody picks\nanother.",
+        "operationId": "prefer_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
         "responses": {
           "204": {},
           "404": {
@@ -10987,6 +11078,13 @@
               }
             ]
           },
+          "replace": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Without `episodes`, when `item` has a file: whether to replace it, or\nkeep both. Left out when it has none."
+          },
           "result_id": {
             "type": "string"
           },
@@ -12152,7 +12250,7 @@
           },
           "replace": {
             "type": "boolean",
-            "description": "Remove the items' existing files (an upgrade). Off by default."
+            "description": "Remove the items' existing files. Off by default: they're kept as other\nversions, and the new one plays first."
           },
           "subtitles": {
             "type": [
@@ -12459,7 +12557,7 @@
           },
           "replace": {
             "type": "boolean",
-            "description": "Remove the items' existing files (an upgrade). Off by default."
+            "description": "Remove the items' existing files. Off by default: they're kept as other\nversions, and the new one plays first."
           }
         }
       },
@@ -12482,7 +12580,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Files the items already have, kept next to this one: all of them unless\n`replace` was asked, and otherwise those that also hold other episodes,\nother parts of the movie, and files on read-only folders."
+            "description": "Files the items already have, kept next to this one: all of them unless\n`replace` was asked, and otherwise those that also hold other episodes\nnot replaced yet, other parts of the movie, and files on read-only\nfolders."
           },
           "file_id": {
             "type": "integer",
@@ -13390,7 +13488,8 @@
           "last_seen",
           "link_source",
           "confidence",
-          "pinned"
+          "pinned",
+          "preferred"
         ],
         "properties": {
           "confidence": {
@@ -13444,6 +13543,10 @@
           },
           "pinned": {
             "type": "boolean"
+          },
+          "preferred": {
+            "type": "boolean",
+            "description": "Chosen to play first. Without one, the best file does."
           },
           "relative_path": {
             "type": "string"
@@ -15225,6 +15328,13 @@
             },
             "description": "What to get from a pack, and which files to replace. Left out for a result\nthat's only the episode or movie searched for."
           },
+          "replace": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Without `episodes`, for an episode or movie that has a file: whether to\nreplace it, or keep both."
+          },
           "result_id": {
             "type": "string",
             "description": "The result's `id`, as the search gave it."
@@ -15244,7 +15354,7 @@
           },
           "replace": {
             "type": "boolean",
-            "description": "Replace the files it has."
+            "description": "Replace the files it has, instead of keeping both."
           }
         }
       },

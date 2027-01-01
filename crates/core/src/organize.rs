@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::events;
@@ -225,15 +225,28 @@ fn sidecars_of(video: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    entries
+    let files: Vec<PathBuf> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p != video && p.is_file())
-        .filter(|p| {
-            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            name.strip_prefix(stem)
-                .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('-'))
-                && crate::scan::is_sidecar(p)
-        })
+        .collect();
+    let named_after = |p: &Path, stem: &str| {
+        p.file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|name| name.strip_prefix(stem))
+            .is_some_and(|rest| rest.starts_with('.') || rest.starts_with('-'))
+    };
+    // `Film.1080p.en.srt` is `Film.1080p.mkv`'s when there is one, not `Film.mkv`'s.
+    let closer: Vec<&str> = files
+        .iter()
+        .filter(|p| scan::is_video(p))
+        .filter_map(|p| p.file_stem()?.to_str())
+        .filter(|s| s.len() > stem.len())
+        .collect();
+    files
+        .iter()
+        .filter(|p| crate::scan::is_sidecar(p) && named_after(p, stem))
+        .filter(|p| !closer.iter().any(|s| named_after(p, s)))
+        .cloned()
         .collect()
 }
 
@@ -276,6 +289,46 @@ fn with_part(relative: &str, n: i64) -> String {
     } else {
         format!("{folder}/{name}")
     }
+}
+
+/// Whether two videos differ by extension at most, so that subtitles named
+/// after one would be the other's too.
+fn same_name(a: &Path, b: &Path) -> bool {
+    a.with_extension("") == b.with_extension("")
+}
+
+/// A free name for another version of an item whose file has `relative`:
+/// `Film (2020) - 1080p.mkv`, or `Film (2020) - version 2.mkv`.
+fn version_name(root: &Path, relative: &str, tag: Option<&str>) -> String {
+    let (stem, ext) = relative.rsplit_once('.').unwrap_or((relative, ""));
+    let free = |stem: &str| {
+        let path = root.join(format!("{stem}.{ext}"));
+        let Some(Ok(entries)) = path.parent().map(std::fs::read_dir) else {
+            return true;
+        };
+        !entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .any(|p| scan::is_video(&p) && same_name(&p, &path))
+    };
+    let name = tag
+        .filter(|tag| !file_name(stem).contains(tag))
+        .map(|tag| format!("{stem} - {tag}"))
+        .filter(|stem| free(stem))
+        .or_else(|| {
+            (2..)
+                .map(|n| format!("{stem} - version {n}"))
+                .find(|s| free(s))
+        })
+        .expect("some number is free");
+    format!("{name}.{ext}")
+}
+
+/// Whether `path` is named as another version of the file at `plain`.
+fn is_version_of(path: &str, plain: &str) -> bool {
+    let stem = |p: &str| p.rsplit_once('.').map_or(p, |(s, _)| s).to_string();
+    stem(path)
+        .strip_prefix(&stem(plain))
+        .is_some_and(|rest| rest.starts_with(" - ") && !rest.contains('/'))
 }
 
 /// Where a chosen subtitle goes: named after the video with its language and
@@ -647,8 +700,9 @@ pub struct ImportResult {
     /// Files of the same items removed because `replace` was asked.
     pub replaced: Vec<String>,
     /// Files the items already have, kept next to this one: all of them unless
-    /// `replace` was asked, and otherwise those that also hold other episodes,
-    /// other parts of the movie, and files on read-only folders.
+    /// `replace` was asked, and otherwise those that also hold other episodes
+    /// not replaced yet, other parts of the movie, and files on read-only
+    /// folders.
     pub existing: Vec<String>,
     /// What was done to the file, or would be in a dry run: a hard link that
     /// can't be made (another filesystem) is a copy.
@@ -663,6 +717,8 @@ pub struct ImportOptions {
     pub naming: Option<Naming>,
     /// Remove the items' existing files (an upgrade).
     pub replace: bool,
+    /// Play this one first when the items keep other files of the same edition.
+    pub prefer: bool,
     pub dry_run: bool,
     /// The subtitles to bring, named for the video by their language. None
     /// brings those named after the video, as they are.
@@ -691,6 +747,184 @@ struct OldFile {
     /// Below its root.
     path: String,
     full: PathBuf,
+    /// It's linked to every item of the import.
+    has_all: bool,
+}
+
+/// The files `items` have besides `new`: those an import replaces, and those it
+/// keeps as other versions, which is all of them unless `replace` was asked.
+///
+/// Kept even then are the movie's other parts, what's on a read-only root, and
+/// files that also hold other episodes. Those go once each of the others has
+/// been replaced too, and still has a file that wasn't.
+async fn older_files(
+    db: &mut SqliteConnection,
+    items: &[i64],
+    part: Option<i64>,
+    replace: bool,
+    new: Option<i64>,
+) -> Result<(Vec<OldFile>, Vec<OldFile>), sqlx::Error> {
+    let files: Vec<(i64, String, String, bool, bool)> = sqlx::query_as(
+        "SELECT f.id, r.path, f.relative_path,
+                NOT EXISTS (SELECT 1 FROM json_each(?1) i WHERE i.value NOT IN
+                            (SELECT item_id FROM file_link WHERE file_id = f.id)),
+                NOT r.read_only
+                AND NOT EXISTS (
+                    SELECT 1 FROM file_link o WHERE o.file_id = f.id
+                    AND o.item_id NOT IN (SELECT value FROM json_each(?1))
+                    AND NOT (o.replaced AND EXISTS (
+                        SELECT 1 FROM file_link n JOIN media_file nf ON nf.id = n.file_id
+                        WHERE n.item_id = o.item_id AND NOT n.replaced
+                          AND nf.status = 'present')))
+                AND NOT EXISTS (SELECT 1 FROM file_link p WHERE p.file_id = f.id AND p.part <> ?2)
+         FROM media_file f JOIN library_root r ON r.id = f.root_id
+         WHERE f.status = 'present' AND f.id IS NOT ?3
+           AND f.id IN (SELECT file_id FROM file_link
+                        WHERE item_id IN (SELECT value FROM json_each(?1)))
+         ORDER BY f.id",
+    )
+    .bind(serde_json::to_string(items).expect("ids serialise"))
+    .bind(part)
+    .bind(new)
+    .fetch_all(db)
+    .await?;
+    let (old, kept): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .map(|(id, root, path, has_all, replaceable)| {
+            let full = Path::new(&root).join(&path);
+            let file = OldFile {
+                id,
+                path,
+                full,
+                has_all,
+            };
+            (file, replaceable)
+        })
+        .partition(|(_, replaceable)| replace && *replaceable);
+    let files = |list: Vec<(OldFile, bool)>| list.into_iter().map(|(f, _)| f).collect();
+    Ok((files(old), files(kept)))
+}
+
+/// The one of `files` that is `source` already, for the same items: an import
+/// that was tried again after it had worked.
+async fn same_file(
+    source: &Path,
+    files: impl Iterator<Item = &OldFile>,
+) -> Result<Option<PathBuf>, OrganizeError> {
+    let source = source.to_path_buf();
+    let files: Vec<PathBuf> = files
+        .filter(|f| f.has_all)
+        .map(|f| f.full.clone())
+        .collect();
+    let found = tokio::task::spawn_blocking(move || -> io::Result<Option<PathBuf>> {
+        let size = std::fs::metadata(&source)?.len();
+        let mut hash = None;
+        for file in files {
+            // One that can't be read isn't this import's problem.
+            if std::fs::metadata(&file).map_or(true, |m| m.len() != size) {
+                continue;
+            }
+            if hash.is_none() {
+                hash = Some(scan::partial_hash(&source)?);
+            }
+            if scan::partial_hash(&file).ok() == hash {
+                return Ok(Some(file));
+            }
+        }
+        Ok(None)
+    })
+    .await
+    .map_err(|e| io::Error::other(e.to_string()))??;
+    Ok(found)
+}
+
+/// Makes `file` the one `item` plays when nobody picks another.
+pub async fn prefer(db: &mut SqliteConnection, file: i64, item: i64) -> Result<bool, sqlx::Error> {
+    sqlx::query("UPDATE file_link SET preferred = 0 WHERE item_id = ? AND preferred = 1")
+        .bind(item)
+        .execute(&mut *db)
+        .await?;
+    let done = sqlx::query("UPDATE file_link SET preferred = 1 WHERE file_id = ? AND item_id = ?")
+        .bind(file)
+        .bind(item)
+        .execute(&mut *db)
+        .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// Deletes a file from the disk, with its subtitles and other sidecars. Every
+/// item in it loses it.
+pub async fn delete_file(pool: &SqlitePool, file: i64) -> Result<(), OrganizeError> {
+    let row: Option<(String, String, bool, bool)> = sqlx::query_as(
+        "SELECT r.path, f.relative_path, r.read_only, r.offline_since IS NOT NULL
+         FROM media_file f JOIN library_root r ON r.id = f.root_id
+         WHERE f.id = ? AND f.status = 'present'",
+    )
+    .bind(file)
+    .fetch_optional(pool)
+    .await?;
+    let Some((root, path, read_only, offline)) = row else {
+        return Err(OrganizeError::NotFound);
+    };
+    if read_only {
+        return invalid(format!("{root} is read-only, so its files aren't deleted."));
+    }
+    let full = Path::new(&root).join(&path);
+    if offline || !full.is_file() {
+        return Err(OrganizeError::Conflict(format!(
+            "{} can't be reached now.",
+            full.display()
+        )));
+    }
+    tokio::task::spawn_blocking(move || -> io::Result<()> {
+        let sidecars = sidecars_of(&full);
+        std::fs::remove_file(&full)?;
+        for s in sidecars {
+            if let Err(error) = std::fs::remove_file(&s) {
+                tracing::warn!(path = %s.display(), %error, "couldn't delete a sidecar");
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| io::Error::other(e.to_string()))??;
+    let mut tx = crate::db::begin_write(pool).await?;
+    sqlx::query("UPDATE media_file SET status = 'removed' WHERE id = ?")
+        .bind(file)
+        .execute(&mut *tx)
+        .await?;
+    events::emit(
+        &mut tx,
+        events::FILE_REMOVED,
+        json!({ "file_id": file, "path": path }),
+    )
+    .await?;
+    crate::wanted::sync_events(&mut tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Remembers that `items` no longer need these files, which stay for now.
+/// Another part of the same movie isn't replaced.
+async fn mark_replaced(
+    db: &mut SqliteConnection,
+    kept: &[OldFile],
+    items: &[i64],
+    part: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    for f in kept {
+        sqlx::query(
+            "UPDATE file_link SET replaced = 1
+             WHERE file_id = ?1 AND item_id IN (SELECT value FROM json_each(?2))
+               AND (part IS NULL OR ?3 IS NULL OR part = ?3)",
+        )
+        .bind(f.id)
+        .bind(serde_json::to_string(items).expect("ids serialise"))
+        .bind(part)
+        .execute(&mut *db)
+        .await?;
+    }
+    Ok(())
 }
 
 /// Imports a file for `items` (episodes of one series, or a movie): places it by
@@ -707,6 +941,7 @@ pub async fn import_file(
         mode,
         naming,
         replace,
+        prefer: first_choice,
         dry_run,
         subtitles,
         part,
@@ -855,49 +1090,42 @@ pub async fn import_file(
     if policy == WritePolicy::Managed {
         relative = keep_part(relative, part);
     }
-    let destination = Path::new(&dest_root.path).join(&relative);
-    if destination.exists() {
+    let (old, kept) = older_files(&mut *pool.acquire().await?, items, part, replace, None).await?;
+    let shown = |f: &OldFile| f.full.to_string_lossy().into_owned();
+    if let Some(same) = same_file(source, old.iter().chain(&kept)).await? {
+        return Err(OrganizeError::Conflict(format!(
+            "{} already exists, and it's the same file.",
+            same.display()
+        )));
+    }
+    let mut destination = Path::new(&dest_root.path).join(&relative);
+    let taken = destination.exists();
+    if taken
+        && !old
+            .iter()
+            .chain(&kept)
+            .any(|f| same_name(&f.full, &destination))
+    {
         return Err(OrganizeError::Conflict(format!(
             "{} already exists.",
             destination.display()
         )));
+    }
+    // Another version of the same item, or one that's only gone afterwards.
+    if taken || kept.iter().any(|f| same_name(&f.full, &destination)) {
+        let tag = parsed.edition.as_deref().or(parsed.resolution.as_deref());
+        relative = version_name(Path::new(&dest_root.path), &relative, tag);
+        destination = Path::new(&dest_root.path).join(&relative);
     }
     let note = match read_only_note {
         Some(ro) => format!("{ro} {}", placement.note),
         None => placement.note.clone(),
     };
 
-    // Older files of the same items: replaced if asked, otherwise kept as
-    // other versions. Some are kept even then: those that also hold other
-    // items, the movie's other parts, and what's on a read-only root.
-    let existing: Vec<(i64, String, String, bool)> = sqlx::query_as(
-        "SELECT f.id, r.path, f.relative_path,
-                NOT r.read_only
-                AND NOT EXISTS (SELECT 1 FROM file_link o WHERE o.file_id = f.id
-                                AND o.item_id NOT IN (SELECT value FROM json_each(?1)))
-                AND NOT EXISTS (SELECT 1 FROM file_link p WHERE p.file_id = f.id AND p.part <> ?2)
-         FROM media_file f JOIN library_root r ON r.id = f.root_id
-         WHERE f.status = 'present'
-           AND f.id IN (SELECT file_id FROM file_link
-                        WHERE item_id IN (SELECT value FROM json_each(?1)))
-         ORDER BY f.id",
-    )
-    .bind(serde_json::to_string(items).expect("ids serialise"))
-    .bind(part)
-    .fetch_all(pool)
-    .await?;
-    let (old, kept): (Vec<_>, Vec<_>) = existing
-        .into_iter()
-        .map(|(id, root, path, replaceable)| {
-            let full = Path::new(&root).join(&path);
-            (OldFile { id, path, full }, replaceable)
-        })
-        .partition(|(_, replaceable)| replace && *replaceable);
-    let old: Vec<OldFile> = old.into_iter().map(|(f, _)| f).collect();
-    let shown = |f: &OldFile| f.full.to_string_lossy().into_owned();
     // Listed before the new file's arrive: they may share the folder and name.
     let old_sidecars: Vec<(i64, PathBuf)> = old
         .iter()
+        .chain(&kept)
         .flat_map(|f| sidecars_of(&f.full).into_iter().map(|s| (f.id, s)))
         .collect();
 
@@ -919,7 +1147,7 @@ pub async fn import_file(
         note,
         sidecars: sidecar_moves.iter().map(|(_, d)| rel(d)).collect(),
         replaced: old.iter().map(shown).collect(),
-        existing: kept.iter().map(|(f, _)| shown(f)).collect(),
+        existing: kept.iter().map(shown).collect(),
         transfer: planned_transfer(source, Path::new(&dest_root.path), mode),
     };
     if dry_run {
@@ -928,7 +1156,11 @@ pub async fn import_file(
 
     let (src, dst) = (source.to_path_buf(), destination.clone());
     let moves = sidecar_moves.clone();
-    let outdated: Vec<PathBuf> = old_sidecars.iter().map(|(_, s)| s.clone()).collect();
+    let outdated: Vec<PathBuf> = old_sidecars
+        .iter()
+        .filter(|(id, _)| old.iter().any(|f| f.id == *id))
+        .map(|(_, s)| s.clone())
+        .collect();
     result.transfer = tokio::task::spawn_blocking(move || -> io::Result<TransferMode> {
         let done = transfer(&src, &dst, mode)?;
         for (s, d) in &moves {
@@ -966,6 +1198,14 @@ pub async fn import_file(
         )
         .await?;
     }
+    scan::add_sidecars(&mut tx, dest_root.id, file_id, &relative, &result.sidecars).await?;
+    // Looked up again: another import may have finished since.
+    let (old, kept) = older_files(&mut tx, items, part, replace, Some(file_id)).await?;
+    result.replaced = old.iter().map(shown).collect();
+    result.existing = kept.iter().map(shown).collect();
+    if replace {
+        mark_replaced(&mut tx, &kept, items, part).await?;
+    }
     for f in &old {
         sqlx::query("UPDATE media_file SET status = 'removed' WHERE id = ?")
             .bind(f.id)
@@ -977,6 +1217,24 @@ pub async fn import_file(
             json!({ "file_id": f.id, "path": f.path, "replaced_by": file_id }),
         )
         .await?;
+    }
+    if first_choice && part.is_none() {
+        for item in items {
+            let others: bool = sqlx::query_scalar(
+                "SELECT EXISTS (
+                     SELECT 1 FROM file_link l JOIN media_file f ON f.id = l.file_id
+                     WHERE l.item_id = ? AND l.file_id <> ? AND l.edition IS ? AND l.part IS NULL
+                       AND f.status = 'present')",
+            )
+            .bind(item)
+            .bind(file_id)
+            .bind(&parsed.edition)
+            .fetch_one(&mut *tx)
+            .await?;
+            if others {
+                prefer(&mut tx, file_id, *item).await?;
+            }
+        }
     }
     if !old.is_empty() {
         events::emit(
@@ -1012,7 +1270,7 @@ pub async fn import_file(
         }
     }
 
-    // Streams and sidecars, now that the file is in place.
+    // Its streams, now that the file is in place.
     let _ = scan::probe_root(pool, dest_root.id, prober).await;
     result.file_id = file_id;
     Ok(result)
@@ -1230,7 +1488,12 @@ async fn plan_item(
     let mut files = 0;
     // Files already in place, by root.
     let mut in_place: HashMap<i64, usize> = HashMap::new();
-    for f in files_of(pool, top).await? {
+    let rows = files_of(pool, top).await?;
+    let names: Vec<(i64, i64, String)> = rows
+        .iter()
+        .map(|f| (f.id, f.root_id, f.relative_path.clone()))
+        .collect();
+    for f in rows {
         if only_root.is_some_and(|r| r != f.root_id) {
             continue;
         }
@@ -1293,6 +1556,14 @@ async fn plan_item(
             }
         };
         if to == f.relative_path {
+            *in_place.entry(r.id).or_default() += 1;
+            continue;
+        }
+        let taken = targets.contains(&(r.id, to.clone()))
+            || names.iter().any(|(id, root, path)| {
+                *id != f.id && *root == r.id && same_name(Path::new(path), Path::new(&to))
+            });
+        if taken && is_version_of(&f.relative_path, &to) {
             *in_place.entry(r.id).or_default() += 1;
             continue;
         }

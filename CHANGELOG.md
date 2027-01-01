@@ -42,14 +42,21 @@ Details belong in the commit, docs or API reference.
 - Organise renames series folders to match the layout, with everything in them. IDs already in a name stay when the layout has none.
 - API: `folder` on groups from `POST /api/organize/preview`, `folders` in `POST /api/organize/apply` and on the plan from `POST /api/items/{id}/organize`.
 - Fixed: a layout with `{letter}` couldn't make the folder of a new series.
+- Fixed: replacing a file that holds two episodes with one file for each left the old file behind.
 - Plugins: programs you run yourself that get wanted episodes and movies, added in Manage → Integrations. An example that imports from a folder is in `examples/watched-folder/`.
 - Find on Wanted, and on episodes and movies in Edit mode, searches your plugins and gets the result you pick.
 - Find shows the audio and subtitle languages of a result, when the plugin says.
-- Find shows season packs and whole series, and asks whether to get only the missing episodes or replace the ones you have too.
+- Find shows season packs and whole series, and asks whether to get only the missing episodes or all of them.
+- Getting something you already have asks whether to keep both files or delete the old one. When both are kept, the newest import plays first.
+- Episodes with several files have a list to choose from on their page, as movies do. Edit mode can set which one plays first, and delete a file from the disk.
+- Fixed: a second version of an episode or movie couldn't be imported when the layout gave it the same name. It now gets its resolution or a number added.
+- Fixed: subtitles that came with an imported file weren't listed until the next scan.
+- Fixed: moving or replacing a file could take the subtitles of another version whose name starts the same.
 - Find missing episodes, on a series and each of its seasons in Edit mode, looks for all of them at once.
 - Incoming in Manage lists what plugins and other tools say they're getting, what failed, and what's done in the last day. A pack is one row.
 - An item a tool is getting says "In progress" instead of "Downloading", unless the tool sends its own words.
 - API: `/api/acquisitions`, `/api/plugins`, `/api/plugin/connect`, `/api/items/{id}/fetchers/{plugin}/search`, `/pick` and `/cancel`, `/api/series/{id}/fetchers/{plugin}/search` and `/pick`, `/api/fetchers/{plugin}/cancel`, `source_name` on acquisitions a plugin reported, and `group` for items a tool gets together.
+- API: `DELETE /api/files/{id}`, `PUT /api/files/{id}/links/{item}/preferred`, and `preferred` on an item's files.
 
 ## 2026.3.2 (2026-12-27)
 

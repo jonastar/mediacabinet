@@ -37,6 +37,8 @@ import {
 import detail from './detail/Detail.module.css'
 import { facts, orderingCode } from './detail/metadata'
 import { Neighbour, NoNeighbour } from './detail/Neighbour'
+import { ranked } from './detail/files'
+import { Versions } from './detail/Versions'
 import { Inspector } from './episode/Inspector'
 import { episodeView } from './series/episodeView'
 import { stateOf } from '../lib/wording'
@@ -77,6 +79,10 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const about = useApi(`about:${id}`, () => api.about(id))
   const seriesAbout = useApi(`about:${seriesId}`, () => api.about(seriesId))
   const item = useApi(`item:${id}`, () => api.item(id))
+  const versions = useApi(`versions:${id}`, () => api.versions(id))
+  /** The version picked here; until then the server's first choice plays. */
+  const [picked, setPicked] = useState<number | null>(null)
+  const reloadFiles = () => Promise.all([episodes.reload(), versions.reload()])
   const libraries = useLibraryList()
   const [notice, setNotice] = useState<string | null>(null)
   const canFind = useCanFind(mode === 'manage')
@@ -96,7 +102,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
       'flag.resolved',
       'flag.dismissed',
     ],
-    () => episodes.reload(),
+    () => reloadFiles(),
   )
 
   const error = series.error ?? episodes.error
@@ -124,6 +130,19 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
   const resuming = (e.watch?.position_seconds ?? 0) > 0 && !played
   const available = e.presence === 'present'
   const presentFiles = e.files.filter((f) => f.status === 'present')
+  const files = ranked(e.files, versions.data)
+  const chosen = presentFiles.find((f) => f.file_id === picked)?.file_id
+  const playLink = (query: Record<string, string> = {}) => {
+    const all = new URLSearchParams(chosen == null ? query : { file: `${chosen}`, ...query })
+    return `/play/${e.item_id}${all.size > 0 ? `?${all}` : ''}`
+  }
+  const alsoIn = (file: number) => [
+    ...new Set(
+      list.entries
+        .filter((o) => o.item_id !== id && o.files.some((f) => f.file_id === file))
+        .map((o) => episodeLabel(o.number)),
+    ),
+  ]
   const setPlayed = async () => {
     try {
       await api.setPlayed(e.item_id, !played)
@@ -182,11 +201,7 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
       artwork={
         <DetailArtwork src={still} tone={v.tone} wide>
           {available && (
-            <Link
-              to={`/play/${e.item_id}`}
-              className={detail.artPlay}
-              aria-label={`Play ${v.label}`}
-            >
+            <Link to={playLink()} className={detail.artPlay} aria-label={`Play ${v.label}`}>
               <PlayIcon />
             </Link>
           )}
@@ -200,7 +215,9 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
       facts={manage ? editorFacts : viewerFacts}
       below={
         <>
-          {manage && <Inspector itemId={e.item_id} files={e.files} onChanged={episodes.reload} />}
+          {manage && (
+            <Inspector itemId={e.item_id} files={files} alsoIn={alsoIn} onChanged={reloadFiles} />
+          )}
           {!manage && more.length > 1 && (
             <section aria-labelledby="more-title" className={detail.section}>
               <div className={detail.sectionHead}>
@@ -260,13 +277,13 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
       {manage && <p className={styles.tech}>{v.tech}</p>}
       <div className={detail.actions}>
         {available && (
-          <Link to={`/play/${e.item_id}`} className={detail.primary}>
+          <Link to={playLink()} className={detail.primary}>
             <PlayIcon />
             {resuming ? 'Resume' : played ? 'Play again' : 'Play'}
           </Link>
         )}
         {available && resuming && (
-          <Link to={`/play/${e.item_id}?start=0`} className={detail.secondary}>
+          <Link to={playLink({ start: '0' })} className={detail.secondary}>
             Play from start
           </Link>
         )}
@@ -316,6 +333,17 @@ export function EpisodePage({ seriesId, id }: { seriesId: number; id: number }) 
                   : '—',
             },
           ]}
+        />
+      )}
+      {!manage && presentFiles.length > 1 && (
+        <Versions
+          itemId={e.item_id}
+          files={files.filter((f) => f.status === 'present')}
+          versions={versions.data}
+          selectedId={chosen ?? versions.data?.[0]?.file_id}
+          manage={false}
+          onSelect={setPicked}
+          onChanged={reloadFiles}
         />
       )}
       {(previous || next) && (

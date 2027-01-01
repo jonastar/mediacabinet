@@ -1,25 +1,14 @@
 import { useLibraryList } from '../api/shared'
 import { useRef, useState } from 'react'
-import { api, artworkUrl, type LinkedFile, type Version } from '../api/client'
+import { api, artworkUrl, type LinkedFile } from '../api/client'
 import { useApi } from '../api/useApi'
 import { EditDetails } from '../components/EditDetails'
 import { ChevronDownIcon, PencilIcon, PlayIcon, PlusIcon } from '../components/Icons'
 import { LibraryBack } from '../components/LibraryBack'
 import { Link } from '../components/Link'
 import { CastSection } from '../components/People'
-import { Streams } from '../components/Streams'
 import { Failed, Loading } from '../components/Status'
-import { audioLabel, codecName } from '../core/labels'
-import {
-  ago,
-  airDate,
-  bytes,
-  hdrName,
-  matchSummary,
-  resolution,
-  runtime,
-  seriesTone,
-} from '../lib/format'
+import { airDate, bytes, resolution, runtime, seriesTone } from '../lib/format'
 import { crewNames } from '../lib/people'
 import { FindButton } from '../components/Find'
 import { ProblemNotice, ReportButton } from '../components/ReportProblem'
@@ -30,18 +19,11 @@ import { itemPath, useCanonicalPath } from '../lib/router'
 import { DetailArtwork, DetailHeader, MetaLine } from './detail/DetailHeader'
 import detail from './detail/Detail.module.css'
 import { LOCKABLE, facts, lockedLabel, matchedTo } from './detail/metadata'
+import { ranked, versionName } from './detail/files'
+import { Versions } from './detail/Versions'
 import styles from './MoviePage.module.css'
 
 const SHORT_HDR: Record<string, string> = { dolby_vision: 'DV', hdr10: 'HDR10', hlg: 'HLG' }
-
-/** `Extended · 2160p`. */
-function versionName(f: LinkedFile) {
-  return (
-    [f.edition, resolution(f.height, f.width), f.part ? `part ${f.part}` : null]
-      .filter(Boolean)
-      .join(' · ') || 'Main version'
-  )
-}
 
 /** `4K DV`, for the Play button. */
 function shortName(f: LinkedFile) {
@@ -53,21 +35,13 @@ function shortName(f: LinkedFile) {
   )
 }
 
-function chips(f: LinkedFile, version: Version | undefined) {
-  const audio = version?.audio[0]
-  return [
-    f.hdr_format ? hdrName(f.hdr_format) : 'SDR',
-    codecName(f.video_codec),
-    audio ? audioLabel(audio, 0) : null,
-  ].filter((c): c is string => Boolean(c))
-}
-
 /** A movie, or with `folderVideo` a video of a folder library, which has no metadata. */
 export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo?: boolean }) {
   const [mode] = useMode()
   const movie = useApi(`movie:${id}`, () => api.movieDetail(id))
   const about = useApi(`about:${id}`, () => api.about(id))
   const versions = useApi(`versions:${id}`, () => api.versions(id))
+  const reloadFiles = () => Promise.all([movie.reload(), versions.reload()])
   const libraries = useLibraryList()
   useCanonicalPath(movie.data ? itemPath(id, movie.data.library_id) : null)
   const canFind = useCanFind(mode === 'manage' && !folderVideo)
@@ -77,10 +51,12 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
       'flag.reported',
       'flag.resolved',
       'flag.dismissed',
+      'file.removed',
       'link.created',
+      'link.changed',
       'link.removed',
     ],
-    () => movie.reload(),
+    () => reloadFiles(),
   )
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -111,12 +87,7 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   const multiple = present.length > 1
   const playLink =
     picked != null && selectedId === picked ? `/play/${m.id}?file=${picked}` : `/play/${m.id}`
-  // The order the server ranks them in, then what isn't playable now.
-  const rank = (f: LinkedFile) => {
-    const i = versions.data?.findIndex((v) => v.file_id === f.file_id) ?? -1
-    return i < 0 ? Number.MAX_SAFE_INTEGER : i
-  }
-  const files = [...m.files].sort((a, b) => rank(a) - rank(b))
+  const files = ranked(m.files, versions.data)
 
   const run = async (label: string, action: () => Promise<unknown>) => {
     setNotice(`${label}…`)
@@ -370,69 +341,16 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
         <p className={detail.notice}>Last refresh failed: {m.refresh_error}</p>
       )}
 
-      <section className={detail.featured} aria-labelledby="versions-title">
-        <h2 id="versions-title" className={detail.featuredTitle}>
-          {folderVideo ? 'File' : manage ? 'Files' : 'Versions'}
-        </h2>
-        {m.files.length === 0 && <p className={detail.notice}>No files linked yet.</p>}
-        {files.map((f) => {
-          const available = f.status === 'present'
-          const on = available && f.file_id === selectedId
-          const name = folderVideo ? f.relative_path.split('/').pop() : versionName(f)
-          const body = (
-            <>
-              <span className={styles.versionText}>
-                <span className={styles.versionName}>{name}</span>
-                {available ? (
-                  <span className={styles.chips}>
-                    {chips(
-                      f,
-                      versions.data?.find((v) => v.file_id === f.file_id),
-                    ).map((c) => (
-                      <span key={c} className={styles.chip}>
-                        {c}
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span className={styles.gone}>
-                    File {f.status} · last seen {ago(f.last_seen)}
-                  </span>
-                )}
-                {manage && (
-                  <span className={styles.path}>
-                    {f.root_path}/{f.relative_path} · {matchSummary([f])}
-                  </span>
-                )}
-                {manage && <Streams fileId={f.file_id} />}
-              </span>
-              {available && <span className={styles.size}>{bytes(f.size)}</span>}
-            </>
-          )
-          if (manage || !multiple || !available) {
-            return (
-              <div
-                key={f.file_id}
-                className={`${styles.version} ${on && !manage ? styles.on : ''}`}
-              >
-                {body}
-              </div>
-            )
-          }
-          return (
-            <label key={f.file_id} className={`${styles.version} ${on ? styles.on : ''}`}>
-              <input
-                type="radio"
-                name="version"
-                className={styles.radio}
-                checked={on}
-                onChange={() => setPicked(f.file_id)}
-              />
-              {body}
-            </label>
-          )
-        })}
-      </section>
+      <Versions
+        itemId={m.id}
+        files={files}
+        versions={versions.data}
+        selectedId={selectedId}
+        manage={manage}
+        folderVideo={folderVideo}
+        onSelect={setPicked}
+        onChanged={reloadFiles}
+      />
     </DetailHeader>
   )
 }

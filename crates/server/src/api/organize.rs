@@ -93,7 +93,8 @@ pub struct ImportFile {
     /// `layout` (default) renames by the folder's layout; `keep` keeps the name.
     #[serde(default = "layout")]
     naming: Naming,
-    /// Remove the items' existing files (an upgrade). Off by default.
+    /// Remove the items' existing files. Off by default: they're kept as other
+    /// versions, and the new one plays first.
     #[serde(default)]
     replace: bool,
     #[serde(default)]
@@ -161,6 +162,7 @@ pub async fn import_file(
                 mode: body.mode,
                 naming: Some(body.naming),
                 replace: body.replace,
+                prefer: true,
                 dry_run: body.dry_run,
                 subtitles: body.subtitles,
                 part: body.part,
@@ -192,7 +194,8 @@ pub struct ImportRequest {
     mode: TransferMode,
     /// `layout` (default) renames the file by the root's layout; `keep` keeps its name.
     naming: Option<Naming>,
-    /// Remove the items' existing files (an upgrade). Off by default.
+    /// Remove the items' existing files. Off by default: they're kept as other
+    /// versions, and the new one plays first.
     #[serde(default)]
     replace: bool,
     /// Report where it would go without touching anything.
@@ -263,6 +266,7 @@ pub async fn import(
                 mode: body.mode,
                 naming: body.naming,
                 replace: body.replace,
+                prefer: true,
                 dry_run: body.dry_run,
                 ..Default::default()
             },

@@ -82,7 +82,7 @@ They're kept apart from `status` because status is the scanner's view of the dis
 
 - still plays and still counts as `present`, so nobody loses an episode while waiting;
 - makes its item wanted with reason `replace` if the item is monitored, and as long as the item has no present file that isn't rejected (the reject dialog offers to turn monitoring on);
-- isn't deleted by Cabinet. An import with `replace` marks it `removed` as today; otherwise it shows as "replaced" in Manage, next to a delete action.
+- isn't deleted by Cabinet, except by an import with `replace` or when an admin deletes the file; otherwise it shows as "replaced" in Manage, next to a delete action.
 
 This also covers "delete to allow re-fetching" from `work/todo/better_episode_management.md`: reject instead of deleting.
 

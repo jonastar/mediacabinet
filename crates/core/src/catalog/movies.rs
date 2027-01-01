@@ -205,7 +205,8 @@ pub async fn movie_detail(
     let files: Vec<super::FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{FILE_ROWS}
          WHERE l.item_id = ? AND f.status <> 'removed'
-         ORDER BY f.status = 'present' DESC, l.edition IS NOT NULL, v.height DESC, l.part, f.id"
+         ORDER BY f.status = 'present' DESC, l.preferred DESC, l.edition IS NOT NULL, v.height DESC,
+                  l.part, f.id"
     )))
     .bind(id)
     .fetch_all(&mut *conn)

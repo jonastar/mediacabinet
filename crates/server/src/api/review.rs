@@ -162,6 +162,48 @@ pub async fn edit_link(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Makes a file the one the item plays when it has several and nobody picks
+/// another.
+#[utoipa::path(
+    put,
+    path = "/files/{id}/links/{item}/preferred",
+    tag = "review",
+    params(("id" = i64, Path), ("item" = i64, Path)),
+    responses((status = 204), (status = 404, body = ErrorBody))
+)]
+pub async fn prefer_file(
+    State(state): State<AppState>,
+    Path((id, item)): Path<(i64, i64)>,
+) -> Result<StatusCode, ApiError> {
+    review::prefer(&state.db, id, item).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes a file from the disk, with its subtitles. Every episode in it loses
+/// it. Files in read-only folders are never deleted.
+#[utoipa::path(
+    delete,
+    path = "/files/{id}",
+    tag = "review",
+    params(("id" = i64, Path)),
+    responses(
+        (status = 204),
+        (status = 400, body = ErrorBody),
+        (status = 404, body = ErrorBody),
+        (status = 409, body = ErrorBody)
+    )
+)]
+pub async fn delete_file(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    super::organize::to_the_end(
+        async move { cabinet_core::organize::delete_file(&state.db, id).await },
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// Excludes a file from matching (samples, junk).
 #[utoipa::path(
     post,

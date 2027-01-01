@@ -1044,6 +1044,7 @@ pub async fn import_waiting(
             mode: settings.transfer,
             naming: Some(Naming::Layout),
             replace,
+            prefer: true,
             dry_run: false,
             ..Default::default()
         },

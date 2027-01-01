@@ -865,6 +865,11 @@ data class FetcherPick(
     val episodes: List<PickedEpisode>? = null,
     /** What was searched for; none after `fetcher.search_series`. */
     val item: PluginItem? = null,
+    /**
+     * Without `episodes`, when `item` has a file: whether to replace it, or
+     * keep both. Left out when it has none.
+     */
+    val replace: Boolean? = null,
     @SerialName("result_id") val resultId: String,
     /** With `episodes`: the series they're in. */
     @SerialName("series_id") val seriesId: Long? = null,
@@ -1294,7 +1299,10 @@ data class ImportFile(
     val part: Long? = null,
     /** Absolute path of the video on the server. */
     val path: String,
-    /** Remove the items' existing files (an upgrade). Off by default. */
+    /**
+     * Remove the items' existing files. Off by default: they're kept as other
+     * versions, and the new one plays first.
+     */
     val replace: Boolean? = null,
     /**
      * The subtitles to bring, each named for the video by its language. Left
@@ -1418,7 +1426,10 @@ data class ImportRequest(
     val ordering: String? = null,
     /** Absolute path of the file on the server. */
     val path: String,
-    /** Remove the items' existing files (an upgrade). Off by default. */
+    /**
+     * Remove the items' existing files. Off by default: they're kept as other
+     * versions, and the new one plays first.
+     */
     val replace: Boolean? = null,
 )
 
@@ -1426,8 +1437,9 @@ data class ImportRequest(
 data class ImportResult(
     /**
      * Files the items already have, kept next to this one: all of them unless
-     * `replace` was asked, and otherwise those that also hold other episodes,
-     * other parts of the movie, and files on read-only folders.
+     * `replace` was asked, and otherwise those that also hold other episodes
+     * not replaced yet, other parts of the movie, and files on read-only
+     * folders.
      */
     val existing: List<String> = emptyList(),
     @SerialName("file_id") val fileId: Long,
@@ -1762,6 +1774,8 @@ data class LinkedFile(
     /** For movies split over several files. */
     val part: Long? = null,
     val pinned: Boolean = false,
+    /** Chosen to play first. Without one, the best file does. */
+    val preferred: Boolean = false,
     @SerialName("relative_path") val relativePath: String,
     @SerialName("root_path") val rootPath: String,
     val size: Long,
@@ -2452,6 +2466,11 @@ data class PickResult(
      * that's only the episode or movie searched for.
      */
     val episodes: List<PickedEpisode>? = null,
+    /**
+     * Without `episodes`, for an episode or movie that has a file: whether to
+     * replace it, or keep both.
+     */
+    val replace: Boolean? = null,
     /** The result's `id`, as the search gave it. */
     @SerialName("result_id") val resultId: String,
 )
@@ -2460,7 +2479,7 @@ data class PickResult(
 @Serializable
 data class PickedEpisode(
     @SerialName("item_id") val itemId: Long,
-    /** Replace the files it has. */
+    /** Replace the files it has, instead of keeping both. */
     val replace: Boolean? = null,
 )
 

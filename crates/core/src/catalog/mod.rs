@@ -245,6 +245,8 @@ pub struct LinkedFile {
     pub link_source: String,
     pub confidence: f64,
     pub pinned: bool,
+    /// Chosen to play first. Without one, the best file does.
+    pub preferred: bool,
 }
 
 /// An item's provider IDs, the primary one first.
@@ -1064,7 +1066,8 @@ pub async fn episodes(
     let file_rows: Vec<FileRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{FILE_ROWS}
          WHERE l.item_id IN (SELECT id FROM item WHERE parent_id = ?) AND f.status <> 'removed'
-         ORDER BY l.item_id, f.status = 'present' DESC, v.height DESC, f.id"
+         ORDER BY l.item_id, f.status = 'present' DESC, l.preferred DESC, v.height DESC,
+                  f.size DESC, f.id"
     )))
     .bind(series_id)
     .fetch_all(&mut *conn)
@@ -1129,7 +1132,7 @@ pub async fn episodes(
 pub(crate) const FILE_ROWS: &str = "SELECT l.item_id, f.id AS file_id, r.path AS root_path,
         f.relative_path, f.status, f.size, f.last_seen, f.container, v.codec AS video_codec,
         v.width, v.height, v.hdr_format, l.edition, l.part, l.source AS link_source,
-        l.confidence, l.pinned
+        l.confidence, l.pinned, l.preferred
      FROM file_link l
      JOIN media_file f ON f.id = l.file_id
      JOIN library_root r ON r.id = f.root_id
@@ -1155,6 +1158,7 @@ pub(crate) struct FileRow {
     link_source: String,
     confidence: f64,
     pinned: bool,
+    preferred: bool,
 }
 
 impl From<FileRow> for LinkedFile {
@@ -1176,6 +1180,7 @@ impl From<FileRow> for LinkedFile {
             link_source: r.link_source,
             confidence: r.confidence,
             pinned: r.pinned,
+            preferred: r.preferred,
         }
     }
 }

@@ -382,6 +382,9 @@ pub struct PickResult {
     /// that's only the episode or movie searched for.
     #[serde(default)]
     episodes: Vec<PickedEpisode>,
+    /// Without `episodes`, for an episode or movie that has a file: whether to
+    /// replace it, or keep both.
+    replace: Option<bool>,
 }
 
 /// Has a plugin get one of the results it found. It reports how that goes as an
@@ -424,6 +427,7 @@ pub async fn fetcher_pick(
     let wanted = FetcherPick {
         item: Some(item),
         result_id: body.result_id,
+        replace: body.replace.filter(|_| !is_pack),
         series_id,
         episodes,
     };
@@ -458,6 +462,7 @@ pub async fn fetcher_pick_series(
     let wanted = FetcherPick {
         item: None,
         result_id: body.result_id,
+        replace: None,
         series_id: Some(id),
         episodes,
     };

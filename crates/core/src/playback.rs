@@ -516,7 +516,8 @@ struct StreamRow {
     is_forced: bool,
 }
 
-/// The item's present files, best first (tallest picture, then largest).
+/// The item's present files: the preferred one, then the best (tallest picture,
+/// then largest).
 pub async fn versions(pool: &SqlitePool, item: i64) -> Result<Vec<Version>, sqlx::Error> {
     let files: Vec<FileRow> = sqlx::query_as(
         "SELECT f.id, r.path AS root_path, f.relative_path, f.size, f.container, f.duration_seconds,
@@ -527,12 +528,18 @@ pub async fn versions(pool: &SqlitePool, item: i64) -> Result<Vec<Version>, sqlx
     .bind(item)
     .fetch_all(pool)
     .await?;
+    let preferred: Option<i64> =
+        sqlx::query_scalar("SELECT file_id FROM file_link WHERE item_id = ? AND preferred = 1")
+            .bind(item)
+            .fetch_optional(pool)
+            .await?;
     let mut out = Vec::new();
     for file in files {
         out.push(version(pool, file).await?);
     }
     out.sort_by_key(|v| {
         (
+            Some(v.file_id) != preferred,
             std::cmp::Reverse(v.height.unwrap_or(0)),
             std::cmp::Reverse(v.size),
         )

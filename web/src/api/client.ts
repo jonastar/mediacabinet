@@ -395,6 +395,11 @@ export const api = {
   /** The file isn't that item; scans won't link them again. */
   unlinkFile: (fileId: number, itemId: number) =>
     request<void>('DELETE', `/api/files/${fileId}/links/${itemId}`),
+  /** Makes a file the one that plays first. */
+  preferFile: (fileId: number, itemId: number) =>
+    request<void>('PUT', `/api/files/${fileId}/links/${itemId}/preferred`),
+  /** From the disk, with its subtitles. */
+  deleteFile: (fileId: number) => request<void>('DELETE', `/api/files/${fileId}`),
   setEdition: (fileId: number, itemId: number, edition: string | null) =>
     request<void>('PATCH', `/api/files/${fileId}/links/${itemId}`, { edition }),
   identifyFolder: (rootId: number, folderPath: string, providerId: string) =>
@@ -484,12 +489,12 @@ export const api = {
     from: { itemId: number } | { seriesId: number },
     plugin: number,
     resultId: string,
-    episodes: PickedEpisode[] = [],
+    { episodes = [], replace }: { episodes?: PickedEpisode[]; replace?: boolean } = {},
   ) =>
     request<void>(
       'POST',
       `/api/${'itemId' in from ? `items/${from.itemId}` : `series/${from.seriesId}`}/fetchers/${plugin}/pick`,
-      { result_id: resultId, episodes },
+      { result_id: resultId, episodes, replace },
     ),
   fetcherCancel: (itemId: number, plugin: number) =>
     request<void>('POST', `/api/items/${itemId}/fetchers/${plugin}/cancel`),

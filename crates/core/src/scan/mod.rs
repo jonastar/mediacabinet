@@ -271,6 +271,11 @@ async fn apply(
         .execute(&mut *tx)
         .await?;
         if changed {
+            // What an import replaced was the old content.
+            sqlx::query("UPDATE file_link SET replaced = 0 WHERE file_id = ?")
+                .bind(m.id)
+                .execute(&mut *tx)
+                .await?;
             // Its keyframes were another file's.
             sqlx::query("DELETE FROM media_keyframes WHERE file_id = ?")
                 .bind(m.id)
@@ -373,7 +378,29 @@ async fn sync_sidecars(
         }
     }
 
-    for a in &assigned {
+    store_sidecars(tx, root_id, &ids, &assigned).await?;
+    Ok(assigned.len())
+}
+
+/// Records the sidecars that came with one new file, without a scan.
+pub(crate) async fn add_sidecars(
+    tx: &mut sqlx::SqliteConnection,
+    root_id: i64,
+    file: i64,
+    video: &str,
+    sidecars: &[String],
+) -> Result<(), sqlx::Error> {
+    let assigned = sidecar::assign(&[video.to_string()], sidecars);
+    store_sidecars(tx, root_id, &HashMap::from([(video, file)]), &assigned).await
+}
+
+async fn store_sidecars(
+    tx: &mut sqlx::SqliteConnection,
+    root_id: i64,
+    ids: &HashMap<&str, i64>,
+    assigned: &[sidecar::Assigned],
+) -> Result<(), sqlx::Error> {
+    for a in assigned {
         sqlx::query(
             "INSERT INTO sidecar
                  (file_id, root_id, location, relative_path, kind, language, is_forced,
@@ -394,7 +421,7 @@ async fn sync_sidecars(
         .execute(&mut *tx)
         .await?;
     }
-    Ok(assigned.len())
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]

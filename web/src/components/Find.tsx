@@ -11,7 +11,7 @@ import {
 } from '../api/client'
 import { useApi } from '../api/useApi'
 import { languageList } from '../core/labels'
-import { betterReplaced, packChoices, packLabel, plural } from '../core/packs'
+import { betterReplaced, packChoices, packLabel, picked, plural } from '../core/packs'
 import { groupLabel, groupState, packSearchers, searchers } from '../lib/fetchers'
 import { bytes, resolution } from '../lib/format'
 import { useLiveEvents } from '../lib/live'
@@ -23,30 +23,43 @@ import styles from './Find.module.css'
 /** What's being looked for: an episode or movie, or some of a series' episodes. */
 type Target = { itemId: number } | { seriesId: number; episodes: number[] }
 
-/** What to get from a pack. */
-function PackPicker({
+/** The file the episode or movie Find is on has already. */
+type Owned = Pick<FoundEpisode, 'has_file' | 'best_height'>
+
+/** What was chosen for a result: episodes of a pack, or what to do with the file there is. */
+type Choice = { episodes?: PickedEpisode[]; replace?: boolean }
+
+/** What to get from a pack, and whether files that are there already are kept. */
+function Picker({
   result,
   episodes,
   asked,
+  owned,
   busy,
   onGet,
   onCancel,
 }: {
   result: FetcherResult
-  episodes: FoundEpisode[]
+  /** The pack's; null for a result that's only what was searched for. */
+  episodes: FoundEpisode[] | null
   asked: number | null
+  owned: Owned | null
   busy: boolean
-  onGet: (episodes: PickedEpisode[]) => void
+  onGet: (choice: Choice) => void
   onCancel: () => void
 }) {
-  const { choices, initial, underWay } = packChoices(episodes, asked)
+  const { choices, initial, underWay } = packChoices(episodes ?? [], asked)
   const [key, setKey] = useState(initial)
+  const [replace, setReplace] = useState(false)
   const chosen = choices.find((c) => c.key === key)
-  const better = chosen ? betterReplaced(chosen.episodes, episodes, result.height) : 0
+  const files = episodes ? (chosen?.episodes ?? []).filter((e) => e.has_file) : owned ? [owned] : []
+  const better = replace ? betterReplaced(files, result.height) : 0
+  const ready = episodes === null || chosen !== undefined
   const name = useId()
+  const have = files.length === 1 ? 'the file you have' : `the ${files.length} files you have`
   return (
     <div className={styles.picker}>
-      {choices.length > 0 && (
+      {choices.length > 1 && (
         <fieldset className={styles.choices}>
           <legend className={styles.legend}>What to get from {result.title}</legend>
           {choices.map((c) => (
@@ -69,21 +82,48 @@ function PackPicker({
             : `${underWay} on ${underWay === 1 ? 'its' : 'their'} way already, so left out.`}
         </p>
       )}
+      {files.length > 0 && (
+        <fieldset className={styles.choices}>
+          <legend className={styles.legend}>What to do with {have}</legend>
+          <label className={styles.choice}>
+            <input
+              type="radio"
+              name={`${name}-files`}
+              checked={!replace}
+              onChange={() => setReplace(false)}
+            />
+            Keep {have}, and play the new {files.length === 1 ? 'one' : 'ones'} first
+          </label>
+          <label className={styles.choice}>
+            <input
+              type="radio"
+              name={`${name}-files`}
+              checked={replace}
+              onChange={() => setReplace(true)}
+            />
+            Delete {have} when the new {files.length === 1 ? 'one is' : 'ones are'} in
+          </label>
+        </fieldset>
+      )}
       {better > 0 && (
         <p className={styles.warning} role="status">
-          {better} of the files you’d replace {better === 1 ? 'is' : 'are'} better than{' '}
-          {resolution(result.height)}.
+          {files.length === 1
+            ? 'The file you’d delete is'
+            : `${better} of the files you’d delete ${better === 1 ? 'is' : 'are'}`}{' '}
+          better than {resolution(result.height)}.
         </p>
       )}
       <div className={styles.pickerActions}>
-        {choices.length > 0 && (
+        {ready && (
           <button
             type="button"
             className={`${ui.button} ${ui.small} ${ui.primary}`}
-            disabled={busy || !chosen}
-            onClick={() => chosen && onGet(chosen.episodes)}
+            disabled={busy}
+            onClick={() =>
+              onGet(chosen ? { episodes: picked(chosen.episodes, replace) } : { replace })
+            }
           >
-            Get {chosen ? plural(chosen.episodes.length, 'episode') : 'episodes'}
+            {chosen ? `Get ${plural(chosen.episodes.length, 'episode')}` : 'Get this one'}
           </button>
         )}
         <button type="button" className={`${ui.button} ${ui.small}`} onClick={onCancel}>
@@ -98,6 +138,7 @@ function Result({
   result,
   known,
   asked,
+  owned,
   onGet,
 }: {
   result: FetcherResult
@@ -105,15 +146,18 @@ function Result({
   known: FoundEpisode[]
   /** The episode Find was on, if it was on one. */
   asked: number | null
-  onGet: (episodes?: PickedEpisode[]) => Promise<void>
+  owned: Owned | null
+  onGet: (choice: Choice) => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const { covers } = result
   const inside = new Set(covers?.episodes)
   const episodes = known.filter((e) => inside.has(e.item_id))
-  // One missing episode leaves nothing to choose.
-  const simple = episodes.length === 1 && !episodes[0].has_file && !episodes[0].in_progress
+  // One missing episode, or a movie without a file, leaves nothing to choose.
+  const simple = covers
+    ? episodes.length === 1 && !episodes[0].has_file && !episodes[0].in_progress
+    : !owned
   const meta = [
     covers && packLabel(covers, episodes),
     resolution(result.height),
@@ -125,9 +169,9 @@ function Result({
   const languages = [audio && `Audio: ${audio}`, subtitles && `Subtitles: ${subtitles}`].filter(
     Boolean,
   )
-  const get = async (picked?: PickedEpisode[]) => {
+  const get = async (choice: Choice) => {
     setBusy(true)
-    await onGet(picked)
+    await onGet(choice)
     setBusy(false)
     setChoosing(false)
   }
@@ -149,26 +193,25 @@ function Result({
           type="button"
           className={`${ui.button} ${ui.small}`}
           aria-label={`Get ${result.title}`}
-          aria-expanded={covers && !simple ? choosing : undefined}
+          aria-expanded={simple ? undefined : choosing}
           disabled={busy}
           onClick={() => {
-            if (!covers) {
-              void get()
-            } else if (simple) {
-              void get([{ item_id: episodes[0].item_id, replace: false }])
+            if (simple) {
+              void get(covers ? { episodes: picked(episodes, false) } : {})
             } else {
               setChoosing(!choosing)
             }
           }}
         >
-          {covers && !simple ? 'Get…' : 'Get'}
+          {simple ? 'Get' : 'Get…'}
         </button>
       </div>
-      {choosing && (
-        <PackPicker
+      {choosing && !simple && (
+        <Picker
           result={result}
-          episodes={episodes}
+          episodes={covers ? episodes : null}
           asked={asked}
+          owned={owned}
           busy={busy}
           onGet={get}
           onCancel={() => setChoosing(false)}
@@ -207,11 +250,13 @@ function Report({
 function Fetcher({
   plugin,
   target,
+  owned = null,
   report,
   groups,
 }: {
   plugin: Plugin
   target: Target
+  owned?: Owned | null
   /** On the episode or movie Find is on. */
   report?: Acquisition
   /** What it's getting of the series Find is on. */
@@ -295,9 +340,8 @@ function Fetcher({
               result={r}
               known={found.data?.episodes ?? []}
               asked={'itemId' in target ? target.itemId : null}
-              onGet={(episodes) =>
-                attempt(() => api.fetcherPick(target, plugin.id, r.id, episodes))
-              }
+              owned={owned}
+              onGet={(choice) => attempt(() => api.fetcherPick(target, plugin.id, r.id, choice))}
             />
           ))}
         </ul>
@@ -328,17 +372,24 @@ function FindPanel({
   const plugins = useApi('plugins', api.plugins)
   const item = useApi(`item:${itemId}`, () => api.item(itemId))
   useLiveEvents(['acquisition.changed', 'link.created'], item.reload)
+  const files = item.data?.files.filter((f) => f.status === 'present') ?? []
+  const owned =
+    files.length > 0
+      ? { has_file: true, best_height: Math.max(...files.map((f) => f.height ?? 0)) }
+      : null
   return (
     <SidePanel title={`Find ${title}`} onClose={onClose}>
       <PluginsError error={plugins.error} />
-      {searchers(plugins.data).map((p) => (
-        <Fetcher
-          key={p.id}
-          plugin={p}
-          target={{ itemId }}
-          report={item.data?.acquisitions.find((a) => a.source === p.source && !a.stale)}
-        />
-      ))}
+      {(item.data || item.error) &&
+        searchers(plugins.data).map((p) => (
+          <Fetcher
+            key={p.id}
+            plugin={p}
+            target={{ itemId }}
+            owned={owned}
+            report={item.data?.acquisitions.find((a) => a.source === p.source && !a.stale)}
+          />
+        ))}
     </SidePanel>
   )
 }

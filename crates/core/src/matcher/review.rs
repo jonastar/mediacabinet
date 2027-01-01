@@ -637,6 +637,22 @@ pub async fn set_edition(
     Ok(())
 }
 
+/// Makes a linked file the one its item plays first.
+pub async fn prefer(pool: &SqlitePool, file: i64, item: i64) -> Result<(), ReviewError> {
+    let mut tx = crate::db::begin_write(pool).await?;
+    if !crate::organize::prefer(&mut tx, file, item).await? {
+        return Err(ReviewError::NotFound);
+    }
+    events::emit(
+        &mut tx,
+        events::LINK_CHANGED,
+        json!({ "file_id": file, "item_id": item, "preferred": true }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Marks a file as not media to match (samples, junk). Its candidates are closed.
 pub async fn ignore_file(pool: &SqlitePool, file: i64) -> Result<(), ReviewError> {
     let mut tx = crate::db::begin_write(pool).await?;

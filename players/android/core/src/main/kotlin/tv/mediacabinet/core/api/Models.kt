@@ -1104,6 +1104,8 @@ data class FolderReview(
 
 @Serializable
 data class FolderVideo(
+    /** When its first file arrived, Unix seconds; none without files. */
+    @SerialName("added_at") val addedAt: Long? = null,
     /**
      * Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop,
      * and `thumbnail`, a frame from the video.
@@ -1213,10 +1215,13 @@ data class HomeLibrary(
     val id: Long,
     /** `tv`, `movies` or `folders`. */
     val kind: String,
-    /** Movie and folder libraries: their movies or videos, by title. */
+    /** Movie and folder libraries: their movies or videos, in the same order. */
     val movies: List<MovieSummary> = emptyList(),
     val name: String,
-    /** TV libraries: their series, by title. */
+    /**
+     * TV libraries: their series, those that got something new first
+     * (`added_at`). The ones without files are last.
+     */
     val series: List<SeriesSummary> = emptyList(),
 )
 
@@ -2023,6 +2028,8 @@ data class MoveSeries(
 
 @Serializable
 data class MovieDetail(
+    /** When its first file arrived, Unix seconds; none without files. */
+    @SerialName("added_at") val addedAt: Long? = null,
     /**
      * Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop,
      * and `thumbnail`, a frame from the video.
@@ -2057,6 +2064,8 @@ data class MovieDetail(
 
 @Serializable
 data class MovieSummary(
+    /** When its first file arrived, Unix seconds; none without files. */
+    @SerialName("added_at") val addedAt: Long? = null,
     /**
      * Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop,
      * and `thumbnail`, a frame from the video.
@@ -3423,13 +3432,18 @@ data class SearchSeries(
 
 @Serializable
 data class SeriesDetail(
+    /**
+     * When an episode last got its first file, Unix seconds. Other versions of
+     * one it had don't count. None without files.
+     */
+    @SerialName("added_at") val addedAt: Long? = null,
     /** Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop. */
     val artwork: List<String> = emptyList(),
     val counts: StateCounts,
     val genres: List<String> = emptyList(),
     val id: Long,
     @SerialName("library_id") val libraryId: Long,
-    /** Available, unplayed episodes whose file arrived in the last 7 days. */
+    /** Available, unplayed episodes whose first file arrived in the last 7 days. */
     @SerialName("new_episodes") val newEpisodes: Long,
     @SerialName("next_airing") val nextAiring: EpisodeRef? = null,
     /** `continuing`, `ended` or `cancelled`. */
@@ -3459,13 +3473,18 @@ data class SeriesDetail(
 
 @Serializable
 data class SeriesSummary(
+    /**
+     * When an episode last got its first file, Unix seconds. Other versions of
+     * one it had don't count. None without files.
+     */
+    @SerialName("added_at") val addedAt: Long? = null,
     /** Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop. */
     val artwork: List<String> = emptyList(),
     val counts: StateCounts,
     val genres: List<String> = emptyList(),
     val id: Long,
     @SerialName("library_id") val libraryId: Long,
-    /** Available, unplayed episodes whose file arrived in the last 7 days. */
+    /** Available, unplayed episodes whose first file arrived in the last 7 days. */
     @SerialName("new_episodes") val newEpisodes: Long,
     @SerialName("next_airing") val nextAiring: EpisodeRef? = null,
     /** `continuing`, `ended` or `cancelled`. */

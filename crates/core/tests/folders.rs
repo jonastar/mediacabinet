@@ -294,8 +294,21 @@ async fn a_folder_library_has_its_own_section_on_home() {
         (section.name.as_str(), section.kind.as_str()),
         ("Clips", "folders")
     );
-    assert_eq!(section.movies.len(), 2);
+    let titles: Vec<&str> = section.movies.iter().map(|m| m.title.as_str()).collect();
+    assert_eq!(titles, ["a", "b"], "by title when they arrived together");
     assert!(section.series.is_empty());
+
+    // What was added last is first, also once it's offline.
+    for status in ["present", "missing"] {
+        sqlx::query("UPDATE media_file SET first_seen = first_seen + 60, status = ? WHERE relative_path = 'Holiday/b.mkv'")
+            .bind(status)
+            .execute(&lib.pool)
+            .await
+            .unwrap();
+        let home = catalog::home(&lib.pool, None, 0).await.unwrap();
+        let section = home.libraries.iter().find(|l| l.id == lib.library).unwrap();
+        assert_eq!(section.movies[0].title, "b");
+    }
 }
 
 #[tokio::test]

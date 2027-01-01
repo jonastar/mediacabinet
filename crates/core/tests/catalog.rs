@@ -255,6 +255,84 @@ async fn home_matches_the_mockup() {
 }
 
 #[tokio::test]
+async fn home_libraries_start_with_what_was_added_last() {
+    let (_dir, pool, kitsune) = demo().await;
+    let now = catalog::now();
+    let shows = async || {
+        let home = catalog::home(&pool, Some(1), now).await.unwrap();
+        let mut libraries = home.libraries.into_iter();
+        libraries
+            .find(|l| l.series.iter().any(|s| s.id == kitsune))
+            .unwrap()
+            .series
+    };
+    let titles = |shows: &[catalog::SeriesSummary]| -> Vec<String> {
+        shows.iter().map(|s| s.title.clone()).collect()
+    };
+    let before = shows().await;
+    assert!(before.is_sorted_by_key(|s| std::cmp::Reverse(s.added_at)));
+    let at = before.iter().position(|s| s.id == kitsune).unwrap();
+    let new_before = before[at].new_episodes;
+
+    // A new version of an episode that was there already.
+    let episode: i64 = sqlx::query_scalar(
+        "SELECT min(l.item_id) FROM file_link l JOIN item i ON i.id = l.item_id
+         JOIN media_file f ON f.id = l.file_id
+         WHERE i.parent_id = ? AND f.status = 'present'",
+    )
+    .bind(kitsune)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let file: i64 = sqlx::query_scalar(
+        "INSERT INTO media_file (root_id, library_id, relative_path, size, mtime, first_seen)
+         SELECT f.root_id, f.library_id, 'new.mkv', 1, 1, ?2 FROM file_link l
+         JOIN media_file f ON f.id = l.file_id WHERE l.item_id = ?1 LIMIT 1 RETURNING id",
+    )
+    .bind(episode)
+    .bind(now)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO file_link (file_id, item_id, library_id, confidence, source)
+         SELECT ?1, id, library_id, 1, 'user' FROM item WHERE id = ?2",
+    )
+    .bind(file)
+    .bind(episode)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let after = shows().await;
+    assert_eq!(titles(&after), titles(&before));
+    assert_eq!(after[at].new_episodes, new_before);
+
+    // Its first file.
+    sqlx::query("DELETE FROM file_link WHERE item_id = ? AND file_id <> ?")
+        .bind(episode)
+        .bind(file)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let after = shows().await;
+    assert_eq!(after[0].id, kitsune);
+    assert_eq!(after[0].added_at, Some(now));
+
+    // Without files it's last.
+    sqlx::query("DELETE FROM file_link WHERE item_id IN (SELECT id FROM item WHERE parent_id = ?)")
+        .bind(kitsune)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let after = shows().await;
+    let last = after.iter().find(|s| s.id == kitsune).unwrap();
+    assert_eq!(last.added_at, None);
+    let without = after.iter().skip_while(|s| s.added_at.is_some());
+    assert!(without.clone().any(|s| s.id == kitsune));
+    assert!(without.clone().all(|s| s.added_at.is_none()));
+}
+
+#[tokio::test]
 async fn edits_locks_tags_and_matching_ordering() {
     use cabinet_core::items::{self, ItemEdit};
     let (_dir, pool, kitsune) = demo().await;

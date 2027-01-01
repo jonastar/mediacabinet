@@ -12032,7 +12032,7 @@
             "items": {
               "$ref": "#/components/schemas/MovieSummary"
             },
-            "description": "Movie and folder libraries: their movies or videos, by title."
+            "description": "Movie and folder libraries: their movies or videos, in the same order."
           },
           "name": {
             "type": "string"
@@ -12042,7 +12042,7 @@
             "items": {
               "$ref": "#/components/schemas/SeriesSummary"
             },
-            "description": "TV libraries: their series, by title."
+            "description": "TV libraries: their series, those that got something new first\n(`added_at`). The ones without files are last."
           }
         }
       },
@@ -14237,6 +14237,14 @@
           "artwork"
         ],
         "properties": {
+          "added_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its first file arrived, Unix seconds; none without files."
+          },
           "artwork": {
             "type": "array",
             "items": {
@@ -18010,6 +18018,14 @@
           "artwork"
         ],
         "properties": {
+          "added_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When an episode last got its first file, Unix seconds. Other versions of\none it had don't count. None without files."
+          },
           "artwork": {
             "type": "array",
             "items": {
@@ -18037,7 +18053,7 @@
           "new_episodes": {
             "type": "integer",
             "format": "int64",
-            "description": "Available, unplayed episodes whose file arrived in the last 7 days."
+            "description": "Available, unplayed episodes whose first file arrived in the last 7 days."
           },
           "next_airing": {
             "oneOf": [

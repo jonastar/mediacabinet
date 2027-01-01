@@ -148,8 +148,11 @@ pub struct SeriesSummary {
     pub series_status: Option<String>,
     pub counts: StateCounts,
     pub next_airing: Option<EpisodeRef>,
-    /// Available, unplayed episodes whose file arrived in the last 7 days.
+    /// Available, unplayed episodes whose first file arrived in the last 7 days.
     pub new_episodes: i64,
+    /// When an episode last got its first file, Unix seconds. Other versions of
+    /// one it had don't count. None without files.
+    pub added_at: Option<i64>,
     pub genres: Vec<String>,
     /// Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop.
     pub artwork: Vec<String>,
@@ -423,9 +426,10 @@ pub struct HomeLibrary {
     pub name: String,
     /// `tv`, `movies` or `folders`.
     pub kind: String,
-    /// TV libraries: their series, by title.
+    /// TV libraries: their series, those that got something new first
+    /// (`added_at`). The ones without files are last.
     pub series: Vec<SeriesSummary>,
-    /// Movie and folder libraries: their movies or videos, by title.
+    /// Movie and folder libraries: their movies or videos, in the same order.
     pub movies: Vec<movies::MovieSummary>,
 }
 
@@ -465,7 +469,7 @@ struct EpisodeRow {
     played: Option<bool>,
     last_played_at: Option<i64>,
     is_filler: bool,
-    newest_file: Option<i64>,
+    added_at: Option<i64>,
     overview: Option<String>,
     has_still: bool,
     /// An external tool is fetching it, so it isn't a gap.
@@ -518,8 +522,8 @@ impl Loaded {
                     s.position_seconds, s.played, s.last_played_at,
                     EXISTS (SELECT 1 FROM item_tag t WHERE t.item_id = e.id AND t.tag = 'filler')
                         AS is_filler,
-                    (SELECT max(f.first_seen) FROM file_link l JOIN media_file f ON f.id = l.file_id
-                     WHERE l.item_id = e.id AND f.status = 'present') AS newest_file,
+                    (SELECT min(f.first_seen) FROM file_link l JOIN media_file f ON f.id = l.file_id
+                     WHERE l.item_id = e.id) AS added_at,
                     (EXISTS (SELECT 1 FROM item_artwork a WHERE a.item_id = e.id AND a.kind = 'still')
                      OR EXISTS (SELECT 1 FROM file_link l
                                 JOIN file_thumbnail t ON t.file_id = l.file_id
@@ -625,7 +629,7 @@ impl Loaded {
             .filter(|e| {
                 e.state().is_present()
                     && !e.played()
-                    && e.newest_file.is_some_and(|t| t >= self.now - NEW_SECONDS)
+                    && e.added_at.is_some_and(|t| t >= self.now - NEW_SECONDS)
             })
             .count() as i64;
         SeriesSummary {
@@ -637,6 +641,12 @@ impl Loaded {
             counts: self.counts(self.episodes.values()),
             next_airing: self.next_airing(numbers),
             new_episodes,
+            added_at: self
+                .episodes
+                .values()
+                .filter(|e| e.state().presence != Presence::Absent)
+                .filter_map(|e| e.added_at)
+                .max(),
             genres: self.genres.clone(),
             artwork: self.artwork.clone(),
         }
@@ -1370,15 +1380,19 @@ pub async fn home(pool: &SqlitePool, user: Option<i64>, now: i64) -> Result<Home
     .await?;
     let mut libraries = Vec::with_capacity(rows.len());
     for (id, name, kind) in rows {
-        let (series, rest): (Vec<_>, Vec<_>) = shows.into_iter().partition(|s| s.library_id == id);
+        let (mut series, rest): (Vec<_>, Vec<_>) =
+            shows.into_iter().partition(|s| s.library_id == id);
         shows = rest;
         // Folder libraries' videos are movies too, but only listed by library.
-        let movies = if kind == "tv" {
+        let mut movies = if kind == "tv" {
             Vec::new()
         } else {
             movies::list_movies(pool, user, Some(id)).await?
         };
         keep_watching.extend(movies.iter().filter_map(movies::MovieSummary::to_continue));
+        // What arrived together stays by title.
+        series.sort_by_key(|s| std::cmp::Reverse(s.added_at));
+        movies.sort_by_key(|m| std::cmp::Reverse(m.added_at));
         libraries.push(HomeLibrary {
             id,
             name,

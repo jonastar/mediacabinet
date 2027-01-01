@@ -25,6 +25,8 @@ pub struct MovieSummary {
     pub wanted: bool,
     /// Present files: versions and editions.
     pub versions: i64,
+    /// When its first file arrived, Unix seconds; none without files.
+    pub added_at: Option<i64>,
     pub watch: Option<WatchState>,
     pub genres: Vec<String>,
     /// Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop,
@@ -105,6 +107,7 @@ pub(super) struct MovieRow {
     runtime_seconds: Option<i64>,
     airs_at: Option<i64>,
     present: i64,
+    added_at: Option<i64>,
     presence: String,
     release: String,
     monitored: bool,
@@ -118,6 +121,8 @@ pub(super) const MOVIE_SELECT: &str =
     "SELECT i.id, i.library_id, i.title, i.year, i.runtime_seconds, i.airs_at,
         (SELECT count(*) FROM file_link l JOIN media_file f ON f.id = l.file_id
          WHERE l.item_id = i.id AND f.status = 'present') AS present,
+        (SELECT min(f.first_seen) FROM file_link l JOIN media_file f ON f.id = l.file_id
+         WHERE l.item_id = i.id) AS added_at,
         st.presence, st.release, st.monitored, w.reason AS wanted_reason,
         s.position_seconds, s.played, s.last_played_at
      FROM item i
@@ -145,6 +150,7 @@ pub(super) async fn summary(
         monitored,
         wanted: row.wanted_reason.is_some(),
         versions: row.present,
+        added_at: row.added_at.filter(|_| state.presence != Presence::Absent),
         watch: row.position_seconds.map(|position_seconds| WatchState {
             position_seconds,
             played: row.played.unwrap_or(false),

@@ -205,48 +205,6 @@
   flex: 0 0 170px;
 }
 
-.addedRail > * {
-  flex: 0 0 140px;
-}
-
-.added {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.addedArt {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 2 / 3;
-  border-radius: 12px;
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.addedTitle {
-  position: relative;
-  margin-top: auto;
-  font-size: 16px;
-  font-weight: 800;
-  line-height: 1.15;
-}
-
-.badge {
-  position: relative;
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: var(--radius-pill);
-  background: rgba(15, 17, 21, 0.85);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .friends {
   max-width: 720px;
 }

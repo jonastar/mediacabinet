@@ -123,7 +123,7 @@ Approving adds the item if needed and sets monitoring for the scope:
 
 Each library has a default quality profile (`library.quality_profile_id`, 1080p unless changed) for titles that are approved or added by hand; the admin can pick another, or none, while doing so. It's copied to the title, so changing the default later doesn't touch titles already there. A title that's already monitored keeps its own profile, even if that's none; one a scan found and nobody has monitored gets the default.
 
-A title without any files, approved or added by hand, is in its library for everyone, with a grey poster (an offline file still counts as having one). It's new in Recently added when it gets its first file, not when it's approved.
+A title without any files, approved or added by hand, is in its library for everyone, with a grey poster (an offline file still counts as having one). On Home, a library's row starts with what was added last: a show moves to the front when an episode gets its first file, a movie when it gets its own. Other versions of something that was there don't count, and titles without files are last.
 
 So approved requests appear in Wanted through normal monitoring, with no separate path. The request remembers what it asked for, so My requests and the notification ("Season 2 is ready") can work it out from presence.
 

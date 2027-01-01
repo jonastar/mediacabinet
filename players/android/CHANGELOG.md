@@ -9,6 +9,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 ## 2026.5.0 (unreleased)
 
 - Titles without any files yet are grey in the library.
+- Each library's row on the home screen starts with what was added last.
 - Pausing and playing show right away in what's playing now on the server.
 - Fixed: DTS and TrueHD reach a TV or receiver that supports them, instead of always being converted to stereo.
 - Surround sound that has to be converted stays 5.1 where the player takes Dolby Digital or Dolby Digital+, instead of becoming stereo.

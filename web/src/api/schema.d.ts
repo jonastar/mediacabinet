@@ -4277,10 +4277,13 @@ export interface components {
             id: number;
             /** @description `tv`, `movies` or `folders`. */
             kind: string;
-            /** @description Movie and folder libraries: their movies or videos, by title. */
+            /** @description Movie and folder libraries: their movies or videos, in the same order. */
             movies: components["schemas"]["MovieSummary"][];
             name: string;
-            /** @description TV libraries: their series, by title. */
+            /**
+             * @description TV libraries: their series, those that got something new first
+             *     (`added_at`). The ones without files are last.
+             */
             series: components["schemas"]["SeriesSummary"][];
         };
         IdentifyFolder: {
@@ -5040,6 +5043,11 @@ export interface components {
             refreshed_at?: number | null;
         };
         MovieSummary: {
+            /**
+             * Format: int64
+             * @description When its first file arrived, Unix seconds; none without files.
+             */
+            added_at?: number | null;
             /**
              * @description Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop,
              *     and `thumbnail`, a frame from the video.
@@ -6298,6 +6306,12 @@ export interface components {
             wanted_follows?: string | null;
         };
         SeriesSummary: {
+            /**
+             * Format: int64
+             * @description When an episode last got its first file, Unix seconds. Other versions of
+             *     one it had don't count. None without files.
+             */
+            added_at?: number | null;
             /** @description Artwork kinds available from `/api/artwork/{id}/{kind}`: poster, backdrop. */
             artwork: string[];
             counts: components["schemas"]["StateCounts"];
@@ -6308,7 +6322,7 @@ export interface components {
             library_id: number;
             /**
              * Format: int64
-             * @description Available, unplayed episodes whose file arrived in the last 7 days.
+             * @description Available, unplayed episodes whose first file arrived in the last 7 days.
              */
             new_episodes: number;
             next_airing?: components["schemas"]["EpisodeRef"] | null;

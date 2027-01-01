@@ -2,23 +2,20 @@ import { useState } from 'react'
 import {
   api,
   artworkUrl,
-  type ActivityEntry,
   type ComingUp,
   type ContinueItem,
   type Home,
   type HomeLibrary,
-  type ItemRef,
 } from '../api/client'
 import { heroBackground } from '../lib/artwork'
 import { useLiveEvents } from '../lib/live'
 import { episodePath, folderPath, itemPath } from '../lib/router'
 import { useApi } from '../api/useApi'
 import { PlayIcon } from '../components/Icons'
-import { CoverImage } from '../components/Artwork'
 import { MoviePoster, Poster } from '../components/Poster'
 import { Progress } from '../components/Progress'
 import { Failed, Loading } from '../components/Status'
-import { ago, airDay, minutesLeft, progress, seriesTone } from '../lib/format'
+import { airDay, minutesLeft, progress, seriesTone } from '../lib/format'
 import { type Mode, useMode } from '../lib/prefs'
 import { Link } from '../components/Link'
 import { ActivityList } from '../components/ActivityFeed'
@@ -29,7 +26,6 @@ import { episodeLine } from '../core/episode'
 import { LOCALE } from '../core/locale'
 
 const RAIL_LIMIT = 12
-const ADDED_LIMIT = 12
 
 /** `49 min left`, or for an episode that isn't started, how far into the series it is. */
 function leftLine(c: ContinueItem) {
@@ -52,6 +48,7 @@ export function HomePage() {
     [
       'file.added',
       'file.missing',
+      'file.removed',
       'link.created',
       'item.added',
       'item.wanted',
@@ -75,7 +72,6 @@ export function HomePage() {
     <div className={styles.page}>
       <UpNext home={data} />
       {showCalendar && <ThisWeek home={data} />}
-      <RecentlyAdded home={data} />
       <FriendsWatching />
       {data.libraries.map((l) => (
         <LibraryRail key={l.id} library={l} mode={mode} />
@@ -87,14 +83,14 @@ export function HomePage() {
   )
 }
 
-/** One library's section: the first of its series or movies, and a link to all of them. */
+/** One library's section: what was added last, as the server sorts it, and a link to all of it. */
 function LibraryRail({ library: l, mode }: { library: HomeLibrary; mode: Mode }) {
   const count = l.series.length + l.movies.length
   const heading = `home-library-${l.id}`
   return (
     <section aria-labelledby={heading} className={styles.section}>
       <div className={styles.sectionHead}>
-        <h2 id={heading}>{l.name}</h2>
+        <h2 id={heading}>Recently added in {l.name}</h2>
         {count > RAIL_LIMIT && (
           <Link to={folderPath(l.id, '')} className={styles.seeAll}>
             See all {count}
@@ -118,7 +114,6 @@ function LibraryRail({ library: l, mode }: { library: HomeLibrary; mode: Mode })
 }
 
 const allSeries = (home: Home) => home.libraries.flatMap((l) => l.series)
-const allMovies = (home: Home) => home.libraries.flatMap((l) => l.movies)
 
 /** The series' backdrop, or the movie's own; a frame from the video when it has none. */
 function backdropOf(home: Home, c: ContinueItem) {
@@ -251,79 +246,6 @@ function ThisWeek({ home }: { home: Home }) {
           </li>
         ))}
       </ol>
-    </section>
-  )
-}
-
-interface Added {
-  item: ItemRef
-  at: number
-  episodes: number
-}
-
-/** The latest addition per series or movie, with the episodes added since. */
-function latestAdditions(entries: ActivityEntry[]): Added[] {
-  const out = new Map<string, Added>()
-  for (const entry of entries) {
-    const item = entry.item
-    if (!item) {
-      continue
-    }
-    const key = `${item.kind}:${item.id}`
-    const items = (entry.payload as { items?: unknown }).items
-    const count = Array.isArray(items) ? items.length : 0
-    const seen = out.get(key)
-    if (seen) {
-      seen.episodes += count
-    } else {
-      out.set(key, { item, at: entry.at, episodes: count })
-    }
-  }
-  return [...out.values()].slice(0, ADDED_LIMIT)
-}
-
-function RecentlyAdded({ home }: { home: Home }) {
-  const added = useApi('home-added', () => api.activity({ kinds: 'items_added', limit: 30 }))
-  useLiveEvents(['activity.added'], added.reload, 1000)
-  const additions = latestAdditions(added.data?.entries ?? [])
-  if (additions.length === 0) {
-    return null
-  }
-  return (
-    <section aria-labelledby="home-added" className={styles.section}>
-      <div className={styles.sectionHead}>
-        <h2 id="home-added">Recently added</h2>
-        <Link to="/activity" className={styles.seeAll}>
-          Activity
-        </Link>
-      </div>
-      <div className={`${styles.rail} ${styles.addedRail}`}>
-        {additions.map(({ item, at, episodes }) => {
-          const movie = item.kind === 'movie'
-          const summary = movie
-            ? allMovies(home).find((m) => m.id === item.id)
-            : allSeries(home).find((s) => s.id === item.id)
-          const poster = summary ? artworkUrl(summary, 'poster') : null
-          return (
-            <Link
-              key={`${item.kind}:${item.id}`}
-              to={itemPath(item.id, item.library_id)}
-              className={styles.added}
-            >
-              <span className={styles.addedArt} style={{ background: seriesTone(item.title) }}>
-                <CoverImage src={poster} alt={item.title} />
-                {!movie && episodes > 0 && (
-                  <span className={styles.badge}>
-                    {episodes} {episodes === 1 ? 'ep' : 'eps'}
-                  </span>
-                )}
-                {!poster && <span className={styles.addedTitle}>{item.title}</span>}
-              </span>
-              <span className={styles.muted}>Added {ago(at)}</span>
-            </Link>
-          )
-        })}
-      </div>
     </section>
   )
 }

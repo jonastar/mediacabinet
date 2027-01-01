@@ -70,7 +70,7 @@ The item inspector shows both, as two tabs: **Activity** (readable, filtered by 
 ## API and UI
 
 - `GET /activity` with a cursor and filters (kind, library, item, user), filtered per viewer. `DELETE /activity/mine/watch` to clear one's own watch activity (`is_own_change`).
-- An Activity screen; a short feed on Home ("Recently added", "Friends are watching").
+- An Activity screen; a short feed on Home ("Friends are watching"; "Recently added" became the library rows, which don't read the log).
 - Live updates through the existing event stream.
 
 ## As built

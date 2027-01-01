@@ -33,6 +33,8 @@ Details belong in the commit, docs or API reference.
 - Refreshing a library's metadata by hand and importing from the inbox no longer wait behind scans and scheduled refreshes.
 - Fixed: password managers' pop-ups had a large white box around them. The sign-in and change password forms also work better with password managers.
 - Movies and folder library videos you've started are in Up next on the home page, along with series.
+- Home has a Recently added row for each library, in place of one for all of them and rows by title. A show moves to the front when it gets a new episode; a new version of something you have doesn't count.
+- API: `added_at` on series and movies, and the libraries in `/api/home` are sorted by it.
 - API: `keep_watching` and `hero` in `/api/home` include movies: `item_id`, `title`, `runtime_seconds` and `artwork` are for either, `series_id` and `episode` are null for a movie, and `series_title` is gone.
 - Fixed: a folder whose name has an ID the metadata provider has since removed is identified by its other IDs, or goes to review with what a title search finds; if nothing is found, the scan says which folder it is.
 - Layouts can put the TMDB, TVDB or IMDb ID in folder names, as `[tmdbid-{tmdb}]`, `[tvdbid-{tvdb}]` and `[imdbid-{imdb}]`, or `{tmdb-{tmdb}}`.

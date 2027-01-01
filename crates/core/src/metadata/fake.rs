@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use super::model::{MovieData, SearchResult, SeriesData};
+use super::model::{AirTime, MovieData, SearchResult, SeriesData};
 
 #[derive(Debug, Default, Deserialize)]
 pub struct Catalog {
@@ -44,6 +44,7 @@ impl Catalog {
                 &'a str,
                 Option<&'a str>,
                 Option<i64>,
+                Option<AirTime>,
                 Option<&'a str>,
             ),
         >,
@@ -52,19 +53,22 @@ impl Catalog {
     ) -> Vec<SearchResult> {
         let q = normalize(query);
         items
-            .filter(|(_, title, original, y, _)| {
+            .filter(|(_, title, original, y, _, _)| {
                 let hit = normalize(title).contains(&q)
                     || original.is_some_and(|o| normalize(o).contains(&q));
                 hit && year.is_none_or(|want| y.is_none_or(|y| y == want))
             })
-            .map(|(id, title, original, year, overview)| SearchResult {
-                provider: super::tmdb::PROVIDER.into(),
-                id: id.into(),
-                title: title.into(),
-                original_title: original.map(Into::into),
-                year,
-                overview: overview.map(Into::into),
-            })
+            .map(
+                |(id, title, original, year, release, overview)| SearchResult {
+                    provider: super::tmdb::PROVIDER.into(),
+                    id: id.into(),
+                    title: title.into(),
+                    original_title: original.map(Into::into),
+                    year,
+                    released_at: release.map(|t| t.at),
+                    overview: overview.map(Into::into),
+                },
+            )
             .collect()
     }
 
@@ -76,6 +80,10 @@ impl Catalog {
                     s.title.as_str(),
                     s.original_title.as_deref(),
                     s.year,
+                    s.episodes
+                        .iter()
+                        .filter_map(|e| e.airs)
+                        .min_by_key(|t| t.at),
                     s.overview.as_deref(),
                 )
             }),
@@ -92,6 +100,7 @@ impl Catalog {
                     m.title.as_str(),
                     m.original_title.as_deref(),
                     m.year,
+                    m.release,
                     m.overview.as_deref(),
                 )
             }),

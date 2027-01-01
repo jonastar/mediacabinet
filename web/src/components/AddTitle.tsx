@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   api,
   type ImportReport,
@@ -7,10 +7,14 @@ import {
   type RequestableTitle,
 } from '../api/client'
 import { useApi } from '../api/useApi'
+import { isOut, seasonOf } from '../core/episode'
+import { useCanFind, useCanFindPacks } from '../lib/fetchers'
 import { itemPath } from '../lib/router'
 import { useUser } from '../lib/session'
+import { FindEpisodesPanel, FindPanel } from './Find'
 import { Link } from './Link'
 import { FindTitle, RequestDialog, TitleDialog } from './RequestTitle'
+import ui from '../pages/manage/ui.module.css'
 import page from '../pages/Page.module.css'
 import dialogStyles from './ReportProblem.module.css'
 import styles from './RequestTitle.module.css'
@@ -20,6 +24,21 @@ const MODES: { id: MonitorMode; label: string }[] = [
   { id: 'future', label: 'Only new episodes from now on' },
   { id: 'none', label: 'Nothing for now' },
 ]
+
+/** A title that was added, and what to search the plugins for. */
+interface Search {
+  title: RequestableTitle
+  itemId: number
+  /** A show's episodes that are out; null for a movie. */
+  episodes: number[] | null
+  /** Puts it in Wanted, if that was chosen. */
+  want: (() => Promise<unknown>) | null
+}
+
+/** Whether it's released, or a show has started. No date means not yet. */
+function isReleased(title: RequestableTitle) {
+  return title.released_at != null && title.released_at * 1000 <= Date.now()
+}
 
 /** A library's name, with adding a title for admins and asking for one for others. */
 export function LibraryHeader({ library, onAdded }: { library: Library; onAdded?: () => void }) {
@@ -56,6 +75,13 @@ function AddDialog({
 }) {
   const [picked, setPicked] = useState<RequestableTitle | null>(null)
   const [added, setAdded] = useState<number | null>(null)
+  const [search, setSearch] = useState<Search | null>(null)
+  // Asked here, so the button is there when they've picked a title.
+  const findsMovies = useCanFind(library.kind === 'movies')
+  const findsPacks = useCanFindPacks(library.kind === 'tv')
+  if (search) {
+    return <SearchAdded search={search} onClose={onClose} />
+  }
   return (
     <TitleDialog onClose={onClose}>
       {(id) => {
@@ -87,9 +113,15 @@ function AddDialog({
               id={id}
               title={picked}
               library={library}
+              // Nothing to find before it's out.
+              canSearch={(findsMovies || findsPacks) && isReleased(picked)}
               onBack={() => setPicked(null)}
               onAdded={(item) => {
                 setAdded(item)
+                onAdded?.()
+              }}
+              onSearch={(s) => {
+                setSearch(s)
                 onAdded?.()
               }}
             />
@@ -114,37 +146,141 @@ function AddDialog({
   )
 }
 
+/**
+ * Searches the plugins for a title that was just added. It goes in Wanted once
+ * something is picked or the panel closes: a plugin that gets wanted items by
+ * itself could otherwise get it while they're still choosing.
+ */
+function SearchAdded({ search, onClose }: { search: Search; onClose: () => void }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [error, setError] = useState('')
+  const wanting = useRef<Promise<boolean> | null>(null)
+  /** Once, also when they pick and close right after. Answers whether it worked. */
+  const want = () => {
+    const { want: put } = search
+    if (!put) {
+      return Promise.resolve(true)
+    }
+    wanting.current ??= (async () => {
+      setState('busy')
+      try {
+        await put()
+        setState('idle')
+        return true
+      } catch (e) {
+        wanting.current = null
+        setError((e as Error).message)
+        setState('failed')
+        return false
+      }
+    })()
+    return wanting.current
+  }
+  const close = async () => {
+    // Closing again after it failed leaves it out.
+    if (state === 'failed' || (await want())) {
+      onClose()
+    }
+  }
+  const note = (
+    <>
+      {state === 'busy' && (
+        <p className={dialogStyles.sent} role="status">
+          Putting it in Wanted…
+        </p>
+      )}
+      {state === 'failed' && (
+        <p className={dialogStyles.error} role="alert">
+          It’s added, but couldn’t be put in Wanted: {error}{' '}
+          <button type="button" className={ui.textButton} onClick={() => void want()}>
+            Try again
+          </button>
+        </p>
+      )}
+    </>
+  )
+  const shared = { note, onPicked: () => void want(), onClose: () => void close() }
+  const { title, itemId, episodes } = search
+  if (episodes) {
+    return (
+      <FindEpisodesPanel
+        seriesId={itemId}
+        episodes={episodes}
+        title={`Find missing episodes of ${title.title}`}
+        {...shared}
+      />
+    )
+  }
+  return <FindPanel itemId={itemId} title={title.title} {...shared} />
+}
+
+/** The checkbox for Wanted, which only lists what's out. */
+function wantedLabel(show: boolean, released: boolean) {
+  if (show) {
+    return 'Put episodes in Wanted as they come out'
+  }
+  return released ? 'Put it in Wanted' : 'Put it in Wanted when it’s out'
+}
+
 function Options({
   id,
   title,
   library,
+  canSearch,
   onBack,
   onAdded,
+  onSearch,
 }: {
   id: string
   title: RequestableTitle
   library: Library
+  /** Whether a plugin can search for it. */
+  canSearch: boolean
   onBack: () => void
   onAdded: (item: number) => void
+  onSearch: (search: Search) => void
 }) {
   const show = title.kind === 'series'
+  const released = isReleased(title)
   const profiles = useApi('quality-profiles', api.qualityProfiles)
   const [mode, setMode] = useState<MonitorMode>('all')
   const [profile, setProfile] = useState<number | null>(library.quality_profile_id ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const add = async () => {
+  const send = (wanted: MonitorMode): Promise<ImportReport> =>
+    api.addTitle(title.kind, {
+      provider_id: title.provider_id,
+      library_id: library.id,
+      monitored: wanted === 'all',
+      mode: show ? wanted : undefined,
+      quality_profile_id: profile,
+    })
+  const add = async (search: boolean) => {
     setBusy(true)
     setError(null)
     try {
-      const report: ImportReport = await api.addTitle(title.kind, {
-        provider_id: title.provider_id,
-        library_id: library.id,
-        monitored: mode === 'all',
-        mode: show ? mode : undefined,
-        quality_profile_id: profile,
-      })
-      onAdded(report.item_id)
+      if (!search) {
+        onAdded((await send(mode)).item_id)
+        return
+      }
+      const { item_id: itemId } = await send('none')
+      // Adding it again, not only monitoring it, approves the requests it covers.
+      const want = mode === 'none' ? null : () => send(mode)
+      let episodes: number[] | null = null
+      if (show) {
+        const { entries } = await api.episodes(itemId)
+        const out = entries.filter(
+          (e) => e.presence === 'absent' && isOut(e) && seasonOf(e.number) !== 0,
+        )
+        // An ordering can have an episode twice.
+        episodes = [...new Set(out.map((e) => e.item_id))]
+      }
+      if (episodes?.length === 0) {
+        await want?.()
+        onAdded(itemId)
+        return
+      }
+      onSearch({ title, itemId, episodes, want })
     } catch (e) {
       setError(`Couldn’t add it: ${(e as Error).message}`)
       setBusy(false)
@@ -155,14 +291,14 @@ function Options({
       className={dialogStyles.body}
       onSubmit={(e) => {
         e.preventDefault()
-        void add()
+        void add(false)
       }}
     >
       <h2 id={id}>
         Add {title.title}
         {title.year && ` (${title.year})`}
       </h2>
-      {show ? (
+      {show && released ? (
         <fieldset className={dialogStyles.reasons} disabled={busy}>
           <legend className={styles.legend}>Put in Wanted</legend>
           {MODES.map((m) => (
@@ -185,7 +321,7 @@ function Options({
             disabled={busy}
             onChange={(e) => setMode(e.target.checked ? 'all' : 'none')}
           />
-          Put it in Wanted
+          {wantedLabel(show, released)}
         </label>
       )}
       <label className={dialogStyles.note}>
@@ -218,6 +354,16 @@ function Options({
         >
           Back
         </button>
+        {canSearch && (
+          <button
+            type="button"
+            className={dialogStyles.button}
+            disabled={busy}
+            onClick={() => void add(true)}
+          >
+            Add and search
+          </button>
+        )}
         <button
           type="submit"
           className={`${dialogStyles.button} ${dialogStyles.send}`}

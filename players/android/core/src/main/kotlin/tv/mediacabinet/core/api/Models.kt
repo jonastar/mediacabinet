@@ -3269,6 +3269,8 @@ data class RequestableTitle(
     @SerialName("library_id") val libraryId: Long? = null,
     val overview: String? = null,
     @SerialName("provider_id") val providerId: String,
+    /** When a movie is released, or a series starts. Null if there's no date yet. */
+    @SerialName("released_at") val releasedAt: Long? = null,
     val title: String,
     val year: Long? = null,
 )
@@ -3413,6 +3415,8 @@ data class SearchResult(
     @SerialName("original_title") val originalTitle: String? = null,
     val overview: String? = null,
     val provider: String,
+    /** When a movie is released, or a series starts. */
+    @SerialName("released_at") val releasedAt: Long? = null,
     val title: String,
     val year: Long? = null,
 )

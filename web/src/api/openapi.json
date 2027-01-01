@@ -17449,6 +17449,14 @@
           "provider_id": {
             "type": "string"
           },
+          "released_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When a movie is released, or a series starts. Null if there's no date yet."
+          },
           "title": {
             "type": "string"
           },
@@ -17841,6 +17849,14 @@
           },
           "provider": {
             "type": "string"
+          },
+          "released_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When a movie is released, or a series starts."
           },
           "title": {
             "type": "string"

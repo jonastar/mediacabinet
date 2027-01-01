@@ -44,7 +44,7 @@ function seriesResult(s) {
     id: Number(s.id),
     name: s.title,
     original_name: s.original_title ?? s.title,
-    first_air_date: s.year ? `${s.year}-01-01` : null,
+    first_air_date: date(s) ?? (s.year ? `${s.year}-01-01` : null),
     overview: s.overview ?? null,
     poster_path: art(s, 'poster'),
     backdrop_path: art(s, 'backdrop'),

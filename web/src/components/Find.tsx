@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import {
   api,
   type Acquisition,
@@ -253,6 +253,7 @@ function Fetcher({
   owned = null,
   report,
   groups,
+  onPicked,
 }: {
   plugin: Plugin
   target: Target
@@ -261,6 +262,7 @@ function Fetcher({
   report?: Acquisition
   /** What it's getting of the series Find is on. */
   groups?: AcquisitionGroupCounts[]
+  onPicked?: () => void
 }) {
   const key =
     'itemId' in target
@@ -341,7 +343,12 @@ function Fetcher({
               known={found.data?.episodes ?? []}
               asked={'itemId' in target ? target.itemId : null}
               owned={owned}
-              onGet={(choice) => attempt(() => api.fetcherPick(target, plugin.id, r.id, choice))}
+              onGet={(choice) =>
+                attempt(async () => {
+                  await api.fetcherPick(target, plugin.id, r.id, choice)
+                  onPicked?.()
+                })
+              }
             />
           ))}
         </ul>
@@ -360,13 +367,18 @@ function PluginsError({ error }: { error: Error | null }) {
   )
 }
 
-function FindPanel({
+export function FindPanel({
   itemId,
   title,
+  note,
+  onPicked,
   onClose,
 }: {
   itemId: number
   title: string
+  /** Shown above the results. */
+  note?: ReactNode
+  onPicked?: () => void
   onClose: () => void
 }) {
   const plugins = useApi('plugins', api.plugins)
@@ -379,6 +391,7 @@ function FindPanel({
       : null
   return (
     <SidePanel title={`Find ${title}`} onClose={onClose}>
+      {note}
       <PluginsError error={plugins.error} />
       {(item.data || item.error) &&
         searchers(plugins.data).map((p) => (
@@ -388,21 +401,27 @@ function FindPanel({
             target={{ itemId }}
             owned={owned}
             report={item.data?.acquisitions.find((a) => a.source === p.source && !a.stale)}
+            onPicked={onPicked}
           />
         ))}
     </SidePanel>
   )
 }
 
-function FindEpisodesPanel({
+export function FindEpisodesPanel({
   seriesId,
   episodes,
   title,
+  note,
+  onPicked,
   onClose,
 }: {
   seriesId: number
   episodes: number[]
   title: string
+  /** Shown above the results. */
+  note?: ReactNode
+  onPicked?: () => void
   onClose: () => void
 }) {
   const plugins = useApi('plugins', api.plugins)
@@ -420,9 +439,16 @@ function FindEpisodesPanel({
   }
   return (
     <SidePanel title={title} onClose={onClose}>
+      {note}
       <PluginsError error={plugins.error} />
       {packSearchers(plugins.data).map((p) => (
-        <Fetcher key={p.id} plugin={p} target={target} groups={groupsOf(p.source)} />
+        <Fetcher
+          key={p.id}
+          plugin={p}
+          target={target}
+          groups={groupsOf(p.source)}
+          onPicked={onPicked}
+        />
       ))}
     </SidePanel>
   )

@@ -27,6 +27,10 @@ Details belong in the commit, docs or API reference.
 - Everyone but guests sees all requests in Requests, and can vote and comment on them; only admins see who asked. Adding a title by hand approves the requests it covers. A request is for one library; for folder libraries you describe what you want.
 - Titles without any files yet are grey in the library.
 - Admins can add a show or movie to a library by hand, before it has files, with the button at the top of the library.
+- "Add and search" adds a title and searches your plugins for it right away; it goes in Wanted once you've picked something or closed the search.
+- Adding a title that isn't out yet says it goes in Wanted when it is.
+- Find is on movies without a file for admins, also outside Edit mode.
+- API: `released_at` on titles from `GET /api/me/requests/titles`.
 - Libraries have a default quality profile for titles that are requested or added by hand, under New items & inbox in the library's settings: 1080p unless you change it. Titles you already have keep theirs.
 - API: `quality_profile_id` on `/api/libraries`. When adding a title or approving a request, leaving it out now uses the library's default for a new title, and null means none.
 - API: `/api/me/requests`, `/api/requests`, and the events `request.created`, `request.voted`, `request.commented`, `request.withdrawn` and `request.decided`.

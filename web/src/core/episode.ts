@@ -27,4 +27,8 @@ export function episodeLine(episode: { number?: EpisodeNumber | null; title: str
 export const seasonOf = (n: EpisodeNumber | null | undefined): number | null =>
   n?.style === 'season' ? (n.season ?? null) : null
 
+/** Out by now, or here early. */
+export const isOut = (e: { presence: string; release: string }) =>
+  e.presence !== 'absent' || e.release === 'released'
+
 export const seasonName = (season: number) => (season === 0 ? 'Specials' : `Season ${season}`)

@@ -125,7 +125,7 @@ A fetcher works in two ways, and may do only the first.
 
 **By itself.** It reads `/wanted`, gets what it can, reports through `acquisition` and hands the file over with `POST /imports`. Nothing here is new apart from the token and `wanted.changed`. It should skip items that another source is already getting.
 
-**When asked.** With `search`, an admin gets a Find button on Wanted, and on episode and movie pages in Edit mode:
+**When asked.** With `search`, an admin gets a Find button on Wanted, on episode and movie pages in Edit mode, and on movies without a file. Adding a title by hand has Add and search, which opens the same panel; the title goes in Wanted when something is picked or the panel closes, so that a plugin working by itself doesn't get it meanwhile. It works like this:
 
 1. The admin presses Find. Cabinet sends `fetcher.search` to each connected fetcher that supports it, and shows results per plugin as they arrive. One that fails or is slow doesn't hold up the others.
 2. The admin picks a result, and Cabinet sends `fetcher.pick` to the plugin it came from.

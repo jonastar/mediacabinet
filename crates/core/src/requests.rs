@@ -144,6 +144,8 @@ pub struct RequestableTitle {
     pub provider_id: String,
     pub title: String,
     pub year: Option<i64>,
+    /// When a movie is released, or a series starts. Null if there's no date yet.
+    pub released_at: Option<i64>,
     pub overview: Option<String>,
     /// The title in a library, if it's in one.
     pub item_id: Option<i64>,
@@ -260,6 +262,7 @@ pub async fn search(
             provider_id: r.id,
             title: r.title,
             year: r.year,
+            released_at: r.released_at,
             overview: r.overview,
             item_id: item.map(|i| i.0),
             library_id: item.map(|i| i.1),

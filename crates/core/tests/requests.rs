@@ -403,6 +403,8 @@ async fn search_prefers_the_library_searched_from() {
         .unwrap();
     assert!(!movies.is_empty());
     assert!(movies.iter().all(|t| t.kind == RequestKind::Movie));
+    let dated = movies.iter().find(|t| t.title == "Halfway Coast").unwrap();
+    assert!(dated.released_at.is_some());
 }
 
 #[tokio::test]

@@ -10,6 +10,8 @@ pub struct SearchResult {
     pub title: String,
     pub original_title: Option<String>,
     pub year: Option<i64>,
+    /// When a movie is released, or a series starts.
+    pub released_at: Option<i64>,
     pub overview: Option<String>,
 }
 

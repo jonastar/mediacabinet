@@ -16,6 +16,7 @@ import { useCanFind } from '../lib/fetchers'
 import { useLiveEvents } from '../lib/live'
 import { useMode } from '../lib/prefs'
 import { itemPath, useCanonicalPath } from '../lib/router'
+import { useUser } from '../lib/session'
 import { DetailArtwork, DetailHeader, MetaLine } from './detail/DetailHeader'
 import detail from './detail/Detail.module.css'
 import { LOCKABLE, facts, lockedLabel, matchedTo } from './detail/metadata'
@@ -44,7 +45,11 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
   const reloadFiles = () => Promise.all([movie.reload(), versions.reload()])
   const libraries = useLibraryList()
   useCanonicalPath(movie.data ? itemPath(id, movie.data.library_id) : null)
-  const canFind = useCanFind(mode === 'manage' && !folderVideo)
+  const admin = useUser().role === 'admin'
+  // Without a file, getting one is what there is to do, also outside Edit mode.
+  const canFind = useCanFind(
+    admin && !folderVideo && (mode === 'manage' || movie.data?.presence === 'absent'),
+  )
   useLiveEvents(
     [
       'flag.created',
@@ -314,9 +319,12 @@ export function MoviePage({ id, folderVideo = false }: { id: number; folderVideo
               />
             </>
           ) : (
-            <span className={detail.notice}>
-              {m.presence === 'offline' ? 'File offline' : 'Not in library'}
-            </span>
+            <>
+              {canFind && <FindButton itemId={id} title={m.title} className={detail.primary} />}
+              <span className={detail.notice}>
+                {m.presence === 'offline' ? 'File offline' : 'Not in library'}
+              </span>
+            </>
           )}
           {!folderVideo && (
             <button

@@ -11,7 +11,7 @@ import { LibraryBack } from '../components/LibraryBack'
 import { Link } from '../components/Link'
 import { CastSection } from '../components/People'
 import { Progress } from '../components/Progress'
-import { seasonOf } from '../core/episode'
+import { isOut, seasonOf } from '../core/episode'
 import { Segmented } from '../components/Segmented'
 import { Failed, Loading } from '../components/Status'
 import {
@@ -61,9 +61,6 @@ function viewNote(view: View | undefined, views: View[]): string | null {
   }
   return view.is_default ? note.replace('.', ' (default).') : note
 }
-
-/** Out by now, or here early. */
-const isOut = (e: Episode) => e.presence !== 'absent' || e.release === 'released'
 
 /** Each file once: an episode in two orderings, or a file shared by episodes, counts once. */
 function onDisk(entries: Episode[]) {

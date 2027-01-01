@@ -16,6 +16,37 @@
         { "id": "991000105", "title": "Tomorrow", "season": 1, "number": 5, "airs_in_days": 1 },
         { "id": "991000106", "title": "Next Week", "season": 1, "number": 6, "airs_in_days": 6 }
       ]
+    },
+    {
+      "id": "99101",
+      "title": "Not Yet Aired",
+      "airs_in_days": 30,
+      "status": "continuing",
+      "overview": "Starts in a month, for adding a show that isn't out.",
+      "seasons": [{ "number": 1, "title": "Season 1" }],
+      "episodes": [
+        { "id": "991010101", "title": "First", "season": 1, "number": 1, "airs_in_days": 30 }
+      ]
+    }
+  ],
+  "movies": [
+    {
+      "id": "99110",
+      "title": "Coming Attraction",
+      "airs_in_days": 30,
+      "overview": "Out in a month, for adding a movie that isn't out."
+    },
+    {
+      "id": "99111",
+      "title": "Missing Reel",
+      "airs_in_days": -400,
+      "overview": "Out, but not among the files, for adding and searching."
+    },
+    {
+      "id": "99112",
+      "title": "Second Screening",
+      "airs_in_days": -60,
+      "overview": "Out, but not among the files, for adding and searching."
     }
   ]
 }

@@ -620,6 +620,11 @@ impl From<RawTvResult> for SearchResult {
             provider: PROVIDER.into(),
             id: r.id.to_string(),
             year: year(&r.first_air_date),
+            released_at: r
+                .first_air_date
+                .as_deref()
+                .and_then(AirTime::from_date)
+                .map(|t| t.at),
             original_title: non_empty(r.original_name).filter(|o| *o != r.name),
             title: r.name,
             overview: non_empty(r.overview),
@@ -642,6 +647,11 @@ impl From<RawMovieResult> for SearchResult {
             provider: PROVIDER.into(),
             id: r.id.to_string(),
             year: year(&r.release_date),
+            released_at: r
+                .release_date
+                .as_deref()
+                .and_then(AirTime::from_date)
+                .map(|t| t.at),
             original_title: non_empty(r.original_title).filter(|o| *o != r.title),
             title: r.title,
             overview: non_empty(r.overview),

@@ -6118,6 +6118,11 @@ export interface components {
             library_id?: number | null;
             overview?: string | null;
             provider_id: string;
+            /**
+             * Format: int64
+             * @description When a movie is released, or a series starts. Null if there's no date yet.
+             */
+            released_at?: number | null;
             title: string;
             /** Format: int64 */
             year?: number | null;
@@ -6269,6 +6274,11 @@ export interface components {
             original_title?: string | null;
             overview?: string | null;
             provider: string;
+            /**
+             * Format: int64
+             * @description When a movie is released, or a series starts.
+             */
+            released_at?: number | null;
             title: string;
             /** Format: int64 */
             year?: number | null;

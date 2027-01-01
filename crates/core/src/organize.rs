@@ -21,6 +21,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::events;
+use crate::file_error::FileError;
 use crate::layout::inherit::{STORED_LAYOUT, StoredLayout};
 use crate::layout::{self, Incoming, LayoutExample, LibraryKind, Template, WritePolicy};
 use crate::parse::parse;
@@ -35,6 +36,9 @@ pub enum OrganizeError {
     /// The destination exists, or another conflict on disk.
     #[error("{0}")]
     Conflict(String),
+    /// Reading or writing failed, with a text that says where.
+    #[error(transparent)]
+    File(#[from] FileError),
     #[error("file operation failed: {0}")]
     Io(#[from] io::Error),
     #[error(transparent)]
@@ -71,14 +75,14 @@ const PARTIAL_ABANDONED: std::time::Duration = std::time::Duration::from_secs(24
 
 /// Copies under a temporary name and checks the size. `to` only appears once
 /// the whole copy is on disk, and an existing file there is never overwritten.
-fn copy_checked(from: &Path, to: &Path) -> io::Result<()> {
+fn copy_checked(from: &Path, to: &Path) -> Result<(), FileError> {
     let dir = to
         .parent()
-        .ok_or_else(|| io::Error::other("no folder to copy into"))?;
+        .ok_or_else(|| FileError::write(to, io::Error::other("no folder to copy into")))?;
     remove_abandoned(dir, PARTIAL_ABANDONED);
-    let id = crate::apikeys::random_secret().replacen("mc_", "", 1);
-    let partial = dir.join(format!("{PARTIAL_PREFIX}{}{PARTIAL_SUFFIX}", &id[..16]));
-    let result = copy_to_disk(from, &partial).and_then(|()| put_in_place(&partial, to));
+    let partial = partial_in(dir);
+    let result = copy_to_disk(from, &partial)
+        .and_then(|()| put_in_place(&partial, to).map_err(|e| FileError::write(to, e)));
     if result.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
@@ -87,18 +91,104 @@ fn copy_checked(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn copy_to_disk(from: &Path, to: &Path) -> io::Result<()> {
-    let expected = std::fs::metadata(from)?.len();
-    let copied = std::fs::copy(from, to)?;
-    if copied != expected || std::fs::metadata(to)?.len() != expected {
-        return Err(io::Error::other("copy is incomplete"));
+/// A new name in `dir` for a copy in progress.
+fn partial_in(dir: &Path) -> PathBuf {
+    let id = crate::apikeys::random_secret().replacen("mc_", "", 1);
+    dir.join(format!("{PARTIAL_PREFIX}{}{PARTIAL_SUFFIX}", &id[..16]))
+}
+
+fn copy_to_disk(from: &Path, to: &Path) -> Result<(), FileError> {
+    // Opened first, as a failed copy doesn't say which side it was.
+    let expected = std::fs::File::open(from)
+        .and_then(|f| f.metadata())
+        .map_err(|e| FileError::read(from, e))?
+        .len();
+    let written = || -> io::Result<()> {
+        let copied = std::fs::copy(from, to)?;
+        if copied != expected || std::fs::metadata(to)?.len() != expected {
+            return Err(io::Error::other("copy is incomplete"));
+        }
+        // Windows only flushes files opened for writing.
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(cfg!(windows))
+            .open(to)?
+            .sync_all()
+    };
+    written().map_err(|e| match e.kind() {
+        io::ErrorKind::PermissionDenied
+        | io::ErrorKind::StorageFull
+        | io::ErrorKind::QuotaExceeded
+        | io::ErrorKind::ReadOnlyFilesystem => FileError::write(to, e),
+        // Such as a broken disk, which can be either one.
+        _ => not_done("copy", from, to, e),
+    })
+}
+
+/// `from` couldn't be copied, linked or moved to `to`, and either may be why.
+fn not_done(action: &str, from: &Path, to: &Path, e: io::Error) -> FileError {
+    let folder = to.parent().unwrap_or(to);
+    let message = format!(
+        "The server couldn't {action} {} to {}: {e}.",
+        from.display(),
+        folder.display()
+    );
+    FileError::new(message, e)
+}
+
+/// Tries to make a file next to `to`, whose folder exists.
+fn try_writing_beside(to: &Path) -> io::Result<()> {
+    let probe = partial_in(to.parent().unwrap_or(to));
+    std::fs::File::create_new(&probe)?;
+    let _ = std::fs::remove_file(&probe);
+    Ok(())
+}
+
+/// Why `from` couldn't be hard linked to `to`. The system says "permission
+/// denied" for either side, so each is tried.
+fn link_error(from: &Path, to: &Path, e: io::Error) -> FileError {
+    match e.kind() {
+        io::ErrorKind::PermissionDenied => {
+            if let Err(e) = try_writing_beside(to) {
+                return FileError::write(to, e);
+            }
+            if let Err(e) = std::fs::File::open(from) {
+                return FileError::read(from, e);
+            }
+            // Linux only lets a file's owner link it, or who can write to it.
+            let message = format!(
+                "The server isn't allowed to hard link {}. It has to own the file or be allowed \
+                 to write to it, on a file system that has hard links.",
+                from.display()
+            );
+            FileError::new(message, e)
+        }
+        io::ErrorKind::StorageFull
+        | io::ErrorKind::QuotaExceeded
+        | io::ErrorKind::ReadOnlyFilesystem
+        | io::ErrorKind::AlreadyExists => FileError::write(to, e),
+        _ => not_done("hard link", from, to, e),
     }
-    // Windows only flushes files opened for writing.
-    std::fs::OpenOptions::new()
-        .read(true)
-        .write(cfg!(windows))
-        .open(to)?
-        .sync_all()
+}
+
+/// Why `from` couldn't be renamed to `to`: both folders are written to.
+fn move_error(from: &Path, to: &Path, e: io::Error) -> FileError {
+    match e.kind() {
+        io::ErrorKind::PermissionDenied => {
+            if let Err(e) = try_writing_beside(to) {
+                return FileError::write(to, e);
+            }
+            if let Err(e) = try_writing_beside(from) {
+                return FileError::remove(from, e);
+            }
+            not_done("move", from, to, e)
+        }
+        io::ErrorKind::StorageFull
+        | io::ErrorKind::QuotaExceeded
+        | io::ErrorKind::ReadOnlyFilesystem
+        | io::ErrorKind::AlreadyExists => FileError::write(to, e),
+        _ => not_done("move", from, to, e),
+    }
 }
 
 /// Gives a finished copy its name, failing if that's taken.
@@ -144,15 +234,12 @@ fn sync_folder(dir: &Path) {
 
 /// Transfers one file, and says what was done: a hard link across filesystems
 /// is a copy. The destination must not exist.
-pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> io::Result<TransferMode> {
+pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> Result<TransferMode, FileError> {
     if to.exists() {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            format!("{} already exists", to.display()),
-        ));
+        return Err(FileError::write(to, io::ErrorKind::AlreadyExists.into()));
     }
     if let Some(parent) = to.parent() {
-        std::fs::create_dir_all(parent)?;
+        std::fs::create_dir_all(parent).map_err(|e| FileError::write(to, e))?;
     }
     match mode {
         TransferMode::Hardlink => match std::fs::hard_link(from, to) {
@@ -161,7 +248,7 @@ pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> io::Result<Transf
                 copy_checked(from, to)?;
                 Ok(TransferMode::Copy)
             }
-            Err(e) => Err(e),
+            Err(e) => Err(link_error(from, to, e)),
         },
         TransferMode::Copy => {
             copy_checked(from, to)?;
@@ -171,10 +258,10 @@ pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> io::Result<Transf
             Ok(()) => Ok(TransferMode::Move),
             Err(e) if is_cross_device(&e) => {
                 copy_checked(from, to)?;
-                std::fs::remove_file(from)?;
+                std::fs::remove_file(from).map_err(|e| FileError::remove(from, e))?;
                 Ok(TransferMode::Move)
             }
-            Err(e) => Err(e),
+            Err(e) => Err(move_error(from, to, e)),
         },
     }
 }
@@ -816,8 +903,9 @@ async fn same_file(
         .filter(|f| f.has_all)
         .map(|f| f.full.clone())
         .collect();
-    let found = tokio::task::spawn_blocking(move || -> io::Result<Option<PathBuf>> {
-        let size = std::fs::metadata(&source)?.len();
+    let found = tokio::task::spawn_blocking(move || -> Result<Option<PathBuf>, FileError> {
+        let unreadable = |e| FileError::read(&source, e);
+        let size = std::fs::metadata(&source).map_err(unreadable)?.len();
         let mut hash = None;
         for file in files {
             // One that can't be read isn't this import's problem.
@@ -825,7 +913,7 @@ async fn same_file(
                 continue;
             }
             if hash.is_none() {
-                hash = Some(scan::partial_hash(&source)?);
+                hash = Some(scan::partial_hash(&source).map_err(unreadable)?);
             }
             if scan::partial_hash(&file).ok() == hash {
                 return Ok(Some(file));
@@ -876,9 +964,9 @@ pub async fn delete_file(pool: &SqlitePool, file: i64) -> Result<(), OrganizeErr
             full.display()
         )));
     }
-    tokio::task::spawn_blocking(move || -> io::Result<()> {
+    tokio::task::spawn_blocking(move || -> Result<(), FileError> {
         let sidecars = sidecars_of(&full);
-        std::fs::remove_file(&full)?;
+        std::fs::remove_file(&full).map_err(|e| FileError::remove(&full, e))?;
         for s in sidecars {
             if let Err(error) = std::fs::remove_file(&s) {
                 tracing::warn!(path = %s.display(), %error, "couldn't delete a sidecar");
@@ -1161,12 +1249,12 @@ pub async fn import_file(
         .filter(|(id, _)| old.iter().any(|f| f.id == *id))
         .map(|(_, s)| s.clone())
         .collect();
-    result.transfer = tokio::task::spawn_blocking(move || -> io::Result<TransferMode> {
+    result.transfer = tokio::task::spawn_blocking(move || -> Result<TransferMode, FileError> {
         let done = transfer(&src, &dst, mode)?;
         for (s, d) in &moves {
             // The replaced file's own, by the same name: this one takes over.
             if s != d && outdated.contains(d) {
-                std::fs::remove_file(d)?;
+                std::fs::remove_file(d).map_err(|e| FileError::remove(d, e))?;
             }
             if !d.exists() {
                 transfer(s, d, mode)?;
@@ -1287,8 +1375,9 @@ async fn record_file(
         .fetch_one(pool)
         .await?;
     let full = Path::new(&root_path).join(relative);
-    let found: Found = scan::stat(Path::new(&root_path), &full)?;
-    let hash = scan::partial_hash(&full)?;
+    let found: Found =
+        scan::stat(Path::new(&root_path), &full).map_err(|e| FileError::read(&full, e))?;
+    let hash = scan::partial_hash(&full).map_err(|e| FileError::read(&full, e))?;
     let mut tx = crate::db::begin_write(pool).await?;
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO media_file
@@ -1836,18 +1925,24 @@ pub async fn apply_organize(
         match apply_moves(pool, std::slice::from_ref(m), None).await {
             Ok(()) => done.moved.push(m.clone()),
             Err(OrganizeError::Db(e)) => return Err(e.into()),
-            Err(e) => done.failed.push(fail(e.to_string())),
+            Err(e) => {
+                tracing::warn!(path = %m.from, error = ?e, "couldn't move a file");
+                done.failed.push(fail(e.to_string()));
+            }
         }
     }
     for f in folders {
         match apply_folder(pool, &mut roots, f).await {
             Ok(()) => done.renamed_folders.push(f.clone()),
             Err(OrganizeError::Db(e)) => return Err(e.into()),
-            Err(e) => done.failed_folders.push(FailedFolder {
-                root_id: f.root_id,
-                from: f.from.clone(),
-                error: e.to_string(),
-            }),
+            Err(e) => {
+                tracing::warn!(path = %f.from, error = ?e, "couldn't rename a folder");
+                done.failed_folders.push(FailedFolder {
+                    root_id: f.root_id,
+                    from: f.from.clone(),
+                    error: e.to_string(),
+                });
+            }
         }
     }
     Ok(done)
@@ -2129,11 +2224,11 @@ async fn rename_folder(
     if let Some(problem) = folder_conflict(pool, series, root, from, to).await? {
         return Err(OrganizeError::Conflict(format!("{problem}.")));
     }
-    tokio::task::spawn_blocking(move || -> io::Result<()> {
+    tokio::task::spawn_blocking(move || -> Result<(), FileError> {
         // Grouping levels of the layout may be new, and old ones left empty.
         let parent = new.parent().unwrap_or(&base);
-        std::fs::create_dir_all(parent)?;
-        let renamed = std::fs::rename(&old, &new);
+        std::fs::create_dir_all(parent).map_err(|e| FileError::write(&new, e))?;
+        let renamed = std::fs::rename(&old, &new).map_err(|e| move_error(&old, &new, e));
         let left = if renamed.is_ok() {
             old.parent()
         } else {
@@ -2262,7 +2357,7 @@ async fn apply_moves(
             .filter_map(|s| sidecar_destination(&s, &from, &to).map(|d| (s, d)))
             .collect();
         let (f2, t2) = (from.clone(), to.clone());
-        tokio::task::spawn_blocking(move || -> io::Result<()> {
+        tokio::task::spawn_blocking(move || -> Result<(), FileError> {
             transfer(&f2, &t2, TransferMode::Move)?;
             for (s, d) in &sidecars {
                 if !d.exists() {
@@ -2277,7 +2372,8 @@ async fn apply_moves(
         .await
         .map_err(|e| io::Error::other(e.to_string()))??;
 
-        let found = scan::stat(Path::new(&dest_root_path), &to)?;
+        let found =
+            scan::stat(Path::new(&dest_root_path), &to).map_err(|e| FileError::read(&to, e))?;
         let mut tx = crate::db::begin_write(pool).await?;
         // Sidecar rows are rebuilt by the next scan; drop the stale ones now, before
         // the file's root changes under them.

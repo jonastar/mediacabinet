@@ -2,6 +2,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use cabinet_core::catalog::CatalogError;
+use cabinet_core::file_error::FileError;
 use cabinet_core::library::LibraryError;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -25,6 +26,10 @@ pub enum ApiError {
     TooManyRequests(String),
     /// A dependency such as the metadata provider is unavailable.
     Unavailable(String),
+    /// A file or folder couldn't be read or written. Says which, so that it can
+    /// be fixed. A plain 500: tools take 409 as "exists already", and 502 to 504
+    /// as no answer.
+    File(FileError),
     Internal(String),
 }
 
@@ -42,6 +47,10 @@ impl IntoResponse for ApiError {
             ApiError::Conflict(message) => (StatusCode::CONFLICT, message),
             ApiError::TooManyRequests(message) => (StatusCode::TOO_MANY_REQUESTS, message),
             ApiError::Unavailable(message) => (StatusCode::SERVICE_UNAVAILABLE, message),
+            ApiError::File(e) => {
+                tracing::error!(error = %e, cause = %e.cause(), "file operation failed");
+                (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+            }
             ApiError::Internal(message) => {
                 tracing::error!(error = message, "request failed");
                 (
@@ -125,5 +134,33 @@ impl From<cabinet_core::sign_in::SignInError> for ApiError {
             SignInError::Account(e) => e.into(),
             SignInError::Db(e) => ApiError::Internal(e.to_string()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cabinet_core::organize::OrganizeError;
+
+    async fn answer(err: OrganizeError) -> (StatusCode, serde_json::Value) {
+        let response = ApiError::from(err).into_response();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), 10_000)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn file_errors_are_told_and_database_errors_are_not() {
+        let message = "The server isn't allowed to write to /media/movies.";
+        let denied = std::io::ErrorKind::PermissionDenied.into();
+        let (status, body) = answer(FileError::new(message, denied).into()).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["error"], message);
+
+        let (status, body) = answer(sqlx::Error::PoolTimedOut.into()).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(body["error"], "internal error");
     }
 }

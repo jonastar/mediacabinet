@@ -68,6 +68,7 @@ Details belong in the commit, docs or API reference.
 - When getting something fails, admins can read all of the reason, on its page and in Incoming, Wanted and Find.
 - Retry on what failed, or on all that failed of a pack, for plugins that can go on from there.
 - API: the `message` of a failed acquisition is only for admins.
+- Fixed: when a file can't be imported, moved or deleted because of permissions, a full disk or a read-only disk, the error says so and names the folder, instead of "internal error".
 
 ## 2026.3.2 (2026-12-27)
 

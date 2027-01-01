@@ -574,3 +574,103 @@ async fn files_in_a_read_only_folder_are_never_deleted() {
     assert!(matches!(refused, Err(OrganizeError::Invalid(_))));
     assert!(video.exists());
 }
+
+/// Changes a path's permissions, restoring them on drop so cleanup works.
+#[cfg(unix)]
+struct Mode(PathBuf, fs::Permissions);
+
+#[cfg(unix)]
+impl Mode {
+    /// None when it makes no difference, as for root.
+    fn set(path: &Path, mode: u32) -> Option<Mode> {
+        use std::os::unix::fs::PermissionsExt;
+        let before = fs::metadata(path).unwrap().permissions();
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        let guard = Mode(path.to_path_buf(), before);
+        let allowed = if path.is_dir() {
+            let probe = path.join("probe");
+            fs::write(&probe, "").and_then(|()| fs::remove_file(&probe))
+        } else {
+            fs::read(path).map(|_| ())
+        };
+        if allowed.is_ok() {
+            eprintln!("skipping: running with permissions that bypass chmod");
+            return None;
+        }
+        Some(guard)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Mode {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(&self.0, self.1.clone());
+    }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn an_import_without_access_says_where() {
+    let (lib, film) = Lib::new("movies", MOVIE).await;
+    let source = lib.write("downloads/film.mkv", "film");
+    let import = async |mode| {
+        let options = ImportOptions {
+            mode,
+            ..Default::default()
+        };
+        let done = organize::import_file(&lib.pool, &prober(), &source, &[film], options).await;
+        let err = done.unwrap_err();
+        assert!(matches!(err, OrganizeError::File(_)), "{err:?}");
+        err.to_string()
+    };
+    let media = lib.path("media");
+    let downloads = lib.path("downloads");
+
+    let Some(locked) = Mode::set(&media, 0o555) else {
+        return;
+    };
+    let message = format!("The server isn't allowed to write to {}.", media.display());
+    for mode in [
+        TransferMode::Hardlink,
+        TransferMode::Copy,
+        TransferMode::Move,
+    ] {
+        assert_eq!(import(mode).await, message);
+    }
+    drop(locked);
+
+    // The movie's own folder, made by someone else.
+    let preview = organize::item_destination(&lib.pool, film).await.unwrap();
+    let folder = media.join(&preview);
+    fs::create_dir_all(&folder).unwrap();
+    let locked = Mode::set(&folder, 0o555);
+    let message = format!("The server isn't allowed to write to {}.", folder.display());
+    for mode in [
+        TransferMode::Hardlink,
+        TransferMode::Copy,
+        TransferMode::Move,
+    ] {
+        assert_eq!(import(mode).await, message);
+    }
+    drop(locked);
+
+    let locked = Mode::set(&source, 0o000);
+    assert_eq!(
+        import(TransferMode::Copy).await,
+        format!("The server isn't allowed to read {}.", source.display())
+    );
+    drop(locked);
+
+    let locked = Mode::set(&downloads, 0o555);
+    assert_eq!(
+        import(TransferMode::Move).await,
+        format!(
+            "The server isn't allowed to remove files from {}.",
+            downloads.display()
+        )
+    );
+    drop(locked);
+
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "nothing is left");
+    assert!(source.exists());
+}

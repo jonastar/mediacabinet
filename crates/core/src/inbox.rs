@@ -778,7 +778,7 @@ pub(crate) async fn run_task(task: &Handle, library: i64) -> Result<Finished, sq
                     Err(e) => {
                         let held = Held::new("failed", format!("{}: {e}", label(&guess)))
                             .about(&guess, &items);
-                        tracing::warn!(path = %f.relative_path, reason = %held.reason, "couldn't import");
+                        tracing::warn!(path = %f.relative_path, reason = %held.reason, error = ?e, "couldn't import");
                         record(pool, library, f, Outcome::Held(&held), &provider).await?;
                         attention += 1;
                     }

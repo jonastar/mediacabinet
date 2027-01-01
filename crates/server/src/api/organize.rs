@@ -29,6 +29,7 @@ impl From<OrganizeError> for ApiError {
             OrganizeError::NotFound => ApiError::NotFound,
             OrganizeError::Invalid(m) => ApiError::BadRequest(m),
             OrganizeError::Conflict(m) => ApiError::Conflict(m),
+            OrganizeError::File(e) => ApiError::File(e),
             OrganizeError::Io(e) => ApiError::Internal(e.to_string()),
             OrganizeError::Db(e) => ApiError::Internal(e.to_string()),
         }

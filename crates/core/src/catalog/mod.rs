@@ -518,7 +518,8 @@ impl Loaded {
 
         let episodes: Vec<EpisodeRow> = sqlx::query_as(concat!(
             r#"SELECT e.id, e.title, e.overview, e.airs_at, e.airs_tz, e.runtime_seconds,
-                    st.presence, st.release, st.monitored, w.reason AS wanted_reason,
+                    st.presence, st.release, st.monitored,
+                    (SELECT w.reason FROM item_wanted w WHERE w.item_id = e.id) AS wanted_reason,
                     s.position_seconds, s.played, s.last_played_at,
                     EXISTS (SELECT 1 FROM item_tag t WHERE t.item_id = e.id AND t.tag = 'filler')
                         AS is_filler,
@@ -533,7 +534,6 @@ impl Loaded {
             r#" AS in_progress
              FROM item e
              JOIN item_state st ON st.item_id = e.id
-             LEFT JOIN item_wanted w ON w.item_id = e.id
              LEFT JOIN user_item_state s ON s.item_id = e.id AND s.user_id = ?
              WHERE e.parent_id = ?"#
         ))

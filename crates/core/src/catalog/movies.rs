@@ -127,11 +127,11 @@ pub(super) const MOVIE_SELECT: &str =
          WHERE l.item_id = i.id AND f.status = 'present') AS present,
         (SELECT min(f.first_seen) FROM file_link l JOIN media_file f ON f.id = l.file_id
          WHERE l.item_id = i.id) AS added_at,
-        st.presence, st.release, st.monitored, w.reason AS wanted_reason,
+        st.presence, st.release, st.monitored,
+        (SELECT w.reason FROM item_wanted w WHERE w.item_id = i.id) AS wanted_reason,
         s.position_seconds, s.played, s.last_played_at
      FROM item i
      JOIN item_state st ON st.item_id = i.id
-     LEFT JOIN item_wanted w ON w.item_id = i.id
      LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1
      WHERE i.kind = 'movie'";
 

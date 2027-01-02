@@ -6,6 +6,8 @@ releases work is in `docs/releasing.md`.
 
 Keep entries brief: one line each, saying what changed for the user, not how.
 
+## 2027.2.0 (unreleased)
+
 ## 2027.1.0 (2027-01-02)
 
 - Needs version 2027.1.0 or later of the server.

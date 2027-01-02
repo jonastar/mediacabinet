@@ -1,13 +1,16 @@
 import type { PlayChoice, PlayPlan } from '../../api/client'
 import { Option } from './Option'
 import { RememberForTitle } from './RememberForTitle'
-import { NO_SUBTITLES } from '../../core/tracks'
+import { delayLabel, NO_SUBTITLES } from '../../core/tracks'
 import { subtitleDetail, subtitleName } from '../../core/trackLabels'
 import styles from './Player.module.css'
 
-const DELAY_STEP_MS = 100
-
-const delayLabel = (ms: number) => `${ms > 0 ? '+' : ''}${ms} ms`
+const STEPS = [
+  [-1000, '−1', '1 second earlier'],
+  [-100, '−0.1', '0.1 seconds earlier'],
+  [100, '+0.1', '0.1 seconds later'],
+  [1000, '+1', '1 second later'],
+] as const
 
 /** The subtitle tracks, and moving the one shown earlier or later. */
 export function SubtitlesMenu({
@@ -29,9 +32,20 @@ export function SubtitlesMenu({
   /** In milliseconds; later is positive. */
   delay: number
   onDelay: (ms: number) => void
-  /** Only subtitles drawn over the video can be moved; burned-in ones can't. */
+  /** Picture subtitles in a file of their own aren't shown, so they can't be moved. */
   canDelay: boolean
 }) {
+  const step = ([ms, label, name]: (typeof STEPS)[number]) => (
+    <button
+      key={ms}
+      type="button"
+      disabled={!canDelay}
+      aria-label={`Subtitles ${name}`}
+      onClick={() => onDelay(delay + ms)}
+    >
+      {label}
+    </button>
+  )
   return (
     <div className={`${styles.menu} ${styles.menuSubtitles}`} role="menu" aria-label="Subtitles">
       <div className={styles.menuCol} role="group" aria-label="Subtitles">
@@ -56,25 +70,20 @@ export function SubtitlesMenu({
           Offset
           <span
             className={styles.stepper}
-            title={canDelay ? undefined : 'Picture subtitles are drawn onto the video'}
+            title={canDelay ? undefined : "Picture subtitles in a file of their own can't be shown"}
           >
+            {STEPS.slice(0, 2).map(step)}
             <button
               type="button"
-              disabled={!canDelay}
-              aria-label="Subtitles 100 ms earlier"
-              onClick={() => onDelay(delay - DELAY_STEP_MS)}
+              className={styles.stepperValue}
+              disabled={!canDelay || delay === 0}
+              title={delay === 0 ? undefined : 'Back to 0'}
+              aria-label={`Offset ${delayLabel(delay)}, back to 0`}
+              onClick={() => onDelay(0)}
             >
-              −
+              {delayLabel(delay)}
             </button>
-            <output>{delayLabel(delay)}</output>
-            <button
-              type="button"
-              disabled={!canDelay}
-              aria-label="Subtitles 100 ms later"
-              onClick={() => onDelay(delay + DELAY_STEP_MS)}
-            >
-              +
-            </button>
+            {STEPS.slice(2).map(step)}
           </span>
         </div>
       )}

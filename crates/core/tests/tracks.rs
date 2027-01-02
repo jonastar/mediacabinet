@@ -2,6 +2,7 @@
 //! pick in a file.
 
 use cabinet_core::playback::{self, Version};
+use cabinet_core::subtitle_delay;
 use cabinet_core::tracks::{self, Kind, Scope, Subtitles, Tracks};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
@@ -125,4 +126,34 @@ async fn a_title_wins_over_its_library() {
         tracks::for_title(&pool, 2, 1, 1).await.unwrap(),
         (Tracks::default(), false)
     );
+}
+
+#[tokio::test]
+async fn subtitle_delays_are_per_user_and_track() {
+    let (_dir, pool) = db().await;
+    sqlx::raw_sql(
+        "INSERT INTO sidecar (id, file_id, root_id, relative_path, kind)
+         VALUES (6, 1, 1, 'Show/1.srt', 'subtitle')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let of = async |user| subtitle_delay::of_file(&pool, user, 1).await.unwrap();
+    let save = async |track: &str, ms| {
+        subtitle_delay::save(&pool, 1, 1, track, ms).await.unwrap();
+    };
+    save("stream:6", 300).await;
+    save("stream:6", -1500).await;
+    // The same number, but another track.
+    save("sidecar:6", 200).await;
+    let both = [("stream:6".to_string(), -1500), ("sidecar:6".into(), 200)];
+    assert_eq!(of(1).await, both.into());
+    assert!(of(2).await.is_empty());
+    save("stream:6", 0).await;
+    assert_eq!(of(1).await, [("sidecar:6".to_string(), 200)].into());
+    sqlx::query("DELETE FROM sidecar")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(of(1).await.is_empty());
 }

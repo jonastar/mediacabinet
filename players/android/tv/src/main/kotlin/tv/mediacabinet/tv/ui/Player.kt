@@ -210,8 +210,14 @@ fun PlayerScreen(model: AppModel, screen: Screen.Player) {
     LaunchedEffect(session) {
         while (true) {
             position = session.position()
-            subtitle = session.subtitleText()
             delay(250)
+        }
+    }
+    LaunchedEffect(session) {
+        while (true) {
+            subtitle = session.subtitleText()
+            // Finer than the position, for subtitles moved by 0.1 seconds.
+            delay(100)
         }
     }
 
@@ -515,6 +521,8 @@ fun PlayerScreen(model: AppModel, screen: Screen.Player) {
                     selected = menuEntry,
                     forTitle = state.forTitle,
                     onForTitle = session::rememberForTitle,
+                    delay = state.subtitleDelay,
+                    onDelay = session::delaySubtitles,
                     onChoose = {
                         session.choose(it)
                         menu = null

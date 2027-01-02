@@ -247,6 +247,7 @@ export const sessionApi: SessionApi = {
     }),
   saveTracks: (sessionId, picked) =>
     call('put', '/api/sessions/{id}/tracks', { path: { id: sessionId }, body: picked }),
+  saveSubtitleDelay: (delay) => call('put', '/api/me/subtitle-delay', { body: delay }),
   stop: (sessionId) => call('delete', '/api/sessions/{id}', { path: { id: sessionId } }),
   progress: (sessionId, position, duration, state) =>
     call('put', '/api/sessions/{id}/progress', {

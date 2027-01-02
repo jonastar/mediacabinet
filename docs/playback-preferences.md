@@ -19,6 +19,20 @@ Not covered:
 - **Track names aren't read from the files.** Of two English tracks where "Signs & Songs" isn't marked as forced, the first is shown. Reading them needs a higher `PROBE_VERSION`.
 - **One setting per library**, whatever the audio: subtitles turned on for a Korean film also show on the next English one.
 
+## Subtitle offset
+
+Subtitles made for another release are often a fixed time off. Moving them in the player is remembered per user on the server (`subtitle_delay`, `crates/core/src/subtitle_delay.rs`), for that track of that file, as another track or episode has its own timing. 0 forgets it, and so does new content in the file.
+
+- **The plan has it** as `delay_ms` on each subtitle. The apps save it with `PUT /api/me/subtitle-delay`, which doesn't need a session, so one set right before closing the player isn't lost.
+- **Text subtitles** are sent with the file's own times. The apps add `delay_ms` and take off the plan's `offset_seconds`, so they move at once and no line is cut before the app knows where it goes.
+- **Picture subtitles** are part of the video, so moving them starts a new stream once the presses stop. ffmpeg opens the file a second time and reads the subtitles from as much earlier or later. With an offset, a line that's already on screen where the stream starts is missing; the next ones show.
+
+Not covered:
+
+- **Subtitles that drift**, such as ones timed for 25 fps on a 23.976 fps file: an offset fits only one place in them.
+- **A subtitle file replaced by a better one** under the same name keeps its offset, as scans don't look for changes in them. Moving a file to another library folder forgets the offsets of the subtitle files next to it.
+- **Finding the offset automatically**, from the sound, is for a later version.
+
 ## Quality
 
 Each device remembers the quality last picked on it, in its own storage, as the right one depends on its screen and connection. The apps send it as `quality_limit` with every request for a plan, and the server picks the best quality at or under it:

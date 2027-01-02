@@ -2231,16 +2231,6 @@
               "type": "integer",
               "format": "int64"
             }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "description": "The stream starts this far in; cues move earlier by as much.",
-            "required": false,
-            "schema": {
-              "type": "number",
-              "format": "double"
-            }
           }
         ],
         "responses": {
@@ -5557,6 +5547,46 @@
         }
       }
     },
+    "/api/me/subtitle-delay": {
+      "put": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Remembers how much later or earlier the user wants a file's subtitles, for\nthat track only. Plans have it as `delay_ms`. Text subtitles are moved by the\nplayer; for picture ones, ask for a new plan after this.",
+        "operationId": "save_subtitle_delay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubtitleDelay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/metadata/search": {
       "get": {
         "tags": [
@@ -8424,16 +8454,6 @@
             "schema": {
               "type": "integer",
               "format": "int64"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "description": "The stream starts this far in; cues move earlier by as much.",
-            "required": false,
-            "schema": {
-              "type": "number",
-              "format": "double"
             }
           }
         ],
@@ -19747,6 +19767,29 @@
           }
         }
       },
+      "SubtitleDelay": {
+        "type": "object",
+        "required": [
+          "file_id",
+          "subtitle",
+          "delay_ms"
+        ],
+        "properties": {
+          "delay_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How much later to show them than the file has them, up to ten minutes;\nearlier when negative. 0 forgets it."
+          },
+          "file_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "`stream:<index>` or `sidecar:<id>`."
+          }
+        }
+      },
       "SubtitleLanguage": {
         "type": "object",
         "description": "A language a subtitle can be named with.",
@@ -19769,9 +19812,15 @@
         "required": [
           "id",
           "forced",
-          "hearing_impaired"
+          "hearing_impaired",
+          "delay_ms"
         ],
         "properties": {
+          "delay_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How much later the user wants them than the file has them, in\nmilliseconds; earlier when negative. Burned ones are drawn that much\nlater already."
+          },
           "forced": {
             "type": "boolean"
           },
@@ -19793,7 +19842,7 @@
               "string",
               "null"
             ],
-            "description": "WebVTT, timed to the stream. None when burned into the video."
+            "description": "WebVTT, timed as the file: take off `offset_seconds` for the stream's\ntime, and add `delay_ms`. None when burned into the video."
           }
         }
       },

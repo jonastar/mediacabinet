@@ -172,6 +172,8 @@ Real API, seeded data. Seeing and testing the design early.
 - [x] Client capability detection (codecs, HDR, containers) to choose direct play or transcode
 - [x] Transcoding to HLS with ffmpeg, including HDR tone mapping
 - [x] Version picker, audio and subtitle tracks (embedded and sidecar)
+- [x] Subtitle offset, remembered per user and track, in the web, TV and Android players (`docs/playback-preferences.md`)
+- [ ] After v1: subtitles normalised to WebVTT, and synced automatically from the sound
 - [x] Hardware acceleration (VAAPI, NVENC, QSV) where available, with a self-test that falls back to software; now found on its own (see Transcoding qualities). NVENC verified on an RTX 2070; VAAPI and QSV not yet on real hardware
 - [x] Decide: remote access via the user's reverse proxy or VPN, or an optional relay (decided: reverse proxy or VPN; see decisions)
 - [x] UI: login and user management

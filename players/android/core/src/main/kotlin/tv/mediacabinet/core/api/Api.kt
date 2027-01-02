@@ -46,6 +46,9 @@ interface PlaybackApi {
     /** Remembers the audio and subtitles picked, for the title or its library. */
     suspend fun saveTracks(sessionId: String, picked: PickedTracks)
 
+    /** Remembers how much later or earlier a file's subtitles are shown. */
+    suspend fun saveSubtitleDelay(delay: SubtitleDelay)
+
     suspend fun stopStream(sessionId: String)
 
     suspend fun progress(sessionId: String, position: Double, duration: Double?, state: PlayerState? = null)
@@ -162,6 +165,10 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) : PlaybackApi {
 
     override suspend fun saveTracks(sessionId: String, picked: PickedTracks) {
         send<PickedTracks, Unit>("PUT", "/api/sessions/$sessionId/tracks", picked)
+    }
+
+    override suspend fun saveSubtitleDelay(delay: SubtitleDelay) {
+        send<SubtitleDelay, Unit>("PUT", "/api/me/subtitle-delay", delay)
     }
 
     /** Ends a playback session. */

@@ -23,7 +23,7 @@ import { StatsPanel } from './player/StatsPanel'
 import { audioLabel, qualityLabel, subtitlesLabel } from '../core/trackLabels'
 import { loadHls, preloadHls } from './player/hls'
 import { bufferedEnd, useServerStats, useStats } from './player/useStats'
-import { useSubtitleDelay } from './player/useSubtitleDelay'
+import { useSubtitleShift } from './player/useSubtitleShift'
 import { useVolume } from './player/useVolume'
 import styles from './player/Player.module.css'
 import { ScrubPreview } from './player/ScrubPreview'
@@ -32,6 +32,7 @@ const sessionApi: SessionApi = {
   play: api.play,
   replan: api.replan,
   saveTracks: api.saveTracks,
+  saveSubtitleDelay: api.saveSubtitleDelay,
   stop: api.stopPlay,
   progress: api.progress,
 }
@@ -138,7 +139,7 @@ export function PlayerPage({ id }: { id: number }) {
     })
     setSession(playback)
     playback.start(fromStart ? 0 : undefined)
-    const leave = () => playback.report('stopped')
+    const leave = () => playback.leave()
     window.addEventListener('pagehide', leave)
     return () => {
       window.removeEventListener('pagehide', leave)
@@ -205,7 +206,14 @@ export function PlayerPage({ id }: { id: number }) {
     }
   }, [subtitleUrl])
 
-  const subtitleDelay = useSubtitleDelay(videoRef)
+  useSubtitleShift(videoRef, session?.subtitleShift() ?? 0, subtitleUrl)
+  /** Moves the subtitles, with their menu open to show by how much. */
+  const nudgeSubtitles = (ms: number) => {
+    if (session?.canDelaySubtitles()) {
+      session.delaySubtitles(session.subtitleDelay() + ms)
+      setMenu('subtitles')
+    }
+  }
 
   // The speed outlasts a new stream.
   useEffect(() => {
@@ -334,6 +342,10 @@ export function PlayerPage({ id }: { id: number }) {
       f: toggleFullscreen,
       i: toggleStats,
       c: () => setMenu((m) => (m === 'subtitles' ? null : 'subtitles')),
+      g: () => nudgeSubtitles(-100),
+      h: () => nudgeSubtitles(100),
+      G: () => nudgeSubtitles(-1000),
+      H: () => nudgeSubtitles(1000),
       e: () => {
         if (hasEpisodes) {
           setMenu(null)
@@ -464,7 +476,6 @@ export function PlayerPage({ id }: { id: number }) {
             srcLang={subtitle.language ?? undefined}
             label="Subtitles"
             default
-            onLoad={subtitleDelay.shift}
           />
         )}
       </video>
@@ -533,9 +544,9 @@ export function PlayerPage({ id }: { id: number }) {
               onChange={change}
               forTitle={session?.forTitle ?? false}
               onForTitle={(on) => session?.rememberForTitle(on)}
-              delay={subtitleDelay.delay}
-              onDelay={subtitleDelay.setDelay}
-              canDelay={subtitleUrl !== null}
+              delay={session?.subtitleDelay() ?? 0}
+              onDelay={(ms) => session?.delaySubtitles(ms)}
+              canDelay={session?.canDelaySubtitles() ?? false}
             />
           )}
           {menu === 'settings' && (

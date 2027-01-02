@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,8 +38,10 @@ import tv.mediacabinet.core.audioName
 import tv.mediacabinet.core.channelLayout
 import tv.mediacabinet.core.clock
 import tv.mediacabinet.core.codecName
+import tv.mediacabinet.core.playback.DELAY_STEP_MS
 import tv.mediacabinet.core.playback.NO_SUBTITLES
 import tv.mediacabinet.core.playback.chapterName
+import tv.mediacabinet.core.playback.delayLabel
 import tv.mediacabinet.core.rememberLabel
 import tv.mediacabinet.core.resolution
 import tv.mediacabinet.core.subtitleName
@@ -62,6 +65,8 @@ private class Entry(
     /** Grey text after the label, such as `SDH`. */
     val note: String?,
     val selected: Boolean,
+    /** For a value: moves it by this much, where `pick` puts it back to 0. */
+    val adjust: ((Long) -> Unit)? = null,
     val pick: () -> Unit,
 )
 
@@ -76,6 +81,8 @@ private fun groups(
     chapters: List<Chapter>,
     chapter: Int,
     forTitle: Boolean,
+    delay: Long?,
+    onDelay: (Long) -> Unit,
     onChoose: (Choice) -> Unit,
     onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
@@ -113,7 +120,7 @@ private fun groups(
             ).takeIf { plan.audioQualities.size > 1 },
             remember,
         )
-        PlayerMenu.Subtitles -> listOf(
+        PlayerMenu.Subtitles -> listOfNotNull(
             Group(
                 "Subtitles",
                 listOf(Entry("off", "Off", null, choice.subtitle == NO_SUBTITLES) { onChoose(choice.copy(subtitle = NO_SUBTITLES)) }) +
@@ -130,6 +137,14 @@ private fun groups(
                         ) { onChoose(choice.copy(subtitle = track.id)) }
                     },
             ),
+            delay?.let {
+                Group(
+                    "Offset",
+                    listOf(
+                        Entry("offset", delayLabel(it), null, false, adjust = { ms -> onDelay(it + ms) }) { onDelay(0) },
+                    ),
+                )
+            },
             remember,
         )
         PlayerMenu.Quality -> {
@@ -184,12 +199,14 @@ fun PlayerMenuList(
     chapter: Int,
     maxHeight: Dp,
     forTitle: Boolean,
+    delay: Long?,
+    onDelay: (Long) -> Unit,
     onChoose: (Choice) -> Unit,
     onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shown = groups(menu, plan, versions, choice, chapters, chapter, forTitle, onChoose, onForTitle, onChapter)
+    val shown = groups(menu, plan, versions, choice, chapters, chapter, forTitle, delay, onDelay, onChoose, onForTitle, onChapter)
     Column(
         modifier
             .width(320.dp)
@@ -215,7 +232,10 @@ fun PlayerMenuList(
                 )
             }
             for (entry in group.entries) {
-                MenuEntry(entry)
+                when (entry.adjust) {
+                    null -> MenuEntry(entry)
+                    else -> Stepper(entry, entry.adjust)
+                }
             }
             for (note in group.notes) {
                 Text(
@@ -260,5 +280,38 @@ private fun MenuEntry(entry: Entry) {
         entry.note?.takeIf { it.isNotEmpty() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.textMuted)
         }
+    }
+}
+
+/** A value with buttons either side, by 0.1 and 1 second. Tapping it puts it back to 0. */
+@Composable
+private fun Stepper(entry: Entry, adjust: (Long) -> Unit) {
+    @Composable
+    fun Step(text: String, name: String, ms: Long) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(Tokens.Radius.control.dp))
+                .clickable(onClickLabel = name) { adjust(ms) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = Color.White)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Step("−1", "1 second earlier", -10 * DELAY_STEP_MS)
+        Step("−0.1", "0.1 seconds earlier", -DELAY_STEP_MS)
+        Box(
+            Modifier
+                .weight(1f)
+                .height(48.dp)
+                .clip(RoundedCornerShape(Tokens.Radius.control.dp))
+                .clickable(onClickLabel = "Back to 0", onClick = entry.pick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(entry.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+        Step("+0.1", "0.1 seconds later", DELAY_STEP_MS)
+        Step("+1", "1 second later", 10 * DELAY_STEP_MS)
     }
 }

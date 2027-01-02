@@ -41,6 +41,15 @@ export function needsNewStream(plan: PlayPlan, from: PlayChoice, to: PlayChoice)
   return !sameStream || !(track?.text ?? true) || burning
 }
 
+/** The most subtitles can be moved either way, in milliseconds; the server's limit. */
+export const MAX_SUBTITLE_DELAY_MS = 10 * 60 * 1000
+
+/** How subtitles are moved: `+1.5 s`, `−0.3 s`, or `0 s` when they aren't. */
+export function delayLabel(ms: number): string {
+  const sign = ms > 0 ? '+' : '−'
+  return ms === 0 ? '0 s' : `${sign}${(Math.abs(ms) / 1000).toFixed(1)} s`
+}
+
 /** Where the chosen subtitles are, when they're drawn over the video. */
 export function subtitleUrl(plan: PlayPlan, choice: PlayChoice): string | null {
   return plan.subtitles.filter((s) => s.id === choice.subtitle)[0]?.url ?? null

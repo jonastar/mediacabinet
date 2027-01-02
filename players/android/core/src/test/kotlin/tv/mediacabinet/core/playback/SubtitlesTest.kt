@@ -50,4 +50,9 @@ An hour in
         assertEquals("two", cues.textAt(3.0))
         assertEquals("", cues.textAt(4.0))
     }
+
+    @Test
+    fun `delays are in seconds, with their sign`() {
+        assertEquals(listOf("+1.5 s", "−0.3 s", "0 s", "−12.0 s"), listOf(1500L, -300L, 0L, -12_000L).map(::delayLabel))
+    }
 }

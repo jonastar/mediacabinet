@@ -672,6 +672,9 @@ export const api = {
   /** Remembers the audio and subtitles picked, for the title or its library. */
   saveTracks: (sessionId: string, picked: PickedTracks) =>
     request<void>('PUT', `/api/sessions/${sessionId}/tracks`, picked),
+  /** Remembers how much later or earlier a file's subtitles are shown; also when closing. */
+  saveSubtitleDelay: (delay: components['schemas']['SubtitleDelay']) =>
+    request<void>('PUT', '/api/me/subtitle-delay', delay, { keepalive: true }),
   streamStats: (sessionId: string) => request<StreamStats>('GET', `/api/sessions/${sessionId}`),
   /** Keeps going when the page is closing, so the session ends. */
   stopPlay: (sessionId: string) =>

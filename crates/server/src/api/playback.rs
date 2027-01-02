@@ -1,16 +1,18 @@
 //! Playing things: the versions of an item, playback sessions (deciding how to
 //! play one, its stream and progress) and subtitles as WebVTT.
 
+use std::collections::HashMap;
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::atomic::Ordering;
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{Path, Query, Request, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use cabinet_core::catalog::{self, PlayContext};
 use cabinet_core::playback::{self, Choice, ClientCaps, Decision, Mode, Version};
+use cabinet_core::subtitle_delay;
 use cabinet_core::tracks::{self, Scope, Subtitles, Tracks};
 use cabinet_core::watch::{self, ItemWatch};
 use futures::StreamExt;
@@ -18,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
-use utoipa::{IntoParams, ToSchema};
+use utoipa::ToSchema;
 
 use super::ApiError;
 use super::auth::{Actor, Viewer};
@@ -59,8 +61,13 @@ pub struct SubtitleSource {
     language: Option<String>,
     forced: bool,
     hearing_impaired: bool,
-    /// WebVTT, timed to the stream. None when burned into the video.
+    /// WebVTT, timed as the file: take off `offset_seconds` for the stream's
+    /// time, and add `delay_ms`. None when burned into the video.
     url: Option<String>,
+    /// How much later the user wants them than the file has them, in
+    /// milliseconds; earlier when negative. Burned ones are drawn that much
+    /// later already.
+    delay_ms: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -115,6 +122,8 @@ struct Choosing {
     qualities: Vec<playback::QualityOption>,
     start: f64,
     subtitle: Option<String>,
+    /// By track ID, in milliseconds.
+    subtitle_delays: HashMap<String, i64>,
     tracks_for_title: bool,
     watch: ItemWatch,
     context: PlayContext,
@@ -163,7 +172,15 @@ async fn choose(
         .max(0.0);
     let setup = state.transcoder.setup();
     let speeds = cabinet_core::benchmark::load(&state.db, &setup.fingerprint).await?;
-    let decision = playback::decide_within(&version, &choice, &body.caps, &speeds);
+    let mut decision = playback::decide_within(&version, &choice, &body.caps, &speeds);
+    let subtitle_delays = subtitle_delay::of_file(&state.db, user, version.file_id).await?;
+    if let Some(delay) = choice
+        .subtitle
+        .as_ref()
+        .and_then(|id| subtitle_delays.get(id))
+    {
+        decision.delay_subtitles(*delay);
+    }
     let qualities = playback::menu(&version, &choice, &body.caps, &speeds);
     if decision.mode == Mode::Transcode {
         measure_if_new(state, &version, &speeds).await?;
@@ -174,6 +191,7 @@ async fn choose(
         qualities,
         start,
         subtitle: choice.subtitle,
+        subtitle_delays,
         tracks_for_title,
         watch,
         context,
@@ -231,7 +249,7 @@ async fn start_plan(
     let version = &c.version;
     let burned = match &c.decision.video {
         playback::VideoPlan::Encode { burn_subtitle, .. } => {
-            burn_subtitle.map(|i| format!("stream:{i}"))
+            burn_subtitle.map(|b| format!("stream:{}", b.stream))
         }
         playback::VideoPlan::Copy => None,
     };
@@ -240,16 +258,13 @@ async fn start_plan(
         .iter()
         .filter(|t| t.text || burned.as_deref() == Some(t.id.as_str()))
         .map(|t| {
-            let url = t.text.then(|| {
-                let base = match t.id.split_once(':') {
-                    Some(("sidecar", sidecar)) => format!("/api/sidecars/{sidecar}/subtitles"),
-                    _ => format!(
-                        "/api/files/{}/subtitles/{}",
-                        version.file_id,
-                        t.id.trim_start_matches("stream:")
-                    ),
-                };
-                format!("{base}?offset={offset}")
+            let url = t.text.then(|| match t.id.split_once(':') {
+                Some(("sidecar", sidecar)) => format!("/api/sidecars/{sidecar}/subtitles"),
+                _ => format!(
+                    "/api/files/{}/subtitles/{}",
+                    version.file_id,
+                    t.id.trim_start_matches("stream:")
+                ),
             });
             SubtitleSource {
                 id: t.id.clone(),
@@ -257,6 +272,7 @@ async fn start_plan(
                 forced: t.forced,
                 hearing_impaired: t.hearing_impaired,
                 url,
+                delay_ms: c.subtitle_delays.get(&t.id).copied().unwrap_or(0),
             }
         })
         .collect();
@@ -605,6 +621,47 @@ pub async fn save_tracks(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct SubtitleDelay {
+    file_id: i64,
+    /// `stream:<index>` or `sidecar:<id>`.
+    subtitle: String,
+    /// How much later to show them than the file has them, up to ten minutes;
+    /// earlier when negative. 0 forgets it.
+    delay_ms: i64,
+}
+
+/// Remembers how much later or earlier the user wants a file's subtitles, for
+/// that track only. Plans have it as `delay_ms`. Text subtitles are moved by the
+/// player; for picture ones, ask for a new plan after this.
+#[utoipa::path(
+    put,
+    path = "/me/subtitle-delay",
+    tag = "playback",
+    request_body = SubtitleDelay,
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn save_subtitle_delay(
+    State(state): State<AppState>,
+    Viewer(user): Viewer,
+    Json(body): Json<SubtitleDelay>,
+) -> Result<StatusCode, ApiError> {
+    if body.delay_ms.unsigned_abs() > subtitle_delay::MAX_MS.unsigned_abs() {
+        return Err(ApiError::BadRequest(
+            "Subtitles can be moved by ten minutes at most.".into(),
+        ));
+    }
+    check_playable(&state, body.file_id).await?;
+    let version = playback::version_of_file(&state.db, body.file_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if !version.subtitles.iter().any(|t| t.id == body.subtitle) {
+        return Err(ApiError::BadRequest("The file has no such track.".into()));
+    }
+    subtitle_delay::save(&state.db, user, body.file_id, &body.subtitle, body.delay_ms).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// How a session's ffmpeg job is doing: its speed and how far ahead it is.
 /// Admins also get the ffmpeg command and the end of its log. 404 when the
 /// session is played directly, or gone.
@@ -651,13 +708,6 @@ pub async fn stop(
     } else {
         Err(ApiError::NotFound)
     }
-}
-
-#[derive(Deserialize, IntoParams)]
-pub struct SubtitleQuery {
-    /// The stream starts this far in; cues move earlier by as much.
-    #[serde(default)]
-    offset: f64,
 }
 
 /// Subtitle conversions running at once, across the server. Each can read a
@@ -754,12 +804,8 @@ async fn convert(
     Ok(text)
 }
 
-fn vtt_response(text: &str, offset: f64) -> Response {
-    (
-        [(header::CONTENT_TYPE, "text/vtt; charset=utf-8")],
-        playback::shift_vtt(text, offset),
-    )
-        .into_response()
+fn vtt_response(text: String) -> Response {
+    ([(header::CONTENT_TYPE, "text/vtt; charset=utf-8")], text).into_response()
 }
 
 /// Refuses files no item plays: IDs count up, so they can be guessed.
@@ -776,13 +822,12 @@ async fn check_playable(state: &AppState, file: i64) -> Result<(), ApiError> {
     get,
     path = "/files/{id}/subtitles/{index}",
     tag = "playback",
-    params(("id" = i64, Path), ("index" = i64, Path), SubtitleQuery),
+    params(("id" = i64, Path), ("index" = i64, Path)),
     responses((status = 200, content_type = "text/vtt"), (status = 404, body = ErrorBody))
 )]
 pub async fn file_subtitles(
     State(state): State<AppState>,
     Path((id, index)): Path<(i64, i64)>,
-    Query(query): Query<SubtitleQuery>,
 ) -> Result<Response, ApiError> {
     check_playable(&state, id).await?;
     let version = playback::version_of_file(&state.db, id)
@@ -798,7 +843,7 @@ pub async fn file_subtitles(
         .join("subtitles")
         .join(format!("{id}-{index}-{}-{modified}.vtt", version.size));
     let text = webvtt(&state, &version.path, Some(index), cache).await?;
-    Ok(vtt_response(&text, query.offset))
+    Ok(vtt_response(text))
 }
 
 /// Sheet `n` of a file's preview frames (`Version.trickplay`), counting from 0.
@@ -841,13 +886,12 @@ pub async fn file_trickplay(
     get,
     path = "/sidecars/{id}/subtitles",
     tag = "playback",
-    params(("id" = i64, Path), SubtitleQuery),
+    params(("id" = i64, Path)),
     responses((status = 200, content_type = "text/vtt"), (status = 404, body = ErrorBody))
 )]
 pub async fn sidecar_subtitles(
     State(state): State<AppState>,
     Path(id): Path<i64>,
-    Query(query): Query<SubtitleQuery>,
 ) -> Result<Response, ApiError> {
     let (path, file) = playback::sidecar_path(&state.db, id)
         .await?
@@ -859,7 +903,7 @@ pub async fn sidecar_subtitles(
         .join("subtitles")
         .join(format!("sidecar-{id}-{modified}.vtt"));
     let text = webvtt(&state, &path, None, cache).await?;
-    Ok(vtt_response(&text, query.offset))
+    Ok(vtt_response(text))
 }
 
 async fn file_modified(path: &FsPath) -> u64 {

@@ -812,6 +812,14 @@ pub enum Mode {
     Transcode,
 }
 
+/// A picture subtitle stream drawn onto the video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Burn {
+    pub stream: i64,
+    /// How much later than the file has them, in milliseconds.
+    pub delay_ms: i64,
+}
+
 /// What ffmpeg does to the video.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VideoPlan {
@@ -821,7 +829,7 @@ pub enum VideoPlan {
         preset: &'static Preset,
         tonemap: bool,
         /// A picture subtitle stream to draw onto the video.
-        burn_subtitle: Option<i64>,
+        burn_subtitle: Option<Burn>,
     },
 }
 
@@ -984,6 +992,19 @@ pub struct Decision {
     pub quality: Option<&'static Preset>,
 }
 
+impl Decision {
+    /// Draws picture subtitles this much later than the file has them.
+    pub fn delay_subtitles(&mut self, by_ms: i64) {
+        if let VideoPlan::Encode {
+            burn_subtitle: Some(burn),
+            ..
+        } = &mut self.video
+        {
+            burn.delay_ms = by_ms;
+        }
+    }
+}
+
 fn upper(codec: &str) -> String {
     match codec {
         "hevc" => "HEVC".into(),
@@ -1135,6 +1156,10 @@ fn decide_once(
                 .id
                 .strip_prefix("stream:")
                 .and_then(|i| i.parse().ok())
+                .map(|stream| Burn {
+                    stream,
+                    delay_ms: 0,
+                })
         }
         _ => None,
     };
@@ -1769,7 +1794,25 @@ pub fn hls_args(
     if seconds > 0.0 {
         args.extend(["-ss".into(), format!("{seconds:.3}")]);
     }
-    args.extend(["-i".into(), version.path.to_string_lossy().into_owned()]);
+    let input = version.path.to_string_lossy().into_owned();
+    args.extend(["-i".into(), input.clone()]);
+    if let VideoPlan::Encode {
+        burn_subtitle: Some(burn),
+        ..
+    } = &decision.video
+        && burn.delay_ms != 0
+    {
+        // The file again, read from as much earlier as its subtitles are later,
+        // so ones from before the start are there too. What's left is for a
+        // start too close to the file's. One on screen right at the start is
+        // missing, as ffmpeg seeks past where it begins.
+        let from = seconds - burn.delay_ms as f64 / 1000.0;
+        let seek = from.max(0.0);
+        args.extend(["-itsoffset".into(), format!("{:.3}", seek - from)]);
+        args.extend(["-ss".into(), format!("{seek:.3}")]);
+        args.extend(["-vn", "-an", "-i"].map(String::from));
+        args.push(input);
+    }
 
     match (&decision.video, version.video_stream) {
         (VideoPlan::Copy, Some(v)) => {
@@ -1793,7 +1836,10 @@ pub fn hls_args(
             Some(v),
         ) => {
             let mut graph = match burn_subtitle {
-                Some(s) => format!("[0:{v}][0:{s}]overlay"),
+                Some(Burn { stream, delay_ms }) => {
+                    let input = i32::from(*delay_ms != 0);
+                    format!("[0:{v}][{input}:{stream}]overlay")
+                }
                 None => format!("[0:{v}]null"),
             };
             // Fitted in the box, so a wide film is limited by its width.
@@ -1980,87 +2026,6 @@ pub fn webvtt_args(input: &Path, stream: Option<i64>, start: f64) -> Vec<String>
     args.extend(["-map".into(), map]);
     args.extend(["-c:s", "webvtt", "-f", "webvtt", "pipe:1"].map(String::from));
     args
-}
-
-fn parse_timestamp(s: &str) -> Option<f64> {
-    let parts: Vec<&str> = s.trim().split(':').collect();
-    let (h, m, sec) = match parts.as_slice() {
-        [h, m, s] => (
-            h.parse::<f64>().ok()?,
-            m.parse::<f64>().ok()?,
-            s.parse::<f64>().ok()?,
-        ),
-        [m, s] => (0.0, m.parse::<f64>().ok()?, s.parse::<f64>().ok()?),
-        _ => return None,
-    };
-    Some(h * 3600.0 + m * 60.0 + sec)
-}
-
-fn format_timestamp(t: f64) -> String {
-    let millis = (t * 1000.0).round() as i64;
-    format!(
-        "{:02}:{:02}:{:02}.{:03}",
-        millis / 3_600_000,
-        millis / 60_000 % 60,
-        millis / 1000 % 60,
-        millis % 1000
-    )
-}
-
-/// Moves WebVTT cues `offset` seconds earlier, for a stream that starts that far
-/// in. Cues that end before the start are dropped; ones that straddle it are cut.
-pub fn shift_vtt(vtt: &str, offset: f64) -> String {
-    if offset <= 0.0 {
-        return vtt.to_string();
-    }
-    let mut out = String::with_capacity(vtt.len());
-    // Blocks are separated by blank lines; the first is the header.
-    for (i, block) in vtt.replace("\r\n", "\n").split("\n\n").enumerate() {
-        if i == 0 {
-            out.push_str(block);
-            out.push_str("\n\n");
-            continue;
-        }
-        let mut lines = block.lines();
-        let mut kept = Vec::new();
-        let mut keep = true;
-        for line in lines.by_ref() {
-            match line.split_once("-->") {
-                Some((from, rest)) => {
-                    let (to, settings) = rest
-                        .trim_start()
-                        .split_once(' ')
-                        .unwrap_or((rest.trim(), ""));
-                    match (parse_timestamp(from), parse_timestamp(to)) {
-                        (Some(from), Some(to)) if to > offset => {
-                            let from = (from - offset).max(0.0);
-                            let mut timing = format!(
-                                "{} --> {}",
-                                format_timestamp(from),
-                                format_timestamp(to - offset)
-                            );
-                            if !settings.is_empty() {
-                                timing.push(' ');
-                                timing.push_str(settings);
-                            }
-                            kept.push(timing);
-                        }
-                        _ => keep = false,
-                    }
-                    break;
-                }
-                None => kept.push(line.to_string()),
-            }
-        }
-        if keep {
-            kept.extend(lines.map(str::to_string));
-            if kept.iter().any(|l| !l.trim().is_empty()) {
-                out.push_str(&kept.join("\n"));
-                out.push_str("\n\n");
-            }
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -2488,6 +2453,45 @@ mod tests {
     }
 
     #[test]
+    fn delayed_picture_subtitles_are_read_from_as_much_earlier() {
+        let mut pgs = version("mkv", "h264", &["aac"]);
+        pgs.subtitles.push(SubtitleTrack {
+            id: "stream:5".into(),
+            codec: Some("hdmv_pgs_subtitle".into()),
+            language: None,
+            forced: false,
+            hearing_impaired: false,
+            text: false,
+            external: false,
+        });
+        let choice = Choice {
+            subtitle: Some("stream:5".into()),
+            ..Choice::default()
+        };
+        let args = |delay_ms, start| {
+            let mut d = decide(&pgs, &choice, &chrome());
+            d.delay_subtitles(delay_ms);
+            hls_args(
+                &pgs,
+                &d,
+                Start::Segment(0, start),
+                Path::new("/tmp/out"),
+                &HwAccel::Software.into(),
+            )
+            .join(" ")
+        };
+        let none = args(0, 8.0);
+        assert!(none.contains("[0:0][0:5]overlay"), "{none}");
+        assert!(!none.contains("-itsoffset"), "{none}");
+        let later = args(1500, 8.0);
+        assert!(later.contains("-itsoffset 0.000 -ss 6.500 -vn -an -i"));
+        assert!(later.contains("[0:0][1:5]overlay"), "{later}");
+        // There's nothing before the file's start to read.
+        assert!(args(1500, 0.5).contains("-itsoffset 1.000 -ss 0.000"));
+        assert!(args(-1500, 0.0).contains("-itsoffset 0.000 -ss 1.500"));
+    }
+
+    #[test]
     fn transcodes_for_codec_quality_hdr_and_picture_subtitles() {
         let d = decide(
             &version("mkv", "hevc", &["aac"]),
@@ -2545,7 +2549,10 @@ mod tests {
             VideoPlan::Encode {
                 preset: &PRESETS[1],
                 tonemap: false,
-                burn_subtitle: Some(5)
+                burn_subtitle: Some(Burn {
+                    stream: 5,
+                    delay_ms: 0
+                })
             }
         );
     }
@@ -3147,15 +3154,5 @@ mod tests {
         assert_eq!(Tonemapper::parse("gpu"), Some(Some(Tonemapper::Libplacebo)));
         assert_eq!(Tonemapper::parse("magic"), None);
         assert_eq!(HwAccel::parse(""), None);
-    }
-
-    #[test]
-    fn shifting_subtitles() {
-        let vtt = "WEBVTT\n\n1\n00:00:05.000 --> 00:00:07.000\nGone\n\n2\n00:01:39.500 --> 00:01:42.250 align:start\nCut\n\n00:01:45.000 --> 00:01:46.000\nLater\n";
-        assert_eq!(
-            shift_vtt(vtt, 100.0),
-            "WEBVTT\n\n2\n00:00:00.000 --> 00:00:02.250 align:start\nCut\n\n00:00:05.000 --> 00:00:06.000\nLater\n\n"
-        );
-        assert_eq!(shift_vtt(vtt, 0.0), vtt);
     }
 }

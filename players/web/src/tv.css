@@ -1359,6 +1359,17 @@ input:focus {
   font-weight: 600;
 }
 
+.option-step {
+  width: 44px;
+  font-size: token(type.body);
+  text-align: center;
+}
+
+.option-value {
+  min-width: 130px;
+  text-align: center;
+}
+
 .how-playing {
   margin: token(space.space8) 20px 0;
   color: token(color.textMuted);

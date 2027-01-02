@@ -24,6 +24,7 @@ import tv.mediacabinet.core.api.PickedTracks
 import tv.mediacabinet.core.api.PlayPlan
 import tv.mediacabinet.core.api.PlaybackApi
 import tv.mediacabinet.core.api.PlayerState
+import tv.mediacabinet.core.api.SubtitleDelay
 import tv.mediacabinet.core.api.await
 import tv.mediacabinet.core.episodeLine
 import kotlinx.coroutines.CancellationException
@@ -68,6 +69,8 @@ data class PlaybackState(
     /** Ruled out while playing this item, for the stats panel. */
     val ruledOut: List<Failure> = emptyList(),
     val cues: List<Cue> = emptyList(),
+    /** How much later than the file has them the subtitles are shown, in milliseconds; null when they can't be moved. */
+    val subtitleDelay: Long? = null,
 )
 
 /** What a session needs to know about the device, apart from `Caps` so tests can stand in for it. */
@@ -128,6 +131,13 @@ class PlaybackSession internal constructor(
     /** What the server was last told. */
     private var reported: PlayerState? = null
     private var subtitleJob: Job? = null
+    /** Subtitle delays set here, by file and track: newer than the plan's. */
+    private val delays = mutableMapOf<Pair<Long, String>, Long>()
+    /** One not sent yet, while the presses go on. */
+    private var unsavedDelay: SubtitleDelay? = null
+    private var delayJob: Job? = null
+    /** One on its way: a plan asked for before it's saved wouldn't have it. */
+    private var savingDelay: Job? = null
     private var lastPosition = 0.0
     private var inBackground = false
     /** A stream that got ready in the background, to play when the app is back. */
@@ -229,14 +239,57 @@ class PlaybackSession internal constructor(
     fun duration(): Double = state.value.plan?.version?.durationSeconds ?: 0.0
 
     /**
-     * The subtitles on screen now. The server shifts cues by the plan's offset,
-     * so they're matched against the stream's time, not the file's.
+     * The subtitles on screen now: their times are the file's, moved by the
+     * viewer's delay.
      */
     fun subtitleText(): String {
         if (seekTarget != null || player.playbackState == Player.STATE_IDLE) {
             return ""
         }
-        return state.value.cues.textAt(player.currentPosition / 1000.0)
+        val offset = state.value.plan?.offsetSeconds ?: 0.0
+        val delay = (state.value.subtitleDelay ?: 0) / 1000.0
+        return state.value.cues.textAt(player.currentPosition / 1000.0 + offset - delay)
+    }
+
+    /** The delay of the subtitles shown; null for none, or picture ones in a file of their own. */
+    private fun delayOf(plan: PlayPlan, choice: Choice): Long? {
+        val shown = plan.subtitles.firstOrNull { it.id == choice.subtitle } ?: return null
+        return delays[plan.version.fileId to shown.id] ?: shown.delayMs
+    }
+
+    /**
+     * Shows the subtitles this much later than the file has them, now and the
+     * next time. Text moves at once; pictures are part of the video, so a new
+     * stream starts once the presses stop.
+     */
+    fun delaySubtitles(ms: Long) {
+        val current = state.value
+        val plan = current.plan ?: return
+        val shown = plan.subtitles.firstOrNull { it.id == current.choice.subtitle } ?: return
+        val moved = ms.coerceIn(-MAX_SUBTITLE_DELAY_MS, MAX_SUBTITLE_DELAY_MS)
+        delays[plan.version.fileId to shown.id] = moved
+        unsavedDelay = SubtitleDelay(delayMs = moved, fileId = plan.version.fileId, subtitle = shown.id)
+        mutableState.update { it.copy(subtitleDelay = moved) }
+        delayJob?.cancel()
+        delayJob = scope.launch {
+            delay(DELAY_SETTLE_MS)
+            // Not this job's to cancel any more: saving stops waiting ones.
+            delayJob = null
+            saveDelay()
+            if (shown.url == null) {
+                load(resumeAt())
+            }
+        }
+    }
+
+    private fun saveDelay() {
+        delayJob?.cancel()
+        val unsaved = unsavedDelay ?: return
+        unsavedDelay = null
+        // Saved also when leaving right after, like progress.
+        savingDelay = leaving.launch {
+            runCatching { api.saveSubtitleDelay(unsaved) }
+        }
     }
 
     /** The app is no longer on screen: pauses, also a stream still on its way. */
@@ -302,6 +355,7 @@ class PlaybackSession internal constructor(
 
     /** Changes the version, quality, audio or subtitles, restarting only if it has to. */
     fun choose(next: Choice) {
+        saveDelay()
         val current = state.value
         val restart = current.plan == null || needsNewStream(current.plan, current.choice, next)
         next.quality?.takeIf { it != current.choice.quality }?.let(caps::rememberQuality)
@@ -311,7 +365,7 @@ class PlaybackSession internal constructor(
                 runCatching { api.saveTracks(current.plan.sessionId, picked) }
             }
         }
-        mutableState.update { it.copy(choice = next) }
+        mutableState.update { it.copy(choice = next, subtitleDelay = it.plan?.let { plan -> delayOf(plan, next) }) }
         if (restart) {
             load(resumeAt())
         } else {
@@ -365,6 +419,7 @@ class PlaybackSession internal constructor(
 
     /** Reports the position when leaving; `Stopped` also ends the server's session. */
     fun release() {
+        saveDelay()
         report(PlayerState.Stopped)
         scope.cancel()
         player.removeListener(listener)
@@ -420,11 +475,13 @@ class PlaybackSession internal constructor(
 
     private fun load(at: Double?) {
         request?.cancel()
+        saveDelay()
         // This one goes where the seek was going.
         seekJob?.cancel()
         mutableState.update { it.copy(loading = true) }
         request = scope.launch {
             val plan = try {
+                savingDelay?.join()
                 requestPlan(at)
             } catch (e: CancellationException) {
                 throw e
@@ -510,13 +567,15 @@ class PlaybackSession internal constructor(
         started = false
         failedThisStream = false
         mutableState.update {
+            val choice = it.choice.copy(
+                fileId = plan.version.fileId,
+                audioStream = plan.audioStream,
+                subtitle = plan.subtitle ?: NO_SUBTITLES,
+            )
             it.copy(
                 plan = plan,
-                choice = it.choice.copy(
-                    fileId = plan.version.fileId,
-                    audioStream = plan.audioStream,
-                    subtitle = plan.subtitle ?: NO_SUBTITLES,
-                ),
+                choice = choice,
+                subtitleDelay = delayOf(plan, choice),
                 // Later plans may have been made before a change to it was saved.
                 forTitle = when (old?.sessionId) {
                     plan.sessionId -> it.forTitle
@@ -669,6 +728,8 @@ class PlaybackSession internal constructor(
         const val SKIP_MS = 10_000L
         /** Waits for more presses, so seeking doesn't start a stream per press. */
         const val SEEK_SETTLE_MS = 600L
+        /** Waits for more presses, so moving subtitles doesn't save, or start a stream, per press. */
+        const val DELAY_SETTLE_MS = 600L
         const val NETWORK_RETRIES = 2
         const val RETRIES_FORGIVEN_AFTER_MS = 5 * 60 * 1000L
         /** How long video may have data to play and still show nothing. */

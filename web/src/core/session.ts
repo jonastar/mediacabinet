@@ -1,13 +1,20 @@
 import type { components } from '../api/schema.d.ts'
 import { nextFailure, without, type Failure } from './fallback.ts'
 import { attachStream, startPlaying, type StreamOptions } from './stream.ts'
-import { needsNewStream, NO_SUBTITLES, pickedTracks, type PlayChoice } from './tracks.ts'
+import {
+  MAX_SUBTITLE_DELAY_MS,
+  needsNewStream,
+  NO_SUBTITLES,
+  pickedTracks,
+  type PlayChoice,
+} from './tracks.ts'
 import { NO_PICTURE_SECONDS, watchForPicture } from './watchdog.ts'
 
 type ClientCaps = components['schemas']['ClientCaps']
 type PlayPlan = components['schemas']['PlayPlan']
 type PlayerState = components['schemas']['PlayerState']
 type PickedTracks = components['schemas']['PickedTracks']
+type SubtitleDelay = components['schemas']['SubtitleDelay']
 
 /** The server calls a session needs. */
 export interface SessionApi {
@@ -27,6 +34,8 @@ export interface SessionApi {
   ) => Promise<PlayPlan>
   /** Remembers the audio and subtitles picked, for the title or its library. */
   saveTracks: (sessionId: string, picked: PickedTracks) => Promise<unknown>
+  /** Remembers how much later or earlier a file's subtitles are shown. */
+  saveSubtitleDelay: (delay: SubtitleDelay) => Promise<unknown>
   stop: (sessionId: string) => Promise<unknown>
   progress: (
     sessionId: string,
@@ -92,6 +101,8 @@ export interface SessionOptions extends Pick<
 const REPORT_EVERY_MS = 30000
 /** Waits for more presses, so seeking doesn't start a stream per press. */
 const SEEK_SETTLE_MS = 600
+/** Waits for more presses, so moving subtitles doesn't save, or start a stream, per press. */
+const DELAY_SETTLE_MS = 600
 const NETWORK_RETRIES = 2
 const RETRIES_FORGIVEN_AFTER_MS = 5 * 60 * 1000
 
@@ -132,6 +143,13 @@ export class PlaybackSession {
   private reported: PlayerState | null = null
   private detach = () => {}
   private unwatch = () => {}
+  /** Subtitle delays set here, by file and track: newer than the plan's. */
+  private delays: Record<string, number> = {}
+  /** One not sent yet, while the presses go on. */
+  private unsavedDelay: SubtitleDelay | null = null
+  private delayTimer: number | undefined
+  /** One on its way: a plan asked for before it's saved wouldn't have it. */
+  private savingDelay: Promise<unknown> | null = null
   private lastPosition = 0
   /** Where `start` was asked to begin; undefined is where the viewer left off. */
   private startAt: number | undefined
@@ -223,8 +241,74 @@ export class PlaybackSession {
     this.options.onChange()
   }
 
+  /** The subtitles shown, unless they can't be moved: picture ones in a file of their own. */
+  private shownSubtitles() {
+    return this.plan?.subtitles.filter((s) => s.id === this.choice.subtitle)[0] ?? null
+  }
+
+  canDelaySubtitles(): boolean {
+    return this.shownSubtitles() !== null
+  }
+
+  /** How much later than the file has them the subtitles are shown, in milliseconds. */
+  subtitleDelay(): number {
+    const shown = this.shownSubtitles()
+    if (!this.plan || !shown) {
+      return 0
+    }
+    return this.delays[`${this.plan.version.file_id}/${shown.id}`] ?? shown.delay_ms
+  }
+
+  /**
+   * What to add to the times of text subtitles, which are the file's, for the
+   * video's, in seconds.
+   */
+  subtitleShift(): number {
+    return this.subtitleDelay() / 1000 - (this.plan?.offset_seconds ?? 0)
+  }
+
+  /**
+   * Shows the subtitles this much later than the file has them, now and the next
+   * time. Text moves at once; pictures are part of the video, so a new stream
+   * starts once the presses stop.
+   */
+  delaySubtitles(ms: number) {
+    const shown = this.shownSubtitles()
+    if (!this.plan || !shown) {
+      return
+    }
+    const file_id = this.plan.version.file_id
+    const delay_ms = Math.min(Math.max(ms, -MAX_SUBTITLE_DELAY_MS), MAX_SUBTITLE_DELAY_MS)
+    this.delays[`${file_id}/${shown.id}`] = delay_ms
+    this.unsavedDelay = { file_id, subtitle: shown.id, delay_ms }
+    window.clearTimeout(this.delayTimer)
+    this.delayTimer = window.setTimeout(() => {
+      this.saveDelay()
+      if (!shown.url) {
+        this.load(this.resumeAt())
+      }
+    }, DELAY_SETTLE_MS)
+    this.options.onChange()
+  }
+
+  private saveDelay() {
+    window.clearTimeout(this.delayTimer)
+    if (!this.unsavedDelay) {
+      return
+    }
+    const saving = this.options.api.saveSubtitleDelay(this.unsavedDelay).catch(() => undefined)
+    this.unsavedDelay = null
+    this.savingDelay = saving
+    saving.then(() => {
+      if (this.savingDelay === saving) {
+        this.savingDelay = null
+      }
+    })
+  }
+
   /** Changes the version, quality, audio or subtitles, restarting only if it has to. */
   choose(next: PlayChoice) {
+    this.saveDelay()
     const restart = !this.plan || needsNewStream(this.plan, this.choice, next)
     if (next.quality && next.quality !== this.choice.quality) {
       this.options.rememberQuality?.(next.quality)
@@ -275,10 +359,15 @@ export class PlaybackSession {
     this.load(this.resumeAt())
   }
 
-  /** Reports the position when leaving; `stopped` also ends the server's session. */
+  /** Saves what isn't yet, when the page closes; `stopped` also ends the server's session. */
+  leave() {
+    this.saveDelay()
+    this.report('stopped')
+  }
+
   destroy() {
     this.request++
-    this.report('stopped')
+    this.leave()
     this.cancelPendingSeek()
     window.clearInterval(this.reportTimer)
     this.options.video.removeEventListener('play', this.reportChange)
@@ -328,6 +417,7 @@ export class PlaybackSession {
   private load(at?: number) {
     const { api, itemId, onChange } = this.options
     const request = ++this.request
+    this.saveDelay()
     // This one goes where the seek was going.
     window.clearTimeout(this.seekTimer)
     this.requesting = true
@@ -338,7 +428,9 @@ export class PlaybackSession {
     if (this.options.qualityLimit) {
       choice.quality_limit = this.options.qualityLimit
     }
-    requestPlan(api, itemId, this.plan, choice, this.caps, at).then(
+    const ask = () => requestPlan(api, itemId, this.plan, choice, this.caps, at)
+    const asking = this.savingDelay ? this.savingDelay.then(ask) : ask()
+    asking.then(
       (plan) => {
         if (request !== this.request) {
           // Overtaken by a later request. A new plan of the same session is

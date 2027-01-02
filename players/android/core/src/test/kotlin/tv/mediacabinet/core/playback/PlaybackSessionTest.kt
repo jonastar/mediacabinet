@@ -35,6 +35,8 @@ import tv.mediacabinet.core.api.PlayContext
 import tv.mediacabinet.core.api.PlayPlan
 import tv.mediacabinet.core.api.PlaybackApi
 import tv.mediacabinet.core.api.PlayerState
+import tv.mediacabinet.core.api.SubtitleDelay
+import tv.mediacabinet.core.api.SubtitleSource
 import tv.mediacabinet.core.api.Version
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -304,6 +306,55 @@ class PlaybackSessionTest {
         assertTrue(screen.playWhenReady)
     }
 
+    /** Text subtitles moved before, another text track, and pictures if chosen. */
+    private fun withSubtitles(subtitle: String) = { at: Double ->
+        direct(at).copy(
+            subtitle = subtitle,
+            subtitles = listOfNotNull(
+                SubtitleSource(delayMs = 500, id = "stream:2", url = "/subs/2"),
+                SubtitleSource(delayMs = 0, id = "sidecar:2", url = "/subs/s2"),
+                // Listed only while it's drawn onto the video.
+                SubtitleSource(delayMs = 0, id = "stream:3").takeIf { subtitle == "stream:3" },
+            ),
+        )
+    }
+
+    @Test
+    fun `text subtitles move at once, each track by its own delay, and it is saved once`() = test {
+        server.plan = withSubtitles("stream:2")
+        session.start()
+        val delay = { session.state.value.subtitleDelay }
+        assertEquals(500L, delay())
+        session.delaySubtitles(600)
+        session.delaySubtitles(700)
+        assertEquals(700L, delay())
+        assertEquals(emptyList<SubtitleDelay>(), server.delays)
+        wait(600)
+        assertEquals(listOf(SubtitleDelay(delayMs = 700, fileId = 7, subtitle = "stream:2")), server.delays)
+        assertEquals(emptyList<Double?>(), server.replans)
+
+        // Another track has its own, and a change not saved yet isn't lost.
+        session.delaySubtitles(800)
+        session.choose(session.state.value.choice.copy(subtitle = "sidecar:2"))
+        assertEquals(SubtitleDelay(delayMs = 800, fileId = 7, subtitle = "stream:2"), server.delays.last())
+        assertEquals(0L, delay())
+        session.choose(session.state.value.choice.copy(subtitle = "stream:2"))
+        assertEquals(800L, delay())
+        session.choose(session.state.value.choice.copy(subtitle = NO_SUBTITLES))
+        assertNull(delay())
+    }
+
+    @Test
+    fun `moving picture subtitles starts a new stream, after the delay is saved`() = test {
+        server.plan = withSubtitles("stream:3")
+        session.start()
+        session.delaySubtitles(100)
+        session.delaySubtitles(1100)
+        wait(600)
+        assertEquals(listOf("delay", "replan"), server.order)
+        assertEquals(1100L, session.state.value.subtitleDelay)
+    }
+
     private companion object {
         const val ITEM = 5L
 
@@ -337,6 +388,9 @@ class PlaybackSessionTest {
         val choices = mutableListOf<Choice>()
         val stopped = mutableListOf<String>()
         val saved = mutableListOf<PickedTracks>()
+        val delays = mutableListOf<SubtitleDelay>()
+        /** Delays saved and plans changed, as they came. */
+        val order = mutableListOf<String>()
         val reports = mutableListOf<Report>()
 
         private suspend fun answer(caps: ClientCaps, at: Double?): PlayPlan {
@@ -357,6 +411,7 @@ class PlaybackSessionTest {
 
         override suspend fun replan(sessionId: String, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan {
             replans += startSeconds
+            order += "replan"
             choices += choice
             return answer(caps, startSeconds)
         }
@@ -366,6 +421,11 @@ class PlaybackSessionTest {
                 throw IOException("offline")
             }
             saved += picked
+        }
+
+        override suspend fun saveSubtitleDelay(delay: SubtitleDelay) {
+            delays += delay
+            order += "delay"
         }
 
         override suspend fun stopStream(sessionId: String) {

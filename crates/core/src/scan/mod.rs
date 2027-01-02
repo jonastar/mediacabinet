@@ -276,6 +276,13 @@ async fn apply(
                 .bind(m.id)
                 .execute(&mut *tx)
                 .await?;
+            // So were its subtitles' delays.
+            sqlx::query(
+                "DELETE FROM subtitle_delay WHERE file_id = ? AND stream_index IS NOT NULL",
+            )
+            .bind(m.id)
+            .execute(&mut *tx)
+            .await?;
             // Its keyframes were another file's.
             sqlx::query("DELETE FROM media_keyframes WHERE file_id = ?")
                 .bind(m.id)

@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.2.0 (unreleased)
 
+- Subtitles that are out of time can be moved earlier or later in the subtitles list, and it's remembered for that file.
 - The audio and subtitles you pick are remembered for the library, or only for the show or movie if you tick that in the list.
 - The quality you pick is remembered on this device, as the most to send for the next videos.
 - Titles without any files yet are grey in the library.

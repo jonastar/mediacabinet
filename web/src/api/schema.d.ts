@@ -2008,6 +2008,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/subtitle-delay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Remembers how much later or earlier the user wants a file's subtitles, for
+         *     that track only. Plans have it as `delay_ms`. Text subtitles are moved by the
+         *     player; for picture ones, ask for a new plan after this.
+         */
+        put: operations["save_subtitle_delay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/metadata/search": {
         parameters: {
             query?: never;
@@ -6972,6 +6993,18 @@ export interface components {
             /** @description Absolute path of the subtitle on the server. */
             path: string;
         };
+        SubtitleDelay: {
+            /**
+             * Format: int64
+             * @description How much later to show them than the file has them, up to ten minutes;
+             *     earlier when negative. 0 forgets it.
+             */
+            delay_ms: number;
+            /** Format: int64 */
+            file_id: number;
+            /** @description `stream:<index>` or `sidecar:<id>`. */
+            subtitle: string;
+        };
         /** @description A language a subtitle can be named with. */
         SubtitleLanguage: {
             /** @description ISO 639-2/B. */
@@ -6979,12 +7012,22 @@ export interface components {
             name: string;
         };
         SubtitleSource: {
+            /**
+             * Format: int64
+             * @description How much later the user wants them than the file has them, in
+             *     milliseconds; earlier when negative. Burned ones are drawn that much
+             *     later already.
+             */
+            delay_ms: number;
             forced: boolean;
             hearing_impaired: boolean;
             /** @description `stream:<index>` or `sidecar:<id>`. */
             id: string;
             language?: string | null;
-            /** @description WebVTT, timed to the stream. None when burned into the video. */
+            /**
+             * @description WebVTT, timed as the file: take off `offset_seconds` for the stream's
+             *     time, and add `delay_ms`. None when burned into the video.
+             */
             url?: string | null;
         };
         SubtitleTrack: {
@@ -9178,10 +9221,7 @@ export interface operations {
     };
     file_subtitles: {
         parameters: {
-            query?: {
-                /** @description The stream starts this far in; cues move earlier by as much. */
-                offset?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -11633,6 +11673,43 @@ export interface operations {
             };
         };
     };
+    save_subtitle_delay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubtitleDelay"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     search_metadata: {
         parameters: {
             query: {
@@ -13805,10 +13882,7 @@ export interface operations {
     };
     sidecar_subtitles: {
         parameters: {
-            query?: {
-                /** @description The stream starts this far in; cues move earlier by as much. */
-                offset?: number;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;

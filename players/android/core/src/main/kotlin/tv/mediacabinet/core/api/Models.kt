@@ -3949,6 +3949,18 @@ data class SubtitleChoice(
     val path: String,
 )
 
+@Serializable
+data class SubtitleDelay(
+    /**
+     * How much later to show them than the file has them, up to ten minutes;
+     * earlier when negative. 0 forgets it.
+     */
+    @SerialName("delay_ms") val delayMs: Long,
+    @SerialName("file_id") val fileId: Long,
+    /** `stream:<index>` or `sidecar:<id>`. */
+    val subtitle: String,
+)
+
 /** A language a subtitle can be named with. */
 @Serializable
 data class SubtitleLanguage(
@@ -3959,12 +3971,21 @@ data class SubtitleLanguage(
 
 @Serializable
 data class SubtitleSource(
+    /**
+     * How much later the user wants them than the file has them, in
+     * milliseconds; earlier when negative. Burned ones are drawn that much
+     * later already.
+     */
+    @SerialName("delay_ms") val delayMs: Long,
     val forced: Boolean = false,
     @SerialName("hearing_impaired") val hearingImpaired: Boolean = false,
     /** `stream:<index>` or `sidecar:<id>`. */
     val id: String,
     val language: String? = null,
-    /** WebVTT, timed to the stream. None when burned into the video. */
+    /**
+     * WebVTT, timed as the file: take off `offset_seconds` for the stream's
+     * time, and add `delay_ms`. None when burned into the video.
+     */
     val url: String? = null,
 )
 

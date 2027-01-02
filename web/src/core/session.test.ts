@@ -37,6 +37,10 @@ const api: SessionApi = {
     calls.push({ name: 'saveTracks', args })
     return failing ? Promise.reject(new Error('offline')) : Promise.resolve()
   },
+  saveSubtitleDelay: (...args) => {
+    calls.push({ name: 'saveSubtitleDelay', args })
+    return failing ? Promise.reject(new Error('offline')) : Promise.resolve()
+  },
   stop: (...args) => {
     calls.push({ name: 'stop', args })
     return Promise.resolve()
@@ -319,4 +323,74 @@ test('starts with the version asked for', async () => {
   await settled()
   assert.deepEqual(last('play')?.args[1], { file_id: 9 })
   other.destroy()
+})
+
+/** A stream from 100 seconds in, with text subtitles moved before, and pictures if chosen. */
+function withSubtitles(subtitle: string) {
+  return (at: number) =>
+    ({
+      ...plan(at),
+      offset_seconds: 100,
+      subtitle,
+      subtitles: [
+        { id: 'stream:2', url: '/subs/2', delay_ms: 500 },
+        { id: 'sidecar:2', url: '/subs/s2', delay_ms: 0 },
+        // Listed only while it's drawn onto the video.
+        ...(subtitle === 'stream:3' ? [{ id: 'stream:3', url: null, delay_ms: 0 }] : []),
+      ],
+    }) as unknown as Plan
+}
+
+const delays = () => calls.filter((c) => c.name === 'saveSubtitleDelay').map((c) => c.args[0])
+
+test('text subtitles move at once, each track by its own delay, and it is saved once', async () => {
+  nextPlan = withSubtitles('stream:2')
+  session.start()
+  await settled()
+  assert.equal(session.subtitleDelay(), 500)
+  assert.equal(session.subtitleShift(), -99.5)
+  session.delaySubtitles(600)
+  session.delaySubtitles(700)
+  assert.equal(session.subtitleDelay(), 700)
+  assert.deepEqual(delays(), [])
+  mock.timers.tick(600)
+  assert.deepEqual(delays(), [{ file_id: 7, subtitle: 'stream:2', delay_ms: 700 }])
+  await settled()
+  assert.equal(last('replan'), undefined)
+
+  // Another track has its own, and a change not saved yet isn't lost.
+  session.delaySubtitles(800)
+  session.choose({ ...session.choice, subtitle: 'sidecar:2' })
+  assert.deepEqual(delays().at(-1), { file_id: 7, subtitle: 'stream:2', delay_ms: 800 })
+  assert.equal(session.subtitleDelay(), 0)
+  session.choose({ ...session.choice, subtitle: 'stream:2' })
+  assert.equal(session.subtitleDelay(), 800)
+  session.choose({ ...session.choice, subtitle: 'off' })
+  assert.equal(session.canDelaySubtitles(), false)
+  session.delaySubtitles(900)
+  mock.timers.tick(600)
+  assert.equal(delays().length, 2)
+})
+
+test('moving picture subtitles starts a new stream, after the delay is saved', async () => {
+  nextPlan = withSubtitles('stream:3')
+  session.start()
+  await settled()
+  session.delaySubtitles(100)
+  session.delaySubtitles(1100)
+  mock.timers.tick(600)
+  assert.equal(last('replan'), undefined)
+  await settled()
+  const names = calls.map((c) => c.name).filter((n) => n !== 'progress')
+  assert.deepEqual(names, ['play', 'saveSubtitleDelay', 'replan'])
+  assert.equal(session.subtitleDelay(), 1100)
+})
+
+test('a delay set right before leaving is saved, within the limit', async () => {
+  nextPlan = withSubtitles('stream:2')
+  session.start()
+  await settled()
+  session.delaySubtitles(99_999_999)
+  session.destroy()
+  assert.deepEqual(delays(), [{ file_id: 7, subtitle: 'stream:2', delay_ms: 600_000 }])
 })

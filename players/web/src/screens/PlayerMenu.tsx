@@ -2,9 +2,12 @@ import type { Ref } from 'preact'
 import { chapterName, type Chapter } from '@core/chapters'
 import { channelLayout, clock, codecName, QUALITIES, resolution, versionLabel } from '@core/labels'
 import { audioName, rememberLabel, subtitleName } from '@core/trackLabels'
-import { NO_SUBTITLES, type PlayChoice } from '@core/tracks'
+import { delayLabel, NO_SUBTITLES, type PlayChoice } from '@core/tracks'
 import type { PlayPlan, Version } from '../api'
 import { CheckIcon } from '../icons'
+
+/** How far one press moves the subtitles. */
+export const DELAY_STEP_MS = 100
 
 /** The lists the player's chips open. */
 export type Menu = 'chapters' | 'quality' | 'audio' | 'subtitles'
@@ -22,6 +25,8 @@ interface Entry {
   note?: string | null
   selected: boolean
   pick: () => void
+  /** Left and right, or clicks on − and +, change it by this many steps. */
+  adjust?: (steps: number) => void
 }
 
 interface Group {
@@ -76,6 +81,8 @@ function groups(
     onChapter: (seconds: number) => void
     forTitle: boolean
     onForTitle: (on: boolean) => void
+    delay: number | null
+    onDelay: (ms: number) => void
   },
 ): Group[] {
   const { plan, versions, choice, chapters, chapter, onChoose, onChapter } = props
@@ -89,6 +96,25 @@ function groups(
       },
     ],
   }
+  const { delay, onDelay } = props
+  const offset: Group[] =
+    delay === null
+      ? []
+      : [
+          {
+            title: 'Offset',
+            entries: [
+              {
+                key: 'offset',
+                label: delayLabel(delay),
+                note: delay === 0 ? null : 'OK for 0',
+                selected: false,
+                pick: () => onDelay(0),
+                adjust: (steps) => onDelay(delay + steps * DELAY_STEP_MS),
+              },
+            ],
+          },
+        ]
   const version = plan.version
   switch (menu) {
     case 'chapters':
@@ -161,6 +187,7 @@ function groups(
             })),
           ],
         },
+        ...offset,
         remember,
       ]
     default: {
@@ -217,8 +244,23 @@ export function PlayerMenu({
   /** Tracks are remembered for this show or movie, not for its library. */
   forTitle: boolean
   onForTitle: (on: boolean) => void
+  /** How much later the subtitles are shown, in milliseconds; none when they can't be moved. */
+  delay: number | null
+  onDelay: (ms: number) => void
 }) {
   const shown = groups(menu, props)
+  const sign = (entry: Entry, text: string, steps: number) => (
+    <span
+      className="option-step"
+      aria-hidden="true"
+      onClick={(event: MouseEvent) => {
+        event.stopPropagation()
+        entry.adjust?.(steps)
+      }}
+    >
+      {text}
+    </span>
+  )
   const all = shown.reduce<Entry[]>((list, group) => list.concat(group.entries), [])
   const first = all.filter((entry) => entry.selected)[0] ?? all[0]
   return (
@@ -237,10 +279,21 @@ export function PlayerMenu({
               aria-selected={entry.selected}
               className={entry.selected ? 'option selected' : 'option'}
               data-first={entry === first ? '' : undefined}
+              data-adjust={entry.adjust ? '' : undefined}
               onClick={entry.pick}
             >
-              <span className="option-tick">{entry.selected && <CheckIcon />}</span>
-              {entry.label}
+              {entry.adjust ? (
+                <>
+                  {sign(entry, '−', -1)}
+                  <span className="option-value">{entry.label}</span>
+                  {sign(entry, '+', 1)}
+                </>
+              ) : (
+                <>
+                  <span className="option-tick">{entry.selected && <CheckIcon />}</span>
+                  {entry.label}
+                </>
+              )}
               {entry.note && <span className="option-note">{entry.note}</span>}
             </button>
           ))}

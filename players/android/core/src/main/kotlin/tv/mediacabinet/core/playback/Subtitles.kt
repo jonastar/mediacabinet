@@ -3,12 +3,14 @@ package tv.mediacabinet.core.playback
 import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.PickedTracks
 import tv.mediacabinet.core.api.PlayPlan
+import java.util.Locale
+import kotlin.math.abs
 
 // Ports of web/src/core/subtitles.ts and tracks.ts, which are the reference.
 
 /**
- * A subtitle: its time on screen in seconds of the stream (the server shifts
- * cues by the plan's `offset_seconds`), and its text without markup.
+ * A subtitle: its time on screen in seconds of the file, and its text without
+ * markup.
  */
 data class Cue(val start: Double, val end: Double, val text: String)
 
@@ -81,6 +83,24 @@ fun needsNewStream(plan: PlayPlan, from: Choice, to: Choice): Boolean {
     val track = plan.version.subtitles.firstOrNull { it.id == to.subtitle }
     val burning = plan.subtitles.any { it.url == null }
     return !sameStream || !(track?.text ?: true) || burning
+}
+
+/** The most subtitles can be moved either way, in milliseconds; the server's limit. */
+const val MAX_SUBTITLE_DELAY_MS = 10 * 60 * 1000L
+
+/** How far one press moves the subtitles. */
+const val DELAY_STEP_MS = 100L
+
+/** How subtitles are moved: `+1.5 s`, `−0.3 s`, or `0 s` when they aren't. */
+fun delayLabel(ms: Long): String {
+    val sign = when {
+        ms > 0 -> "+"
+        else -> "−"
+    }
+    return when (ms) {
+        0L -> "0 s"
+        else -> String.format(Locale.ROOT, "%s%.1f s", sign, abs(ms) / 1000.0)
+    }
 }
 
 /** Where the chosen subtitles are, when they're drawn over the video. */

@@ -46,6 +46,7 @@ pub mod server_paths;
 pub mod server_settings;
 pub mod settings;
 pub mod sign_in;
+pub mod subtitle_delay;
 pub mod tasks;
 pub mod thumbnails;
 pub mod tools;

@@ -25,6 +25,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -38,8 +43,10 @@ import tv.mediacabinet.core.audioName
 import tv.mediacabinet.core.channelLayout
 import tv.mediacabinet.core.clock
 import tv.mediacabinet.core.codecName
+import tv.mediacabinet.core.playback.DELAY_STEP_MS
 import tv.mediacabinet.core.playback.NO_SUBTITLES
 import tv.mediacabinet.core.playback.chapterName
+import tv.mediacabinet.core.playback.delayLabel
 import tv.mediacabinet.core.rememberLabel
 import tv.mediacabinet.core.resolution
 import tv.mediacabinet.core.subtitleName
@@ -62,6 +69,8 @@ private class Entry(
     /** Grey text after the label, such as `SDH`. */
     val note: String?,
     val selected: Boolean,
+    /** For a value: moves it by this much, where `pick` puts it back to 0. */
+    val adjust: ((Long) -> Unit)? = null,
     val pick: () -> Unit,
 )
 
@@ -76,6 +85,8 @@ private fun groups(
     chapters: List<Chapter>,
     chapter: Int,
     forTitle: Boolean,
+    delay: Long?,
+    onDelay: (Long) -> Unit,
     onChoose: (Choice) -> Unit,
     onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
@@ -110,7 +121,7 @@ private fun groups(
             ).takeIf { plan.audioQualities.size > 1 },
             remember,
         )
-        PlayerMenu.Subtitles -> listOf(
+        PlayerMenu.Subtitles -> listOfNotNull(
             Group(
                 "Subtitles",
                 listOf(Entry("Off", null, choice.subtitle == NO_SUBTITLES) { onChoose(choice.copy(subtitle = NO_SUBTITLES)) }) +
@@ -126,6 +137,14 @@ private fun groups(
                         ) { onChoose(choice.copy(subtitle = track.id)) }
                     },
             ),
+            delay?.let {
+                Group(
+                    "Offset",
+                    listOf(
+                        Entry(delayLabel(it), "OK for 0".takeIf { _ -> it != 0L }, false, adjust = { ms -> onDelay(it + ms) }) { onDelay(0) },
+                    ),
+                )
+            },
             remember,
         )
         PlayerMenu.Quality -> {
@@ -181,12 +200,14 @@ fun PlayerMenuList(
     maxHeight: Dp,
     selected: FocusRequester,
     forTitle: Boolean,
+    delay: Long?,
+    onDelay: (Long) -> Unit,
     onChoose: (Choice) -> Unit,
     onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shown = groups(menu, plan, versions, choice, chapters, chapter, forTitle, onChoose, onForTitle, onChapter)
+    val shown = groups(menu, plan, versions, choice, chapters, chapter, forTitle, delay, onDelay, onChoose, onForTitle, onChapter)
     // The first entry in use takes focus, or the first entry when none is.
     val focusAt = shown.flatMap { it.entries }.let { all -> all.firstOrNull { it.selected } ?: all.firstOrNull() }
     Column(
@@ -195,7 +216,7 @@ fun PlayerMenuList(
             .heightIn(max = maxHeight)
             .clip(RoundedCornerShape(Tv.cardRadius))
             .background(Palette.surface.copy(alpha = 0.97f))
-            // Up and down stay in the list, and left and right do nothing there.
+            // Up and down stay in the list, and left and right only move the offset.
             .focusProperties {
                 onExit = {
                     if (requestedFocusDirection.isArrow()) {
@@ -248,7 +269,22 @@ fun PlayerMenuList(
 
 @Composable
 private fun MenuEntry(entry: Entry, modifier: Modifier) {
-    Pressable(onClick = entry.pick, modifier = modifier.padding(top = tv(4)).fillMaxWidth(), scale = 1.02f) { focused ->
+    // A value moves with left and right, faster when held.
+    val keys = when (val adjust = entry.adjust) {
+        null -> Modifier
+        else -> Modifier.onPreviewKeyEvent { event ->
+            val step = when (event.key) {
+                Key.DirectionLeft -> -DELAY_STEP_MS
+                Key.DirectionRight -> DELAY_STEP_MS
+                else -> return@onPreviewKeyEvent false
+            }
+            if (event.type == KeyEventType.KeyDown) {
+                adjust(step)
+            }
+            true
+        }
+    }
+    Pressable(onClick = entry.pick, modifier = modifier.then(keys).padding(top = tv(4)).fillMaxWidth(), scale = 1.02f) { focused ->
         Row(
             Modifier
                 .fillMaxWidth()
@@ -262,9 +298,11 @@ private fun MenuEntry(entry: Entry, modifier: Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(tv(16)),
         ) {
-            Box(Modifier.size(tv(26))) {
+            Box(Modifier.size(tv(26)), contentAlignment = Alignment.Center) {
                 if (entry.selected) {
                     Icon(TvIcons.Check, contentDescription = "In use", tint = Palette.accentHover)
+                } else if (entry.adjust != null) {
+                    Text("−", style = MaterialTheme.typography.bodyLarge, color = Color.White)
                 }
             }
             Text(
@@ -279,6 +317,9 @@ private fun MenuEntry(entry: Entry, modifier: Modifier) {
                     else -> Color.White
                 },
             )
+            if (entry.adjust != null) {
+                Text("+", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+            }
             entry.note?.takeIf { it.isNotEmpty() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Palette.textMuted)
             }

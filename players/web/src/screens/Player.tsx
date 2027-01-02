@@ -37,7 +37,7 @@ import {
 } from '../icons'
 import { platform, type RemoteAction } from '../platform'
 import { pickArtwork } from './Card'
-import { MODES, PlayerMenu, type Menu } from './PlayerMenu'
+import { DELAY_STEP_MS, MODES, PlayerMenu, type Menu } from './PlayerMenu'
 
 const SEEK_STEP = 10
 /** The remote's fast-forward and rewind buttons go further. */
@@ -76,14 +76,19 @@ function qualityChip(plan: NonNullable<PlaybackSession['plan']>): string {
   return resolution(plan.version.height, plan.version.width) ?? 'Original'
 }
 
-/** Draws subtitles over the video, in the video's own time. */
+/** How often subtitles are checked: `timeupdate` comes only every 250 ms or so. */
+const SUBTITLE_CHECK_MS = 100
+
+/** Draws subtitles over the video, whose time is the cues' moved by `shift` seconds. */
 function Subtitles({
   video,
   url,
+  shift,
   raised,
 }: {
   video: HTMLVideoElement
   url: string
+  shift: number
   raised: boolean
 }) {
   const [cues, setCues] = useState<Cue[]>([])
@@ -114,15 +119,15 @@ function Subtitles({
     if (cues.length === 0) {
       return
     }
-    const update = () => setText(textAt(cues, video.currentTime))
+    const update = () => setText(textAt(cues, video.currentTime - shift))
     update()
-    video.addEventListener('timeupdate', update)
+    const timer = window.setInterval(update, SUBTITLE_CHECK_MS)
     video.addEventListener('seeked', update)
     return () => {
-      video.removeEventListener('timeupdate', update)
+      window.clearInterval(timer)
       video.removeEventListener('seeked', update)
     }
-  }, [video, cues])
+  }, [video, cues, shift])
 
   return text ? <p className={raised ? 'subtitles raised' : 'subtitles'}>{text}</p> : null
 }
@@ -368,13 +373,19 @@ export function Player({
         return false
       }
       if (layer === 'menu') {
-        // Up and down stay in the list; left and right do nothing there.
+        // Up and down stay in the list; left and right only move the offset.
         if (keyCode === 38 || keyCode === 40) {
           const buttons: HTMLElement[] = Array.prototype.slice.call(
             listRef.current?.querySelectorAll('button') ?? [],
           )
           const at = buttons.indexOf(document.activeElement as HTMLElement)
           focusOn(buttons[at + (keyCode === 38 ? -1 : 1)])
+        } else if (
+          (keyCode === 37 || keyCode === 39) &&
+          document.activeElement?.hasAttribute('data-adjust')
+        ) {
+          const by = keyCode === 37 ? -DELAY_STEP_MS : DELAY_STEP_MS
+          playback.delaySubtitles(playback.subtitleDelay() + by)
         }
         return keyCode >= 37 && keyCode <= 40
       }
@@ -547,6 +558,7 @@ export function Player({
         <Subtitles
           video={video}
           url={subtitles}
+          shift={playback?.subtitleShift() ?? 0}
           raised={showsBar && layer !== 'timeline' && layer !== 'seeking'}
         />
       )}
@@ -715,6 +727,8 @@ export function Player({
           onChoose={choose}
           forTitle={playback.forTitle}
           onForTitle={(on) => playback.rememberForTitle(on)}
+          delay={playback.canDelaySubtitles() ? playback.subtitleDelay() : null}
+          onDelay={(ms) => playback.delaySubtitles(ms)}
           onChapter={(seconds) => {
             playback.seekTo(seconds)
             closeMenu()

@@ -10,6 +10,9 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+- Moving subtitles earlier or later is remembered for that file, per user and on every device. It also works for picture subtitles, goes in steps of 0.1 or 1 second, and has shortcuts: G and H, with Shift for a second.
+- Fixed: moving one subtitle track moved the others in the file too, and lines could be missing when a stream started partway in.
+- API: `PUT /api/me/subtitle-delay`, and `delay_ms` on a plan's subtitles. Subtitles are now timed as the file: their `offset` parameter is gone, so apps take off the plan's `offset_seconds` themselves.
 - Account no longer has an empty My requests section; your requests are in the menu under your name.
 - What you sign in with is called Username everywhere, instead of Name.
 - The audio and subtitles you pick are remembered for the library, or only for the show or movie with the checkbox in the player's menus, and follow you between devices.

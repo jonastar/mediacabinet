@@ -20,6 +20,8 @@ export function ShortcutsMenu({
     [['M'], 'Mute'],
     [['F'], 'Full screen'],
     [['C'], 'Subtitles'],
+    [['G', 'H'], 'Subtitles 0.1 s earlier or later'],
+    [['Shift', 'G', 'H'], 'Subtitles 1 s earlier or later'],
     ...(episodes ? [[['E'], 'Episodes'] as [string[], string]] : []),
     [['I'], 'Playback info'],
     [['?'], 'These shortcuts'],

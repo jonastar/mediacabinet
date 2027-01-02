@@ -39,6 +39,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: node scripts/generate-tokens.mjs --check
       - run: node scripts/generate-api-clients.mjs --check
+      - run: node scripts/third-party-notices.mjs --check
       - name: web
         working-directory: web
         run: pnpm format:check && pnpm lint

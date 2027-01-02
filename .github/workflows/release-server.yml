@@ -125,7 +125,7 @@ jobs:
       - name: Package
         run: |
           mkdir -p "dist/$PACKAGE"
-          cp "$BINARY" LICENSE README.md "dist/$PACKAGE/"
+          cp "$BINARY" LICENSE THIRD-PARTY-NOTICES.txt README.md "dist/$PACKAGE/"
           # The pinned jellyfin-ffmpeg build, which the server finds next to itself.
           scripts/fetch-ffmpeg.sh "${{ matrix.name }}" "dist/$PACKAGE"
           cd dist
@@ -163,6 +163,8 @@ jobs:
             tar xzf "archives/media-cabinet-$VERSION-${arch%:*}-linux.tar.gz" \
               -C "context/linux/${arch#*:}" --strip-components=1 \
               "media-cabinet-$VERSION-${arch%:*}-linux/media-cabinet" \
+              "media-cabinet-$VERSION-${arch%:*}-linux/LICENSE" \
+              "media-cabinet-$VERSION-${arch%:*}-linux/THIRD-PARTY-NOTICES.txt" \
               "media-cabinet-$VERSION-${arch%:*}-linux/ffmpeg" \
               "media-cabinet-$VERSION-${arch%:*}-linux/ffprobe" \
               "media-cabinet-$VERSION-${arch%:*}-linux/FFMPEG.md" \

@@ -8,6 +8,7 @@ Self-hosted media library manager and streaming server. Rust backend (`crates/`)
 - Web: `cd web && pnpm dev` (proxies `/api` to 8420), `pnpm build`, `pnpm lint`, `pnpm test`
 - After changing `design/tokens.json`: `cd web && pnpm tokens`
 - After changing API handlers: `cd web && pnpm api:types` (also regenerates the Android models)
+- After changing dependencies: `node scripts/third-party-notices.mjs`
 - Android: `cd players/android && ./gradlew :phone:assembleDebug`, `./gradlew :core:testDebugUnitTest` (see `players/android/README.md`)
 - Format before committing: `cargo fmt` and `cd web && pnpm format`
 

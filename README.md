@@ -102,6 +102,6 @@ Rust on the server, React on the web, Kotlin on Android. [docs/development.md](d
 
 ## Licence
 
-[MIT](LICENSE). The bundled ffmpeg is [jellyfin-ffmpeg](https://github.com/jellyfin/jellyfin-ffmpeg), under the GPL.
+[MIT](LICENSE). The bundled ffmpeg is [jellyfin-ffmpeg](https://github.com/jellyfin/jellyfin-ffmpeg), under the GPL. The licences of everything else inside are in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 Movie and show details come from TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.

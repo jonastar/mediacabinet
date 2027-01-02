@@ -114,6 +114,7 @@ Details belong in the commit, docs or API reference.
 - Fixed: two admins removing each other at the same moment could leave the server without one.
 - Fixed: a request with a made-up ID could get past the check for titles already asked for.
 - Feedback: guests share one limit, so they can't hold back feedback from your users. The server's version is only sent with the technical details, which you can leave out.
+- The downloads and the Docker image now include the licences of everything built in, in `THIRD-PARTY-NOTICES.txt`.
 
 ## 2026.3.2 (2026-12-27)
 

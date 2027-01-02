@@ -1,7 +1,7 @@
 # The released image: the release's own Linux binaries, built by
 # .github/workflows/release-server.yml, in a runtime like the Dockerfile's.
 # The build context holds linux/{amd64,arm64}/ with each archive's media-cabinet,
-# ffmpeg and ffprobe (the pinned jellyfin-ffmpeg build) and ffmpeg's licence.
+# ffmpeg and ffprobe (the pinned jellyfin-ffmpeg build) and the licences.
 # Keep the runtime in step with the last stage of the Dockerfile.
 
 FROM debian:bookworm-slim
@@ -10,6 +10,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY ${TARGETPLATFORM}/media-cabinet ${TARGETPLATFORM}/ffmpeg ${TARGETPLATFORM}/ffprobe /usr/local/bin/
+COPY ${TARGETPLATFORM}/LICENSE ${TARGETPLATFORM}/THIRD-PARTY-NOTICES.txt /usr/share/doc/media-cabinet/
 COPY ${TARGETPLATFORM}/FFMPEG.md ${TARGETPLATFORM}/FFMPEG-COPYING.GPLv3.txt /usr/share/doc/ffmpeg/
 ENV CABINET_DATA_DIR=/data CABINET_BIND=0.0.0.0:8420 CABINET_INSTALL=docker
 VOLUME /data

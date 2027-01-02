@@ -53,6 +53,8 @@ After changing API handlers, regenerate the frontend types:
 cd web && pnpm api:types   # writes src/api/openapi.json and src/api/schema.d.ts
 ```
 
+After changing dependencies of the server, `web/` or `players/web/`, run `node scripts/third-party-notices.mjs`. It collects their licences in `THIRD-PARTY-NOTICES.txt`, which ships with the server, and CI fails when it's out of date.
+
 Checks:
 
 ```sh

@@ -45,6 +45,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=server /usr/local/bin/media-cabinet /usr/local/bin/media-cabinet
 COPY --from=ffmpeg /ffmpeg/ffmpeg /ffmpeg/ffprobe /usr/local/bin/
+COPY LICENSE THIRD-PARTY-NOTICES.txt /usr/share/doc/media-cabinet/
 COPY --from=ffmpeg /ffmpeg/FFMPEG.md /ffmpeg/FFMPEG-COPYING.GPLv3.txt /usr/share/doc/ffmpeg/
 ENV CABINET_DATA_DIR=/data CABINET_BIND=0.0.0.0:8420 CABINET_INSTALL=docker
 VOLUME /data

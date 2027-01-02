@@ -8,7 +8,7 @@ How versions and releases work is in `docs/releasing.md`.
 Keep entries brief: one line each, saying what changed for the user, not how.
 Details belong in the commit, docs or API reference.
 
-## 2027.1.0 (unreleased)
+## 2027.1.0 (2027-01-02)
 
 - Update your apps along with the server: it needs version 2027.1.0 or later of the Android and LG TV apps, and they need this version of the server.
 - Upgrading with Docker: the image is now `ghcr.io/mediacabinet/mediacabinet`. Change both `image:` lines in your compose file (server and updater) and run `docker compose up -d` once. Updates from Manage don't find new releases under the old name.

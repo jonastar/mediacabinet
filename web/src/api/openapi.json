@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "2027.1.0-dev"
+    "version": "2027.1.0"
   },
   "paths": {
     "/api/acquisitions": {

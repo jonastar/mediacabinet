@@ -210,13 +210,15 @@ pub async fn reply(
     if new.id.is_empty() || new.id.len() > 64 {
         return Err(Refused::invalid("A reply needs an id."));
     }
+    let gone = || Refused(StatusCode::GONE, "This thread has been deleted.".into());
+    // Before counting it: anyone can make up a key.
+    if store::by_key(&app.db, &key).await?.is_none() {
+        return Err(gone());
+    }
     limited(&app.limits.replies, ip)?;
     match store::reply(&app.db, &key, &new.id, &message).await? {
         Replied::Added | Replied::Already => Ok(StatusCode::NO_CONTENT),
-        Replied::NoThread => Err(Refused(
-            StatusCode::GONE,
-            "This thread has been deleted.".into(),
-        )),
+        Replied::NoThread => Err(gone()),
     }
 }
 

@@ -365,6 +365,22 @@ async fn limits_by_the_address_the_proxy_added() {
 }
 
 #[tokio::test]
+async fn replies_with_a_made_up_key_dont_count() {
+    let site = Site::new().await;
+    for n in 0..31 {
+        assert_eq!(
+            site.reply(&key(9), &n.to_string(), "Hi").await,
+            StatusCode::GONE
+        );
+    }
+    site.send(json!({ "message": "Hi", "key": key(1) })).await;
+    assert_eq!(
+        site.reply(&key(1), "1", "More").await,
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[tokio::test]
 async fn serves_the_pages() {
     let site = Site::new().await;
     for path in [

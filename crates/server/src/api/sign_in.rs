@@ -421,10 +421,8 @@ pub async fn posted_callback(
     Path(key): Path<String>,
     Form(form): Form<PostedCallback>,
 ) -> Response {
-    if let (Some(flow_state), Some(user)) = (&form.state, &form.user)
-        && let Some(name) = cabinet_core::apple::name_from_user(user)
-    {
-        state.sign_in.note_name(flow_state, name);
+    if let (Some(flow_state), Some(user)) = (&form.state, &form.user) {
+        state.sign_in.note_user(flow_state, user);
     }
     let query: Vec<String> = [
         ("code", &form.code),

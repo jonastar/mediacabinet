@@ -707,7 +707,10 @@ async fn presets_and_apple() {
         )
         .await
         .unwrap();
-    w.sign_in.note_name(&state, "Ana Lima".into());
+    w.sign_in.note_user(
+        &state,
+        r#"{"name": {"firstName": "Ana", "lastName": "Lima"}}"#,
+    );
     let code = w.approve(&state, &url, json!({ "sub": "apple-1" }));
     let (_, _, identity) = w.sign_in.finish(&w.pool, &state, &code).await.unwrap();
     assert_eq!(identity.name, "Ana Lima");

@@ -380,9 +380,13 @@ impl SignIn {
         result
     }
 
-    /// Keeps the name Apple posted with a sign-in, for when it finishes.
-    pub fn note_name(&self, state: &str, name: String) {
-        if let Some(flow) = self.0.flows.lock().unwrap().get_mut(state) {
+    /// Keeps the name in the `user` field Apple posted with a sign-in, for when
+    /// it finishes. Anyone can post one, so it's only read for a sign-in that
+    /// was started here.
+    pub fn note_user(&self, state: &str, user: &str) {
+        if let Some(flow) = self.0.flows.lock().unwrap().get_mut(state)
+            && let Some(name) = crate::apple::name_from_user(user)
+        {
             flow.name = Some(name);
         }
     }

@@ -65,9 +65,15 @@ pub fn client_secret(
     ))
 }
 
+/// The longest `user` field read, in bytes. Apple's are a few hundred.
+const LONGEST_USER: usize = 4096;
+
 /// The name in the `user` field Apple posts on someone's first sign-in:
 /// `{"name": {"firstName": …, "lastName": …}}`.
 pub fn name_from_user(user: &str) -> Option<String> {
+    if user.len() > LONGEST_USER {
+        return None;
+    }
     let user: serde_json::Value = serde_json::from_str(user).ok()?;
     let name = user.get("name")?;
     let part = |k: &str| {
@@ -100,6 +106,32 @@ mod tests {
             "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
             lines.join("\n")
         )
+    }
+
+    /// Nested JSON that gets around serde_json's depth limit before 1.0.157
+    /// (RUSTSEC-2026-0650): it overflowed the stack, which ends the process.
+    fn deeply_nested(layers: usize) -> String {
+        let mut nested = "1".to_string();
+        for _ in 0..layers {
+            let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+                .replace('\\', "\\u005c")
+                .replace('"', "\\u0022");
+            nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+        }
+        nested
+    }
+
+    #[test]
+    fn nested_json_is_an_error_and_not_a_crash() {
+        // The parser itself: webhooks and plugins are read with it too.
+        let _ = serde_json::from_str::<serde_json::Value>(&deeply_nested(400));
+    }
+
+    #[test]
+    fn a_long_user_field_is_not_read() {
+        let user = |first: &str| format!(r#"{{"name": {{"firstName": "{first}"}}}}"#);
+        assert_eq!(name_from_user(&user("Ana")).as_deref(), Some("Ana"));
+        assert_eq!(name_from_user(&user(&"a".repeat(LONGEST_USER))), None);
     }
 
     #[test]

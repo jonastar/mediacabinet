@@ -1,4 +1,7 @@
-# Shell scripts run on the Windows CI runners too, whose checkout would give them CRLF.
-*.sh text eol=lf
+# The same line endings everywhere, also where Git would check out CRLF: files
+# are built into the program (migrations by checksum), and the Windows CI
+# runners run shell scripts.
+* text=auto eol=lf
+*.bat -text
 # Recorded responses (docs/testing.md), kept as they are and folded in diffs.
 testing/tmdb/** -text linguist-generated

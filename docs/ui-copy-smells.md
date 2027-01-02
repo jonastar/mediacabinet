@@ -25,7 +25,7 @@ Audited 2026-12-07: everything in `web/src`, `players/web/src`, `players/android
 - [x] [SettingsMenu.tsx:64](../web/src/pages/player/SettingsMenu.tsx#L64): Keyboard shortcuts: "Press ? to open them while watching" → remove
 - [ ] [SettingsMenu.tsx:75](../web/src/pages/player/SettingsMenu.tsx#L75): "Report a playback problem" → "Report a problem", to match the detail pages; the dialog covers more than playback *(borderline)*
 - [x] [SettingsMenu.tsx:40](../web/src/pages/player/SettingsMenu.tsx#L40): Skip intros: `title="Not built yet"` and a "Not built yet" badge → keep one
-- [x] [RememberForShow.tsx:13](../web/src/pages/player/RememberForShow.tsx#L13): same double "Not built yet" → keep one
+- [x] RememberForShow.tsx (now RememberForTitle.tsx): same double "Not built yet" → keep one
 - [ ] [QualityMenu.tsx:113](../web/src/pages/player/QualityMenu.tsx#L113): "Converted by the server" under every non-original option → remove, or show a bitrate or size *(borderline)*
 - [ ] [QualityMenu.tsx:130](../web/src/pages/player/QualityMenu.tsx#L130): "Your browser plays the file as it is" under "Direct play" → remove, or show the original's details *(borderline)*
 - [x] [EpisodeDrawer.tsx:114](../web/src/pages/player/EpisodeDrawer.tsx#L114): "NOW" badge on a row that already says "Playing · N min left" and is highlighted → remove the badge

@@ -11,6 +11,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use cabinet_core::catalog::{self, PlayContext};
 use cabinet_core::playback::{self, Choice, ClientCaps, Decision, Mode, Version};
+use cabinet_core::tracks::{self, Scope, Subtitles, Tracks};
 use cabinet_core::watch::{self, ItemWatch};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,9 @@ pub struct PlayPlan {
     version: Version,
     audio_stream: Option<i64>,
     subtitle: Option<String>,
+    /// The title (a movie, or an episode's series) has audio and subtitle
+    /// settings of its own, in place of its library's.
+    tracks_for_title: bool,
     subtitles: Vec<SubtitleSource>,
     /// The quality in effect: `original` or a preset's id.
     quality: String,
@@ -111,8 +115,14 @@ struct Choosing {
     qualities: Vec<playback::QualityOption>,
     start: f64,
     subtitle: Option<String>,
+    tracks_for_title: bool,
     watch: ItemWatch,
     context: PlayContext,
+}
+
+/// What a title's track settings are kept for: an episode's are its series'.
+fn title(context: &PlayContext) -> i64 {
+    context.series_id.unwrap_or(context.item_id)
 }
 
 async fn choose(
@@ -132,6 +142,20 @@ async fn choose(
             .ok_or_else(|| ApiError::Conflict("There's no file to play.".into()))?,
     };
     let context = catalog::play_context(&state.db, item, Some(user), catalog::now()).await?;
+    let (tracks, tracks_for_title) =
+        tracks::for_title(&state.db, user, context.library_id, title(&context)).await?;
+    let choice = Choice {
+        audio_stream: body
+            .choice
+            .audio_stream
+            .or_else(|| tracks.audio_in(&version)),
+        subtitle: match body.choice.subtitle.as_deref() {
+            Some("off") => None,
+            Some(id) => Some(id.to_string()),
+            None => tracks.subtitle_in(&version),
+        },
+        ..body.choice.clone()
+    };
     let watch = watch::get(&state.db, user, item).await?;
     let start = body
         .start_seconds
@@ -139,8 +163,8 @@ async fn choose(
         .max(0.0);
     let setup = state.transcoder.setup();
     let speeds = cabinet_core::benchmark::load(&state.db, &setup.fingerprint).await?;
-    let decision = playback::decide_within(&version, &body.choice, &body.caps, &speeds);
-    let qualities = playback::menu(&version, &body.choice, &body.caps, &speeds);
+    let decision = playback::decide_within(&version, &choice, &body.caps, &speeds);
+    let qualities = playback::menu(&version, &choice, &body.caps, &speeds);
     if decision.mode == Mode::Transcode {
         measure_if_new(state, &version, &speeds).await?;
     }
@@ -149,7 +173,8 @@ async fn choose(
         decision,
         qualities,
         start,
-        subtitle: body.choice.subtitle.clone(),
+        subtitle: choice.subtitle,
+        tracks_for_title,
         watch,
         context,
     })
@@ -256,6 +281,7 @@ async fn start_plan(
         start_seconds: c.start,
         audio_stream: c.decision.audio.map(|(i, _)| i),
         subtitle: c.subtitle,
+        tracks_for_title: c.tracks_for_title,
         subtitles,
         version: c.version,
         encoder: encoder.into(),
@@ -499,6 +525,84 @@ pub async fn progress(
     )
     .await?;
     Ok(Json(watch))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PickedTracks {
+    /// Remember them for the title (a movie, or the whole series) instead of
+    /// its library.
+    for_title: bool,
+    /// The audio stream picked; left out when it wasn't.
+    audio_stream: Option<i64>,
+    /// The subtitles picked, or `off`; left out when they weren't.
+    subtitle: Option<String>,
+}
+
+/// Remembers the audio and subtitles picked in a session's file, by language,
+/// for the user's next videos. With `for_title`, the title gets settings of its
+/// own, and what this session had changed in its library's is put back. Without
+/// it, the title's are forgotten. This doesn't change the stream playing now.
+#[utoipa::path(
+    put,
+    path = "/sessions/{id}/tracks",
+    tag = "playback",
+    params(("id" = String, Path)),
+    request_body = PickedTracks,
+    responses((status = 204), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn save_tracks(
+    State(state): State<AppState>,
+    Viewer(user): Viewer,
+    Path(id): Path<String>,
+    Json(body): Json<PickedTracks>,
+) -> Result<StatusCode, ApiError> {
+    let (context, file) = state
+        .sessions
+        .playing(user, &id)
+        .ok_or(ApiError::NotFound)?;
+    let version = playback::version_of_file(&state.db, file)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let no_track = || ApiError::BadRequest("The file has no such track.".into());
+    let audio = match body.audio_stream {
+        None => None,
+        // One without a language can't be found again in another file.
+        Some(index) => version
+            .audio
+            .iter()
+            .find(|t| t.index == index)
+            .ok_or_else(no_track)?
+            .language
+            .clone(),
+    };
+    let subtitles = match body.subtitle.as_deref() {
+        None => None,
+        Some("off") => Some(Subtitles::Off),
+        Some(id) => Some(Subtitles::of(
+            version
+                .subtitles
+                .iter()
+                .find(|t| t.id == id)
+                .ok_or_else(no_track)?,
+        )),
+    };
+    let picked = Tracks { audio, subtitles };
+    let own = Scope::Title(title(&context));
+    let library = Scope::Library(context.library_id);
+    if body.for_title {
+        tracks::save(&state.db, user, own, picked).await?;
+        if let Some(before) = state.sessions.take_library_tracks(&id) {
+            tracks::replace(&state.db, user, library, before).await?;
+        }
+    } else {
+        tracks::replace(&state.db, user, own, None).await?;
+        if picked != Tracks::default() {
+            let before = tracks::get(&state.db, user, library).await?;
+            state.sessions.keep_library_tracks(&id, before);
+            tracks::save(&state.db, user, library, picked).await?;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// How a session's ffmpeg job is doing: its speed and how far ahead it is.

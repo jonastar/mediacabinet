@@ -6,7 +6,7 @@ import { clock, resolution } from '@core/labels'
 import { PlaybackSession } from '@core/session'
 import { parseVtt, textAt, type Cue } from '@core/subtitles'
 import { audioLabel, qualityLabel, subtitlesLabel } from '@core/trackLabels'
-import { subtitleUrl, type PlayChoice } from '@core/tracks'
+import { NO_SUBTITLES, subtitleUrl, type PlayChoice } from '@core/tracks'
 import { previewFrame, sheetUrls } from '@core/trickplay'
 import type { Screen } from '../App'
 import {
@@ -694,7 +694,7 @@ export function Player({
               >
                 <CaptionsIcon />
                 <span className="chip-text">
-                  {playback.choice.subtitle
+                  {playback.choice.subtitle !== NO_SUBTITLES
                     ? subtitlesLabel(plan, playback.choice)
                     : 'Subtitles off'}
                 </span>
@@ -713,6 +713,8 @@ export function Player({
           chapters={chapters}
           chapter={chapter}
           onChoose={choose}
+          forTitle={playback.forTitle}
+          onForTitle={(on) => playback.rememberForTitle(on)}
           onChapter={(seconds) => {
             playback.seekTo(seconds)
             closeMenu()

@@ -73,9 +73,11 @@ impl ClientCaps {
 pub struct Choice {
     /// Which file; defaults to the best present one.
     pub file_id: Option<i64>,
-    /// An audio stream index; defaults to the file's default audio.
+    /// An audio stream index; defaults to the language the user last picked
+    /// (`docs/playback-preferences.md`), then to the file's default.
     pub audio_stream: Option<i64>,
-    /// `stream:<index>` or `sidecar:<id>`; none for no subtitles.
+    /// `stream:<index>`, `sidecar:<id>` or `off`; defaults to what the user last
+    /// picked, then to none.
     pub subtitle: Option<String>,
     /// A quality preset's id (see `PlayPlan.qualities`), or `original`. Wins
     /// over `max_height`.

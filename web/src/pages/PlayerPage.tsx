@@ -31,6 +31,7 @@ import { ScrubPreview } from './player/ScrubPreview'
 const sessionApi: SessionApi = {
   play: api.play,
   replan: api.replan,
+  saveTracks: api.saveTracks,
   stop: api.stopPlay,
   progress: api.progress,
 }
@@ -506,7 +507,15 @@ export function PlayerPage({ id }: { id: number }) {
               }}
             />
           )}
-          {plan && menu === 'audio' && <AudioMenu plan={plan} choice={choice} onChange={change} />}
+          {plan && menu === 'audio' && (
+            <AudioMenu
+              plan={plan}
+              choice={choice}
+              onChange={change}
+              forTitle={session?.forTitle ?? false}
+              onForTitle={(on) => session?.rememberForTitle(on)}
+            />
+          )}
           {menu === 'chapters' && (
             <ChaptersMenu
               chapters={chapters}
@@ -522,6 +531,8 @@ export function PlayerPage({ id }: { id: number }) {
               plan={plan}
               choice={choice}
               onChange={change}
+              forTitle={session?.forTitle ?? false}
+              onForTitle={(on) => session?.rememberForTitle(on)}
               delay={subtitleDelay.delay}
               onDelay={subtitleDelay.setDelay}
               canDelay={subtitleUrl !== null}

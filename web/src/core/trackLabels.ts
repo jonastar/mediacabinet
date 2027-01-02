@@ -49,6 +49,12 @@ export function subtitlesLabel(plan: PlayPlan, choice: PlayChoice): string {
   return i >= 0 ? subtitleName(subs[i], i) : 'Off'
 }
 
+/** The checkbox that keeps the audio and subtitles for this title only. */
+export function rememberLabel(plan: PlayPlan): string {
+  const titles: Record<string, string> = { episode: 'show', movie: 'movie' }
+  return `Remember for this ${titles[plan.context.kind] ?? 'video'}`
+}
+
 /** The pill's text: the quality picked, e.g. `Original · 1080p` or `720p · 4 Mbps`. */
 export function qualityLabel(plan: PlayPlan): string {
   const picked = plan.qualities.find((q) => q.id === plan.quality)

@@ -85,6 +85,13 @@ fun audioLabel(plan: PlayPlan): String {
     return listOfNotNull(audioName(audio[i], i), channelLayout(channels)).joinToString(" ")
 }
 
+/** The checkbox that keeps the audio and subtitles for this title only. */
+fun rememberLabel(plan: PlayPlan): String = when (plan.context.kind) {
+    "episode" -> "Remember for this show"
+    "movie" -> "Remember for this movie"
+    else -> "Remember for this video"
+}
+
 /** The subtitles chip's text: the track shown, or `Off`. */
 fun subtitlesLabel(plan: PlayPlan, choice: Choice): String {
     val subs = plan.version.subtitles

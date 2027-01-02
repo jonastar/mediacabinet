@@ -1,6 +1,7 @@
 package tv.mediacabinet.core.playback
 
 import tv.mediacabinet.core.api.Choice
+import tv.mediacabinet.core.api.PickedTracks
 import tv.mediacabinet.core.api.PlayPlan
 
 // Ports of web/src/core/subtitles.ts and tracks.ts, which are the reference.
@@ -51,6 +52,19 @@ fun parseVtt(vtt: String): List<Cue> {
 /** What's on screen at this time. */
 fun List<Cue>.textAt(time: Double): String =
     filter { it.start <= time && time < it.end }.joinToString("\n") { it.text }
+
+/** The choice for no subtitles. Leaving them out asks for what was last picked. */
+const val NO_SUBTITLES = "off"
+
+/** The tracks that changed, to remember them; null when neither did. */
+fun pickedTracks(from: Choice, to: Choice, forTitle: Boolean): PickedTracks? {
+    val audio = to.audioStream.takeIf { it != from.audioStream }
+    val subtitle = to.subtitle.takeIf { it != from.subtitle }
+    if (audio == null && subtitle == null) {
+        return null
+    }
+    return PickedTracks(audioStream = audio, forTitle = forTitle, subtitle = subtitle)
+}
 
 /**
  * Whether a change needs a new stream. Text subtitles are drawn over the video,

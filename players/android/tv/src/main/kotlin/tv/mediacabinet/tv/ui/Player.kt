@@ -103,6 +103,7 @@ import tv.mediacabinet.core.api.Version
 import tv.mediacabinet.core.audioLabel
 import tv.mediacabinet.core.clock
 import tv.mediacabinet.core.episodeLine
+import tv.mediacabinet.core.playback.NO_SUBTITLES
 import tv.mediacabinet.core.playback.PlaybackSession
 import tv.mediacabinet.core.playback.PreviewFrame
 import tv.mediacabinet.core.playback.SystemPlayer
@@ -512,6 +513,8 @@ fun PlayerScreen(model: AppModel, screen: Screen.Player) {
                     chapter = chapter,
                     maxHeight = height - tv(300),
                     selected = menuEntry,
+                    forTitle = state.forTitle,
+                    onForTitle = session::rememberForTitle,
                     onChoose = {
                         session.choose(it)
                         menu = null
@@ -728,7 +731,7 @@ private fun Controls(
                             }
                             PlayerChip(
                                 text = when {
-                                    choice.subtitle != null -> subtitlesLabel(plan, choice)
+                                    choice.subtitle != NO_SUBTITLES -> subtitlesLabel(plan, choice)
                                     else -> "Subtitles off"
                                 },
                                 icon = TvIcons.Captions,

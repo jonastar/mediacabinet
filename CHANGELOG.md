@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+- The audio and subtitles you pick are remembered for the library, or only for the show or movie with the checkbox in the player's menus, and follow you between devices.
+- API: `PUT /api/sessions/{id}/tracks`. When asking for a plan, leaving out `audio_stream` or `subtitle` now gives what was last picked, and `subtitle: "off"` gives none.
 - Web player: the quality you pick is remembered in this browser, as the most to send for the next videos.
 - With several files, a lower quality plays the file that fits it instead of converting the best one.
 - API: `quality_limit` when asking for a plan.

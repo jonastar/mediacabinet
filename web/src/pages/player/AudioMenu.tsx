@@ -1,6 +1,6 @@
 import type { PlayChoice, PlayPlan } from '../../api/client'
 import { Option } from './Option'
-import { RememberForShow } from './RememberForShow'
+import { RememberForTitle } from './RememberForTitle'
 import { audioDetail, audioName } from '../../core/trackLabels'
 import styles from './Player.module.css'
 
@@ -12,10 +12,15 @@ export function AudioMenu({
   plan,
   choice,
   onChange,
+  forTitle,
+  onForTitle,
 }: {
   plan: PlayPlan
   choice: PlayChoice
   onChange: (next: PlayChoice) => void
+  /** Picks are remembered for this show or movie, not for its library. */
+  forTitle: boolean
+  onForTitle: (on: boolean) => void
 }) {
   return (
     <div className={`${styles.menu} ${styles.menuAudio}`} role="menu" aria-label="Audio">
@@ -46,7 +51,7 @@ export function AudioMenu({
         </div>
       )}
       <div className={styles.menuFooter}>
-        <RememberForShow />
+        <RememberForTitle plan={plan} checked={forTitle} onChange={onForTitle} />
       </div>
     </div>
   )

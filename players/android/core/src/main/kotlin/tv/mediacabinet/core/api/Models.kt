@@ -371,7 +371,10 @@ data class Choice(
      * quality. One the track doesn't have counts as `original`.
      */
     @SerialName("audio_quality") val audioQuality: AudioQuality? = null,
-    /** An audio stream index; defaults to the file's default audio. */
+    /**
+     * An audio stream index; defaults to the language the user last picked
+     * (`docs/playback-preferences.md`), then to the file's default.
+     */
     @SerialName("audio_stream") val audioStream: Long? = null,
     /** Which file; defaults to the best present one. */
     @SerialName("file_id") val fileId: Long? = null,
@@ -388,7 +391,10 @@ data class Choice(
      * can't keep up. One it doesn't know is ignored.
      */
     @SerialName("quality_limit") val qualityLimit: String? = null,
-    /** `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
+    /**
+     * `stream:<index>`, `sidecar:<id>` or `off`; defaults to what the user last
+     * picked, then to none.
+     */
     val subtitle: String? = null,
 )
 
@@ -2599,6 +2605,19 @@ data class PickedEpisode(
     val replace: Boolean? = null,
 )
 
+@Serializable
+data class PickedTracks(
+    /** The audio stream picked; left out when it wasn't. */
+    @SerialName("audio_stream") val audioStream: Long? = null,
+    /**
+     * Remember them for the title (a movie, or the whole series) instead of
+     * its library.
+     */
+    @SerialName("for_title") val forTitle: Boolean = false,
+    /** The subtitles picked, or `off`; left out when they weren't. */
+    val subtitle: String? = null,
+)
+
 /** Somewhere to start browsing. */
 @Serializable
 data class Place(
@@ -2741,6 +2760,11 @@ data class PlayPlan(
     val subtitle: String? = null,
     val subtitles: List<SubtitleSource> = emptyList(),
     /**
+     * The title (a movie, or an episode's series) has audio and subtitle
+     * settings of its own, in place of its library's.
+     */
+    @SerialName("tracks_for_title") val tracksForTitle: Boolean = false,
+    /**
      * The file itself (direct) or an HLS playlist, for this plan of the
      * session. A 404 from it means the session is gone: start a new one.
      */
@@ -2756,7 +2780,10 @@ data class PlayRequest(
      * quality. One the track doesn't have counts as `original`.
      */
     @SerialName("audio_quality") val audioQuality: AudioQuality? = null,
-    /** An audio stream index; defaults to the file's default audio. */
+    /**
+     * An audio stream index; defaults to the language the user last picked
+     * (`docs/playback-preferences.md`), then to the file's default.
+     */
     @SerialName("audio_stream") val audioStream: Long? = null,
     /** Which file; defaults to the best present one. */
     @SerialName("file_id") val fileId: Long? = null,
@@ -2773,7 +2800,10 @@ data class PlayRequest(
      * can't keep up. One it doesn't know is ignored.
      */
     @SerialName("quality_limit") val qualityLimit: String? = null,
-    /** `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
+    /**
+     * `stream:<index>`, `sidecar:<id>` or `off`; defaults to what the user last
+     * picked, then to none.
+     */
     val subtitle: String? = null,
     val caps: ClientCaps? = null,
     /** Where to start; defaults to the resume position. */

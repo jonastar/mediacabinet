@@ -1,12 +1,13 @@
 import type { components } from '../api/schema.d.ts'
 import { nextFailure, without, type Failure } from './fallback.ts'
 import { attachStream, startPlaying, type StreamOptions } from './stream.ts'
-import { needsNewStream, type PlayChoice } from './tracks.ts'
+import { needsNewStream, NO_SUBTITLES, pickedTracks, type PlayChoice } from './tracks.ts'
 import { NO_PICTURE_SECONDS, watchForPicture } from './watchdog.ts'
 
 type ClientCaps = components['schemas']['ClientCaps']
 type PlayPlan = components['schemas']['PlayPlan']
 type PlayerState = components['schemas']['PlayerState']
+type PickedTracks = components['schemas']['PickedTracks']
 
 /** The server calls a session needs. */
 export interface SessionApi {
@@ -24,6 +25,8 @@ export interface SessionApi {
     caps: ClientCaps,
     startSeconds?: number,
   ) => Promise<PlayPlan>
+  /** Remembers the audio and subtitles picked, for the title or its library. */
+  saveTracks: (sessionId: string, picked: PickedTracks) => Promise<unknown>
   stop: (sessionId: string) => Promise<unknown>
   progress: (
     sessionId: string,
@@ -104,6 +107,8 @@ export class PlaybackSession {
   plan: PlayPlan | null = null
   /** The version, quality, audio and subtitles in use. */
   choice: PlayChoice = {}
+  /** Audio and subtitles are remembered for this show or movie, not for its library. */
+  forTitle = false
   /** Why playback stopped, such as `no picture after 8 seconds`; the app says that it stopped. */
   error: string | null = null
   /** The error came from playing, not from asking the server. */
@@ -224,12 +229,40 @@ export class PlaybackSession {
     if (next.quality && next.quality !== this.choice.quality) {
       this.options.rememberQuality?.(next.quality)
     }
+    const picked = pickedTracks(this.choice, next)
+    if (this.plan && picked) {
+      this.options.api
+        .saveTracks(this.plan.session_id, { ...picked, for_title: this.forTitle })
+        .catch(() => undefined)
+    }
     this.choice = next
     if (restart) {
       this.load(this.resumeAt())
     } else {
       this.options.onChange()
     }
+  }
+
+  /**
+   * Remembers the audio and subtitles in use for this show or movie; turned off,
+   * its library's apply again, from the next video on.
+   */
+  rememberForTitle(on: boolean) {
+    if (!this.plan) {
+      return
+    }
+    const { audio_stream, subtitle } = this.choice
+    this.forTitle = on
+    this.options.onChange()
+    this.options.api
+      .saveTracks(
+        this.plan.session_id,
+        on ? { for_title: on, audio_stream, subtitle } : { for_title: on },
+      )
+      .catch(() => {
+        this.forTitle = !on
+        this.options.onChange()
+      })
   }
 
   /** Tries again after an error, from what's remembered. */
@@ -339,8 +372,17 @@ export class PlaybackSession {
       this.stopServerSide(this.plan)
     }
     this.requesting = false
+    // Later plans may have been made before a change to it was saved.
+    if (this.plan?.session_id !== plan.session_id) {
+      this.forTitle = plan.tracks_for_title
+    }
     this.plan = plan
-    this.choice = { ...this.choice, file_id: plan.version.file_id, audio_stream: plan.audio_stream }
+    this.choice = {
+      ...this.choice,
+      file_id: plan.version.file_id,
+      audio_stream: plan.audio_stream,
+      subtitle: plan.subtitle ?? NO_SUBTITLES,
+    }
     this.lastPosition = plan.start_seconds
     this.seekTarget = null
     this.error = null

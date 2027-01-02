@@ -1,8 +1,8 @@
 import type { Ref } from 'preact'
 import { chapterName, type Chapter } from '@core/chapters'
 import { channelLayout, clock, codecName, QUALITIES, resolution, versionLabel } from '@core/labels'
-import { audioName, subtitleName } from '@core/trackLabels'
-import type { PlayChoice } from '@core/tracks'
+import { audioName, rememberLabel, subtitleName } from '@core/trackLabels'
+import { NO_SUBTITLES, type PlayChoice } from '@core/tracks'
 import type { PlayPlan, Version } from '../api'
 import { CheckIcon } from '../icons'
 
@@ -25,7 +25,8 @@ interface Entry {
 }
 
 interface Group {
-  title: string
+  /** None for what goes with the lists above it. */
+  title?: string
   entries: Entry[]
   /** Text under the entries, which can't take focus. */
   notes?: string[]
@@ -73,9 +74,21 @@ function groups(
     chapter: number
     onChoose: (next: PlayChoice) => void
     onChapter: (seconds: number) => void
+    forTitle: boolean
+    onForTitle: (on: boolean) => void
   },
 ): Group[] {
   const { plan, versions, choice, chapters, chapter, onChoose, onChapter } = props
+  const remember: Group = {
+    entries: [
+      {
+        key: 'remember',
+        label: rememberLabel(plan),
+        selected: props.forTitle,
+        pick: () => props.onForTitle(!props.forTitle),
+      },
+    ],
+  }
   const version = plan.version
   switch (menu) {
     case 'chapters':
@@ -109,9 +122,9 @@ function groups(
       // A server older than this menu sends none.
       const qualities = plan.audio_qualities ?? []
       if (qualities.length < 2) {
-        return tracks
+        return tracks.concat(remember)
       }
-      return tracks.concat({
+      const quality: Group = {
         title: 'Audio quality',
         entries: qualities.map((q) => ({
           key: `quality-${q.id}`,
@@ -119,7 +132,8 @@ function groups(
           selected: q.id === plan.audio_quality,
           pick: () => onChoose({ ...choice, audio_quality: q.id }),
         })),
-      })
+      }
+      return tracks.concat(quality, remember)
     }
     case 'subtitles':
       return [
@@ -129,8 +143,8 @@ function groups(
             {
               key: 'off',
               label: 'Off',
-              selected: !choice.subtitle,
-              pick: () => onChoose({ ...choice, subtitle: null }),
+              selected: choice.subtitle === NO_SUBTITLES,
+              pick: () => onChoose({ ...choice, subtitle: NO_SUBTITLES }),
             },
             ...version.subtitles.map((track, i) => ({
               key: track.id,
@@ -147,6 +161,7 @@ function groups(
             })),
           ],
         },
+        remember,
       ]
     default: {
       const quality: Group = {
@@ -199,6 +214,9 @@ export function PlayerMenu({
   chapter: number
   onChoose: (next: PlayChoice) => void
   onChapter: (seconds: number) => void
+  /** Tracks are remembered for this show or movie, not for its library. */
+  forTitle: boolean
+  onForTitle: (on: boolean) => void
 }) {
   const shown = groups(menu, props)
   const all = shown.reduce<Entry[]>((list, group) => list.concat(group.entries), [])
@@ -210,8 +228,8 @@ export function PlayerMenu({
       role="listbox"
     >
       {shown.map((group) => (
-        <div key={group.title} className="chip-menu-group">
-          <h2>{group.title}</h2>
+        <div key={group.title ?? 'more'} className="chip-menu-group">
+          {group.title && <h2>{group.title}</h2>}
           {group.entries.map((entry) => (
             <button
               key={entry.key}

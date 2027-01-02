@@ -2969,6 +2969,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sessions/{id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Remembers the audio and subtitles picked in a session's file, by language,
+         *     for the user's next videos. With `for_title`, the title gets settings of its
+         *     own, and what this session had changed in its library's is put back. Without
+         *     it, the title's are forgotten. This doesn't change the stream playing now.
+         */
+        put: operations["save_tracks"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sessions/{id}/{generation}/{file}": {
         parameters: {
             query?: never;
@@ -3713,7 +3735,8 @@ export interface components {
             audio_quality?: components["schemas"]["AudioQuality"] | null;
             /**
              * Format: int64
-             * @description An audio stream index; defaults to the file's default audio.
+             * @description An audio stream index; defaults to the language the user last picked
+             *     (`docs/playback-preferences.md`), then to the file's default.
              */
             audio_stream?: number | null;
             /**
@@ -3737,7 +3760,10 @@ export interface components {
              *     can't keep up. One it doesn't know is ignored.
              */
             quality_limit?: string | null;
-            /** @description `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
+            /**
+             * @description `stream:<index>`, `sidecar:<id>` or `off`; defaults to what the user last
+             *     picked, then to none.
+             */
             subtitle?: string | null;
         };
         Cleared: {
@@ -5638,6 +5664,20 @@ export interface components {
             /** @description Replace the files it has, instead of keeping both. */
             replace?: boolean;
         };
+        PickedTracks: {
+            /**
+             * Format: int64
+             * @description The audio stream picked; left out when it wasn't.
+             */
+            audio_stream?: number | null;
+            /**
+             * @description Remember them for the title (a movie, or the whole series) instead of
+             *     its library.
+             */
+            for_title: boolean;
+            /** @description The subtitles picked, or `off`; left out when they weren't. */
+            subtitle?: string | null;
+        };
         /** @description Somewhere to start browsing. */
         Place: {
             /** Format: int64 */
@@ -5778,6 +5818,11 @@ export interface components {
             start_seconds: number;
             subtitle?: string | null;
             subtitles: components["schemas"]["SubtitleSource"][];
+            /**
+             * @description The title (a movie, or an episode's series) has audio and subtitle
+             *     settings of its own, in place of its library's.
+             */
+            tracks_for_title: boolean;
             /**
              * @description The file itself (direct) or an HLS playlist, for this plan of the
              *     session. A 404 from it means the session is gone: start a new one.
@@ -13656,6 +13701,45 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ItemWatch"];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    save_tracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PickedTracks"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: {
                 headers: {

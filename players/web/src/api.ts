@@ -245,6 +245,8 @@ export const sessionApi: SessionApi = {
       path: { id: sessionId },
       body: { ...choice, caps, start_seconds: startSeconds },
     }),
+  saveTracks: (sessionId, picked) =>
+    call('put', '/api/sessions/{id}/tracks', { path: { id: sessionId }, body: picked }),
   stop: (sessionId) => call('delete', '/api/sessions/{id}', { path: { id: sessionId } }),
   progress: (sessionId, position, duration, state) =>
     call('put', '/api/sessions/{id}/progress', {

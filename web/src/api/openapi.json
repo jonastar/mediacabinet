@@ -8299,6 +8299,56 @@
         }
       }
     },
+    "/api/sessions/{id}/tracks": {
+      "put": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Remembers the audio and subtitles picked in a session's file, by language,\nfor the user's next videos. With `for_title`, the title gets settings of its\nown, and what this session had changed in its library's is put back. Without\nit, the title's are forgotten. This doesn't change the stream playing now.",
+        "operationId": "save_tracks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PickedTracks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {},
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sessions/{id}/{generation}/{file}": {
       "get": {
         "tags": [
@@ -10415,7 +10465,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "An audio stream index; defaults to the file's default audio."
+            "description": "An audio stream index; defaults to the language the user last picked\n(`docs/playback-preferences.md`), then to the file's default."
           },
           "file_id": {
             "type": [
@@ -10452,7 +10502,7 @@
               "string",
               "null"
             ],
-            "description": "`stream:<index>` or `sidecar:<id>`; none for no subtitles."
+            "description": "`stream:<index>`, `sidecar:<id>` or `off`; defaults to what the user last\npicked, then to none."
           }
         }
       },
@@ -16020,6 +16070,33 @@
           }
         }
       },
+      "PickedTracks": {
+        "type": "object",
+        "required": [
+          "for_title"
+        ],
+        "properties": {
+          "audio_stream": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The audio stream picked; left out when it wasn't."
+          },
+          "for_title": {
+            "type": "boolean",
+            "description": "Remember them for the title (a movie, or the whole series) instead of\nits library."
+          },
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The subtitles picked, or `off`; left out when they weren't."
+          }
+        }
+      },
       "Place": {
         "type": "object",
         "description": "Somewhere to start browsing.",
@@ -16301,6 +16378,7 @@
           "offset_seconds",
           "start_seconds",
           "version",
+          "tracks_for_title",
           "subtitles",
           "quality",
           "qualities",
@@ -16396,6 +16474,10 @@
             "items": {
               "$ref": "#/components/schemas/SubtitleSource"
             }
+          },
+          "tracks_for_title": {
+            "type": "boolean",
+            "description": "The title (a movie, or an episode's series) has audio and subtitle\nsettings of its own, in place of its library's."
           },
           "url": {
             "type": "string",

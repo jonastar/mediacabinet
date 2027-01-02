@@ -20,6 +20,7 @@ import tv.mediacabinet.core.api.ApiException
 import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.ClientCaps
 import tv.mediacabinet.core.api.Mode
+import tv.mediacabinet.core.api.PickedTracks
 import tv.mediacabinet.core.api.PlayPlan
 import tv.mediacabinet.core.api.PlaybackApi
 import tv.mediacabinet.core.api.PlayerState
@@ -48,6 +49,8 @@ data class PlaybackState(
     val plan: PlayPlan? = null,
     /** The version, quality, audio and subtitles in use. */
     val choice: Choice = Choice(),
+    /** Audio and subtitles are remembered for this show or movie, not for its library. */
+    val forTitle: Boolean = false,
     /** A request is out, or a seek is waiting to become one. */
     val loading: Boolean = true,
     /** Why playback stopped, such as `no picture after 8 seconds`; the app says that it stopped. */
@@ -302,11 +305,38 @@ class PlaybackSession internal constructor(
         val current = state.value
         val restart = current.plan == null || needsNewStream(current.plan, current.choice, next)
         next.quality?.takeIf { it != current.choice.quality }?.let(caps::rememberQuality)
+        val picked = pickedTracks(current.choice, next, current.forTitle)
+        if (current.plan != null && picked != null) {
+            leaving.launch {
+                runCatching { api.saveTracks(current.plan.sessionId, picked) }
+            }
+        }
         mutableState.update { it.copy(choice = next) }
         if (restart) {
             load(resumeAt())
         } else {
             loadSubtitles()
+        }
+    }
+
+    /**
+     * Remembers the audio and subtitles in use for this show or movie; turned
+     * off, its library's apply again, from the next video on.
+     */
+    fun rememberForTitle(on: Boolean) {
+        val current = state.value
+        val plan = current.plan ?: return
+        val picked = when {
+            on -> PickedTracks(audioStream = current.choice.audioStream, forTitle = true, subtitle = current.choice.subtitle)
+            else -> PickedTracks(forTitle = false)
+        }
+        mutableState.update { it.copy(forTitle = on) }
+        // Saved also when leaving right after, like progress.
+        val saving = leaving.async { runCatching { api.saveTracks(plan.sessionId, picked) }.isSuccess }
+        scope.launch {
+            if (!saving.await()) {
+                mutableState.update { it.copy(forTitle = !on) }
+            }
         }
     }
 
@@ -482,7 +512,16 @@ class PlaybackSession internal constructor(
         mutableState.update {
             it.copy(
                 plan = plan,
-                choice = it.choice.copy(fileId = plan.version.fileId, audioStream = plan.audioStream),
+                choice = it.choice.copy(
+                    fileId = plan.version.fileId,
+                    audioStream = plan.audioStream,
+                    subtitle = plan.subtitle ?: NO_SUBTITLES,
+                ),
+                // Later plans may have been made before a change to it was saved.
+                forTitle = when (old?.sessionId) {
+                    plan.sessionId -> it.forTitle
+                    else -> plan.tracksForTitle
+                },
                 loading = false,
                 error = null,
                 canConvert = false,

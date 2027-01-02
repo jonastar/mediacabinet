@@ -24,6 +24,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, header};
 use cabinet_core::catalog::{EpisodeNumber, PlayContext};
 use cabinet_core::playback::{Decision, Mode, StreamOutput, Version};
+use cabinet_core::tracks::Tracks;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -271,6 +272,8 @@ struct Session {
     client: String,
     address: Option<IpAddr>,
     context: PlayContext,
+    /// The library's track settings before this session changed them, if it did.
+    library_tracks: Option<Option<Tracks>>,
     duration: Option<f64>,
     /// None until the first plan is ready.
     plan: Option<Plan>,
@@ -381,6 +384,7 @@ impl Sessions {
                     client: client.name.clone(),
                     address: client.address,
                     context,
+                    library_tracks: None,
                     duration,
                     plan: None,
                     generation: 0,
@@ -410,6 +414,27 @@ impl Sessions {
         session.asked += 1;
         session.last_seen = Instant::now();
         Some((session.context.item_id, session.asked))
+    }
+
+    /// What the user's session plays, and the file, once it has a plan.
+    pub fn playing(&self, user: i64, id: &str) -> Option<(PlayContext, i64)> {
+        let sessions = self.sessions.lock().unwrap();
+        let session = sessions.get(id).filter(|s| s.user == user)?;
+        Some((session.context.clone(), session.plan.as_ref()?.file))
+    }
+
+    /// Keeps the library's track settings from before the session first changed
+    /// them, for [`Self::take_library_tracks`].
+    pub fn keep_library_tracks(&self, id: &str, before: Option<Tracks>) {
+        if let Some(session) = self.sessions.lock().unwrap().get_mut(id) {
+            session.library_tracks.get_or_insert(before);
+        }
+    }
+
+    /// The library's track settings to put back, if the session changed them.
+    pub fn take_library_tracks(&self, id: &str) -> Option<Option<Tracks>> {
+        let mut sessions = self.sessions.lock().unwrap();
+        sessions.get_mut(id)?.library_tracks.take()
     }
 
     /// Puts a plan (and its job) in place, if nothing asked for a later one,

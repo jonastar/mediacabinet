@@ -37,7 +37,9 @@ import tv.mediacabinet.core.audioName
 import tv.mediacabinet.core.channelLayout
 import tv.mediacabinet.core.clock
 import tv.mediacabinet.core.codecName
+import tv.mediacabinet.core.playback.NO_SUBTITLES
 import tv.mediacabinet.core.playback.chapterName
+import tv.mediacabinet.core.rememberLabel
 import tv.mediacabinet.core.resolution
 import tv.mediacabinet.core.subtitleName
 import tv.mediacabinet.core.versionLabel
@@ -63,7 +65,8 @@ private class Entry(
     val pick: () -> Unit,
 )
 
-private class Group(val title: String, val entries: List<Entry>, val notes: List<String> = emptyList())
+/** Without a title, it goes with the lists above it. */
+private class Group(val title: String?, val entries: List<Entry>, val notes: List<String> = emptyList())
 
 private fun groups(
     menu: PlayerMenu,
@@ -72,10 +75,13 @@ private fun groups(
     choice: Choice,
     chapters: List<Chapter>,
     chapter: Int,
+    forTitle: Boolean,
     onChoose: (Choice) -> Unit,
+    onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
 ): List<Group> {
     val version = plan.version
+    val remember = Group(null, listOf(Entry("remember", rememberLabel(plan), null, forTitle) { onForTitle(!forTitle) }))
     return when (menu) {
         PlayerMenu.Chapters -> listOf(
             Group(
@@ -105,11 +111,12 @@ private fun groups(
                     Entry("quality-${q.id}", q.label, null, q.id == plan.audioQuality) { onChoose(choice.copy(audioQuality = q.id)) }
                 },
             ).takeIf { plan.audioQualities.size > 1 },
+            remember,
         )
         PlayerMenu.Subtitles -> listOf(
             Group(
                 "Subtitles",
-                listOf(Entry("off", "Off", null, choice.subtitle == null) { onChoose(choice.copy(subtitle = null)) }) +
+                listOf(Entry("off", "Off", null, choice.subtitle == NO_SUBTITLES) { onChoose(choice.copy(subtitle = NO_SUBTITLES)) }) +
                     version.subtitles.mapIndexed { i, track ->
                         Entry(
                             track.id,
@@ -123,6 +130,7 @@ private fun groups(
                         ) { onChoose(choice.copy(subtitle = track.id)) }
                     },
             ),
+            remember,
         )
         PlayerMenu.Quality -> {
             val own = resolution(version.height, version.width)
@@ -175,11 +183,13 @@ fun PlayerMenuList(
     chapters: List<Chapter>,
     chapter: Int,
     maxHeight: Dp,
+    forTitle: Boolean,
     onChoose: (Choice) -> Unit,
+    onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shown = groups(menu, plan, versions, choice, chapters, chapter, onChoose, onChapter)
+    val shown = groups(menu, plan, versions, choice, chapters, chapter, forTitle, onChoose, onForTitle, onChapter)
     Column(
         modifier
             .width(320.dp)
@@ -192,16 +202,18 @@ fun PlayerMenuList(
             .padding(Tokens.Space.space8.dp),
     ) {
         for (group in shown) {
-            Text(
-                group.title.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = Palette.textMuted,
-                modifier = Modifier.padding(
-                    start = Tokens.Space.space12.dp,
-                    top = Tokens.Space.space8.dp,
-                    bottom = Tokens.Space.space4.dp,
-                ),
-            )
+            group.title?.let { title ->
+                Text(
+                    title.uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Palette.textMuted,
+                    modifier = Modifier.padding(
+                        start = Tokens.Space.space12.dp,
+                        top = Tokens.Space.space8.dp,
+                        bottom = Tokens.Space.space4.dp,
+                    ),
+                )
+            }
             for (entry in group.entries) {
                 MenuEntry(entry)
             }

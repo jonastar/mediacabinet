@@ -163,6 +163,7 @@ export type Playlist = Schemas['Playlist']
 export type PlaylistInput = Schemas['PlaylistInput']
 export type Version = Schemas['Version']
 export type PlayPlan = Schemas['PlayPlan']
+type PickedTracks = Schemas['PickedTracks']
 export type StreamStats = Schemas['StreamStats']
 export type ClientCaps = Schemas['ClientCaps']
 export type PlayContext = Schemas['PlayContext']
@@ -668,6 +669,9 @@ export const api = {
       caps,
       start_seconds: startSeconds,
     }),
+  /** Remembers the audio and subtitles picked, for the title or its library. */
+  saveTracks: (sessionId: string, picked: PickedTracks) =>
+    request<void>('PUT', `/api/sessions/${sessionId}/tracks`, picked),
   streamStats: (sessionId: string) => request<StreamStats>('GET', `/api/sessions/${sessionId}`),
   /** Keeps going when the page is closing, so the session ends. */
   stopPlay: (sessionId: string) =>

@@ -1,6 +1,7 @@
 import type { PlayChoice, PlayPlan } from '../../api/client'
 import { Option } from './Option'
-import { RememberForShow } from './RememberForShow'
+import { RememberForTitle } from './RememberForTitle'
+import { NO_SUBTITLES } from '../../core/tracks'
 import { subtitleDetail, subtitleName } from '../../core/trackLabels'
 import styles from './Player.module.css'
 
@@ -13,6 +14,8 @@ export function SubtitlesMenu({
   plan,
   choice,
   onChange,
+  forTitle,
+  onForTitle,
   delay,
   onDelay,
   canDelay,
@@ -20,6 +23,9 @@ export function SubtitlesMenu({
   plan: PlayPlan
   choice: PlayChoice
   onChange: (next: PlayChoice) => void
+  /** Picks are remembered for this show or movie, not for its library. */
+  forTitle: boolean
+  onForTitle: (on: boolean) => void
   /** In milliseconds; later is positive. */
   delay: number
   onDelay: (ms: number) => void
@@ -31,9 +37,9 @@ export function SubtitlesMenu({
       <div className={styles.menuCol} role="group" aria-label="Subtitles">
         <div className={styles.menuLabel}>Subtitles</div>
         <Option
-          selected={!choice.subtitle}
+          selected={choice.subtitle === NO_SUBTITLES}
           label="Off"
-          onSelect={() => onChange({ ...choice, subtitle: null })}
+          onSelect={() => onChange({ ...choice, subtitle: NO_SUBTITLES })}
         />
         {plan.version.subtitles.map((track, i) => (
           <Option
@@ -45,7 +51,7 @@ export function SubtitlesMenu({
           />
         ))}
       </div>
-      {choice.subtitle && (
+      {choice.subtitle !== NO_SUBTITLES && (
         <div className={styles.menuOffset}>
           Offset
           <span
@@ -73,7 +79,7 @@ export function SubtitlesMenu({
         </div>
       )}
       <div className={styles.menuFooter}>
-        <RememberForShow />
+        <RememberForTitle plan={plan} checked={forTitle} onChange={onForTitle} />
       </div>
     </div>
   )

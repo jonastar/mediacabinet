@@ -30,6 +30,7 @@ import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.ClientCaps
 import tv.mediacabinet.core.api.ItemWatch
 import tv.mediacabinet.core.api.Mode
+import tv.mediacabinet.core.api.PickedTracks
 import tv.mediacabinet.core.api.PlayContext
 import tv.mediacabinet.core.api.PlayPlan
 import tv.mediacabinet.core.api.PlaybackApi
@@ -135,6 +136,33 @@ class PlaybackSessionTest {
         session.choose(session.state.value.choice.copy(subtitle = "stream:3"))
         assertEquals(listOf("720p"), picked)
         assertEquals(Choice(fileId = 8, quality = "720p", qualityLimit = "1080p"), server.choices.last())
+    }
+
+    @Test
+    fun `audio and subtitles are remembered when picked, for the library or the title`() = test {
+        server.plan = { at -> direct(at).copy(audioStream = 1, subtitle = "stream:3") }
+        session.start()
+        val choice = { session.state.value.choice }
+        assertEquals("stream:3", choice().subtitle)
+        session.choose(choice().copy(subtitle = "off"))
+        session.choose(choice().copy(quality = "720p"))
+        // Another version starts from what's remembered, so nothing was picked.
+        session.choose(Choice(fileId = 8))
+        assertEquals(listOf(PickedTracks(forTitle = false, subtitle = "off")), server.saved)
+        session.rememberForTitle(true)
+        session.choose(choice().copy(audioStream = 2))
+        session.rememberForTitle(false)
+        assertEquals(
+            listOf(
+                PickedTracks(forTitle = true, audioStream = 1, subtitle = "stream:3"),
+                PickedTracks(forTitle = true, audioStream = 2),
+                PickedTracks(forTitle = false),
+            ),
+            server.saved.drop(1),
+        )
+        server.failing = true
+        session.rememberForTitle(true)
+        assertFalse(session.state.value.forTitle)
     }
 
     @Test
@@ -308,6 +336,7 @@ class PlaybackSessionTest {
         val asked = mutableListOf<ClientCaps>()
         val choices = mutableListOf<Choice>()
         val stopped = mutableListOf<String>()
+        val saved = mutableListOf<PickedTracks>()
         val reports = mutableListOf<Report>()
 
         private suspend fun answer(caps: ClientCaps, at: Double?): PlayPlan {
@@ -330,6 +359,13 @@ class PlaybackSessionTest {
             replans += startSeconds
             choices += choice
             return answer(caps, startSeconds)
+        }
+
+        override suspend fun saveTracks(sessionId: String, picked: PickedTracks) {
+            if (failing) {
+                throw IOException("offline")
+            }
+            saved += picked
         }
 
         override suspend fun stopStream(sessionId: String) {

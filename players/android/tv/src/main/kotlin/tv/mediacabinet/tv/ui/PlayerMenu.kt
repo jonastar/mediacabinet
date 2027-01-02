@@ -38,7 +38,9 @@ import tv.mediacabinet.core.audioName
 import tv.mediacabinet.core.channelLayout
 import tv.mediacabinet.core.clock
 import tv.mediacabinet.core.codecName
+import tv.mediacabinet.core.playback.NO_SUBTITLES
 import tv.mediacabinet.core.playback.chapterName
+import tv.mediacabinet.core.rememberLabel
 import tv.mediacabinet.core.resolution
 import tv.mediacabinet.core.subtitleName
 import tv.mediacabinet.core.versionLabel
@@ -63,7 +65,8 @@ private class Entry(
     val pick: () -> Unit,
 )
 
-private class Group(val title: String, val entries: List<Entry>, val notes: List<String> = emptyList())
+/** Without a title, it goes with the lists above it. */
+private class Group(val title: String?, val entries: List<Entry>, val notes: List<String> = emptyList())
 
 private fun groups(
     menu: PlayerMenu,
@@ -72,10 +75,13 @@ private fun groups(
     choice: Choice,
     chapters: List<Chapter>,
     chapter: Int,
+    forTitle: Boolean,
     onChoose: (Choice) -> Unit,
+    onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
 ): List<Group> {
     val version = plan.version
+    val remember = Group(null, listOf(Entry(rememberLabel(plan), null, forTitle) { onForTitle(!forTitle) }))
     return when (menu) {
         PlayerMenu.Chapters -> listOf(
             Group(
@@ -102,11 +108,12 @@ private fun groups(
                     Entry(q.label, null, q.id == plan.audioQuality) { onChoose(choice.copy(audioQuality = q.id)) }
                 },
             ).takeIf { plan.audioQualities.size > 1 },
+            remember,
         )
         PlayerMenu.Subtitles -> listOf(
             Group(
                 "Subtitles",
-                listOf(Entry("Off", null, choice.subtitle == null) { onChoose(choice.copy(subtitle = null)) }) +
+                listOf(Entry("Off", null, choice.subtitle == NO_SUBTITLES) { onChoose(choice.copy(subtitle = NO_SUBTITLES)) }) +
                     version.subtitles.mapIndexed { i, track ->
                         Entry(
                             subtitleName(track, i),
@@ -119,6 +126,7 @@ private fun groups(
                         ) { onChoose(choice.copy(subtitle = track.id)) }
                     },
             ),
+            remember,
         )
         PlayerMenu.Quality -> {
             val own = resolution(version.height, version.width)
@@ -172,11 +180,13 @@ fun PlayerMenuList(
     chapter: Int,
     maxHeight: Dp,
     selected: FocusRequester,
+    forTitle: Boolean,
     onChoose: (Choice) -> Unit,
+    onForTitle: (Boolean) -> Unit,
     onChapter: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shown = groups(menu, plan, versions, choice, chapters, chapter, onChoose, onChapter)
+    val shown = groups(menu, plan, versions, choice, chapters, chapter, forTitle, onChoose, onForTitle, onChapter)
     // The first entry in use takes focus, or the first entry when none is.
     val focusAt = shown.flatMap { it.entries }.let { all -> all.firstOrNull { it.selected } ?: all.firstOrNull() }
     Column(
@@ -198,21 +208,23 @@ fun PlayerMenuList(
             .padding(start = tv(16), end = tv(16), top = tv(20), bottom = tv(16)),
     ) {
         shown.forEachIndexed { index, group ->
-            Text(
-                group.title.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.06.em,
-                color = Palette.textMuted,
-                modifier = Modifier.padding(
-                    start = tv(20),
-                    top = when (index) {
-                        0 -> 0.dp
-                        else -> tv(16)
-                    },
-                    bottom = tv(8),
-                ),
-            )
+            group.title?.let { title ->
+                Text(
+                    title.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.06.em,
+                    color = Palette.textMuted,
+                    modifier = Modifier.padding(
+                        start = tv(20),
+                        top = when (index) {
+                            0 -> 0.dp
+                            else -> tv(16)
+                        },
+                        bottom = tv(8),
+                    ),
+                )
+            }
             for (entry in group.entries) {
                 MenuEntry(
                     entry,

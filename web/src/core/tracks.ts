@@ -4,6 +4,24 @@ type PlayPlan = components['schemas']['PlayPlan']
 
 export type PlayChoice = components['schemas']['Choice']
 
+/** The choice for no subtitles. Leaving them out asks for what was last picked. */
+export const NO_SUBTITLES = 'off'
+
+/** The tracks that changed, to remember them; none when neither did. */
+export function pickedTracks(
+  from: PlayChoice,
+  to: PlayChoice,
+): { audio_stream?: number; subtitle?: string } | null {
+  const picked: { audio_stream?: number; subtitle?: string } = {}
+  if (typeof to.audio_stream === 'number' && to.audio_stream !== from.audio_stream) {
+    picked.audio_stream = to.audio_stream
+  }
+  if (to.subtitle && to.subtitle !== from.subtitle) {
+    picked.subtitle = to.subtitle
+  }
+  return picked.audio_stream === undefined && !picked.subtitle ? null : picked
+}
+
 const same = <T>(a: T | null | undefined, b: T | null | undefined) => (a ?? null) === (b ?? null)
 
 /**

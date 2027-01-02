@@ -253,6 +253,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(playback::replan))
         .routes(routes!(playback::session_file))
         .routes(routes!(playback::progress))
+        .routes(routes!(playback::save_tracks))
         .routes(routes!(playback::stats, playback::stop))
         .routes(routes!(playback::file_subtitles))
         .routes(routes!(playback::file_trickplay))

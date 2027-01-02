@@ -43,6 +43,9 @@ interface PlaybackApi {
     /** Changes how a session plays: version, quality, audio, or where it starts. */
     suspend fun replan(sessionId: String, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan
 
+    /** Remembers the audio and subtitles picked, for the title or its library. */
+    suspend fun saveTracks(sessionId: String, picked: PickedTracks)
+
     suspend fun stopStream(sessionId: String)
 
     suspend fun progress(sessionId: String, position: Double, duration: Double?, state: PlayerState? = null)
@@ -156,6 +159,10 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) : PlaybackApi {
         caps = caps,
         startSeconds = startSeconds,
     )
+
+    override suspend fun saveTracks(sessionId: String, picked: PickedTracks) {
+        send<PickedTracks, Unit>("PUT", "/api/sessions/$sessionId/tracks", picked)
+    }
 
     /** Ends a playback session. */
     override suspend fun stopStream(sessionId: String) {

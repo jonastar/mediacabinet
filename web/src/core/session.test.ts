@@ -18,6 +18,7 @@ function plan(start: number, session = 's1'): Plan {
     start_seconds: start,
     full_length: false,
     version: { file_id: 7, duration_seconds: 1200, subtitles: [] },
+    tracks_for_title: false,
     subtitles: [],
     context: { item_id: 5 },
   } as unknown as Plan
@@ -32,6 +33,10 @@ function answer(name: string, at: number | undefined, args: unknown[]) {
 const api: SessionApi = {
   play: (...args) => answer('play', args[3], args),
   replan: (...args) => answer('replan', args[3], args),
+  saveTracks: (...args) => {
+    calls.push({ name: 'saveTracks', args })
+    return failing ? Promise.reject(new Error('offline')) : Promise.resolve()
+  },
   stop: (...args) => {
     calls.push({ name: 'stop', args })
     return Promise.resolve()
@@ -120,6 +125,32 @@ test('the quality last picked is the limit, and only a new pick is remembered', 
   session.choose({ ...session.choice, subtitle: 'stream:3' })
   assert.deepEqual(picked, ['720p'])
   assert.deepEqual(asked(), { file_id: 8, quality: '720p', quality_limit: '1080p' })
+})
+
+test('audio and subtitles are remembered when picked, for the library or the title', async () => {
+  nextPlan = (at) => ({ ...plan(at), audio_stream: 1, subtitle: 'stream:3' })
+  const saved = () => calls.filter((c) => c.name === 'saveTracks').map((c) => c.args[1])
+  session.start()
+  await settled()
+  assert.equal(session.choice.subtitle, 'stream:3')
+  session.choose({ ...session.choice, subtitle: 'off' })
+  session.choose({ ...session.choice, quality: '720p' })
+  // Another version starts from what's remembered, so nothing was picked.
+  session.choose({ file_id: 8 })
+  await settled()
+  assert.deepEqual(saved(), [{ for_title: false, subtitle: 'off' }])
+  session.rememberForTitle(true)
+  session.choose({ ...session.choice, audio_stream: 2 })
+  session.rememberForTitle(false)
+  assert.deepEqual(saved().slice(1), [
+    { for_title: true, audio_stream: 1, subtitle: 'stream:3' },
+    { for_title: true, audio_stream: 2 },
+    { for_title: false },
+  ])
+  failing = true
+  session.rememberForTitle(true)
+  await settled()
+  assert.equal(session.forTitle, false)
 })
 
 test('trying again keeps the start that was asked for', async () => {

@@ -145,14 +145,6 @@ pub async fn import_file(
     Json(body): Json<ImportFile>,
 ) -> Result<Json<ImportResult>, ApiError> {
     let source = PathBuf::from(&body.path);
-    let roots: Vec<String> = sqlx::query_scalar("SELECT path FROM library_root")
-        .fetch_all(&state.db)
-        .await?;
-    if roots.iter().any(|r| source.starts_with(r)) {
-        return Err(ApiError::BadRequest(
-            "That file is already in a library folder. Use Organise to move it.".into(),
-        ));
-    }
     to_the_end(async move {
         let result = organize::import_file(
             &state.db,

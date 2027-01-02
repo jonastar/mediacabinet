@@ -12,6 +12,8 @@ Details belong in the commit, docs or API reference.
 
 - Security: fixed a way to crash the server without signing in. Update if others can reach yours.
 - Fixed: a damaged video that claims to be thousands of years long could crash the server while making preview frames or playing.
+- Fixed: importing a symlink put the link in the library, where scans don't see it, and replacing could lose the movie or episode. The video it points to is imported now; moving removes only the link.
+- API: `POST /api/imports` refuses files that are already in a library folder, as `POST /api/imports/file` does, and links to anything but a video.
 - What you watched shows up in Activity as soon as you close the player, instead of 10 minutes later.
 - Moving subtitles earlier or later is remembered for that file, per user and on every device. It also works for picture subtitles, goes in steps of 0.1 or 1 second, and has shortcuts: G and H, with Shift for a second.
 - Fixed: moving one subtitle track moved the others in the file too, and lines could be missing when a stream started partway in.

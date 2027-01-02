@@ -241,6 +241,9 @@ pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> Result<TransferMo
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent).map_err(|e| FileError::write(to, e))?;
     }
+    if from.is_symlink() {
+        return transfer_link(from, to, mode);
+    }
     match mode {
         TransferMode::Hardlink => match std::fs::hard_link(from, to) {
             Ok(()) => Ok(TransferMode::Hardlink),
@@ -266,9 +269,31 @@ pub fn transfer(from: &Path, to: &Path, mode: TransferMode) -> Result<TransferMo
     }
 }
 
+/// `transfer` for a symlink: `to` becomes the file it points to, as scans skip
+/// links and a relative one would break. Moving takes the link away and leaves
+/// that file, which is where something else keeps it.
+fn transfer_link(link: &Path, to: &Path, mode: TransferMode) -> Result<TransferMode, FileError> {
+    let file = std::fs::canonicalize(link).map_err(|e| FileError::read(link, e))?;
+    if mode != TransferMode::Move {
+        return transfer(&file, to, mode);
+    }
+    let done = match std::fs::hard_link(&file, to) {
+        Ok(()) => TransferMode::Hardlink,
+        Err(_) => {
+            copy_checked(&file, to)?;
+            TransferMode::Copy
+        }
+    };
+    std::fs::remove_file(link).map_err(|e| FileError::remove(link, e))?;
+    Ok(done)
+}
+
 /// What `transfer` would do from `from` into the folder `root`: a hard link
-/// only within one filesystem.
+/// only within one filesystem, and never a move of what a symlink points to.
 pub fn planned_transfer(from: &Path, root: &Path, mode: TransferMode) -> TransferMode {
+    if mode == TransferMode::Move && from.is_symlink() {
+        return planned_transfer(from, root, TransferMode::Hardlink);
+    }
     if mode == TransferMode::Hardlink && !same_filesystem(from, root) {
         return TransferMode::Copy;
     }
@@ -1015,6 +1040,48 @@ async fn mark_replaced(
     Ok(())
 }
 
+/// Whether an import may take `path`: a file of the kind `is_kind` looks for, by
+/// its own name and by that of the file it links to, and not one that's in a
+/// library already. A link could otherwise bring in any file on the server.
+async fn check_source(
+    pool: &SqlitePool,
+    path: &Path,
+    is_kind: fn(&Path) -> bool,
+    kind: &str,
+) -> Result<(), OrganizeError> {
+    let file = match scan::canonical(path).await {
+        Ok(file) if path.is_absolute() && file.is_file() => file,
+        _ => {
+            return invalid(format!(
+                "{} isn't a file the server can read.",
+                path.display()
+            ));
+        }
+    };
+    if !is_kind(path) {
+        return invalid(format!("{} isn't a {kind}.", path.display()));
+    }
+    if !is_kind(&file) {
+        return invalid(format!(
+            "{} links to something that isn't a {kind}.",
+            path.display()
+        ));
+    }
+    let roots: Vec<String> = sqlx::query_scalar("SELECT path FROM library_root")
+        .fetch_all(pool)
+        .await?;
+    if roots
+        .iter()
+        .any(|r| path.starts_with(r) || file.starts_with(r))
+    {
+        return invalid(format!(
+            "{} is already in a library folder. Use Organise to move it.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Imports a file for `items` (episodes of one series, or a movie): places it by
 /// the naming asked for and the destination root's template, transfers it with
 /// its sidecars, records, probes and links it.
@@ -1034,15 +1101,7 @@ pub async fn import_file(
         subtitles,
         part,
     } = options;
-    if !source.is_absolute() || !source.is_file() {
-        return invalid(format!(
-            "{} isn't a file the server can read.",
-            source.display()
-        ));
-    }
-    if !scan::is_video(source) {
-        return invalid("Only video files can be imported; sidecars travel with their video.");
-    }
+    check_source(pool, source, scan::is_video, "video").await?;
     let Some(&first) = items.first() else {
         return invalid("Name the episode(s) or movie the file is.");
     };
@@ -1123,9 +1182,7 @@ pub async fn import_file(
     let mut chosen_subtitles = Vec::new();
     for s in subtitles.iter().flatten() {
         let path = PathBuf::from(&s.path);
-        if !path.is_absolute() || !path.is_file() || !scan::sidecar::is_subtitle(&path) {
-            return invalid(format!("{} isn't a subtitle the server can read.", s.path));
-        }
+        check_source(pool, &path, scan::sidecar::is_subtitle, "subtitle file").await?;
         chosen_subtitles.push((path, s));
     }
     if items.len() > 1 {
@@ -1220,6 +1277,8 @@ pub async fn import_file(
     let mut sidecar_moves: Vec<(PathBuf, PathBuf)> = sidecars_of(source)
         .into_iter()
         .filter(|s| subtitles.is_none() || !scan::sidecar::is_subtitle(s))
+        // One that links to some other kind of file stays behind.
+        .filter(|s| std::fs::canonicalize(s).is_ok_and(|file| scan::is_sidecar(&file)))
         .filter_map(|s| sidecar_destination(&s, source, &destination).map(|d| (s, d)))
         .collect();
     for (path, choice) in chosen_subtitles {

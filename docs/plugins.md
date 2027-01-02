@@ -34,7 +34,7 @@ A plugin token isn't an API key. API keys act as an admin; a plugin gets a list 
 - `PUT` and `DELETE /items/{ref}/acquisition/{source}`, for its own source
 - `POST /imports`
 
-The list is the same for every plugin, and there's nothing to set up. `POST /imports` works as it does with an API key: any video the server can read, with `replace` if asked. So only add plugins you trust.
+The list is the same for every plugin, and there's nothing to set up. `POST /imports` works as it does with an API key: any video the server can read that isn't in a library already, with `replace` if asked. A symlink is imported as the video it points to. So only add plugins you trust.
 
 - **Its own source**: each plugin gets a fixed source, `plugin:<id>`, shown with the plugin's name. It can't change what Sonarr or another plugin reported.
 - **Users**: a plugin is never a user. It can't read watch history, accounts or requests, and isn't told who pressed a button. Handlers that take a `Viewer` refuse it.

@@ -1590,3 +1590,130 @@ async fn a_series_folder_stays_when_its_new_name_is_taken_or_it_is_shared() {
     );
     assert!(lib.path("adaptive/Night Harbor/tvshow.nfo").exists());
 }
+
+/// A download as a link to the real file elsewhere, as some tools leave them.
+#[cfg(unix)]
+fn linked_download(lib: &Lib, name: &str, relative: bool) -> (PathBuf, PathBuf) {
+    let real = lib.path(&format!("store/{name}"));
+    fs::create_dir_all(real.parent().unwrap()).unwrap();
+    fs::write(&real, format!("real {name}").repeat(30)).unwrap();
+    let link = lib.path(&format!("downloads/{name}"));
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    let target = if relative {
+        PathBuf::from(format!("../store/{name}"))
+    } else {
+        real.clone()
+    };
+    std::os::unix::fs::symlink(target, &link).unwrap();
+    (link, real)
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn importing_a_link_brings_in_the_file_it_points_to() {
+    let lib = Lib::new().await;
+    lib.name_files_on_adaptive().await;
+    let episode = lib.episode(1, 1).await;
+    let old = lib.download("Night.Harbor.S01E01.480p.mkv");
+    let old = lib
+        .import(&old, &[episode], TransferMode::Move, false)
+        .await;
+    let mut before = lib.path("adaptive").join(&old.path);
+
+    for (n, mode) in [
+        TransferMode::Hardlink,
+        TransferMode::Copy,
+        TransferMode::Move,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for relative in [false, true] {
+            let name = format!("Night.Harbor.S01E01.v{n}{relative}.mkv");
+            let (link, real) = linked_download(&lib, &name, relative);
+            let (subtitle, _) = linked_download(&lib, &name.replace(".mkv", ".en.srt"), relative);
+            let r = lib.import(&link, &[episode], mode, true).await;
+
+            let placed = lib.path("adaptive").join(&r.path);
+            assert!(!placed.is_symlink(), "{mode:?} {relative}");
+            assert_eq!(fs::read(&placed).unwrap(), fs::read(&real).unwrap());
+            assert_eq!(r.sidecars.len(), 1);
+            assert!(!lib.path("adaptive").join(&r.sidecars[0]).is_symlink());
+            assert!(before == placed || !before.exists());
+            // Moving takes the links, and only them.
+            let moved = mode == TransferMode::Move;
+            assert_eq!(link.is_symlink(), !moved);
+            assert_eq!(subtitle.is_symlink(), !moved);
+            if moved {
+                assert_eq!(r.transfer, TransferMode::Hardlink);
+            }
+            before = placed;
+        }
+    }
+
+    // Scans find it: it's a file like any other.
+    cabinet_core::scan::scan_root(&lib.pool, lib.adaptive)
+        .await
+        .unwrap();
+    let missing: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM media_file WHERE status = 'missing'")
+            .fetch_one(&lib.pool)
+            .await
+            .unwrap();
+    assert_eq!(missing, 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_to_another_kind_of_file_is_refused() {
+    let lib = Lib::new().await;
+    let episode = lib.episode(1, 1).await;
+    let downloads = lib.path("downloads");
+    fs::create_dir_all(&downloads).unwrap();
+    let link = downloads.join("Night.Harbor.S01E01.mkv");
+    std::os::unix::fs::symlink(lib.path("cabinet.db"), &link).unwrap();
+    let import = |source: PathBuf| {
+        let pool = lib.pool.clone();
+        async move {
+            let options = options(TransferMode::Copy, false, false);
+            organize::import_file(&pool, &prober(), &source, &[episode], options).await
+        }
+    };
+    let err = import(link).await.unwrap_err();
+    assert!(err.to_string().contains("isn't a video"), "{err}");
+
+    // A subtitle that links to one is left behind, and its video comes.
+    let video = lib.download("Night.Harbor.S01E01.720p.mkv");
+    std::os::unix::fs::symlink(
+        lib.path("cabinet.db"),
+        video.with_file_name("Night.Harbor.S01E01.720p.en.srt"),
+    )
+    .unwrap();
+    assert!(import(video).await.unwrap().sidecars.is_empty());
+}
+
+#[tokio::test]
+async fn files_in_a_library_are_not_imported() {
+    let lib = Lib::new().await;
+    let episode = lib.episode(1, 1).await;
+    let kept = lib.path("readonly/Night Harbor/Night.Harbor.S01E02.mkv");
+    fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    fs::write(&kept, "someone else's").unwrap();
+    let mut sources = vec![kept.clone()];
+    #[cfg(unix)]
+    {
+        let link = lib.path("linked.S01E02.mkv");
+        std::os::unix::fs::symlink(&kept, &link).unwrap();
+        sources.push(link);
+    }
+    for source in sources {
+        for mode in [TransferMode::Move, TransferMode::Hardlink] {
+            let options = options(mode, false, false);
+            let err = organize::import_file(&lib.pool, &prober(), &source, &[episode], options)
+                .await
+                .unwrap_err();
+            assert!(err.to_string().contains("already in a library"), "{err}");
+        }
+    }
+    assert!(kept.exists());
+}

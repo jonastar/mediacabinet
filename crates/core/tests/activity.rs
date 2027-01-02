@@ -258,6 +258,24 @@ async fn stopping_partway_and_finishing() {
 }
 
 #[tokio::test]
+async fn closing_the_player_ends_the_session_at_once() {
+    let (_dir, pool) = db().await;
+    play(&pool, 2, 0.0, 60.0, 1000).await;
+    sessions::stop(&pool, 2, 5).await.unwrap();
+    assert_eq!(seen(&pool, 3).await, ["stopped_watching"]);
+
+    // Opened again right away: a new session, too short for an entry.
+    play(&pool, 2, 60.0, 60.0, 1070).await;
+    sessions::stop(&pool, 2, 5).await.unwrap();
+    assert_eq!(seen(&pool, 3).await, ["stopped_watching"]);
+
+    // Closed during the credits: it already ended, as watched.
+    play(&pool, 2, 5400.0, 5460.0, 2000).await;
+    sessions::stop(&pool, 2, 5).await.unwrap();
+    assert_eq!(seen(&pool, 3).await, ["watched", "stopped_watching"]);
+}
+
+#[tokio::test]
 async fn incognito_hides_from_others_but_not_admins_and_sticks_to_the_session() {
     let (_dir, pool) = db().await;
     cabinet_core::accounts::set_incognito(&pool, 2, true)

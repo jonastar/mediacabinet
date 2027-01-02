@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::extract::{Path, Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use cabinet_core::activity;
 use cabinet_core::catalog::{self, PlayContext};
 use cabinet_core::playback::{self, Choice, ClientCaps, Decision, Mode, Version};
 use cabinet_core::subtitle_delay;
@@ -540,6 +541,9 @@ pub async fn progress(
         catalog::now(),
     )
     .await?;
+    if body.state == Some(PlayerState::Stopped) {
+        activity::sessions::stop(&state.db, user, item).await?;
+    }
     Ok(Json(watch))
 }
 

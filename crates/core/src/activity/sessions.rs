@@ -1,5 +1,5 @@
-//! Play sessions: from the first progress report for an item until reports stop
-//! for [`QUIET_AFTER`], or the item is finished. A session that played for
+//! Play sessions: from the first progress report for an item until the player is
+//! closed, the item is finished, or reports stop for [`QUIET_AFTER`]. A session that played for
 //! [`MIN_SECONDS`] or reached the end becomes a `watched` or `stopped_watching`
 //! entry; sampling and skipping around produce nothing.
 //!
@@ -146,6 +146,24 @@ async fn extend(
     .bind(session.id)
     .execute(&mut *conn)
     .await?;
+    Ok(())
+}
+
+/// Ends the user's session for the item, as of its last report: the player was
+/// closed. Does nothing when it already ended, as when the item was finished.
+pub async fn stop(pool: &SqlitePool, user: i64, item: i64) -> Result<(), sqlx::Error> {
+    let mut tx = crate::db::begin_write(pool).await?;
+    let open: Option<Session> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM play_session WHERE user_id = ? AND item_id = ? AND ended_at IS NULL"
+    )))
+    .bind(user)
+    .bind(item)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(session) = open {
+        end(&mut tx, &session, session.last_report_at, false, None).await?;
+    }
+    tx.commit().await?;
     Ok(())
 }
 

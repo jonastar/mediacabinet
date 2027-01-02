@@ -33,7 +33,7 @@ Every entry has an audience, set when it's written:
 
 ## Playback
 
-- Playback is recorded as **play sessions**: a session starts with the first progress report for an item and ends after no report for a timeout (e.g. 10 minutes) or when the item is finished. `watch::report_progress` is where they start and extend.
+- Playback is recorded as **play sessions**: a session starts with the first progress report for an item and ends when the player is closed (it reports `stopped`), when the item is finished, or after no report for a timeout (10 minutes), for players that disappear without saying so. `watch::report_progress` is where they start and extend.
 - An activity entry is written when a session ends, only if it played for at least 30 seconds or reached the end. Short sessions (sampling, skipping around) produce nothing.
 - Users see each other's watching by default.
 - **Incognito** is a per-user setting. Sessions record whether it was on when they happened; their entries get the `subject` audience instead of `everyone`. Turning incognito off later doesn't expose earlier sessions, and turning it on doesn't hide earlier ones.
@@ -76,7 +76,7 @@ The item inspector shows both, as two tabs: **Activity** (readable, filtered by 
 ## As built
 
 - **Additions** count an episode or movie when it gets its first file link ever (the first `link.created` for it), so upgrades and second versions aren't news. Additions to a series or movie within 30 minutes of its latest entry grow that entry; `new_series` says none of the series' episodes was linked before. The consumer's cursor is in `event_consumer`; on first run it reads the whole outbox, so existing libraries get their history.
-- **Sessions** end after 10 minutes without a report, or at the played threshold (90%); reports through the credits belong to the finished session. Entries need 30 seconds of playing, without pauses, or reaching the end. Quiet sessions are ended by a background worker every minute.
+- **Sessions** end when the player reports `stopped`, after 10 minutes without a report, or at the played threshold (90%); reports through the credits belong to the finished session. Entries need 30 seconds of playing, without pauses, or reaching the end. Quiet sessions are ended by a background worker every minute.
 - **Watch time** (`GET /activity/stats`, on Manage's overview) is how long sessions lasted without their pauses. The time between two reports is a pause when the first said `paused` or `stopped`, when there were more than two minutes between them, or, for players that send no `state`, when the position didn't move. Sessions from before pauses were recorded are estimated from how far the position moved.
 - **Task results**: failures, tasks that finished with a problem, and manual runs. Routine scheduled and watch scans that went fine aren't logged.
 - **Configuration**: libraries, roots, API keys and webhooks, with the names of the fields that changed. User changes cover renames, password resets and the admin flag (`user_changed`).

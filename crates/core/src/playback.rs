@@ -512,6 +512,8 @@ impl Version {
     }
 }
 
+/// Subtitle files with pictures. An `.idx` is the index of a VobSub's `.sub`.
+const PICTURE_SIDECARS: &[&str] = &["idx", "sub", "sup"];
 /// Picture subtitle codecs, which can't become WebVTT.
 const PICTURE_SUBTITLES: &[&str] = &["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"];
 /// Codecs HLS (fMP4) can carry as they are.
@@ -688,7 +690,9 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
                     .map(str::to_ascii_lowercase);
                 SubtitleTrack {
                     id: format!("sidecar:{id}"),
-                    text: ext.as_deref() != Some("sub") && ext.as_deref() != Some("sup"),
+                    text: !ext
+                        .as_deref()
+                        .is_some_and(|e| PICTURE_SIDECARS.contains(&e)),
                     codec: ext,
                     language,
                     forced,

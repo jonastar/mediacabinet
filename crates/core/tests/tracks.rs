@@ -157,3 +157,36 @@ async fn subtitle_delays_are_per_user_and_track() {
         .unwrap();
     assert!(of(1).await.is_empty());
 }
+
+/// An `.idx` is the index of a VobSub's pictures, and never becomes text.
+#[tokio::test]
+async fn subtitle_files_with_pictures_are_not_text() {
+    let (_dir, pool) = db().await;
+    sqlx::raw_sql(
+        "INSERT INTO sidecar (file_id, root_id, relative_path, kind) VALUES
+         (1, 1, 'Show/1.en.idx', 'subtitle'), (1, 1, 'Show/1.en.srt', 'subtitle'),
+         (1, 1, 'Show/1.en.sub', 'subtitle'), (1, 1, 'Show/1.no.SUP', 'subtitle')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let version = cabinet_core::playback::version_of_file(&pool, 1)
+        .await
+        .unwrap()
+        .unwrap();
+    let text: Vec<(Option<&str>, bool)> = version
+        .subtitles
+        .iter()
+        .filter(|t| t.external)
+        .map(|t| (t.codec.as_deref(), t.text))
+        .collect();
+    assert_eq!(
+        text,
+        [
+            (Some("idx"), false),
+            (Some("srt"), true),
+            (Some("sub"), false),
+            (Some("sup"), false),
+        ]
+    );
+}

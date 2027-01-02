@@ -2,6 +2,7 @@
 //! play one, its stream and progress) and subtitles as WebVTT.
 
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::atomic::Ordering;
 
@@ -901,13 +902,23 @@ pub async fn sidecar_subtitles(
         .await?
         .ok_or(ApiError::NotFound)?;
     check_playable(&state, file).await?;
+    let size = tokio::fs::metadata(&path).await.map_or(0, |m| m.len());
     let modified = file_modified(&path).await;
     let cache = state
         .cache
         .join("subtitles")
-        .join(format!("sidecar-{id}-{modified}.vtt"));
+        .join(sidecar_cache_name(id, file, &path, size, modified));
     let text = webvtt(&state, &path, None, cache).await?;
     Ok(vtt_response(text))
+}
+
+/// What a converted sidecar is kept as. IDs of sidecars that are gone are used
+/// again, so the ID alone could be another file's.
+fn sidecar_cache_name(id: i64, file: i64, path: &FsPath, size: u64, modified: u64) -> String {
+    let mut hasher = std::hash::DefaultHasher::new();
+    path.hash(&mut hasher);
+    let path = hasher.finish();
+    format!("sidecar-{id}-{file}-{path:016x}-{size}-{modified}.vtt")
 }
 
 async fn file_modified(path: &FsPath) -> u64 {
@@ -918,4 +929,26 @@ async fn file_modified(path: &FsPath) -> u64 {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::sidecar_cache_name;
+
+    #[test]
+    fn converted_sidecars_of_different_files_have_different_names() {
+        let name = |file, path, size| sidecar_cache_name(7, file, Path::new(path), size, 1_700_000);
+        let names = [
+            name(1, "/tv/a.en.srt", 100),
+            name(2, "/tv/a.en.srt", 100),
+            name(1, "/tv/b.en.srt", 100),
+            name(1, "/tv/a.en.srt", 101),
+        ];
+        for (i, a) in names.iter().enumerate() {
+            assert!(!names[i + 1..].contains(a), "{a}");
+        }
+        assert_eq!(names[0], name(1, "/tv/a.en.srt", 100));
+    }
 }

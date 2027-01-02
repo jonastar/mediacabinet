@@ -101,6 +101,8 @@ Details belong in the commit, docs or API reference.
 - Fixed: subtitles picked while the video changes to another quality are kept.
 - Fixed: leaving the player right after moving subtitles could stop the next video.
 - Fixed: skipping ahead and then back in a converted video could stall it later on.
+- Fixed: `.idx` subtitles were offered as text and never loaded, and were picked over ones that work.
+- Fixed: a subtitle file could rarely show another file's subtitles.
 
 ## 2026.3.2 (2026-12-27)
 

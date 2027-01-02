@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sha2::{Digest, Sha384};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{
     SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions, SqliteSynchronous,
@@ -57,8 +58,33 @@ pub async fn open(path: &Path) -> Result<SqlitePool, DbError> {
         prune_backups(path);
     }
 
+    accept_crlf_checksums(&pool).await?;
     MIGRATOR.run(&pool).await?;
     Ok(pool)
+}
+
+/// Windows versions up to 2026.3.2 were built with CRLF line endings in the
+/// migrations, which gave them other checksums. Databases made with those get
+/// the ones of this version, as the migrations are the same.
+async fn accept_crlf_checksums(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    // None in a new database: there's no such table yet.
+    if applied(pool).await.is_empty() {
+        return Ok(());
+    }
+    let mut tx = begin_write(pool).await?;
+    for m in MIGRATOR.iter() {
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ? AND checksum = ?")
+            .bind(&*m.checksum)
+            .bind(m.version)
+            .bind(crlf_checksum(m.sql.as_str()))
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await
+}
+
+fn crlf_checksum(sql: &str) -> Vec<u8> {
+    Sha384::digest(sql.replace('\n', "\r\n")).to_vec()
 }
 
 async fn connect(path: &Path) -> Result<SqlitePool, sqlx::Error> {
@@ -280,6 +306,32 @@ mod tests {
         assert_eq!(tables, ["before_update"]);
         assert_eq!(applied(&pool).await.into_iter().max(), Some(latest));
         assert!(!backup.exists(), "a backup is only restored once");
+    }
+
+    #[tokio::test]
+    async fn a_database_from_a_windows_build_with_crlf_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cabinet.db");
+        let pool = open(&path).await.unwrap();
+        for m in MIGRATOR.iter() {
+            sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+                .bind(crlf_checksum(m.sql.as_str()))
+                .bind(m.version)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        assert!(MIGRATOR.run(&pool).await.is_err());
+        pool.close().await;
+        let pool = open(&path).await.unwrap();
+
+        // One that was really changed is still refused.
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = x'00' WHERE version = 1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        assert!(open(&path).await.is_err());
     }
 
     #[tokio::test]

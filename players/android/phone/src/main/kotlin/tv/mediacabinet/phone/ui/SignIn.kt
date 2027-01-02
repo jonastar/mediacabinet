@@ -33,13 +33,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import tv.mediacabinet.core.MIN_SERVER_VERSION
 import tv.mediacabinet.core.Tokens
 import tv.mediacabinet.core.api.Api
 import tv.mediacabinet.core.api.ApiException
 import tv.mediacabinet.core.api.PairingStarted
 import tv.mediacabinet.core.api.PairingState
-import tv.mediacabinet.core.meetsMinimum
+import tv.mediacabinet.core.versionProblem
 import tv.mediacabinet.phone.AppModel
 import tv.mediacabinet.phone.BuildConfig
 import tv.mediacabinet.phone.Screen
@@ -87,11 +86,9 @@ fun ConnectScreen(model: AppModel) {
         scope.launch {
             try {
                 val (info, answeredAt) = Api(server, model.http).connect()
-                val minApp = info.minAppVersions.android
-                if (!meetsMinimum(info.version, MIN_SERVER_VERSION)) {
-                    problem = "${info.name} runs Media Cabinet ${info.version}, and this app needs $MIN_SERVER_VERSION or later. Update the server to connect."
-                } else if (!meetsMinimum(BuildConfig.VERSION_NAME, minApp)) {
-                    problem = "${info.name} needs version $minApp of this app or later. Update it to connect."
+                val outdated = versionProblem(info, BuildConfig.VERSION_NAME)
+                if (outdated != null) {
+                    problem = outdated
                 } else {
                     model.account.server = answeredAt
                     model.serverInfo = info
@@ -275,6 +272,26 @@ fun SignInScreen(model: AppModel) {
         }
         TextButton(onClick = model::changeServer) {
             Text("Use another server")
+        }
+    }
+}
+
+/** Shown instead of the app when it and the server are too far apart to work together. */
+@Composable
+fun OutdatedScreen(model: AppModel, problem: String) {
+    Form {
+        Text("Time to update", style = MaterialTheme.typography.headlineMedium)
+        Text(problem, color = Palette.textSecondary)
+        Button(onClick = model::checkVersions, enabled = !model.checkingVersions, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                when {
+                    model.checkingVersions -> "Checking…"
+                    else -> "Try again"
+                },
+            )
+        }
+        TextButton(onClick = model::changeServer) {
+            Text("Change server")
         }
     }
 }

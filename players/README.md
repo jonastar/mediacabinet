@@ -20,7 +20,7 @@ There's a folder per build, not per target. Android's phone and TV apps share on
 - **Playback:** send capabilities to `POST /items/{id}/play`, and play the plan it returns. If playback fails to start, ask again without what failed, and remember that for the device.
 - **Playback settings:** per device, never per user: each codec, container and HDR format the device says it plays can be turned off, and surround converted to stereo, so the server converts it instead. They're applied to the capabilities sent with every play (`web/src/core/settings.ts`).
 - **Timeline:** custom controls, using `offset_seconds` and `duration_seconds`, because an HLS session can start partway into a file.
-- **Versions:** each app has its own, with its own changelog (`docs/releasing.md`). On the connect screen, check the server's `version` against the app's `MIN_SERVER_VERSION`, and the app's own against its entry in `min_app_versions` (`GET /api/server-info`).
+- **Versions:** each app has its own, with its own changelog (`docs/releasing.md`). When connecting and each time the app starts, check the server's `version` against the app's `MIN_SERVER_VERSION`, and the app's own against its entry in `min_app_versions` (`GET /api/server-info`).
 - **API changes:** additive. Old versions stay in use for months, and removals wait for a declared minimum version.
 - **Look and behaviour:** [`docs/design-language.md`](../docs/design-language.md), with values from [`design/`](../design/) and Watch mode wording from `web/src/core/wording.ts`. For TV layouts and focus, [`players/web/`](web/) is the working reference, and runs in a desktop browser.
 

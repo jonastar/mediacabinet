@@ -6,8 +6,10 @@ releases work is in `docs/releasing.md`.
 
 Keep entries brief: one line each, saying what changed for the user, not how.
 
-## 2026.5.0 (unreleased)
+## 2027.1.0 (unreleased)
 
+- Needs version 2027.1.0 or later of the server, so update that too.
+- Checks when it opens whether the app and the server still fit together, and says which one to update.
 - Subtitles that are out of time can be moved earlier or later in the subtitles list, and it's remembered for that file.
 - Signing in asks for your username, instead of your name.
 - The audio and subtitles you pick are remembered for the library, or only for the show or movie if you tick that in the list.

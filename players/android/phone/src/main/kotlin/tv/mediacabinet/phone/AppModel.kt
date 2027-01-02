@@ -9,6 +9,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import tv.mediacabinet.core.api.Api
 import tv.mediacabinet.core.api.ServerInfo
+import tv.mediacabinet.core.versionProblem
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** Where the app is. The last screen in the stack is the one showing. */
@@ -45,9 +47,43 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The server's name and rules, once fetched for the sign-in screen. */
     var serverInfo by mutableStateOf<ServerInfo?>(null)
 
+    /** What to update, when this app and the server are too far apart to work together. */
+    var outdated by mutableStateOf<String?>(null)
+        private set
+    var checkingVersions by mutableStateOf(false)
+        private set
+
     init {
         viewModelScope.launch {
             app.signedOut.collect { show(Screen.SignIn) }
+        }
+        checkVersions()
+    }
+
+    /**
+     * Either side may have been updated since connecting. A server that can't be
+     * reached is left to the screens, which say so.
+     */
+    fun checkVersions() {
+        val server = account.server ?: return
+        if (checkingVersions) {
+            return
+        }
+        checkingVersions = true
+        viewModelScope.launch {
+            try {
+                val problem = versionProblem(api().serverInfo(), BuildConfig.VERSION_NAME)
+                // Not for a server that was changed meanwhile.
+                if (account.server == server) {
+                    outdated = problem
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // What was found before still holds.
+            } finally {
+                checkingVersions = false
+            }
         }
     }
 
@@ -94,6 +130,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun changeServer() {
         endSession()
         account.server = null
+        outdated = null
         serverInfo = null
         show(Screen.Connect)
     }

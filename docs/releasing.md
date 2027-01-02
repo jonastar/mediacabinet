@@ -137,14 +137,15 @@ know the newest, so neither states it.
 
 - **Each app's oldest server:** `MIN_SERVER_VERSION` in
   `players/android/core/.../Labels.kt` and `players/web/src/version.ts` (for
-  Tizen and webOS), checked against `version` from `GET /api/server-info` on
-  the connect screen. Raise it when an app starts using something a newer
-  server added. A `-dev` server counts as the version it's working toward.
+  Tizen and webOS), checked against `version` from `GET /api/server-info` when
+  connecting and each time the app starts (`versionProblem`). Raise it when an
+  app starts using something a newer server added. A `-dev` server counts as the
+  version it's working toward.
 - **The server's oldest of each app:** `MIN_APP_VERSIONS` in
   `crates/server/src/api.rs`, reported as `min_app_versions` in
-  `GET /api/server-info`, which tells older apps to ask for an update. (Its
-  `min_app_version` is from before apps had their own versions and stays
-  `0.0.0`.)
+  `GET /api/server-info`, which tells older apps to ask for an update. Apps from
+  before 2027.1.0 only check when connecting. (Its `min_app_version` is from
+  before apps had their own versions and stays `0.0.0`.)
 
 How strict this is depends on the stage:
 

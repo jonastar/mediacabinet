@@ -6,12 +6,14 @@ import { Connect } from './screens/Connect'
 import type { GoUp } from './screens/Crumbs'
 import { Library } from './screens/Library'
 import { Movie } from './screens/Movie'
+import { Outdated } from './screens/Outdated'
 import { Pair } from './screens/Pair'
 import { Player } from './screens/Player'
 import { Search } from './screens/Search'
 import { Series } from './screens/Series'
 import { Settings } from './screens/Settings'
 import { Sidebar, focusSidebar, sectionOf } from './screens/Sidebar'
+import { versionProblem } from './version'
 
 export type Screen =
   | { name: 'browse' }
@@ -72,6 +74,9 @@ export function App() {
   const [token, setToken] = useState(session.token())
   const [stack, setStack] = useState<Entry[]>([{ name: 'browse' }])
   const [libraries, setLibraries] = useState<LibraryInfo[]>([])
+  const [outdated, setOutdated] = useState<string | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [check, setCheck] = useState(0)
 
   useEffect(() => {
     session.listen(() => {
@@ -83,6 +88,35 @@ export function App() {
       }
     })
   }, [])
+
+  // Either side may have been updated since connecting. Hosted, they're one version.
+  // A server that can't be reached is left to the screens, which say so.
+  useEffect(() => {
+    if (!server || hosted) {
+      return
+    }
+    let current = true
+    setChecking(true)
+    api
+      .serverInfo(server)
+      .then(versionProblem)
+      .then(
+        (problem) => {
+          if (current) {
+            setOutdated(problem)
+            setChecking(false)
+          }
+        },
+        () => {
+          if (current) {
+            setChecking(false)
+          }
+        },
+      )
+    return () => {
+      current = false
+    }
+  }, [server, check])
 
   // The sidebar's libraries. Without them it still has Search and Home.
   const signedIn = Boolean(server && (token || hosted))
@@ -194,7 +228,18 @@ export function App() {
     session.setServer(null)
     setToken(null)
     setServer(null)
+    setOutdated(null)
     setStack([{ name: 'browse' }])
+  }
+  if (outdated) {
+    return (
+      <Outdated
+        problem={outdated}
+        checking={checking}
+        onRetry={() => setCheck((n) => n + 1)}
+        onChangeServer={changeServer}
+      />
+    )
   }
   if (!token && !hosted) {
     return (

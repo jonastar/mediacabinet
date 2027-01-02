@@ -45,10 +45,10 @@ pub use error::ApiError;
 /// only when removing or changing something its older versions use (see
 /// `docs/releasing.md`).
 const MIN_APP_VERSIONS: devices::MinAppVersions = devices::MinAppVersions {
-    android: "0.0.0",
+    android: "2027.1.0",
     apple: "0.0.0",
     tizen: "0.0.0",
-    webos: "0.0.0",
+    webos: "2027.1.0",
 };
 
 #[derive(OpenApi)]

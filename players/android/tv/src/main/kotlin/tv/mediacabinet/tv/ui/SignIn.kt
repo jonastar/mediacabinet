@@ -37,11 +37,10 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import tv.mediacabinet.core.MIN_SERVER_VERSION
 import tv.mediacabinet.core.api.Api
 import tv.mediacabinet.core.api.PairingStarted
 import tv.mediacabinet.core.api.PairingState
-import tv.mediacabinet.core.meetsMinimum
+import tv.mediacabinet.core.versionProblem
 import tv.mediacabinet.tv.AppModel
 import tv.mediacabinet.tv.BuildConfig
 import tv.mediacabinet.tv.Screen
@@ -116,11 +115,9 @@ fun ConnectScreen(model: AppModel) {
         scope.launch {
             try {
                 val (info, answeredAt) = Api(server, model.http).connect()
-                val minApp = info.minAppVersions.android
-                if (!meetsMinimum(info.version, MIN_SERVER_VERSION)) {
-                    problem = "${info.name} runs Media Cabinet ${info.version}. Update it to $MIN_SERVER_VERSION or later to connect."
-                } else if (!meetsMinimum(BuildConfig.VERSION_NAME, minApp)) {
-                    problem = "${info.name} needs version $minApp of this app or later."
+                val outdated = versionProblem(info, BuildConfig.VERSION_NAME)
+                if (outdated != null) {
+                    problem = outdated
                 } else {
                     model.account.server = answeredAt
                     model.show(Screen.Pair)
@@ -286,6 +283,33 @@ fun PairScreen(model: AppModel) {
                 )
             }
             TvButton("Change server", onClick = model::changeServer, focusKey = "change", first = true)
+        }
+    }
+}
+
+/** Shown instead of the app when it and the server are too far apart to work together. */
+@Composable
+fun OutdatedScreen(model: AppModel, problem: String) {
+    Column(
+        Modifier.fillMaxSize().padding(vertical = Tv.safeTopBottom),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("Time to update", style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(tv(24)))
+        Text(problem, color = Palette.textSecondary, textAlign = TextAlign.Center, modifier = Modifier.width(tv(1000)))
+        Spacer(Modifier.height(tv(32)))
+        Row(horizontalArrangement = Arrangement.spacedBy(tv(24))) {
+            TvButton(
+                label = when {
+                    model.checkingVersions -> "Checking…"
+                    else -> "Try again"
+                },
+                onClick = model::checkVersions,
+                focusKey = "retry",
+                first = true,
+            )
+            TvButton("Change server", onClick = model::changeServer, focusKey = "change")
         }
     }
 }

@@ -1,3 +1,5 @@
+import type { ServerInfo } from './api'
+
 /**
  * Which app this build is, and its version. `players/tizen` and `players/webos`
  * set them when they package it. Hosted at `/tv-mode/`, the server is the app's
@@ -11,7 +13,7 @@ export const APP_VERSION: string | undefined = import.meta.env.VITE_APP_VERSION
  * `GET /api/server-info`. Raise it when the app starts using something newer
  * servers added (see docs/releasing.md).
  */
-export const MIN_SERVER_VERSION = '2026.1.0'
+export const MIN_SERVER_VERSION = '2027.1.0'
 
 /**
  * Whether `version` is at least `minimum`, comparing `year.release.patch` and
@@ -31,4 +33,16 @@ export function meetsMinimum(version: string, minimum: string) {
     }
   }
   return true
+}
+
+/** What to update when this app and the server are too far apart, or null when they aren't. */
+export function versionProblem(info: ServerInfo): string | null {
+  if (!meetsMinimum(info.version, MIN_SERVER_VERSION)) {
+    return `${info.name} runs Media Cabinet ${info.version}, and this app needs ${MIN_SERVER_VERSION} or later. Update the server to connect.`
+  }
+  const minApp = APP_PLATFORM && info.min_app_versions[APP_PLATFORM]
+  if (APP_VERSION && minApp && !meetsMinimum(APP_VERSION, minApp)) {
+    return `${info.name} needs version ${minApp} of this app or later. Update the app to connect.`
+  }
+  return null
 }

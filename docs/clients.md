@@ -238,7 +238,7 @@ Capabilities a client reports:
 Old app versions will keep calling the API, sometimes for months.
 
 - **API changes become additive at the stable release.** Until then breaking changes are allowed, with the server and apps changed together, and during the test release they raise the minimum versions. After it, removing or changing a field used by an app waits for a declared minimum version (`docs/releasing.md`).
-- **`GET /api/server-info` (public).** Returns the server's name (`CABINET_SERVER_NAME`, else as set in Manage → General), its public address when one is set (`public_url`), version and the oldest version of each app it supports (`min_app_versions`). Apps use it on the connect screen, against the oldest server they support, to tell people what to update.
+- **`GET /api/server-info` (public).** Returns the server's name (`CABINET_SERVER_NAME`, else as set in Manage → General), its public address when one is set (`public_url`), version and the oldest version of each app it supports (`min_app_versions`). Apps use it when connecting and each time they start, against the oldest server they support, to tell people what to update.
 - **The server's banner.** `GET /api/motd` gives the message an admin set in Manage → General, for anyone signed in; it changes on `server.changed`. Apps may show it until dismissed, again once `changed_at` changes.
 - **Generated API clients.** Swift and Kotlin types come from `/api/openapi.json`, as the web's do.
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import tv.mediacabinet.core.api.Api
 import tv.mediacabinet.core.api.Library
+import tv.mediacabinet.core.versionProblem
 
 /** Where the app is, as in `players/web/src/App.tsx`. */
 sealed interface Screen {
@@ -83,11 +84,45 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var libraries by mutableStateOf<List<Library>>(emptyList())
         private set
 
+    /** What to update, when this app and the server are too far apart to work together. */
+    var outdated by mutableStateOf<String?>(null)
+        private set
+    var checkingVersions by mutableStateOf(false)
+        private set
+
     init {
         viewModelScope.launch {
             app.signedOut.collect { show(Screen.Pair) }
         }
+        checkVersions()
         loadLibraries()
+    }
+
+    /**
+     * Either side may have been updated since connecting. A server that can't be
+     * reached is left to the screens, which say so.
+     */
+    fun checkVersions() {
+        val server = account.server ?: return
+        if (checkingVersions) {
+            return
+        }
+        checkingVersions = true
+        viewModelScope.launch {
+            try {
+                val problem = versionProblem(api().serverInfo(), BuildConfig.VERSION_NAME)
+                // Not for a server that was changed meanwhile.
+                if (account.server == server) {
+                    outdated = problem
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // What was found before still holds.
+            } finally {
+                checkingVersions = false
+            }
+        }
     }
 
     /** The API of the chosen server. Only called once there is one. */
@@ -193,6 +228,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun changeServer() {
         endSession()
         account.server = null
+        outdated = null
         libraries = emptyList()
         show(Screen.Connect)
     }

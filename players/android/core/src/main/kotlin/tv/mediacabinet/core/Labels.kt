@@ -3,6 +3,7 @@ package tv.mediacabinet.core
 import tv.mediacabinet.core.api.ContinueItem
 import tv.mediacabinet.core.api.EpisodeNumber
 import tv.mediacabinet.core.api.NumberStyle
+import tv.mediacabinet.core.api.ServerInfo
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -84,7 +85,7 @@ fun clock(seconds: Double): String {
  * `GET /api/server-info`. Raise it when the app starts using something newer
  * servers added (see docs/releasing.md).
  */
-const val MIN_SERVER_VERSION = "2026.1.0"
+const val MIN_SERVER_VERSION = "2027.1.0"
 
 /**
  * Whether `version` is at least `minimum`, comparing `year.release.patch` and
@@ -102,6 +103,18 @@ fun meetsMinimum(version: String, minimum: String): Boolean {
         }
     }
     return true
+}
+
+/** What to update when this app and the server are too far apart, or null when they aren't. */
+fun versionProblem(info: ServerInfo, appVersion: String): String? {
+    val minApp = info.minAppVersions.android
+    return when {
+        !meetsMinimum(info.version, MIN_SERVER_VERSION) ->
+            "${info.name} runs Media Cabinet ${info.version}, and this app needs $MIN_SERVER_VERSION or later. Update the server to connect."
+        !meetsMinimum(appVersion, minApp) ->
+            "${info.name} needs version $minApp of this app or later. Update the app to connect."
+        else -> null
+    }
 }
 
 /**

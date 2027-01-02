@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api, normaliseAddress } from '../api'
 import { useInitialFocus } from '../focus'
-import { APP_PLATFORM, APP_VERSION, MIN_SERVER_VERSION, meetsMinimum } from '../version'
+import { versionProblem } from '../version'
 
 /** Asks where the server is. */
 export function Connect({ onConnected }: { onConnected: (address: string) => void }) {
@@ -16,14 +16,9 @@ export function Connect({ onConnected }: { onConnected: (address: string) => voi
     setBusy(true)
     setError(null)
     try {
-      const info = await api.serverInfo(address)
-      const minApp = APP_PLATFORM && info.min_app_versions[APP_PLATFORM]
-      if (!meetsMinimum(info.version, MIN_SERVER_VERSION)) {
-        setError(
-          `${info.name} runs Media Cabinet ${info.version}. Update it to ${MIN_SERVER_VERSION} or later to connect.`,
-        )
-      } else if (APP_VERSION && minApp && !meetsMinimum(APP_VERSION, minApp)) {
-        setError(`${info.name} needs version ${minApp} of this app or later.`)
+      const problem = versionProblem(await api.serverInfo(address))
+      if (problem) {
+        setError(problem)
       } else {
         onConnected(address)
       }

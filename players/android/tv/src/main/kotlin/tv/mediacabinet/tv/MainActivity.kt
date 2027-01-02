@@ -31,6 +31,7 @@ import tv.mediacabinet.tv.ui.LeaveDialog
 import tv.mediacabinet.tv.ui.LibraryScreen
 import tv.mediacabinet.tv.ui.LocalFocusMemory
 import tv.mediacabinet.tv.ui.MovieScreen
+import tv.mediacabinet.tv.ui.OutdatedScreen
 import tv.mediacabinet.tv.ui.PairScreen
 import tv.mediacabinet.tv.ui.Palette
 import tv.mediacabinet.tv.ui.PlayerScreen
@@ -58,6 +59,17 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 private fun App(model: AppModel) {
+    val outdated = model.outdated
+    if (outdated != null) {
+        // In place of the whole app, so with its own focus; Back leaves.
+        val focus = remember { FocusMemory(Entry(Screen.Connect)) }
+        Box(Modifier.fillMaxSize().background(Palette.bg)) {
+            CompositionLocalProvider(LocalFocusMemory provides focus) {
+                OutdatedScreen(model, outdated)
+            }
+        }
+        return
+    }
     val activity = LocalActivity.current
     val top = model.top
     val section = sectionOf(model.stack.first().screen)

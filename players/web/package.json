@@ -27,7 +27,7 @@
     "oxlint": "^1.88.0",
     "terser": "^5.46.0",
     "typescript": "~6.0.3",
-    "vite": "^8.3.4"
+    "vite": "^8.4.6"
   },
   "pnpm": {
     "ignoredBuiltDependencies": [

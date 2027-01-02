@@ -36,6 +36,8 @@ data class AcceptLink(
     /** For an invite: the name for the new account. The suggested one if left out. */
     val name: String? = null,
     val password: String,
+    /** For a password link: also sign out the user's TVs and apps. On by default. */
+    @SerialName("sign_out_devices") val signOutDevices: Boolean? = null,
     /** What follows `#` in the link. */
     val token: String,
 )
@@ -560,6 +562,8 @@ data class DecideRequest(
 @Serializable
 data class Device(
     val id: Long,
+    /** The address it was last used from. Behind a proxy, as the proxy says. */
+    @SerialName("last_address") val lastAddress: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: Long,
     val name: String,
     @SerialName("signed_in_at") val signedInAt: Long,
@@ -1958,6 +1962,8 @@ data class MeUpdate(
     val name: String? = null,
     /** A new password; needs `current_password` if there is one. */
     val password: String? = null,
+    /** With a new password: also sign out your TVs and apps. Off by default. */
+    @SerialName("sign_out_devices") val signOutDevices: Boolean? = null,
 )
 
 /** A measured speed, for Manage. */

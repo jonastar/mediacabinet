@@ -100,7 +100,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(devices::start_pairing))
         .routes(routes!(devices::poll_pairing))
         .routes(routes!(devices::pairing, devices::answer_pairing))
-        .routes(routes!(devices::my_devices))
+        .routes(routes!(devices::my_devices, devices::sign_out_devices))
         .routes(routes!(devices::sign_out_device))
         .routes(routes!(devices::media_token))
         .routes(routes!(sign_in::start))

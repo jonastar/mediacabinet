@@ -12,6 +12,8 @@
 //! Users who sign in with another account ([`crate::sign_in`]) may have no
 //! password, and may be pending until an admin lets them in.
 
+use std::net::IpAddr;
+
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use serde::{Deserialize, Serialize};
@@ -299,6 +301,9 @@ pub struct Changes<'a> {
     pub name: Option<&'a str>,
     /// A new password, which signs the user out everywhere.
     pub password: Option<&'a str>,
+    /// With a new password: leave TVs and apps signed in, and only sign out
+    /// browsers. Turning someone off signs out everything.
+    pub keep_devices: bool,
     /// Admin or user; guests stay guests.
     pub role: Option<Role>,
     /// Turning someone off signs them out everywhere.
@@ -412,10 +417,8 @@ pub async fn change(
             .await?;
     }
     if changes.password.is_some() || changes.status == Some(UserStatus::Disabled) {
-        sqlx::query("DELETE FROM session WHERE user_id = ?")
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        let keep_devices = changes.keep_devices && changes.status != Some(UserStatus::Disabled);
+        end_sessions(&mut tx, id, keep_devices).await?;
         // A link made for the old password mustn't undo this.
         sqlx::query("DELETE FROM account_link WHERE user_id = ?")
             .bind(id)
@@ -424,6 +427,20 @@ pub async fn change(
     }
     tx.commit().await?;
     user(pool, id).await
+}
+
+/// Signs a user out everywhere, or only in browsers.
+pub(crate) async fn end_sessions(
+    conn: &mut sqlx::SqliteConnection,
+    user: i64,
+    keep_devices: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM session WHERE user_id = ? AND (device_name IS NULL OR NOT ?)")
+        .bind(user)
+        .bind(keep_devices)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Changes a user's name, password or role. See [`change`].
@@ -535,6 +552,33 @@ pub async fn open_device_session(
     open(pool, id, Some(&device_name), DEVICE_SESSION_DAYS).await
 }
 
+/// Opens a session for a paired device, if the session that approved it is
+/// still there: signing that out, as a new password does, takes back what it
+/// approved. `approved_by` is the hash of its token.
+pub async fn open_paired_session(
+    pool: &SqlitePool,
+    id: i64,
+    device_name: &str,
+    approved_by: &str,
+) -> Result<Option<(User, String)>, AccountError> {
+    let device_name = check_device_name(device_name)?;
+    let user = signing_in(pool, id).await?;
+    let token = random_token();
+    let done = sqlx::query(
+        "INSERT INTO session (user_id, token_hash, device_name, expires_at)
+         SELECT user_id, ?1, ?2, unixepoch() + ?3 FROM session
+         WHERE token_hash = ?4 AND user_id = ?5 AND expires_at > unixepoch()",
+    )
+    .bind(hash_secret(&token))
+    .bind(device_name)
+    .bind(DEVICE_SESSION_DAYS * 86400)
+    .bind(approved_by)
+    .bind(id)
+    .execute(pool)
+    .await?;
+    Ok((done.rows_affected() > 0).then_some((user, token)))
+}
+
 pub(crate) fn check_device_name(name: &str) -> Result<String, AccountError> {
     let name: String = name.chars().filter(|c| !c.is_control()).collect();
     let name = name.trim();
@@ -546,16 +590,22 @@ pub(crate) fn check_device_name(name: &str) -> Result<String, AccountError> {
     Ok(name.to_string())
 }
 
+/// The user about to get a session. Refused for disabled users.
+async fn signing_in(pool: &SqlitePool, id: i64) -> Result<User, AccountError> {
+    let user = user(pool, id).await?;
+    if user.status == UserStatus::Disabled {
+        return Err(AccountError::Disabled);
+    }
+    Ok(user)
+}
+
 async fn open(
     pool: &SqlitePool,
     id: i64,
     device_name: Option<&str>,
     days: i64,
 ) -> Result<(User, String), AccountError> {
-    let user = user(pool, id).await?;
-    if user.status == UserStatus::Disabled {
-        return Err(AccountError::Disabled);
-    }
+    let user = signing_in(pool, id).await?;
     let token = random_token();
     sqlx::query(
         "INSERT INTO session (user_id, token_hash, device_name, expires_at)
@@ -579,12 +629,25 @@ const SESSION_USE_SECONDS: i64 = 5 * 60;
 
 /// The user a session token belongs to, extending the session as it's used.
 pub async fn session_user(pool: &SqlitePool, token: &str) -> Result<Option<User>, sqlx::Error> {
+    session_user_at(pool, token, None).await
+}
+
+/// [`session_user`], noting the address a device is used from.
+pub async fn session_user_at(
+    pool: &SqlitePool,
+    token: &str,
+    address: Option<IpAddr>,
+) -> Result<Option<User>, sqlx::Error> {
     let hash = hash_secret(token);
+    let address = address.map(|a| a.to_canonical().to_string());
+    // A device's first request says where it is, without waiting to be stale.
     let session: Option<(i64, bool)> = sqlx::query_as(
-        "SELECT user_id, last_seen_at <= unixepoch() - ? FROM session
-         WHERE token_hash = ? AND expires_at > unixepoch()",
+        "SELECT user_id, last_seen_at <= unixepoch() - ?1
+                OR (?2 IS NOT NULL AND last_address IS NULL AND device_name IS NOT NULL)
+         FROM session WHERE token_hash = ?3 AND expires_at > unixepoch()",
     )
     .bind(SESSION_USE_SECONDS)
+    .bind(&address)
     .bind(&hash)
     .fetch_optional(pool)
     .await?;
@@ -594,9 +657,11 @@ pub async fn session_user(pool: &SqlitePool, token: &str) -> Result<Option<User>
     if stale {
         sqlx::query(
             "UPDATE session SET last_seen_at = unixepoch(),
+                 last_address = CASE WHEN device_name IS NOT NULL THEN coalesce(?, last_address) END,
                  expires_at = unixepoch() + 86400 * CASE WHEN device_name IS NULL THEN ? ELSE ? END
              WHERE token_hash = ?",
         )
+        .bind(&address)
         .bind(SESSION_DAYS)
         .bind(DEVICE_SESSION_DAYS)
         .bind(&hash)
@@ -635,12 +700,15 @@ pub struct Device {
     pub name: String,
     pub signed_in_at: i64,
     pub last_seen_at: i64,
+    /// The address it was last used from. Behind a proxy, as the proxy says.
+    pub last_address: Option<String>,
 }
 
 /// The user's signed-in devices, most recently used first.
 pub async fn devices(pool: &SqlitePool, user: i64) -> Result<Vec<Device>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, device_name AS name, created_at AS signed_in_at, last_seen_at FROM session
+        "SELECT id, device_name AS name, created_at AS signed_in_at, last_seen_at, last_address
+         FROM session
          WHERE user_id = ? AND device_name IS NOT NULL AND expires_at > unixepoch()
          ORDER BY last_seen_at DESC, id DESC",
     )
@@ -669,6 +737,15 @@ pub async fn sign_out_device(pool: &SqlitePool, user: i64, id: i64) -> Result<bo
             .execute(pool)
             .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Signs out all the user's devices. Their browsers stay signed in.
+pub async fn sign_out_devices(pool: &SqlitePool, user: i64) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM session WHERE user_id = ? AND device_name IS NOT NULL")
+        .bind(user)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// A token for media requests, which can't send a header.

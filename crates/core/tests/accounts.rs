@@ -1,6 +1,7 @@
 //! Setup, logins, sessions and user management.
 
-use cabinet_core::accounts::{self, AccountError, Role};
+use cabinet_core::accounts::{self, AccountError, Changes, Role, UserStatus};
+use cabinet_core::pairing::{Pairings, Poll};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 
@@ -359,4 +360,127 @@ async fn a_refused_change_changes_nothing() {
             .unwrap()
             .is_some()
     );
+}
+
+#[tokio::test]
+async fn a_new_password_can_leave_devices_signed_in() {
+    let (_dir, pool) = db().await;
+    accounts::setup(&pool, "Jo", "long enough").await.unwrap();
+    let sam = accounts::create(&pool, "Sam", "long enough", Role::User)
+        .await
+        .unwrap();
+    let (_, web) = accounts::login(&pool, "sam", "long enough").await.unwrap();
+    let (_, tv) = accounts::login_device(&pool, "sam", "long enough", "TV")
+        .await
+        .unwrap();
+    let changes = Changes {
+        password: Some("another long one"),
+        keep_devices: true,
+        ..Changes::default()
+    };
+    accounts::change(&pool, sam.id, changes).await.unwrap();
+    assert!(accounts::session_user(&pool, &web).await.unwrap().is_none());
+    assert!(accounts::session_user(&pool, &tv).await.unwrap().is_some());
+
+    // Turning someone off takes everything.
+    let changes = Changes {
+        status: Some(UserStatus::Disabled),
+        keep_devices: true,
+        ..Changes::default()
+    };
+    accounts::change(&pool, sam.id, changes).await.unwrap();
+    assert!(accounts::devices(&pool, sam.id).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_pairing_ends_with_the_session_that_approved_it() {
+    let (_dir, pool) = db().await;
+    let jo = accounts::setup(&pool, "Jo", "long enough").await.unwrap();
+    let pairings = Pairings::default();
+    // Approved in `session`, then collected by the device.
+    let approve = |session: &str| {
+        let started = pairings.start("TV").unwrap();
+        pairings
+            .answer(jo.id, session, &started.code, true)
+            .unwrap();
+        let Poll::Approved {
+            user,
+            device_name,
+            approved_by,
+        } = pairings.poll(&started.secret)
+        else {
+            panic!("not approved");
+        };
+        let pool = pool.clone();
+        async move {
+            accounts::open_paired_session(&pool, user, &device_name, &approved_by)
+                .await
+                .unwrap()
+        }
+    };
+
+    let (_, web) = accounts::login(&pool, "jo", "long enough").await.unwrap();
+    let (user, tv) = approve(&web).await.expect("signed in");
+    assert_eq!(user.id, jo.id);
+    assert!(accounts::session_user(&pool, &tv).await.unwrap().is_some());
+
+    // Approved in a stolen session, and collected after the password changed.
+    let pending = approve(&web);
+    let changes = Changes {
+        password: Some("another long one"),
+        keep_devices: true,
+        ..Changes::default()
+    };
+    accounts::change(&pool, jo.id, changes).await.unwrap();
+    // The new session may get the old one's ID.
+    accounts::login(&pool, "jo", "another long one")
+        .await
+        .unwrap();
+    assert!(pending.await.is_none());
+    assert_eq!(accounts::devices(&pool, jo.id).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn devices_say_where_they_were_last_used() {
+    let (_dir, pool) = db().await;
+    let jo = accounts::setup(&pool, "Jo", "long enough").await.unwrap();
+    let (_, web) = accounts::login(&pool, "jo", "long enough").await.unwrap();
+    let (_, tv) = accounts::login_device(&pool, "jo", "long enough", "TV")
+        .await
+        .unwrap();
+    let address = async || {
+        let devices = accounts::devices(&pool, jo.id).await.unwrap();
+        devices[0].last_address.clone()
+    };
+    let seen = async |token: &str, from: &str| {
+        accounts::session_user_at(&pool, token, Some(from.parse().unwrap()))
+            .await
+            .unwrap()
+            .unwrap();
+    };
+    assert_eq!(address().await, None);
+    // Written at once, then no more often than the rest of the session's use.
+    seen(&tv, "::ffff:192.168.1.5").await;
+    assert_eq!(address().await.as_deref(), Some("192.168.1.5"));
+    seen(&tv, "203.0.113.9").await;
+    assert_eq!(address().await.as_deref(), Some("192.168.1.5"));
+    sqlx::query("UPDATE session SET last_seen_at = unixepoch() - 3600")
+        .execute(&pool)
+        .await
+        .unwrap();
+    seen(&tv, "203.0.113.9").await;
+    assert_eq!(address().await.as_deref(), Some("203.0.113.9"));
+
+    // Browsers aren't listed, so nothing is kept about them.
+    seen(&web, "203.0.113.9").await;
+    let kept: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM session WHERE last_address IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, 1);
+
+    accounts::sign_out_devices(&pool, jo.id).await.unwrap();
+    assert!(accounts::devices(&pool, jo.id).await.unwrap().is_empty());
+    assert!(accounts::session_user(&pool, &web).await.unwrap().is_some());
 }

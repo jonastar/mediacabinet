@@ -55,16 +55,19 @@ pub enum Poll {
     Approved {
         user: i64,
         device_name: String,
+        /// The hash of the token of the session it was approved in, for
+        /// [`crate::accounts::open_paired_session`].
+        approved_by: String,
     },
     Declined,
     /// Unknown, expired or already collected.
     Expired,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Answer {
     Waiting,
-    Approved(i64),
+    Approved { user: i64, approved_by: String },
     Declined,
 }
 
@@ -176,12 +179,22 @@ impl Pairings {
         Ok(found.device_name.clone())
     }
 
-    /// Approves or declines the device behind a code. Returns its name.
-    pub fn answer(&self, user: i64, code: &str, approve: bool) -> Result<String, PairError> {
+    /// Approves or declines the device behind a code, as the user signed in with
+    /// `session_token`. Returns its name.
+    pub fn answer(
+        &self,
+        user: i64,
+        session_token: &str,
+        code: &str,
+        approve: bool,
+    ) -> Result<String, PairError> {
         let mut inner = self.lock();
         let found = find_waiting(&mut inner, user, code)?;
         found.answer = if approve {
-            Answer::Approved(user)
+            Answer::Approved {
+                user,
+                approved_by: hash_secret(session_token),
+            }
         } else {
             Answer::Declined
         };
@@ -201,18 +214,19 @@ impl Pairings {
         else {
             return Poll::Expired;
         };
-        let answer = inner.by_code[&code].answer;
+        let answer = inner.by_code[&code].answer.clone();
         match answer {
             Answer::Waiting => Poll::Waiting,
             Answer::Declined => {
                 inner.by_code.remove(&code);
                 Poll::Declined
             }
-            Answer::Approved(user) => {
+            Answer::Approved { user, approved_by } => {
                 let pairing = inner.by_code.remove(&code).expect("found above");
                 Poll::Approved {
                     user,
                     device_name: pairing.device_name,
+                    approved_by,
                 }
             }
         }
@@ -256,12 +270,16 @@ mod tests {
         // Typed loosely.
         let typed = started.code.replace('-', " ").to_lowercase();
         assert_eq!(pairings.device_name(7, &typed).unwrap(), "Living room TV");
-        assert_eq!(pairings.answer(7, &typed, true).unwrap(), "Living room TV");
+        assert_eq!(
+            pairings.answer(7, "web", &typed, true).unwrap(),
+            "Living room TV"
+        );
         assert_eq!(
             pairings.poll(&started.secret),
             Poll::Approved {
                 user: 7,
-                device_name: "Living room TV".into()
+                device_name: "Living room TV".into(),
+                approved_by: hash_secret("web"),
             }
         );
         assert_eq!(pairings.poll(&started.secret), Poll::Expired);
@@ -271,16 +289,17 @@ mod tests {
     fn an_answered_code_cant_be_answered_again() {
         let pairings = Pairings::default();
         let started = pairings.start("TV").unwrap();
-        pairings.answer(1, &started.code, true).unwrap();
+        pairings.answer(1, "web", &started.code, true).unwrap();
         assert_eq!(
-            pairings.answer(2, &started.code, true),
+            pairings.answer(2, "web", &started.code, true),
             Err(PairError::UnknownCode)
         );
         assert_eq!(
             pairings.poll(&started.secret),
             Poll::Approved {
                 user: 1,
-                device_name: "TV".into()
+                device_name: "TV".into(),
+                approved_by: hash_secret("web"),
             }
         );
     }
@@ -289,7 +308,7 @@ mod tests {
     fn declining_tells_the_device() {
         let pairings = Pairings::default();
         let started = pairings.start("TV").unwrap();
-        pairings.answer(1, &started.code, false).unwrap();
+        pairings.answer(1, "web", &started.code, false).unwrap();
         assert_eq!(pairings.poll(&started.secret), Poll::Declined);
         assert_eq!(pairings.poll(&started.secret), Poll::Expired);
     }
@@ -300,7 +319,7 @@ mod tests {
         let started = pairings.start("TV").unwrap();
         assert_eq!(pairings.poll(&started.secret), Poll::Expired);
         assert_eq!(
-            pairings.answer(1, &started.code, true),
+            pairings.answer(1, "web", &started.code, true),
             Err(PairError::UnknownCode)
         );
     }
@@ -309,7 +328,7 @@ mod tests {
     fn a_wrong_secret_gets_nothing() {
         let pairings = Pairings::default();
         let started = pairings.start("TV").unwrap();
-        pairings.answer(1, &started.code, true).unwrap();
+        pairings.answer(1, "web", &started.code, true).unwrap();
         assert_eq!(pairings.poll("guess"), Poll::Expired);
     }
 

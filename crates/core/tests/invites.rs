@@ -123,8 +123,12 @@ async fn a_password_link_sets_the_password_once() {
             .await
             .is_err()
     );
-    assert!(invites::set_password(&pool, &token, "short").await.is_err());
-    let user = invites::set_password(&pool, &token, "new password")
+    assert!(
+        invites::set_password(&pool, &token, "short", false)
+            .await
+            .is_err()
+    );
+    let user = invites::set_password(&pool, &token, "new password", false)
         .await
         .unwrap();
     assert_eq!(user.id, sam.id);
@@ -138,7 +142,7 @@ async fn a_password_link_sets_the_password_once() {
         "signed out elsewhere"
     );
     assert!(
-        invites::set_password(&pool, &token, "another one")
+        invites::set_password(&pool, &token, "another one", false)
             .await
             .is_err()
     );
@@ -167,7 +171,7 @@ async fn password_links_end_with_the_password_or_the_account() {
 
     let (invite, token) = invites::create(&pool, "kim", None, None).await.unwrap();
     assert!(
-        invites::set_password(&pool, &token, "long enough")
+        invites::set_password(&pool, &token, "long enough", false)
             .await
             .is_err(),
         "an invite sets no one's password"
@@ -202,4 +206,22 @@ async fn an_invite_can_have_a_message() {
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn a_password_link_can_leave_devices_signed_in() {
+    let (_dir, pool) = db().await;
+    let sam = accounts::create(&pool, "sam", "old password", Role::User)
+        .await
+        .unwrap();
+    let (_, web) = accounts::login(&pool, "sam", "old password").await.unwrap();
+    let (_, tv) = accounts::login_device(&pool, "sam", "old password", "TV")
+        .await
+        .unwrap();
+    let token = invites::password_link(&pool, &sam, None).await.unwrap();
+    invites::set_password(&pool, &token, "new password", true)
+        .await
+        .unwrap();
+    assert!(accounts::session_user(&pool, &web).await.unwrap().is_none());
+    assert!(accounts::session_user(&pool, &tv).await.unwrap().is_some());
 }

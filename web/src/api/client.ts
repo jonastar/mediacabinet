@@ -564,12 +564,14 @@ export const api = {
     email?: string
     password?: string
     current_password?: string
+    sign_out_devices?: boolean
     incognito?: boolean
   }) => request<User>('PATCH', '/api/me', changes),
   mySignIn: () => request<MySignIn>('GET', '/api/me/sign-in'),
   unlinkMine: (loginId: number) => request<void>('DELETE', `/api/me/logins/${loginId}`),
   myDevices: () => request<Device[]>('GET', '/api/me/devices'),
   signOutDevice: (id: number) => request<void>('DELETE', `/api/me/devices/${id}`),
+  signOutDevices: () => request<void>('DELETE', '/api/me/devices'),
   pairingRequest: (code: string) =>
     request<PairingRequest>('GET', `/api/me/pair?${query({ code })}`),
   answerPairing: (code: string, approve: boolean) =>
@@ -593,8 +595,11 @@ export const api = {
   /** What an invite or password link is for. Doesn't use it up. */
   link: (token: string) => request<LinkInfo>('POST', '/api/auth/link', { token }),
   /** Uses a link up and signs in. */
-  acceptLink: (token: string, password: string, name?: string) =>
-    request<User>('POST', '/api/auth/link/accept', { token, password, name }),
+  acceptLink: (
+    token: string,
+    password: string,
+    options: { name?: string; sign_out_devices?: boolean },
+  ) => request<User>('POST', '/api/auth/link/accept', { token, password, ...options }),
   /** Uses an invite by signing in with a provider; go to the URL it returns. */
   startInvite: (key: string, token: string, name: string) =>
     request<Schemas['GoTo']>('POST', `/api/auth/oidc/${encodeURIComponent(key)}/invite`, {

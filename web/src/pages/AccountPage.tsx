@@ -71,6 +71,7 @@ function OwnAccount() {
   const [email, setEmail] = useState(user.email ?? '')
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState('')
+  const [andDevices, setAndDevices] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(takeLinkResult)
   const signIn = useApi('my-sign-in', api.mySignIn)
   const hasPassword = signIn.data?.has_password ?? true
@@ -84,7 +85,9 @@ function OwnAccount() {
       setMessage({ ok: true, text: done })
       setCurrent('')
       setPassword('')
+      setAndDevices(false)
       signIn.reload()
+      devices.reload()
     } catch (err) {
       setMessage({ ok: false, text: (err as Error).message })
     }
@@ -110,6 +113,19 @@ function OwnAccount() {
     setMessage(null)
     try {
       await api.signOutDevice(id)
+      devices.reload()
+    } catch (err) {
+      setMessage({ ok: false, text: (err as Error).message })
+    }
+  }
+
+  const signOutDevices = async () => {
+    if (!window.confirm('Sign out all TVs and apps? Each will need signing in again to use it.')) {
+      return
+    }
+    setMessage(null)
+    try {
+      await api.signOutDevices()
       devices.reload()
     } catch (err) {
       setMessage({ ok: false, text: (err as Error).message })
@@ -252,9 +268,11 @@ function OwnAccount() {
           onSubmit={(e) =>
             save(
               e,
-              hasPassword ? { password, current_password: current } : { password },
               hasPassword
-                ? 'Password changed. Other devices are signed out.'
+                ? { password, current_password: current, sign_out_devices: andDevices }
+                : { password },
+              hasPassword
+                ? `Password changed. Other browsers${andDevices ? ', TVs and apps' : ''} are signed out.`
                 : 'Password set. You can sign in with it as well.',
             )
           }
@@ -263,7 +281,7 @@ function OwnAccount() {
           <h2 id="password">Password</h2>
           <p className={styles.muted}>
             {hasPassword
-              ? 'Changing it signs you out on other devices.'
+              ? 'Changing it signs you out in other browsers.'
               : 'You sign in with another account. A password lets you sign in without it too.'}
           </p>
           <AccountName name={user.name} />
@@ -298,6 +316,16 @@ function OwnAccount() {
               {hasPassword ? 'Change password' : 'Set password'}
             </button>
           </div>
+          {hasPassword && (
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={andDevices}
+                onChange={(e) => setAndDevices(e.target.checked)}
+              />
+              Also sign out TVs and apps
+            </label>
+          )}
         </form>
         <section className={styles.panel} aria-labelledby="devices">
           <h2 id="devices">Devices</h2>
@@ -317,6 +345,7 @@ function OwnAccount() {
                         <b>{d.name}</b>
                         <span className={styles.muted}>
                           signed in {ago(d.signed_in_at)} · used {ago(d.last_seen_at)}
+                          {d.last_address && ` from ${d.last_address}`}
                         </span>
                       </span>
                       <button
@@ -329,6 +358,13 @@ function OwnAccount() {
                     </li>
                   ))}
                 </ul>
+              )}
+              {devices.data.length > 1 && (
+                <div className={styles.row}>
+                  <button type="button" className={styles.button} onClick={signOutDevices}>
+                    Sign out all
+                  </button>
+                </div>
               )}
             </>
           )}

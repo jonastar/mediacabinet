@@ -20,7 +20,7 @@ Whoever opens the link can change the name, then chooses a password or continues
 
 ## Password links
 
-⋯ → **Password link…** on a user makes `/reset-password#{token}`, which works for a day. The current password works until the link is used; then the user is signed out everywhere else. A user has one at a time, and it ends when their password changes some other way or they're turned off.
+⋯ → **Password link…** on a user makes `/reset-password#{token}`, which works for a day. The current password works until the link is used; then the user is signed out in other browsers, and on TVs and apps unless they untick that. A user has one at a time, and it ends when their password changes some other way or they're turned off.
 
 ## How they work
 

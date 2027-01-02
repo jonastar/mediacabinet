@@ -334,6 +334,17 @@ pub async fn callback(
     match flow.purpose {
         Purpose::Test { .. } => fail(page, SignInError::Invalid("That was a test.".into())),
         Purpose::Link { user } => {
+            // Signed out since it started, as a new password does: what someone
+            // began in a stolen session mustn't give them a way back in.
+            match session_user(&state, &headers).await {
+                Ok(Some(me)) if me.id == user => {}
+                Ok(_) => {
+                    let why =
+                        "You were signed out before the account was linked. Sign in and try again.";
+                    return fail("/", SignInError::Invalid(why.into()));
+                }
+                Err(e) => return e.into_response(),
+            }
             match sign_in::link(&state.db, &provider, &identity, user, Some(user)).await {
                 Ok(()) => redirect(
                     &format!("/account?linked={}", encode(&provider.key)),

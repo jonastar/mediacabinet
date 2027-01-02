@@ -11,6 +11,10 @@ Details belong in the commit, docs or API reference.
 ## 2026.4.0 (unreleased)
 
 - Security: fixed a way to crash the server without signing in. Update if others can reach yours.
+- Changing your password leaves your TVs and apps signed in, unless you tick "Also sign out TVs and apps". Other browsers are always signed out. On a password link from an admin, it's ticked from the start.
+- Account shows the address each TV and app was last used from, and can sign them all out at once.
+- Security: a pairing or account link that was started before your password changed can't be finished after.
+- API: `DELETE /api/me/devices`, `last_address` on `/api/me/devices`, and `sign_out_devices` on `PATCH /api/me` and `POST /api/auth/link/accept`.
 - Fixed: a damaged video that claims to be thousands of years long could crash the server while making preview frames or playing.
 - Fixed: importing a symlink put the link in the library, where scans don't see it, and replacing could lose the movie or episode. The video it points to is imported now; moving removes only the link.
 - API: `POST /api/imports` refuses files that are already in a library folder, as `POST /api/imports/file` does, and links to anything but a video.

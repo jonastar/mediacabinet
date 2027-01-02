@@ -202,7 +202,8 @@ pub enum PairingState {
     /// Approved: `session` is set, and given only this once.
     Approved,
     Declined,
-    /// Took too long, or was already collected: start again.
+    /// Took too long, was already collected, or whoever approved it has been
+    /// signed out since: start again.
     Expired,
 }
 
@@ -234,9 +235,16 @@ pub async fn poll_pairing(
         Poll::Waiting => Ok(answered(PairingState::Waiting)),
         Poll::Declined => Ok(answered(PairingState::Declined)),
         Poll::Expired => Ok(answered(PairingState::Expired)),
-        Poll::Approved { user, device_name } => {
-            let (user, token) =
-                accounts::open_device_session(&state.db, user, &device_name).await?;
+        Poll::Approved {
+            user,
+            device_name,
+            approved_by,
+        } => {
+            let opened =
+                accounts::open_paired_session(&state.db, user, &device_name, &approved_by).await?;
+            let Some((user, token)) = opened else {
+                return Ok(answered(PairingState::Expired));
+            };
             let details = json!({ "via": "pairing", "device": device_name });
             record_login(&state, user.id, details).await;
             Ok(Json(PairingStatus {
@@ -292,9 +300,13 @@ pub struct PairingAnswer {
 pub async fn answer_pairing(
     State(state): State<AppState>,
     SignedIn(me): SignedIn,
+    headers: HeaderMap,
     Json(body): Json<PairingAnswer>,
 ) -> Result<Json<PairingRequest>, ApiError> {
-    let device_name = state.pairings.answer(me.id, &body.code, body.approve)?;
+    let session = auth::session_token(&headers).unwrap_or_default();
+    let device_name = state
+        .pairings
+        .answer(me.id, &session, &body.code, body.approve)?;
     Ok(Json(PairingRequest { device_name }))
 }
 
@@ -305,6 +317,16 @@ pub async fn my_devices(
     SignedIn(me): SignedIn,
 ) -> Result<Json<Vec<Device>>, ApiError> {
     Ok(Json(accounts::devices(&state.db, me.id).await?))
+}
+
+/// Signs out all your TVs and apps. Browsers stay signed in.
+#[utoipa::path(delete, path = "/me/devices", tag = "devices", responses((status = 204)))]
+pub async fn sign_out_devices(
+    State(state): State<AppState>,
+    SignedIn(me): SignedIn,
+) -> Result<StatusCode, ApiError> {
+    accounts::sign_out_devices(&state.db, me.id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Signs out one of your devices.

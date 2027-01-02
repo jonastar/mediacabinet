@@ -226,12 +226,15 @@ pub struct MeUpdate {
     /// A new password; needs `current_password` if there is one.
     password: Option<String>,
     current_password: Option<String>,
+    /// With a new password: also sign out your TVs and apps. Off by default.
+    #[serde(default)]
+    sign_out_devices: bool,
     /// Hide what you watch from other users (not from admins), from now on.
     incognito: Option<bool>,
 }
 
 /// Changes your own name, email or password. A new password signs out your
-/// other sessions; this one gets a new cookie.
+/// other browsers, and your TVs and apps if asked; this one gets a new cookie.
 #[utoipa::path(
     patch,
     path = "/me",
@@ -263,6 +266,7 @@ pub async fn update_me(
     let changes = accounts::Changes {
         name: body.name.as_deref(),
         password: body.password.as_deref(),
+        keep_devices: !body.sign_out_devices,
         email: body.email.as_deref(),
         incognito: body.incognito,
         ..accounts::Changes::default()
@@ -271,7 +275,7 @@ pub async fn update_me(
     let Some(password) = body.password else {
         return Ok(Json(user).into_response());
     };
-    // Every session ended; this one carries on with a new one.
+    // Every browser was signed out; this one carries on with a new session.
     let (user, token) = accounts::login(&state.db, &user.name, &password).await?;
     Ok(signed_in(&headers, user, &token))
 }

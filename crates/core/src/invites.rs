@@ -216,6 +216,7 @@ pub async fn set_password(
     pool: &SqlitePool,
     token: &str,
     password: &str,
+    keep_devices: bool,
 ) -> Result<User, AccountError> {
     if look(pool, token).await?.kind != LinkKind::Password {
         return Err(gone());
@@ -236,10 +237,7 @@ pub async fn set_password(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM session WHERE user_id = ?")
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    accounts::end_sessions(&mut tx, id, keep_devices).await?;
     tx.commit().await?;
     accounts::user(pool, id).await
 }

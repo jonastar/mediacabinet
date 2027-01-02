@@ -22,6 +22,8 @@
 //! Guests (`docs/guests.md`) may do what users do, except change their account
 //! or link another one to it.
 
+use std::net::IpAddr;
+
 use axum::extract::{FromRequestParts, Request, State};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
@@ -33,6 +35,7 @@ use cabinet_core::plugins::{self, Identity};
 
 use super::ApiError;
 use crate::AppState;
+use crate::sessions::client_address;
 
 pub const SESSION_COOKIE: &str = "mc_session";
 
@@ -209,6 +212,7 @@ async fn identify(
     method: &Method,
     headers: &HeaderMap,
     uri: &Uri,
+    address: Option<IpAddr>,
 ) -> Result<Option<Caller>, ApiError> {
     if let Some(token) = bearer(headers).filter(|t| plugins::is_plugin_token(t)) {
         return match plugins::verify(&state.db, &token).await? {
@@ -219,7 +223,8 @@ async fn identify(
         };
     }
     if let Some(token) = session_token(headers)
-        && let Some(user) = cabinet_core::accounts::session_user(&state.db, &token).await?
+        && let Some(user) =
+            cabinet_core::accounts::session_user_at(&state.db, &token, address).await?
     {
         return Ok(Some(Caller::User(user)));
     }
@@ -251,7 +256,16 @@ pub async fn require_auth(
     if !path.starts_with("/api/") || is_public(&path) {
         return next.run(request).await;
     }
-    let caller = match identify(&state, request.method(), request.headers(), request.uri()).await {
+    let address = client_address(request.extensions(), request.headers());
+    let caller = match identify(
+        &state,
+        request.method(),
+        request.headers(),
+        request.uri(),
+        address,
+    )
+    .await
+    {
         Ok(Some(caller)) => caller,
         Ok(None) => {
             return ApiError::Unauthorized("Log in, or send a device token or an API key.".into())

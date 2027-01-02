@@ -1076,7 +1076,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Uses a link and signs in: makes an account with this password, or sets the\nuser's, which signs them out everywhere else.",
+        "summary": "Uses a link and signs in: makes an account with this password, or sets the\nuser's, which signs them out in other browsers, and on TVs and apps unless\ntold not to.",
         "operationId": "accept_link",
         "requestBody": {
           "content": {
@@ -4866,7 +4866,7 @@
         "tags": [
           "accounts"
         ],
-        "summary": "Changes your own name, email or password. A new password signs out your\nother sessions; this one gets a new cookie.",
+        "summary": "Changes your own name, email or password. A new password signs out your\nother browsers, and your TVs and apps if asked; this one gets a new cookie.",
         "operationId": "update_me",
         "requestBody": {
           "content": {
@@ -4929,6 +4929,16 @@
               }
             }
           }
+        }
+      },
+      "delete": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "Signs out all your TVs and apps. Browsers stay signed in.",
+        "operationId": "sign_out_devices",
+        "responses": {
+          "204": {}
         }
       }
     },
@@ -9567,6 +9577,13 @@
           "password": {
             "type": "string"
           },
+          "sign_out_devices": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For a password link: also sign out the user's TVs and apps. On by default."
+          },
           "token": {
             "type": "string",
             "description": "What follows `#` in the link."
@@ -10892,6 +10909,13 @@
           "id": {
             "type": "integer",
             "format": "int64"
+          },
+          "last_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address it was last used from. Behind a proxy, as the proxy says."
           },
           "last_seen_at": {
             "type": "integer",
@@ -14451,6 +14475,10 @@
               "null"
             ],
             "description": "A new password; needs `current_password` if there is one."
+          },
+          "sign_out_devices": {
+            "type": "boolean",
+            "description": "With a new password: also sign out your TVs and apps. Off by default."
           }
         }
       },

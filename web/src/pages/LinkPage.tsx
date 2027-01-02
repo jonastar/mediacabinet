@@ -53,6 +53,7 @@ function UseLink({ token, session }: { token: string; session: Session }) {
   const [again, setAgain] = useState('')
   const [error, setError] = useState(takeError)
   const [busy, setBusy] = useState(false)
+  const [signOutDevices, setSignOutDevices] = useState(true)
   const options = session.state === 'signedOut' ? session.options : null
   const [wantsPassword, setWantsPassword] = useState(false)
 
@@ -111,7 +112,11 @@ function UseLink({ token, session }: { token: string; session: Session }) {
       return
     }
     attempt(async () => {
-      const user = await api.acceptLink(token, password, invite ? name : undefined)
+      const user = await api.acceptLink(
+        token,
+        password,
+        invite ? { name } : { sign_out_devices: signOutDevices },
+      )
       signedIn(user)
       navigate('/', { replace: true })
     })
@@ -130,7 +135,7 @@ function UseLink({ token, session }: { token: string; session: Session }) {
       {info.message && <p className={styles.message}>{info.message}</p>}
       {!invite && (
         <p className={styles.lead}>
-          For {info.name} on {info.server_name}. You'll be signed out on your other devices.
+          For {info.name} on {info.server_name}. You'll be signed out in other browsers.
         </p>
       )}
       {error && (
@@ -188,6 +193,16 @@ function UseLink({ token, session }: { token: string; session: Session }) {
             onChange={setAgain}
             autoComplete="new-password"
           />
+          {!invite && (
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={signOutDevices}
+                onChange={(e) => setSignOutDevices(e.target.checked)}
+              />
+              Also sign out TVs and apps
+            </label>
+          )}
           <button type="submit" className={styles.submit} disabled={busy}>
             {invite ? 'Create account' : 'Save and sign in'}
           </button>

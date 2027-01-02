@@ -178,10 +178,13 @@ pub struct AcceptLink {
     /// For an invite: the name for the new account. The suggested one if left out.
     name: Option<String>,
     password: String,
+    /// For a password link: also sign out the user's TVs and apps. On by default.
+    sign_out_devices: Option<bool>,
 }
 
 /// Uses a link and signs in: makes an account with this password, or sets the
-/// user's, which signs them out everywhere else.
+/// user's, which signs them out in other browsers, and on TVs and apps unless
+/// told not to.
 #[utoipa::path(
     post,
     path = "/auth/link/accept",
@@ -203,7 +206,9 @@ pub async fn accept_link(
             (user, activity::USER_CREATED, data)
         }
         LinkKind::Password => {
-            let user = invites::set_password(&state.db, &body.token, &body.password).await?;
+            let keep_devices = !body.sign_out_devices.unwrap_or(true);
+            let user =
+                invites::set_password(&state.db, &body.token, &body.password, keep_devices).await?;
             // Wrong guesses were at the old password.
             state.guesses.succeeded(&user.name);
             let data = json!({ "name": user.name, "fields": ["password"], "by_link": true });

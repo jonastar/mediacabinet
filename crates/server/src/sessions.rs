@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 
 use axum::extract::{ConnectInfo, FromRequestParts};
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, header};
+use axum::http::{Extensions, HeaderMap, header};
 use cabinet_core::catalog::{EpisodeNumber, PlayContext};
 use cabinet_core::playback::{Decision, Mode, StreamOutput, Version};
 use cabinet_core::tracks::Tracks;
@@ -73,7 +73,7 @@ impl FromRequestParts<AppState> for Client {
         Ok(Client {
             session,
             name,
-            address: client_address(parts),
+            address: client_address(&parts.extensions, &parts.headers),
         })
     }
 }
@@ -85,23 +85,21 @@ impl<S: Send + Sync> FromRequestParts<S> for Address {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(Address(client_address(parts)))
+        Ok(Address(client_address(&parts.extensions, &parts.headers)))
     }
 }
 
 /// The address a request came from. Behind a proxy on the local network,
 /// whoever the proxy says it's forwarding for.
-pub fn client_address(parts: &Parts) -> Option<IpAddr> {
-    let peer = parts
-        .extensions
+pub fn client_address(extensions: &Extensions, headers: &HeaderMap) -> Option<IpAddr> {
+    let peer = extensions
         .get::<ConnectInfo<std::net::SocketAddr>>()
         .map(|c| c.0.ip())?;
     if !is_local(peer) {
         return Some(peer);
     }
     let forwarded = |name: &str| {
-        parts
-            .headers
+        headers
             .get(name)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.split(',').next())

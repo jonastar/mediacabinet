@@ -444,7 +444,8 @@ export interface paths {
         put?: never;
         /**
          * Uses a link and signs in: makes an account with this password, or sets the
-         *     user's, which signs them out everywhere else.
+         *     user's, which signs them out in other browsers, and on TVs and apps unless
+         *     told not to.
          */
         post: operations["accept_link"];
         delete?: never;
@@ -1743,7 +1744,7 @@ export interface paths {
         head?: never;
         /**
          * Changes your own name, email or password. A new password signs out your
-         *     other sessions; this one gets a new cookie.
+         *     other browsers, and your TVs and apps if asked; this one gets a new cookie.
          */
         patch: operations["update_me"];
         trace?: never;
@@ -1759,7 +1760,8 @@ export interface paths {
         get: operations["my_devices"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Signs out all your TVs and apps. Browsers stay signed in. */
+        delete: operations["sign_out_devices"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3430,6 +3432,8 @@ export interface components {
             /** @description For an invite: the name for the new account. The suggested one if left out. */
             name?: string | null;
             password: string;
+            /** @description For a password link: also sign out the user's TVs and apps. On by default. */
+            sign_out_devices?: boolean | null;
             /** @description What follows `#` in the link. */
             token: string;
         };
@@ -3948,6 +3952,8 @@ export interface components {
         Device: {
             /** Format: int64 */
             id: number;
+            /** @description The address it was last used from. Behind a proxy, as the proxy says. */
+            last_address?: string | null;
             /** Format: int64 */
             last_seen_at: number;
             name: string;
@@ -5156,6 +5162,8 @@ export interface components {
             name?: string | null;
             /** @description A new password; needs `current_password` if there is one. */
             password?: string | null;
+            /** @description With a new password: also sign out your TVs and apps. Off by default. */
+            sign_out_devices?: boolean;
         };
         /** @description A measured speed, for Manage. */
         Measurement: {
@@ -11189,6 +11197,23 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Device"][];
                 };
+            };
+        };
+    };
+    sign_out_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

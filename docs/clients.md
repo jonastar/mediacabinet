@@ -180,7 +180,7 @@ The playback API already suits device players: `POST /items/{id}/play` takes a c
 
 - **Tokens are sessions.** `identify` in `api/auth.rs` also accepts `Authorization: Bearer <token>`, using the same session table with a device name added. `Viewer` and the rest of the auth rules then work unchanged. API keys can't do this job, because they act as an admin.
 - **Sessions last longer on devices.** The web's 30 days from last use would sign out a TV that sits unused for a month, so device sessions last a year from last use.
-- **Devices can be seen and revoked.** Account lists them and can sign each one out. A new password signs out devices too, as it does other sessions.
+- **Devices can be seen and revoked.** Account lists them with the address each was last used from, and can sign out one or all. A new password signs them out too if asked. The address is what the proxy says behind one, so it's a hint: a proxy that doesn't send `X-Forwarded-For` shows up as every device's address, and one that doesn't overwrite it lets a client make one up.
 - **One pairing flow for every sign-in type:**
   1. The app calls `POST /api/auth/pair` with its device name, and gets a short code and a secret. Both expire after ten minutes and are kept in memory, like started sign-ins.
   2. The TV shows the code and a URL or QR code. A phone opens the system browser at that URL directly.

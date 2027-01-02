@@ -13,12 +13,14 @@ import { SearchPage } from './pages/SearchPage'
 import { RequestPage, RequestsPage } from './pages/RequestsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { PersonPage } from './pages/PersonPage'
+import { forgetInvite, returnToInvite } from './lib/invite'
 import { holdPairCode, takeHeldPairPath } from './lib/pairCode'
 import { match, navigate, usePath } from './lib/router'
 import { checkSession, useSession } from './lib/session'
 import { AuthPage, PendingPage } from './pages/AuthPage'
 import { AccountPage } from './pages/AccountPage'
 import { PairPage } from './pages/PairPage'
+import { LinkPage } from './pages/LinkPage'
 import { PlayerPage } from './pages/PlayerPage'
 import { OnboardPage } from './pages/OnboardPage'
 import { Failed } from './components/Status'
@@ -96,6 +98,7 @@ function CalendarRoute() {
   return show ? <CalendarPage /> : <NotFoundPage />
 }
 
+returnToInvite()
 checkSession()
 
 export default function App() {
@@ -105,10 +108,14 @@ export default function App() {
   const admin = signedIn && session.user.role === 'admin'
   // Admins go to the first-run setup until it's finished or skipped.
   const server = useApi(admin ? 'onboarding' : null, api.serverSettings)
-  const toOnboard = server.data?.onboarded === false && path !== '/onboard' && path !== '/pair'
+  // A link to sign up or choose a new password, for whoever opens it.
+  const isLink = path === '/invite' || path === '/reset-password'
+  const toOnboard =
+    server.data?.onboarded === false && path !== '/onboard' && path !== '/pair' && !isLink
   // A pairing link survives a round trip to a sign-in provider, which lands elsewhere.
   useEffect(() => {
     if (signedIn) {
+      forgetInvite()
       const held = takeHeldPairPath()
       if (held) {
         navigate(held, { replace: true })
@@ -125,6 +132,9 @@ export default function App() {
   }
   if (session.state === 'unreachable') {
     return <Failed error={session.error} onRetry={checkSession} />
+  }
+  if (isLink && session.state !== 'setup') {
+    return <LinkPage session={session} />
   }
   if (session.state === 'pending') {
     return <PendingPage name={session.user.name} />

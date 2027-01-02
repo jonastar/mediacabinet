@@ -98,6 +98,7 @@ const ADMIN_READS: &[&str] = &[
     "/api/auth-providers",
     "/api/webhooks",
     "/api/users",
+    "/api/invites",
     "/api/review",
     "/api/folders",
     "/api/libraries/stats",
@@ -519,6 +520,10 @@ mod tests {
         assert!(!needs_admin(&Method::POST, "/api/playlists"));
         assert!(!needs_admin(&Method::PATCH, "/api/me"));
         assert!(!needs_admin(&Method::DELETE, "/api/me/logins/3"));
+        assert!(needs_admin(&Method::GET, "/api/invites"));
+        assert!(needs_admin(&Method::POST, "/api/invites"));
+        assert!(needs_admin(&Method::DELETE, "/api/invites/3"));
+        assert!(needs_admin(&Method::POST, "/api/users/3/password-link"));
         assert!(needs_admin(&Method::GET, "/api/auth-providers"));
         assert!(needs_admin(&Method::POST, "/api/auth-providers"));
         assert!(needs_admin(&Method::POST, "/api/auth-providers/try"));

@@ -11,7 +11,7 @@ import {
 } from '../lib/session'
 import styles from './AuthPage.module.css'
 
-function Field({
+export function Field({
   label,
   name,
   type = 'text',
@@ -45,7 +45,13 @@ function Field({
   )
 }
 
-function Card({ children, onSubmit }: { children: ReactNode; onSubmit?: (e: FormEvent) => void }) {
+export function Card({
+  children,
+  onSubmit,
+}: {
+  children: ReactNode
+  onSubmit?: (e: FormEvent) => void
+}) {
   return (
     <main className={styles.page}>
       <form className={styles.card} onSubmit={onSubmit ?? ((e) => e.preventDefault())}>

@@ -36,6 +36,16 @@
   color: var(--text-secondary);
 }
 
+/* What an admin wrote on an invite, with its line breaks. */
+.message {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -81,6 +91,8 @@
 }
 
 .provider {
+  font: inherit;
+  cursor: pointer;
   min-height: var(--touch-target);
   display: grid;
   place-items: center;

@@ -21,6 +21,7 @@ mod events;
 mod feedback;
 mod flags;
 mod integration;
+mod invites;
 mod items;
 mod library;
 mod organize;
@@ -86,6 +87,11 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(accounts::list_users, accounts::create_user))
         .routes(routes!(accounts::update_user, accounts::delete_user))
         .routes(routes!(accounts::set_user_status))
+        .routes(routes!(invites::list_invites, invites::create_invite))
+        .routes(routes!(invites::revoke_invite))
+        .routes(routes!(invites::password_link))
+        .routes(routes!(invites::look_at_link))
+        .routes(routes!(invites::accept_link))
         .routes(routes!(accounts::my_sign_in))
         .routes(routes!(accounts::unlink_mine))
         .routes(routes!(accounts::unlink_user))
@@ -98,6 +104,7 @@ fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(devices::sign_out_device))
         .routes(routes!(devices::media_token))
         .routes(routes!(sign_in::start))
+        .routes(routes!(sign_in::start_invite))
         .routes(routes!(sign_in::callback, sign_in::posted_callback))
         .routes(routes!(sign_in::confirmation, sign_in::confirm))
         .routes(routes!(sign_in::decline))

@@ -10,6 +10,7 @@ use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use cabinet_core::accounts::{self, Role, UserStatus};
+use cabinet_core::invites::{self, InviteUse};
 use cabinet_core::sign_in::providers::{self, Kind, Settings};
 use cabinet_core::sign_in::{self, Identity, Level, Outcome, Purpose, SignIn, SignInError};
 use serde_json::{Value, json};
@@ -710,4 +711,84 @@ async fn presets_and_apple() {
     let code = w.approve(&state, &url, json!({ "sub": "apple-1" }));
     let (_, _, identity) = w.sign_in.finish(&w.pool, &state, &code).await.unwrap();
     assert_eq!(identity.name, "Ana Lima");
+}
+
+#[tokio::test]
+async fn an_invite_lets_someone_in_with_a_provider() {
+    let w = world().await;
+    let p = w.provider(|_| {}).await;
+    let (_, token) = invites::create(&w.pool, "sam", None, None).await.unwrap();
+    let invite = InviteUse {
+        token,
+        name: "Samantha".into(),
+    };
+    let claims = json!({ "sub": "inv1", "preferred_username": "s.smith" });
+    let (flow, p2, identity) = w
+        .round_trip(&p, Purpose::Invite(invite.clone()), claims)
+        .await
+        .unwrap();
+    assert!(matches!(flow.purpose, Purpose::Invite(_)));
+    let outcome = sign_in::sign_in_with(&w.pool, &p2, &identity, Some(&invite)).await;
+    let user = signed_in(outcome.unwrap());
+    assert_eq!(user.name, "Samantha");
+    assert_eq!(user.status, UserStatus::Active, "no waiting");
+    assert!(invites::list(&w.pool).await.unwrap().is_empty());
+
+    // Used up: no second account, and nothing half made.
+    let other = Identity {
+        subject: "inv2".into(),
+        ..identity.clone()
+    };
+    let before = accounts::list(&w.pool).await.unwrap().len();
+    assert!(
+        sign_in::sign_in_with(&w.pool, &p2, &other, Some(&invite))
+            .await
+            .is_err()
+    );
+    assert_eq!(accounts::list(&w.pool).await.unwrap().len(), before);
+
+    // Someone who already has an account doesn't use one up.
+    let (_, token) = invites::create(&w.pool, "kim", None, None).await.unwrap();
+    let invite = InviteUse {
+        token,
+        name: "kim".into(),
+    };
+    let outcome = sign_in::sign_in_with(&w.pool, &p2, &identity, Some(&invite)).await;
+    assert_eq!(signed_in(outcome.unwrap()).id, user.id);
+    assert_eq!(invites::list(&w.pool).await.unwrap().len(), 1);
+
+    // Unless they were waiting: then it lets them in.
+    let waiting = signed_in(w.sign_in(&p, json!({ "sub": "inv3" })).await);
+    assert_eq!(waiting.status, UserStatus::Pending);
+    let waiting_identity = Identity {
+        subject: "inv3".into(),
+        ..identity
+    };
+    let outcome = sign_in::sign_in_with(&w.pool, &p2, &waiting_identity, Some(&invite)).await;
+    let user = signed_in(outcome.unwrap());
+    assert_eq!((user.id, user.status), (waiting.id, UserStatus::Active));
+    assert!(invites::list(&w.pool).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_invite_doesnt_get_around_allowed_groups() {
+    let w = world().await;
+    let p = w
+        .provider(|s| s.allowed_groups = sqlx::types::Json(vec!["media".into()]))
+        .await;
+    let (_, token) = invites::create(&w.pool, "sam", None, None).await.unwrap();
+    let invite = InviteUse {
+        token,
+        name: "sam".into(),
+    };
+    let claims = json!({ "sub": "g1", "groups": ["other"] });
+    let (_, p2, identity) = w
+        .round_trip(&p, Purpose::Invite(invite.clone()), claims)
+        .await
+        .unwrap();
+    assert!(matches!(
+        sign_in::sign_in_with(&w.pool, &p2, &identity, Some(&invite)).await,
+        Err(SignInError::Refused(_))
+    ));
+    assert_eq!(invites::list(&w.pool).await.unwrap().len(), 1);
 }

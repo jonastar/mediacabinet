@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   api,
   type ManagedUser,
+  type NewLink,
   type ProviderView,
   type SignInSettings,
   type TestReport,
@@ -11,6 +12,7 @@ import { Failed, Loading } from '../../components/Status'
 import { ago } from '../../lib/format'
 import { useUser } from '../../lib/session'
 import settings from '../Settings.module.css'
+import { InvitePanel, LinkPanel, OpenInvites } from './Invites'
 import { ProviderForm } from './ProviderForm'
 import { TestReportView } from './ProviderTest'
 import { announce, USERS_CHANGED_EVENT } from './events'
@@ -85,6 +87,7 @@ function Waiting({ user, onChange }: { user: ManagedUser; onChange: () => void }
 function UserRow({ user, onChange }: { user: ManagedUser; onChange: () => void }) {
   const me = useUser()
   const { error, act } = useAction(onChange)
+  const [link, setLink] = useState<NewLink | null>(null)
   const off = user.status === 'disabled'
   const setPassword = () => {
     const password = window.prompt(
@@ -110,6 +113,14 @@ function UserRow({ user, onChange }: { user: ManagedUser; onChange: () => void }
   const actions: MenuAction[] = [
     { label: 'Email…', onClick: setEmail },
     { label: user.has_password ? 'Reset password…' : 'Set password…', onClick: setPassword },
+    {
+      label: 'Password link…',
+      disabled: off,
+      title: off
+        ? 'Turn them on first'
+        : 'A link for them to choose a new password themselves. Works once, for a day.',
+      onClick: () => act(async () => setLink(await api.createPasswordLink(user.id))),
+    },
     {
       label: user.role === 'admin' ? 'Make viewer' : 'Make admin',
       disabled: !!user.role_from,
@@ -175,6 +186,13 @@ function UserRow({ user, onChange }: { user: ManagedUser; onChange: () => void }
       <td>{signInMethods(user)}</td>
       <td>
         <ActionMenu small label="⋯" name={`Actions for ${user.name}`} actions={actions} />
+        {link && (
+          <LinkPanel
+            title={`New password for ${user.name}`}
+            link={link}
+            onDone={() => setLink(null)}
+          />
+        )}
       </td>
     </tr>
   )
@@ -255,6 +273,8 @@ function AddUser({ onDone, onClose }: { onDone: () => void; onClose: () => void 
 
 function Users({ users }: { users: ApiState<ManagedUser[]> }) {
   const [adding, setAdding] = useState(false)
+  const [inviting, setInviting] = useState(false)
+  const invites = useApi('invites', api.invites)
   if (users.error) {
     return <Failed error={users.error} onRetry={users.reload} />
   }
@@ -265,13 +285,18 @@ function Users({ users }: { users: ApiState<ManagedUser[]> }) {
       id="users"
       title="Users"
       aside={
-        <button
-          type="button"
-          className={`${ui.button} ${ui.primary}`}
-          onClick={() => setAdding(true)}
-        >
-          Add user
-        </button>
+        <>
+          <button type="button" className={ui.button} onClick={() => setAdding(true)}>
+            Add user
+          </button>
+          <button
+            type="button"
+            className={`${ui.button} ${ui.primary}`}
+            onClick={() => setInviting(true)}
+          >
+            Invite
+          </button>
+        </>
       }
     >
       {waiting.length > 0 && (
@@ -288,6 +313,7 @@ function Users({ users }: { users: ApiState<ManagedUser[]> }) {
           </ul>
         </section>
       )}
+      <OpenInvites invites={invites} />
       {!users.data && <Loading />}
       {users.data && (
         <div className={ui.tableWrap}>
@@ -310,6 +336,7 @@ function Users({ users }: { users: ApiState<ManagedUser[]> }) {
           </table>
         </div>
       )}
+      {inviting && <InvitePanel onMade={invites.reload} onClose={() => setInviting(false)} />}
       {adding && (
         <AddUser
           onClose={() => setAdding(false)}

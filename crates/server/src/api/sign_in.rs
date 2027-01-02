@@ -16,6 +16,7 @@ use cabinet_core::accounts::{self, User};
 use cabinet_core::activity::{self, NewEntry};
 use cabinet_core::catalog::now;
 use cabinet_core::guests;
+use cabinet_core::invites::{self, InviteUse, LinkKind};
 use cabinet_core::sign_in::providers::{self, ProviderButton, ProviderInput, ProviderView};
 use cabinet_core::sign_in::{self, CheckReport, Outcome, Purpose, SignInError, TestReport};
 use serde::{Deserialize, Serialize};
@@ -175,6 +176,60 @@ pub async fn start(
     }
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct InviteStart {
+    /// The invite's token, from its link.
+    token: String,
+    /// The name they want here.
+    name: String,
+}
+
+/// Where to send the browser next.
+#[derive(Serialize, ToSchema)]
+pub struct GoTo {
+    url: String,
+}
+
+/// Starts using an invite by signing in with a provider. A POST, unlike
+/// `start`, so the invite's token stays out of addresses and logs.
+#[utoipa::path(
+    post,
+    path = "/auth/oidc/{key}/invite",
+    tag = "sign-in",
+    params(("key" = String, Path)),
+    request_body = InviteStart,
+    responses((status = 200, body = GoTo), (status = 400, body = ErrorBody), (status = 404, body = ErrorBody))
+)]
+pub async fn start_invite(
+    State(state): State<AppState>,
+    Path(key): Path<String>,
+    headers: HeaderMap,
+    Json(body): Json<InviteStart>,
+) -> Result<Response, ApiError> {
+    let provider = enabled_provider(&state, &key).await?;
+    if invites::look(&state.db, &body.token).await?.kind != LinkKind::Invite {
+        return Err(ApiError::BadRequest("This link isn't an invite.".into()));
+    }
+    let name = accounts::check_new_name(&state.db, &body.name).await?;
+    let purpose = Purpose::Invite(InviteUse {
+        token: body.token,
+        name,
+    });
+    let redirect_uri = redirect_uri(&state, &headers, &provider).await?;
+    let (flow_state, url) = state
+        .sign_in
+        .start(&provider, redirect_uri, purpose)
+        .await?;
+    let c = cookie(
+        &headers,
+        FLOW_COOKIE,
+        COOKIE_PATH,
+        &flow_state,
+        WAIT_SECONDS,
+    );
+    Ok(([(SET_COOKIE, c)], Json(GoTo { url })).into_response())
+}
+
 #[derive(Deserialize, IntoParams)]
 pub struct CallbackQuery {
     code: Option<String>,
@@ -271,6 +326,11 @@ pub async fn callback(
     }
     let via = provider.settings.name.clone();
 
+    let (then_link, invite) = match &flow.purpose {
+        Purpose::SignIn { then_link } => (then_link.clone(), None),
+        Purpose::Invite(invite) => (None, Some(invite.clone())),
+        _ => (None, None),
+    };
     match flow.purpose {
         Purpose::Test { .. } => fail(page, SignInError::Invalid("That was a test.".into())),
         Purpose::Link { user } => {
@@ -282,12 +342,13 @@ pub async fn callback(
                 Err(e) => fail("/account", e),
             }
         }
-        Purpose::SignIn { then_link } => {
-            let outcome = sign_in::sign_in(&state.db, &provider, &identity).await;
+        Purpose::SignIn { .. } | Purpose::Invite(_) => {
+            let outcome =
+                sign_in::sign_in_with(&state.db, &provider, &identity, invite.as_ref()).await;
             let user = match outcome {
                 Ok(Outcome::SignedIn(user)) => user,
                 Ok(Outcome::Confirm(user)) => {
-                    let token = state.sign_in.hold_link(identity, user.id);
+                    let token = state.sign_in.hold_link(identity, user.id, invite);
                     let c = cookie(&headers, LINK_COOKIE, COOKIE_PATH, &token, WAIT_SECONDS);
                     return redirect("/?sign_in=confirm", vec![clear_flow.clone(), c]);
                 }
@@ -565,7 +626,8 @@ pub async fn decline(
     let provider = providers::by_id(&state.db, link.identity.provider_id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let user = sign_in::create_user(&state.db, &provider, &link.identity).await?;
+    let user =
+        sign_in::create_user(&state.db, &provider, &link.identity, link.invite.as_ref()).await?;
     finish_confirming(&state, &headers, user, &provider.settings.name).await
 }
 

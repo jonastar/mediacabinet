@@ -16,12 +16,13 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::accounts::{self, AccountError, User, UserStatus};
 use crate::activity::{self, NewEntry};
 use crate::catalog::now;
+use crate::invites::{self, InviteUse};
 use crate::oauth2;
 use crate::oidc::{self, Discovery, OidcError};
 
@@ -64,6 +65,8 @@ pub enum Purpose {
     /// Signing in. `then_link` is an unconfirmed link to complete if this
     /// turns out to be the user it's waiting for.
     SignIn { then_link: Option<String> },
+    /// Using an invite: signing in, where a new user has been let in already.
+    Invite(InviteUse),
     /// Linking another account to a signed-in user.
     Link { user: i64 },
     /// An admin trying settings, saved or not: nobody signs in, and what
@@ -106,6 +109,8 @@ pub struct Identity {
 pub struct PendingLink {
     pub identity: Identity,
     pub user: i64,
+    /// For a new account, if it turns out not to be theirs.
+    pub invite: Option<InviteUse>,
 }
 
 /// Entries that last [`WAIT`] from when they're put.
@@ -384,9 +389,13 @@ impl SignIn {
 
     /// Keeps an account whose email matched `user` until they prove it's
     /// them. Returns the token for the cookie.
-    pub fn hold_link(&self, identity: Identity, user: i64) -> String {
+    pub fn hold_link(&self, identity: Identity, user: i64, invite: Option<InviteUse>) -> String {
         let token = oidc::random_token();
-        let link = PendingLink { identity, user };
+        let link = PendingLink {
+            identity,
+            user,
+            invite,
+        };
         self.0.links.lock().unwrap().put(token.clone(), link);
         token
     }
@@ -433,6 +442,8 @@ struct Access {
     admin: Option<bool>,
     /// In an allowed group: being let in is the approval.
     approved: bool,
+    /// Used an invite, which is the approval too.
+    invited: bool,
 }
 
 fn access(s: &Settings, identity: &Identity) -> Result<Access, SignInError> {
@@ -447,6 +458,7 @@ fn access(s: &Settings, identity: &Identity) -> Result<Access, SignInError> {
     Ok(Access {
         admin: s.admin_group.as_ref().map(|g| identity.groups.contains(g)),
         approved,
+        invited: false,
     })
 }
 
@@ -486,8 +498,25 @@ pub async fn sign_in(
     provider: &Provider,
     identity: &Identity,
 ) -> Result<Outcome, SignInError> {
-    let access = access(&provider.settings, identity)?;
+    sign_in_with(pool, provider, identity, None).await
+}
+
+/// [`sign_in`], with an invite if they came with one. It's used up only if it
+/// lets someone in: by making a new user, or letting in one who was waiting.
+pub async fn sign_in_with(
+    pool: &SqlitePool,
+    provider: &Provider,
+    identity: &Identity,
+    invite: Option<&InviteUse>,
+) -> Result<Outcome, SignInError> {
+    let mut access = access(&provider.settings, identity)?;
     if let Some(user) = login_user(pool, provider.id, &identity.subject).await? {
+        if let Some(invite) = invite
+            && accounts::user(pool, user).await?.status == UserStatus::Pending
+        {
+            invites::take_invite(&mut *pool.acquire().await?, &invite.token).await?;
+            access.invited = true;
+        }
         return Ok(Outcome::SignedIn(
             signed_in(pool, provider, identity, user, access).await?,
         ));
@@ -498,7 +527,7 @@ pub async fn sign_in(
     {
         return Ok(Outcome::Confirm(user));
     }
-    create_user(pool, provider, identity)
+    create_user(pool, provider, identity, invite)
         .await
         .map(Outcome::SignedIn)
 }
@@ -540,49 +569,58 @@ async fn signed_in(
         };
         record(pool, activity::USER_CHANGED, None, user, data).await;
     }
-    if current.status == UserStatus::Pending && (access.approved || access.admin == Some(true)) {
+    let let_in = access.approved || access.invited || access.admin == Some(true);
+    if current.status == UserStatus::Pending && let_in {
         accounts::set_status(pool, user, UserStatus::Active).await?;
-        let data = json!({ "name": current.name, "status": "active", "via": via });
+        let data = json!({ "name": current.name, "status": "active", "via": via, "invited": access.invited });
         record(pool, activity::USER_STATUS, None, user, data).await;
     }
     Ok(accounts::user(pool, user).await?)
 }
 
 /// A new user for someone back from a provider; pending unless the provider
-/// lets new people straight in.
+/// lets new people straight in or they have an invite, which is used up.
 pub async fn create_user(
     pool: &SqlitePool,
     provider: &Provider,
     identity: &Identity,
+    invite: Option<&InviteUse>,
 ) -> Result<User, SignInError> {
     let access = access(&provider.settings, identity)?;
     let s = &provider.settings;
     let admin = access.admin.unwrap_or(false);
-    let status = if s.new_users == UserStatus::Active || access.approved || admin {
+    let let_in = s.new_users == UserStatus::Active || access.approved || admin;
+    let status = if let_in || invite.is_some() {
         UserStatus::Active
     } else {
         UserStatus::Pending
     };
-    let user = accounts::create_external(
-        pool,
-        &identity.name,
-        identity.email.as_deref(),
-        admin,
-        status,
-    )
-    .await?;
-    insert_link(pool, identity, user.id).await?;
+    let mut tx = crate::db::begin_write(pool).await?;
+    if let Some(invite) = invite {
+        invites::take_invite(&mut tx, &invite.token).await?;
+    }
+    let name = invite.map_or(&identity.name, |i| &i.name);
+    let email = identity.email.as_deref();
+    let id = accounts::insert_external(&mut tx, name, email, admin, status).await?;
+    insert_link(&mut tx, identity, id).await?;
+    tx.commit().await?;
+    let user = accounts::user(pool, id).await?;
     let data = json!({
         "name": user.name,
         "is_admin": user.is_admin(),
         "via": s.name,
         "pending": status == UserStatus::Pending,
+        "invited": invite.is_some(),
     });
     record(pool, activity::USER_CREATED, None, user.id, data).await;
     Ok(user)
 }
 
-async fn insert_link(pool: &SqlitePool, identity: &Identity, user: i64) -> Result<(), sqlx::Error> {
+async fn insert_link(
+    conn: &mut SqliteConnection,
+    identity: &Identity,
+    user: i64,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO user_login (user_id, provider_id, subject, email, last_used_at)
          VALUES (?, ?, ?, ?, ?)",
@@ -592,7 +630,7 @@ async fn insert_link(pool: &SqlitePool, identity: &Identity, user: i64) -> Resul
     .bind(&identity.subject)
     .bind(&identity.email)
     .bind(now())
-    .execute(pool)
+    .execute(conn)
     .await?;
     Ok(())
 }
@@ -620,7 +658,7 @@ pub async fn link(
             "You already have a different {name} account linked. Unlink it first."
         )));
     }
-    insert_link(pool, identity, user).await?;
+    insert_link(&mut *pool.acquire().await?, identity, user).await?;
     let target = accounts::user(pool, user).await?;
     let data = json!({ "name": target.name, "via": name });
     record(pool, activity::LOGIN_LINKED, actor, user, data).await;

@@ -31,6 +31,15 @@ data class Accept(
     val pin: Boolean? = null,
 )
 
+@Serializable
+data class AcceptLink(
+    /** For an invite: the name for the new account. The suggested one if left out. */
+    val name: String? = null,
+    val password: String,
+    /** What follows `#` in the link. */
+    val token: String,
+)
+
 /** One tool's report on an item. */
 @Serializable
 data class Acquisition(
@@ -1177,6 +1186,12 @@ data class GapSeries(
     val year: Long? = null,
 )
 
+/** Where to send the browser next. */
+@Serializable
+data class GoTo(
+    val url: String,
+)
+
 @Serializable
 data class GuessedEpisode(
     val id: Long,
@@ -1594,6 +1609,26 @@ value class Install(val value: String) {
     }
 }
 
+/** An invite nobody has used yet. It may have expired. */
+@Serializable
+data class Invite(
+    @SerialName("created_at") val createdAt: Long,
+    /** The admin who made it, unless it was an API key or they're gone. */
+    @SerialName("created_by") val createdBy: String? = null,
+    @SerialName("expires_at") val expiresAt: Long,
+    val id: Long,
+    /** Suggested to whoever uses it; they may pick another. */
+    val name: String,
+)
+
+@Serializable
+data class InviteStart(
+    /** The name they want here. */
+    val name: String,
+    /** The invite's token, from its link. */
+    val token: String,
+)
+
 @Serializable
 data class IssuerFound(
     /** The issuer as the provider names itself; save this one. */
@@ -1779,6 +1814,33 @@ data class LinkFile(
     /** Episodes (several for a multi-episode file) or a movie. */
     @SerialName("item_ids") val itemIds: List<Long> = emptyList(),
     val pin: Boolean? = null,
+)
+
+/** What a link is for. */
+@Serializable
+data class LinkInfo(
+    val kind: LinkKind,
+    /** What the admin wrote on an invite, as plain text. */
+    val message: String? = null,
+    /** The suggested name, or for a password link, the user's. */
+    val name: String,
+    @SerialName("server_name") val serverName: String,
+)
+
+/** What a link is for. */
+@Serializable
+@JvmInline
+value class LinkKind(val value: String) {
+    companion object {
+        val Invite = LinkKind("invite")
+        val Password = LinkKind("password")
+    }
+}
+
+@Serializable
+data class LinkToken(
+    /** What follows `#` in the link. */
+    val token: String,
 )
 
 @Serializable
@@ -2147,6 +2209,27 @@ data class NewFeedback(
     val kind: FeedbackKind,
     /** Up to 5,000 characters. */
     val message: String,
+)
+
+@Serializable
+data class NewInvite(
+    /** Shown to whoever opens the link. Plain text, up to 1000 characters. */
+    val message: String? = null,
+    /** Suggested to whoever uses it; they may pick another. */
+    val name: String,
+)
+
+/** A link to pass on. */
+@Serializable
+data class NewLink(
+    @SerialName("expires_at") val expiresAt: Long,
+    /**
+     * Whether it starts with the server's public address. Otherwise it's the
+     * address this request came to, which others may not reach.
+     */
+    @SerialName("public_address") val publicAddress: Boolean = false,
+    /** Shown only now. Works once. */
+    val url: String,
 )
 
 @Serializable

@@ -1032,6 +1032,93 @@
         }
       }
     },
+    "/api/auth/link": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Looks at an invite or password link without using it up.",
+        "operationId": "look_at_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/link/accept": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Uses a link and signs in: makes an account with this password, or sets the\nuser's, which signs them out everywhere else.",
+        "operationId": "accept_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -1301,6 +1388,64 @@
         "responses": {
           "200": {
             "description": "A page that carries on to the GET callback"
+          }
+        }
+      }
+    },
+    "/api/auth/oidc/{key}/invite": {
+      "post": {
+        "tags": [
+          "sign-in"
+        ],
+        "summary": "Starts using an invite by signing in with a provider. A POST, unlike\n`start`, so the invite's token stays out of addresses and logs.",
+        "operationId": "start_invite",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoTo"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         }
       }
@@ -2745,6 +2890,98 @@
               }
             }
           },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invites": {
+      "get": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Invites nobody has used yet, expired ones too.",
+        "operationId": "list_invites",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invite"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Makes a link for one person to sign up with. It works once, for a week.",
+        "operationId": "create_invite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewInvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/invites/{id}": {
+      "delete": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Takes an invite back, so its link stops working.",
+        "operationId": "revoke_invite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {},
           "404": {
             "content": {
               "application/json": {
@@ -8753,6 +8990,55 @@
         }
       }
     },
+    "/api/users/{id}/password-link": {
+      "post": {
+        "tags": [
+          "accounts"
+        ],
+        "summary": "Makes a link for a user to choose a new password, in place of any earlier\none. It works once, for a day. Their password stays as it is until then.",
+        "operationId": "password_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/users/{id}/status": {
       "put": {
         "tags": [
@@ -9191,6 +9477,29 @@
           "pin": {
             "type": "boolean",
             "description": "Pin the resulting link so rescans never change it."
+          }
+        }
+      },
+      "AcceptLink": {
+        "type": "object",
+        "required": [
+          "token",
+          "password"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an invite: the name for the new account. The suggested one if left out."
+          },
+          "password": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "What follows `#` in the link."
           }
         }
       },
@@ -12034,6 +12343,18 @@
           }
         }
       },
+      "GoTo": {
+        "type": "object",
+        "description": "Where to send the browser next.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "GuessedEpisode": {
         "type": "object",
         "required": [
@@ -13114,6 +13435,58 @@
           "archive"
         ]
       },
+      "Invite": {
+        "type": "object",
+        "description": "An invite nobody has used yet. It may have expired.",
+        "required": [
+          "id",
+          "name",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The admin who made it, unless it was an API key or they're gone."
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "description": "Suggested to whoever uses it; they may pick another."
+          }
+        }
+      },
+      "InviteStart": {
+        "type": "object",
+        "required": [
+          "token",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name they want here."
+          },
+          "token": {
+            "type": "string",
+            "description": "The invite's token, from its link."
+          }
+        }
+      },
       "IssuerFound": {
         "type": "object",
         "required": [
@@ -13650,6 +14023,54 @@
           },
           "pin": {
             "type": "boolean"
+          }
+        }
+      },
+      "LinkInfo": {
+        "type": "object",
+        "description": "What a link is for.",
+        "required": [
+          "kind",
+          "name",
+          "server_name"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LinkKind"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the admin wrote on an invite, as plain text."
+          },
+          "name": {
+            "type": "string",
+            "description": "The suggested name, or for a password link, the user's."
+          },
+          "server_name": {
+            "type": "string"
+          }
+        }
+      },
+      "LinkKind": {
+        "type": "string",
+        "description": "What a link is for.",
+        "enum": [
+          "invite",
+          "password"
+        ]
+      },
+      "LinkToken": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "What follows `#` in the link."
           }
         }
       },
@@ -14580,6 +15001,48 @@
           "message": {
             "type": "string",
             "description": "Up to 5,000 characters."
+          }
+        }
+      },
+      "NewInvite": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown to whoever opens the link. Plain text, up to 1000 characters."
+          },
+          "name": {
+            "type": "string",
+            "description": "Suggested to whoever uses it; they may pick another."
+          }
+        }
+      },
+      "NewLink": {
+        "type": "object",
+        "description": "A link to pass on.",
+        "required": [
+          "url",
+          "expires_at",
+          "public_address"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "public_address": {
+            "type": "boolean",
+            "description": "Whether it starts with the server's public address. Otherwise it's the\naddress this request came to, which others may not reach."
+          },
+          "url": {
+            "type": "string",
+            "description": "Shown only now. Works once."
           }
         }
       },

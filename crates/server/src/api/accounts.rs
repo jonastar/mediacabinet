@@ -75,7 +75,7 @@ pub(super) fn session_cookie(headers: &HeaderMap, value: &str, max_age: i64) -> 
     cookie(headers, SESSION_COOKIE, "/", value, max_age)
 }
 
-fn signed_in(headers: &HeaderMap, user: User, token: &str) -> Response {
+pub(super) fn signed_in(headers: &HeaderMap, user: User, token: &str) -> Response {
     let cookie = session_cookie(headers, token, accounts::SESSION_DAYS * 86400);
     ([(SET_COOKIE, cookie)], Json(user)).into_response()
 }

@@ -416,6 +416,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Looks at an invite or password link without using it up. */
+        post: operations["look_at_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/link/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Uses a link and signs in: makes an account with this password, or sets the
+         *     user's, which signs them out everywhere else.
+         */
+        post: operations["accept_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -503,6 +540,26 @@ export interface paths {
          *     the sign-in rather than put in the URL.
          */
         post: operations["posted_callback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/oidc/{key}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts using an invite by signing in with a provider. A POST, unlike
+         *     `start`, so the invite's token stays out of addresses and logs.
+         */
+        post: operations["start_invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1095,6 +1152,41 @@ export interface paths {
          */
         post: operations["plan_import_as"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invites nobody has used yet, expired ones too. */
+        get: operations["list_invites"];
+        put?: never;
+        /** Makes a link for one person to sign up with. It works once, for a week. */
+        post: operations["create_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Takes an invite back, so its link stops working. */
+        delete: operations["revoke_invite"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3157,6 +3249,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{id}/password-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes a link for a user to choose a new password, in place of any earlier
+         *     one. It works once, for a day. Their password stays as it is until then.
+         */
+        post: operations["password_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{id}/status": {
         parameters: {
             query?: never;
@@ -3270,6 +3382,13 @@ export interface components {
         Accept: {
             /** @description Pin the resulting link so rescans never change it. */
             pin?: boolean;
+        };
+        AcceptLink: {
+            /** @description For an invite: the name for the new account. The suggested one if left out. */
+            name?: string | null;
+            password: string;
+            /** @description What follows `#` in the link. */
+            token: string;
         };
         /** @description One tool's report on an item. */
         Acquisition: {
@@ -4277,6 +4396,10 @@ export interface components {
             /** Format: int64 */
             year?: number | null;
         };
+        /** @description Where to send the browser next. */
+        GoTo: {
+            url: string;
+        };
         GuessedEpisode: {
             /** Format: int64 */
             id: number;
@@ -4675,6 +4798,25 @@ export interface components {
          * @enum {string}
          */
         Install: "docker" | "archive";
+        /** @description An invite nobody has used yet. It may have expired. */
+        Invite: {
+            /** Format: int64 */
+            created_at: number;
+            /** @description The admin who made it, unless it was an API key or they're gone. */
+            created_by?: string | null;
+            /** Format: int64 */
+            expires_at: number;
+            /** Format: int64 */
+            id: number;
+            /** @description Suggested to whoever uses it; they may pick another. */
+            name: string;
+        };
+        InviteStart: {
+            /** @description The name they want here. */
+            name: string;
+            /** @description The invite's token, from its link. */
+            token: string;
+        };
         IssuerFound: {
             /** @description The issuer as the provider names itself; save this one. */
             issuer: string;
@@ -4847,6 +4989,24 @@ export interface components {
             /** @description Episodes (several for a multi-episode file) or a movie. */
             item_ids: number[];
             pin?: boolean;
+        };
+        /** @description What a link is for. */
+        LinkInfo: {
+            kind: components["schemas"]["LinkKind"];
+            /** @description What the admin wrote on an invite, as plain text. */
+            message?: string | null;
+            /** @description The suggested name, or for a password link, the user's. */
+            name: string;
+            server_name: string;
+        };
+        /**
+         * @description What a link is for.
+         * @enum {string}
+         */
+        LinkKind: "invite" | "password";
+        LinkToken: {
+            /** @description What follows `#` in the link. */
+            token: string;
         };
         LinkedFile: {
             /** Format: double */
@@ -5157,6 +5317,24 @@ export interface components {
             kind: components["schemas"]["FeedbackKind"];
             /** @description Up to 5,000 characters. */
             message: string;
+        };
+        NewInvite: {
+            /** @description Shown to whoever opens the link. Plain text, up to 1000 characters. */
+            message?: string | null;
+            /** @description Suggested to whoever uses it; they may pick another. */
+            name: string;
+        };
+        /** @description A link to pass on. */
+        NewLink: {
+            /** Format: int64 */
+            expires_at: number;
+            /**
+             * @description Whether it starts with the server's public address. Otherwise it's the
+             *     address this request came to, which others may not reach.
+             */
+            public_address: boolean;
+            /** @description Shown only now. Works once. */
+            url: string;
         };
         NewPlugin: {
             plugin: components["schemas"]["Plugin"];
@@ -8094,6 +8272,76 @@ export interface operations {
             };
         };
     };
+    look_at_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkToken"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkInfo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    accept_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -8297,6 +8545,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    start_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoTo"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };
@@ -9363,6 +9652,83 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    list_invites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invite"][];
+                };
+            };
+        };
+    };
+    create_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewInvite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revoke_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {
@@ -13822,6 +14188,43 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    password_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewLink"];
+                };
             };
             400: {
                 headers: {

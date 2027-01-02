@@ -90,6 +90,9 @@ function stoppedAt(p: Payload) {
 function statusChange(who: string, p: Payload) {
   const name = String(p.name ?? 'someone')
   if (p.status === 'active') {
+    if (p.invited) {
+      return `${name} accepted an invite`
+    }
     if (p.via) {
       return `${name} was let in by their ${String(p.via)} groups`
     }
@@ -135,6 +138,9 @@ function describe(entry: ActivityEntry, me: number): ReactNode {
         </>
       )
     case 'user_created':
+      if (p.invited) {
+        return `${String(p.name)} accepted an invite${p.via ? ` with ${String(p.via)}` : ''}`
+      }
       if (p.via) {
         const waiting = p.pending ? ' and is waiting to be let in' : ''
         return `${String(p.name)} signed in with ${String(p.via)} for the first time${waiting}`
@@ -144,9 +150,18 @@ function describe(entry: ActivityEntry, me: number): ReactNode {
       if (p.kept_admin) {
         return `${String(p.name)} left ${String(p.via)}'s admin group but stays an admin: they're the only one`
       }
+      if (p.by_link) {
+        return `${String(p.name)} chose a new password with a link`
+      }
       return `${p.via ? String(p.via) : who} ${userChange(p)}`
     case 'user_status':
       return statusChange(who, p)
+    case 'invite_created':
+      return `${who} made an invite for ${String(p.name)}`
+    case 'invite_revoked':
+      return `${who} took back the invite for ${String(p.name)}`
+    case 'password_link':
+      return `${who} made a link for ${String(p.name)} to choose a new password`
     case 'login_linked':
       return `${who} linked a ${String(p.via)} account to ${String(p.name)}`
     case 'login_unlinked':

@@ -15,7 +15,7 @@
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use utoipa::ToSchema;
 
 use crate::apikeys::{hash_secret, random_token};
@@ -110,7 +110,7 @@ fn check_role(role: Role) -> Result<Role, AccountError> {
     Ok(role)
 }
 
-async fn hash_password(password: String) -> Result<String, AccountError> {
+pub(crate) async fn hash_password(password: String) -> Result<String, AccountError> {
     if password.chars().count() < 8 {
         return Err(AccountError::Invalid(
             "Use a password of at least 8 characters.".into(),
@@ -221,6 +221,35 @@ async fn check_name_free(
         return Err(AccountError::Invalid("That name is taken.".into()));
     }
     Ok(())
+}
+
+/// A name for a new account, tidied; refused if it's taken.
+pub async fn check_new_name(pool: &SqlitePool, name: &str) -> Result<String, AccountError> {
+    let name = check_name(name)?;
+    check_name_free(pool, &name, None).await?;
+    Ok(name)
+}
+
+/// A user with a password, as part of a larger change. Returns their ID.
+pub(crate) async fn insert(
+    conn: &mut SqliteConnection,
+    name: &str,
+    password_hash: &str,
+) -> Result<i64, AccountError> {
+    let taken: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM app_user WHERE name = ? COLLATE NOCASE)")
+            .bind(name)
+            .fetch_one(&mut *conn)
+            .await?;
+    if taken {
+        return Err(AccountError::Invalid("That name is taken.".into()));
+    }
+    sqlx::query_scalar("INSERT INTO app_user (name, password_hash) VALUES (?, ?) RETURNING id")
+        .bind(name)
+        .bind(password_hash)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(unique_or("That name is taken."))
 }
 
 pub async fn user(pool: &SqlitePool, id: i64) -> Result<User, AccountError> {
@@ -384,6 +413,11 @@ pub async fn change(
     }
     if changes.password.is_some() || changes.status == Some(UserStatus::Disabled) {
         sqlx::query("DELETE FROM session WHERE user_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        // A link made for the old password mustn't undo this.
+        sqlx::query("DELETE FROM account_link WHERE user_id = ?")
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -778,19 +812,38 @@ pub async fn create_external(
     is_admin: bool,
     status: UserStatus,
 ) -> Result<User, AccountError> {
+    let mut tx = crate::db::begin_write(pool).await?;
+    let id = insert_external(&mut tx, name, email, is_admin, status).await?;
+    tx.commit().await?;
+    user(pool, id).await
+}
+
+/// [`create_external`] as part of a larger change. Returns the user's ID.
+pub(crate) async fn insert_external(
+    conn: &mut SqliteConnection,
+    name: &str,
+    email: Option<&str>,
+    is_admin: bool,
+    status: UserStatus,
+) -> Result<i64, AccountError> {
     let base: String = name.trim().chars().take(60).collect();
     let base = if base.is_empty() {
         "user".to_string()
     } else {
         base
     };
-    let email = match email {
-        Some(email) => match check_email(email) {
-            Ok(Some(email)) if by_email(pool, &email).await?.is_none() => Some(email),
-            _ => None,
-        },
-        None => None,
-    };
+    let mut email = email.and_then(|e| check_email(e).ok().flatten());
+    if let Some(address) = &email {
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM app_user WHERE email = ? COLLATE NOCASE)",
+        )
+        .bind(address)
+        .fetch_one(&mut *conn)
+        .await?;
+        if taken {
+            email = None;
+        }
+    }
     for n in 1.. {
         let name = if n == 1 {
             base.clone()
@@ -801,21 +854,20 @@ pub async fn create_external(
             "SELECT EXISTS (SELECT 1 FROM app_user WHERE name = ? COLLATE NOCASE)",
         )
         .bind(&name)
-        .fetch_one(pool)
+        .fetch_one(&mut *conn)
         .await?;
         if taken {
             continue;
         }
-        let id: i64 = sqlx::query_scalar(
+        return Ok(sqlx::query_scalar(
             "INSERT INTO app_user (name, email, role, status) VALUES (?, ?, ?, ?) RETURNING id",
         )
         .bind(&name)
         .bind(&email)
         .bind(Role::admin_if(is_admin))
         .bind(status)
-        .fetch_one(pool)
-        .await?;
-        return user(pool, id).await;
+        .fetch_one(&mut *conn)
+        .await?);
     }
     unreachable!("some number is free")
 }

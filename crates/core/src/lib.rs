@@ -23,6 +23,7 @@ pub mod import_plan;
 pub mod imports;
 pub mod inbox;
 pub mod index;
+pub mod invites;
 pub mod items;
 pub mod layout;
 pub mod library;

@@ -10,6 +10,9 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+- Invite people with a link that works once, from Manage → Users: they choose a password or use one of your sign-in providers, and don't wait for approval. You can add a message for them to the invite.
+- Admins can make a link for someone to choose a new password themselves, under ⋯ in Manage → Users.
+- API: `/api/invites`, `POST /api/users/{id}/password-link`, `POST /api/auth/link`, `POST /api/auth/link/accept` and `POST /api/auth/oidc/{key}/invite`.
 - Adding a folder shows how many shows, seasons or movies it found, and explains matching and naming separately.
 - Libraries can be put in any order, for everyone, with the button beside Libraries in Manage's sidebar; new ones go last.
 - API: `PUT /api/libraries/order`, and `/api/libraries` and the home page list libraries in that order instead of by name.

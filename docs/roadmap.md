@@ -44,7 +44,8 @@ Set Dec 26, 2026. Needed for v1, not for the test release. In this order:
 - [ ] Use it as the main player at home for a few weeks, on a phone, a TV and in the browser, and fix what gets in the way
 - [ ] Import watch history from Jellyfin and Plex; after the schema refactor, which changes how progress is stored
 - [ ] Library access per user: which libraries each person sees. Checked in one shared place, and it covers search, home, people, playlists, activity, live events, artwork, subtitles and streams; a test tries every endpoint as a restricted user
-- [ ] Invite links: an account with chosen libraries, an expiry and a number of uses (needs library access)
+- [x] Invite links: one account each, for a week; and links to choose a new password (`docs/invites.md`)
+- [ ] Invite links with chosen libraries (needs library access)
 - [ ] Limits on streams, for the server and per user (`docs/security.md`)
 - [ ] Quality at home and away: a default for each per device, and a limit admins set for remote streams. First make telling them apart reliable: `X-Forwarded-For` can be forged behind proxies that append (`docs/security.md`), and Tailscale and public IPv6 addresses at home count as remote
 - [ ] Skip intro and credits, from chapters named so; finding them by sound can wait

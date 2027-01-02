@@ -129,6 +129,9 @@ export type User = Schemas['User']
 export type Role = Schemas['Role']
 export type UserStatus = Schemas['UserStatus']
 export type ManagedUser = Schemas['ManagedUser']
+export type Invite = Schemas['Invite']
+export type NewLink = Schemas['NewLink']
+export type LinkInfo = Schemas['LinkInfo']
 export type Login = Schemas['Login']
 export type MySignIn = Schemas['MySignIn']
 export type ProviderButton = Schemas['ProviderButton']
@@ -578,6 +581,25 @@ export const api = {
     changes: { name?: string; email?: string; password?: string; role?: Role },
   ) => request<User>('PATCH', `/api/users/${id}`, changes),
   deleteUser: (id: number) => request<void>('DELETE', `/api/users/${id}`),
+  /** Invites nobody has used yet, expired ones too. */
+  invites: () => request<Invite[]>('GET', '/api/invites'),
+  /** The message is shown to whoever opens the link. */
+  createInvite: (name: string, message?: string) =>
+    request<NewLink>('POST', '/api/invites', { name, message }),
+  revokeInvite: (id: number) => request<void>('DELETE', `/api/invites/${id}`),
+  /** A link for a user to choose a new password. */
+  createPasswordLink: (id: number) => request<NewLink>('POST', `/api/users/${id}/password-link`),
+  /** What an invite or password link is for. Doesn't use it up. */
+  link: (token: string) => request<LinkInfo>('POST', '/api/auth/link', { token }),
+  /** Uses a link up and signs in. */
+  acceptLink: (token: string, password: string, name?: string) =>
+    request<User>('POST', '/api/auth/link/accept', { token, password, name }),
+  /** Uses an invite by signing in with a provider; go to the URL it returns. */
+  startInvite: (key: string, token: string, name: string) =>
+    request<Schemas['GoTo']>('POST', `/api/auth/oidc/${encodeURIComponent(key)}/invite`, {
+      token,
+      name,
+    }),
   /** Approve (`active`), decline or turn off (`disabled`), or turn back on. */
   setUserStatus: (id: number, status: UserStatus) =>
     request<User>('PUT', `/api/users/${id}/status`, { status }),

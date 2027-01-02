@@ -26,6 +26,11 @@ pub const USER_REMOVED: &str = "user_removed";
 pub const USER_CHANGED: &str = "user_changed";
 /// Approved, declined, turned off or back on.
 pub const USER_STATUS: &str = "user_status";
+/// A link for someone to sign up with, and taking one back before it's used.
+pub const INVITE_CREATED: &str = "invite_created";
+pub const INVITE_REVOKED: &str = "invite_revoked";
+/// A link for a user to choose a new password.
+pub const PASSWORD_LINK: &str = "password_link";
 pub const LOGIN: &str = "login";
 /// An account at a sign-in provider linked to a user, or unlinked.
 pub const LOGIN_LINKED: &str = "login_linked";

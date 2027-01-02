@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   api,
   type ImportReport,
@@ -222,6 +222,14 @@ function wantedLabel(show: boolean, released: boolean) {
   return released ? 'Put it in Wanted' : 'Put it in Wanted when it’s out'
 }
 
+/** A show's episodes that are out and have no file. */
+async function missingEpisodes(series: number) {
+  const { entries } = await api.episodes(series)
+  const out = entries.filter((e) => e.presence === 'absent' && isOut(e) && seasonOf(e.number) !== 0)
+  // An ordering can have an episode twice.
+  return [...new Set(out.map((e) => e.item_id))]
+}
+
 function Options({
   id,
   title,
@@ -247,6 +255,13 @@ function Options({
   const [profile, setProfile] = useState<number | null>(library.quality_profile_id ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+    }
+  }, [])
   const send = (wanted: MonitorMode): Promise<ImportReport> =>
     api.addTitle(title.kind, {
       provider_id: title.provider_id,
@@ -267,15 +282,16 @@ function Options({
       // Adding it again, not only monitoring it, approves the requests it covers.
       const want = mode === 'none' ? null : () => send(mode)
       let episodes: number[] | null = null
-      if (show) {
-        const { entries } = await api.episodes(itemId)
-        const out = entries.filter(
-          (e) => e.presence === 'absent' && isOut(e) && seasonOf(e.number) !== 0,
-        )
-        // An ordering can have an episode twice.
-        episodes = [...new Set(out.map((e) => e.item_id))]
+      if (show && !closed.current) {
+        episodes = await missingEpisodes(itemId).catch((e: unknown) => {
+          if (closed.current) {
+            return null
+          }
+          throw e
+        })
       }
-      if (episodes?.length === 0) {
+      // Nothing to search for, or they closed it meanwhile: no panel to put it in Wanted.
+      if (closed.current || episodes?.length === 0) {
         await want?.()
         onAdded(itemId)
         return

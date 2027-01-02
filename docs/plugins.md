@@ -190,7 +190,9 @@ JSON-RPC's own codes, and these. A plugin's `message` is shown to the admin, so 
 
 ### Paths
 
-`POST /imports` takes a path as the server sees it. A plugin in another container must have the folder mounted at the same path. If the folder is one of its settings, it can check it in `settings.check` and say what's wrong. Mapping one path to another can come later.
+`POST /imports` answers once the file is in place. Copying a large one to another disk can take many minutes, so wait for it without a time limit: many HTTP clients give up after a few, Node's `fetch` after 5.
+
+It takes a path as the server sees it. A plugin in another container must have the folder mounted at the same path. If the folder is one of its settings, it can check it in `settings.check` and say what's wrong. Mapping one path to another can come later.
 
 ## Packs
 

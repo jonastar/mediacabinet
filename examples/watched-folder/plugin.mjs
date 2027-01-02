@@ -5,6 +5,8 @@
 
 import { randomUUID } from 'node:crypto'
 import { readdirSync, statSync } from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
 import { dirname, extname, isAbsolute, join } from 'node:path'
 
 const server = process.env.CABINET_URL?.replace(/\/+$/, '')
@@ -17,7 +19,7 @@ if (!server || !token) {
 const HELLO = {
   protocol: 1,
   name: 'Watched folder',
-  version: '0.7.0',
+  version: '0.7.1',
   capabilities: { fetcher: { search: true, cancel: true, packs: true } },
   settings: [
     {
@@ -212,15 +214,42 @@ function update(next) {
 
 // ── The work ────────────────────────────────────────────────────────────────
 
-async function api(method, path, body) {
-  const response = await fetch(`${server}/api${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: body && JSON.stringify(body),
+/**
+ * A request that waits for its answer however long it takes. An import answers
+ * once the file is in place, and copying a large one to another disk can take
+ * longer than the 5 minutes `fetch` waits.
+ */
+function request(method, url, headers, body) {
+  const { request: open } = url.startsWith('https:') ? https : http
+  return new Promise((resolve, reject) => {
+    const sent = open(url, { method, headers, agent: false }, async (response) => {
+      try {
+        let text = ''
+        for await (const part of response.setEncoding('utf8')) {
+          text += part
+        }
+        resolve({ status: response.statusCode, text })
+      } catch (e) {
+        reject(e)
+      }
+    })
+    sent.on('error', reject)
+    // Notices when the server is gone without a word.
+    sent.on('socket', (socket) => socket.setKeepAlive(true, 30_000))
+    sent.end(body)
   })
-  const text = await response.text()
-  if (!response.ok) {
-    let reason = `${response.status}`
+}
+
+async function api(method, path, body) {
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+  const { status, text } = await request(
+    method,
+    `${server}/api${path}`,
+    headers,
+    body && JSON.stringify(body),
+  )
+  if (status < 200 || status > 299) {
+    let reason = `${status}`
     try {
       reason = JSON.parse(text).error
     } catch {

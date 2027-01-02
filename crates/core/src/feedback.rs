@@ -4,7 +4,7 @@
 //! never calls this server. Not to be confused with [`crate::flags`], which
 //! tell the server's admin about a movie or episode.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,6 +32,9 @@ const TITLE_MAX: usize = 80;
 /// one user may use it all up.
 const THREADS_AN_HOUR: i64 = 5;
 const REPLIES_AN_HOUR: i64 = 15;
+/// From all guests together, threads and replies: a new guest is one click
+/// away. Leaves room for the server's users.
+const FROM_GUESTS_AN_HOUR: usize = 5;
 
 const EVERY: Duration = Duration::from_secs(15 * 60);
 /// Sooner when something couldn't be sent.
@@ -50,6 +53,8 @@ pub enum FeedbackError {
     Invalid(String),
     #[error("You've sent a lot recently. Try again in an hour.")]
     TooMany,
+    #[error("Guests have sent a lot of feedback recently. Try again in an hour.")]
+    TooManyFromGuests,
     #[error("An admin has turned feedback off on this server.")]
     Off,
     #[error(transparent)]
@@ -301,6 +306,9 @@ pub struct Feedback {
     /// One at a time, so nothing is sent twice.
     syncing: Arc<tokio::sync::Mutex<()>>,
     refreshed: Arc<std::sync::atomic::AtomicI64>,
+    /// When guests sent something in the last hour. Not in the database, where
+    /// it goes along with the guest. A restart starts over.
+    from_guests: Arc<std::sync::Mutex<VecDeque<i64>>>,
 }
 
 #[derive(Deserialize)]
@@ -345,14 +353,14 @@ struct Unsent {
 }
 
 impl Feedback {
-    /// `version` is the server's, for the user agent. `url` replaces the
-    /// feedback API's address; `off` sends nothing.
-    pub fn new(pool: SqlitePool, version: &str, url: Option<String>) -> Feedback {
+    /// `url` replaces the feedback API's address; `off` sends nothing.
+    pub fn new(pool: SqlitePool, url: Option<String>) -> Feedback {
         let url = url.unwrap_or_else(|| URL.into());
         Feedback {
             pool,
             http: reqwest::Client::builder()
-                .user_agent(format!("media-cabinet/{version}"))
+                // Without the version, which is a detail people can leave out.
+                .user_agent("media-cabinet")
                 .timeout(Duration::from_secs(20))
                 .build()
                 .expect("HTTP client builds"),
@@ -360,7 +368,32 @@ impl Feedback {
             wake: Arc::default(),
             syncing: Arc::default(),
             refreshed: Arc::default(),
+            from_guests: Arc::default(),
         }
+    }
+
+    /// Counts one more from `user` if they're a guest, or says it's one too many.
+    async fn allow_guest(&self, tx: &mut SqliteConnection, user: i64) -> Result<(), FeedbackError> {
+        let guest: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM app_user WHERE id = ? AND role = 'guest')",
+        )
+        .bind(user)
+        .fetch_one(tx)
+        .await?;
+        if !guest {
+            return Ok(());
+        }
+        let at = now();
+        let mut sent = self
+            .from_guests
+            .lock()
+            .unwrap_or_else(|broken| broken.into_inner());
+        sent.retain(|time| *time > at - 3600);
+        if sent.len() >= FROM_GUESTS_AN_HOUR {
+            return Err(FeedbackError::TooManyFromGuests);
+        }
+        sent.push_back(at);
+        Ok(())
     }
 
     /// Keeps a new thread and sends it in the background.
@@ -380,6 +413,7 @@ impl Feedback {
         let at = now();
         let mut tx = db::begin_write(&self.pool).await?;
         allowed(&mut tx, user, true, THREADS_AN_HOUR).await?;
+        self.allow_guest(&mut tx, user).await?;
         let id = sqlx::query_scalar(
             "INSERT INTO feedback (user_id, key, kind, title, details, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) RETURNING id",
@@ -416,6 +450,7 @@ impl Feedback {
             ));
         }
         allowed(&mut tx, user, false, REPLIES_AN_HOUR).await?;
+        self.allow_guest(&mut tx, user).await?;
         let at = now();
         from_user(&mut tx, id, &text, at).await?;
         sqlx::query(

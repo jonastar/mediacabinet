@@ -138,7 +138,7 @@ impl AppState {
             prober,
             import_settle: 0,
             updates: updates::Updates::from_env().unwrap(),
-            feedback: cabinet_core::feedback::Feedback::new(db.clone(), "0.0.0", None),
+            feedback: cabinet_core::feedback::Feedback::new(db.clone(), None),
             shutdown,
             transcode_env,
             benchmark_asked: Default::default(),
@@ -547,11 +547,8 @@ async fn main() -> anyhow::Result<()> {
     let sessions = sessions::Sessions::new(transcoder.clone());
     let monitor = monitor::Monitor::default();
     monitor.spawn(sessions.clone(), transcoder.clone());
-    let feedback = cabinet_core::feedback::Feedback::new(
-        db.clone(),
-        env!("CARGO_PKG_VERSION"),
-        env_url("CABINET_FEEDBACK_URL"),
-    );
+    let feedback =
+        cabinet_core::feedback::Feedback::new(db.clone(), env_url("CABINET_FEEDBACK_URL"));
     feedback.spawn();
     updates.spawn(db.clone(), sessions.clone(), transcoder.clone());
 

@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
@@ -29,8 +29,11 @@ type Shared = Arc<Mutex<Fake>>;
 async fn answer(
     State(fake): State<Shared>,
     path: Option<Path<String>>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    // The version is a detail that people can leave out.
+    assert_eq!(headers["user-agent"], "media-cabinet");
     let mut fake = fake.lock().unwrap();
     if let Some(status) = fake.fails {
         return status.into_response();
@@ -74,7 +77,7 @@ async fn setup() -> Setup {
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await });
     Setup {
-        feedback: Feedback::new(pool.clone(), "2026.4.0", Some(url)),
+        feedback: Feedback::new(pool.clone(), Some(url)),
         pool,
         fake,
         _dir: dir,
@@ -250,6 +253,29 @@ async fn a_guests_is_sent_after_they_left() {
         .await
         .unwrap();
     assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn guests_share_one_limit() {
+    let s = setup().await;
+    for guest in 10..15 {
+        sqlx::query("INSERT INTO app_user (id, name, role) VALUES (?1, 'guest-' || ?1, 'guest')")
+            .bind(guest)
+            .execute(&s.pool)
+            .await
+            .unwrap();
+        s.feedback.start(guest, &new("Hi")).await.unwrap();
+        // Signed out and sent, so nothing is left of it.
+        sqlx::query("DELETE FROM app_user WHERE id = ?")
+            .bind(guest)
+            .execute(&s.pool)
+            .await
+            .unwrap();
+        s.sync().await;
+    }
+    let sixth = s.feedback.start(SAM, &new("Hi")).await;
+    assert!(matches!(sixth, Err(FeedbackError::TooManyFromGuests)));
+    s.feedback.start(ROBIN, &new("Not a guest")).await.unwrap();
 }
 
 #[tokio::test]

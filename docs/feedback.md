@@ -27,7 +27,7 @@ user ⇄ their Media Cabinet server ⇄ mediacabinet.tv feedback API ⇄ inbox �
 - People see only their own. The server's admin can still read them in the database.
 - **Guests** can send, but have no My feedback, since their account is temporary. They're told they won't see a reply.
 - **TV apps** show a QR code and a short code for a page on the user's own server, so the thread ends up in their My feedback.
-- One user can start 5 threads and send 15 replies an hour, so they can't use up what the API allows the whole server.
+- One user can start 5 threads and send 15 replies an hour, so they can't use up what the API allows the whole server. Guests get 5 messages an hour between them, since anyone can be a new guest.
 - **An admin can turn it off** in Manage → General. What was sent stays, but nothing new is sent or fetched.
 
 ## Status
@@ -64,7 +64,7 @@ Threads are deleted from the API 12 months after they're finished, or by hand in
 
 ## Abuse
 
-- 10 new threads an hour from one address (one /64 for IPv6), and 200 a day in all. Everyone on a Media Cabinet server shares its address. Replies: 30 an hour and 1,000 a day.
+- 10 new threads an hour from one address (one /64 for IPv6), 40 a day from one network (an IPv4 address, or a /48 for IPv6), and 200 a day in all. Everyone on a Media Cabinet server shares its address. Replies: 30 an hour, 200 a day from one network and 1,000 a day. Replies to threads that aren't there don't count.
 - The inbox shows what people write as plain text only.
 - Messages and email addresses are never logged.
 

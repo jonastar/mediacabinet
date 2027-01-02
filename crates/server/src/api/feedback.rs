@@ -20,7 +20,9 @@ impl From<FeedbackError> for ApiError {
         match err {
             FeedbackError::NotFound => ApiError::NotFound,
             FeedbackError::Invalid(m) => ApiError::BadRequest(m),
-            FeedbackError::TooMany => ApiError::TooManyRequests(err.to_string()),
+            FeedbackError::TooMany | FeedbackError::TooManyFromGuests => {
+                ApiError::TooManyRequests(err.to_string())
+            }
             FeedbackError::Off => ApiError::ForbiddenBecause(err.to_string()),
             FeedbackError::Db(e) => e.into(),
         }

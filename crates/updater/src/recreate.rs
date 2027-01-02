@@ -20,7 +20,7 @@ pub struct Spec {
 }
 
 /// `container` and `old_image` are inspected; `image` is the reference the new
-/// container runs, such as `ghcr.io/jonastar/mediacabinet:latest`.
+/// container runs, such as `ghcr.io/mediacabinet/mediacabinet:latest`.
 pub fn spec(container: &Value, old_image: &Value, image: &str) -> Spec {
     let id = container["Id"].as_str().unwrap_or_default();
     let short_id = &id[..id.len().min(12)];
@@ -162,7 +162,7 @@ fn endpoint_settings(endpoint: &Value, short_id: &str) -> Value {
 }
 
 /// A container's image reference split into the image and its tag, such as
-/// `ghcr.io/jonastar/mediacabinet` and `latest`. A digest reference has no tag.
+/// `ghcr.io/mediacabinet/mediacabinet` and `latest`. A digest reference has no tag.
 pub fn split_reference(reference: &str) -> (String, Option<String>) {
     if reference.contains('@') {
         let image = reference.split('@').next().unwrap_or_default();
@@ -192,7 +192,7 @@ mod tests {
             "Name": "/mediacabinet",
             "Config": {
                 "Hostname": "0123456789ab",
-                "Image": "ghcr.io/jonastar/mediacabinet:latest",
+                "Image": "ghcr.io/mediacabinet/mediacabinet:latest",
                 "Env": ["TZ=Europe/Berlin", "CABINET_DATA_DIR=/data", "PATH=/usr/bin"],
                 "Cmd": null,
                 "Entrypoint": ["media-cabinet"],
@@ -230,11 +230,11 @@ mod tests {
         let s = spec(
             &container(),
             &image(),
-            "ghcr.io/jonastar/mediacabinet:latest",
+            "ghcr.io/mediacabinet/mediacabinet:latest",
         );
         assert_eq!(s.name, "mediacabinet");
         let b = &s.body;
-        assert_eq!(b["Image"], "ghcr.io/jonastar/mediacabinet:latest");
+        assert_eq!(b["Image"], "ghcr.io/mediacabinet/mediacabinet:latest");
         assert!(b.get("Hostname").is_none());
         assert_eq!(b["Env"], json!(["TZ=Europe/Berlin"]));
         assert!(b.get("Entrypoint").is_none());
@@ -293,16 +293,16 @@ mod tests {
     fn splits_references() {
         let split = |r: &str| split_reference(r);
         assert_eq!(
-            split("ghcr.io/jonastar/mediacabinet:2026.2"),
+            split("ghcr.io/mediacabinet/mediacabinet:2026.2"),
             (
-                "ghcr.io/jonastar/mediacabinet".into(),
+                "ghcr.io/mediacabinet/mediacabinet".into(),
                 Some("2026.2".into())
             )
         );
         assert_eq!(
-            split("ghcr.io/jonastar/mediacabinet"),
+            split("ghcr.io/mediacabinet/mediacabinet"),
             (
-                "ghcr.io/jonastar/mediacabinet".into(),
+                "ghcr.io/mediacabinet/mediacabinet".into(),
                 Some("latest".into())
             )
         );

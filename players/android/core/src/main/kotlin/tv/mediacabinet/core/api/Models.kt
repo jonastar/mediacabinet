@@ -4391,7 +4391,7 @@ data class UpdaterStatus(
 data class UpdaterTarget(
     /** The container's name. */
     val container: String,
-    /** Its image without the tag, such as `ghcr.io/jonastar/mediacabinet`. */
+    /** Its image without the tag, such as `ghcr.io/mediacabinet/mediacabinet`. */
     val image: String,
     /** The tag is an exact version, so it never gets anything newer. */
     val pinned: Boolean = false,

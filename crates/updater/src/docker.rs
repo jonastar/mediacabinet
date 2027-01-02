@@ -281,8 +281,8 @@ mod tests {
     #[test]
     fn encodes_names_and_filters() {
         assert_eq!(
-            encode("ghcr.io/jonastar/mediacabinet"),
-            "ghcr.io%2Fjonastar%2Fmediacabinet"
+            encode("ghcr.io/mediacabinet/mediacabinet"),
+            "ghcr.io%2Fmediacabinet%2Fmediacabinet"
         );
         assert_eq!(encode("sha256:ab"), "sha256%3Aab");
     }

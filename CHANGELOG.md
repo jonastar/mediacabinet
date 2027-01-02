@@ -10,6 +10,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+- Upgrading with Docker: the image is now `ghcr.io/mediacabinet/mediacabinet`. Change both `image:` lines in your compose file (server and updater) and run `docker compose up -d` once. Updates from Manage don't find new releases under the old name.
 - Security: fixed a way to crash the server without signing in. Update if others can reach yours.
 - Changing your password leaves your TVs and apps signed in, unless you tick "Also sign out TVs and apps". Other browsers are always signed out. On a password link from an admin, it's ticked from the start.
 - Account shows the address each TV and app was last used from, and can sign them all out at once.
@@ -97,7 +98,7 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.3.2 (2026-12-27)
 
-- The first published 2026.3 release: 2026.3.0 and 2026.3.1 were tagged but never published, and everything listed under 2026.3.0 in [the changelog](https://github.com/jonastar/mediacabinet/blob/main/CHANGELOG.md) is new since 2026.2.0.
+- The first published 2026.3 release: 2026.3.0 and 2026.3.1 were tagged but never published, and everything listed under 2026.3.0 in [the changelog](https://github.com/mediacabinet/mediacabinet/blob/main/CHANGELOG.md) is new since 2026.2.0.
 
 ## 2026.3.1 (2026-12-26)
 

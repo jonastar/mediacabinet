@@ -19,7 +19,7 @@ use crate::sessions::Sessions;
 use crate::transcode::Transcoder;
 
 /// Where releases are published.
-pub const REPOSITORY: &str = "jonastar/mediacabinet";
+pub const REPOSITORY: &str = "mediacabinet/mediacabinet";
 /// The first check, a while after starting so a restart loop doesn't hammer GitHub.
 const FIRST_CHECK: Duration = Duration::from_secs(10 * 60);
 const CHECK_EVERY: Duration = Duration::from_secs(12 * 60 * 60);

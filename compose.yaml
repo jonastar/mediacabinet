@@ -13,7 +13,7 @@ services:
   mediacabinet:
     # `latest` gets every release; `2026` stays within a year, `2026.2` gets
     # fixes to 2026.2 only, and an exact version such as `2026.2.0` never changes.
-    image: ghcr.io/jonastar/mediacabinet:latest
+    image: ghcr.io/mediacabinet/mediacabinet:latest
     restart: unless-stopped
     ports:
       - "8420:8420"
@@ -36,7 +36,7 @@ services:
   # the `updater` volume below and its line in mediacabinet's volumes, and
   # update with `docker compose pull && docker compose up -d`.
   updater:
-    image: ghcr.io/jonastar/mediacabinet:latest
+    image: ghcr.io/mediacabinet/mediacabinet:latest
     command: updater
     restart: unless-stopped
     volumes:

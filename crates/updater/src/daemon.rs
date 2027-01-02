@@ -21,7 +21,7 @@ use crate::version::{Channel, Version};
 use crate::wire::{ErrorBody, Outcome, OutcomeResult, State, Status, TARGET_LABEL, Target};
 
 /// The image it updates, unless `CABINET_UPDATER_IMAGE` says otherwise.
-pub const OFFICIAL_IMAGE: &str = "ghcr.io/jonastar/mediacabinet";
+pub const OFFICIAL_IMAGE: &str = "ghcr.io/mediacabinet/mediacabinet";
 /// The label every release image carries its version in.
 const VERSION_LABEL: &str = "org.opencontainers.image.version";
 /// The name the running container has while its replacement starts.

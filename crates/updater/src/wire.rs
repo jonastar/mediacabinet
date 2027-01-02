@@ -43,7 +43,7 @@ pub enum State {
 pub struct Target {
     /// The container's name.
     pub container: String,
-    /// Its image without the tag, such as `ghcr.io/jonastar/mediacabinet`.
+    /// Its image without the tag, such as `ghcr.io/mediacabinet/mediacabinet`.
     pub image: String,
     /// The tag it runs, which is what updating pulls.
     pub tag: String,

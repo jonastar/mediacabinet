@@ -5,7 +5,7 @@ import { CopyField, Pill, SectionCard } from './ui'
 import ui from './ui.module.css'
 import styles from './Updates.module.css'
 
-const DOCS = 'https://github.com/jonastar/mediacabinet/blob/main/docs/updates.md'
+const DOCS = 'https://github.com/mediacabinet/mediacabinet/blob/main/docs/updates.md'
 const COMPOSE_UPDATE = 'docker compose pull && docker compose up -d'
 
 const STATE_WORDS: Record<UpdaterState, string> = {

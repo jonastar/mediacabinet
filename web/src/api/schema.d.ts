@@ -7368,7 +7368,7 @@ export interface components {
         UpdaterTarget: {
             /** @description The container's name. */
             container: string;
-            /** @description Its image without the tag, such as `ghcr.io/jonastar/mediacabinet`. */
+            /** @description Its image without the tag, such as `ghcr.io/mediacabinet/mediacabinet`. */
             image: string;
             /** @description The tag is an exact version, so it never gets anything newer. */
             pinned: boolean;

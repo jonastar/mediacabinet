@@ -31,9 +31,9 @@ It's an alternative to Plex, Emby and Jellyfin, with the goal of being the centr
 | -------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | **Server**                 | In testing                                      | [Docker or a download](#install)                                                                 |
 | **Web UI**                 | In testing                                      | Comes with the server                                                                            |
-| **Android phone**          | Early (message me for closed testing invite)    | [APK](https://github.com/jonastar/mediacabinet/releases?q=android)                               |
-| **Android TV**             | Early (message me for closed testing invite)    | [APK](https://github.com/jonastar/mediacabinet/releases?q=android)                               |
-| **LG TV** (webOS)          | Early, not yet tried on a real TV               | [Package](https://github.com/jonastar/mediacabinet/releases?q=webos), for a TV in Developer Mode |
+| **Android phone**          | Early (message me for closed testing invite)    | [APK](https://github.com/mediacabinet/mediacabinet/releases?q=android)                               |
+| **Android TV**             | Early (message me for closed testing invite)    | [APK](https://github.com/mediacabinet/mediacabinet/releases?q=android)                               |
+| **LG TV** (webOS)          | Early, not yet tried on a real TV               | [Package](https://github.com/mediacabinet/mediacabinet/releases?q=webos), for a TV in Developer Mode |
 | **Samsung TV** (Tizen)     | Not released, not yet tried on a real TV        | [Build it yourself](players/tizen/README.md)                                                     |
 | **iPhone, iPad, Apple TV** | Planned (need to buy an apple device for xcode) |                                                                                                  |
 
@@ -72,7 +72,7 @@ To use a GPU for converting video, see [hardware encoding in Docker](docs/config
 
 ### Linux, macOS and Windows
 
-1. Download the archive for your system from the newest server release on the [releases page](https://github.com/jonastar/mediacabinet/releases?q=server), and unpack it. It includes ffmpeg.
+1. Download the archive for your system from the newest server release on the [releases page](https://github.com/mediacabinet/mediacabinet/releases?q=server), and unpack it. It includes ffmpeg.
 2. On a Mac, run `xattr -dr com.apple.quarantine .` in the unpacked folder once, because the download isn't notarized by Apple.
 3. Run `media-cabinet` from that folder. It keeps its database in a `data` folder where you start it.
 4. Open `http://localhost:8420` and create the admin account.
@@ -89,7 +89,7 @@ Use a VPN such as Tailscale or WireGuard, or your own reverse proxy with HTTPS. 
 
 ## Help
 
-Something wrong, or missing? [Open an issue](https://github.com/jonastar/mediacabinet/issues).
+Something wrong, or missing? [Open an issue](https://github.com/mediacabinet/mediacabinet/issues).
 
 - [Configuration](docs/configuration.md): every setting, GPUs, backups and remote access
 - [Sign-in with other accounts](docs/sign-in.md)

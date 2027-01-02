@@ -27,7 +27,7 @@ A tag only moves when the release is the newest it follows: a patch to an older 
 
 ## Checking for releases
 
-- The server lists the repository's releases (`GET https://api.github.com/repos/jonastar/mediacabinet/releases`) and keeps those tagged `server/v*`, leaving out drafts and prereleases. `/releases/latest` won't do, because the players release from the same repository.
+- The server lists the repository's releases (`GET https://api.github.com/repos/mediacabinet/mediacabinet/releases`) and keeps those tagged `server/v*`, leaving out drafts and prereleases. `/releases/latest` won't do, because the players release from the same repository.
 - It checks 10 minutes after starting and then every 12 hours, and when an admin presses **Check now**. Requests carry `If-None-Match`, so an unchanged list doesn't count against GitHub's limit of 60 unauthenticated requests an hour.
 - Versions are compared as `YEAR.N.PATCH` (`cabinet_updater::version`). A `-dev` build is older than the version it's working toward, so `2026.2.0-dev` is offered `2026.2.0`.
 - What GitHub said is kept in memory, and asked again after a restart. A failed check is shown, and the releases from the last check that worked stay.
@@ -49,7 +49,7 @@ The server looks for the socket each time it needs the updater, as the updater m
 
 ### What it may do
 
-- It acts only on the one container labelled `tv.mediacabinet.updater.target=true`, and only if that container runs `ghcr.io/jonastar/mediacabinet` (`CABINET_UPDATER_IMAGE` changes this, for tests and forks). If it finds no such container, more than one, or a different image, it refuses and says why in its status.
+- It acts only on the one container labelled `tv.mediacabinet.updater.target=true`, and only if that container runs `ghcr.io/mediacabinet/mediacabinet` (`CABINET_UPDATER_IMAGE` changes this, for tests and forks). If it finds no such container, more than one, or a different image, it refuses and says why in its status.
 - It pulls only the tag that container already runs. It takes no image names, tags, versions or container settings from the caller.
 - It doesn't install an image whose `org.opencontainers.image.version` label is older than the one running, so a tag moved backwards by mistake can't downgrade anyone.
 - A socket proxy that only allows certain endpoints adds little here. Pulling, creating, starting and removing containers are what it needs, and creating a container is already root on the host. The limits are in the updater's own API instead.
@@ -120,7 +120,7 @@ Manage → General gets an **Updates** card. Only admins see it, and the API is 
 | --- | --- |
 | `CABINET_UPDATE_CHECK` | `false` turns off checking GitHub |
 | `CABINET_UPDATER_SOCKET` | Both: the updater's socket, default `/run/cabinet-updater/updater.sock`, in the volume they share |
-| `CABINET_UPDATER_IMAGE` | Updater only, the image it may update, default `ghcr.io/jonastar/mediacabinet` |
+| `CABINET_UPDATER_IMAGE` | Updater only, the image it may update, default `ghcr.io/mediacabinet/mediacabinet` |
 | `CABINET_UPDATE_URL` | Another address for GitHub's API, for tests |
 
 ## Not yet decided

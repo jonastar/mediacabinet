@@ -20889,7 +20889,7 @@
           },
           "image": {
             "type": "string",
-            "description": "Its image without the tag, such as `ghcr.io/jonastar/mediacabinet`."
+            "description": "Its image without the tag, such as `ghcr.io/mediacabinet/mediacabinet`."
           },
           "pinned": {
             "type": "boolean",

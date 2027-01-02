@@ -2283,6 +2283,22 @@ async fn rename_folder(
     if let Some(problem) = folder_conflict(pool, series, root, from, to).await? {
         return Err(OrganizeError::Conflict(format!("{problem}.")));
     }
+    rename_on_disk(&base, &old, &new).await?;
+    if let Err(error) = follow_rename(pool, series, root, from, to).await {
+        // The database still has the old folder, so that's where it goes back.
+        tracing::warn!(%from, %to, %error, "couldn't save a renamed folder, so it's renamed back");
+        if let Err(error) = rename_on_disk(&base, &new, &old).await {
+            tracing::error!(%from, %to, %error, "couldn't rename the folder back");
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Renames the folder `old` to `new`, both below `base`, making the folders it
+/// goes in and removing those it leaves empty.
+async fn rename_on_disk(base: &Path, old: &Path, new: &Path) -> Result<(), OrganizeError> {
+    let (base, old, new) = (base.to_path_buf(), old.to_path_buf(), new.to_path_buf());
     tokio::task::spawn_blocking(move || -> Result<(), FileError> {
         // Grouping levels of the layout may be new, and old ones left empty.
         let parent = new.parent().unwrap_or(&base);
@@ -2300,10 +2316,22 @@ async fn rename_folder(
     })
     .await
     .map_err(|e| io::Error::other(e.to_string()))??;
+    Ok(())
+}
 
-    // Everything stored below the old folder on this root follows it.
+/// Makes everything stored below the folder `from` of a root follow it to `to`,
+/// where it is by now.
+async fn follow_rename(
+    pool: &SqlitePool,
+    series: i64,
+    root: &RootRow,
+    from: &str,
+    to: &str,
+) -> Result<(), OrganizeError> {
     let root_id = root.id;
     let (old_prefix, new_prefix) = (format!("{from}/"), format!("{to}/"));
+    // Looked up before taking the write lock: the disk may be slow.
+    let there = files_there(pool, root, &old_prefix, &new_prefix).await?;
     let mut tx = crate::db::begin_write(pool).await?;
     // The new folder wasn't there before: rows in it are from a scan that looked
     // between the rename and now, or long out of date.
@@ -2332,8 +2360,7 @@ async fn rename_folder(
     .execute(&mut *tx)
     .await?;
     let moved: Vec<(i64, String)> = sqlx::query_as(
-        "UPDATE media_file SET relative_path = ?3 || substr(relative_path, length(?2) + 1),
-             status = CASE status WHEN 'missing' THEN 'present' ELSE status END
+        "UPDATE media_file SET relative_path = ?3 || substr(relative_path, length(?2) + 1)
          WHERE root_id = ?1 AND substr(relative_path, 1, length(?2)) = ?2
          RETURNING id, relative_path",
     )
@@ -2342,6 +2369,21 @@ async fn rename_folder(
     .bind(&new_prefix)
     .fetch_all(&mut *tx)
     .await?;
+    // A scan that looked in between has the files as missing. Ones that were
+    // missing already stay so, and so does an older row of a path that has a
+    // file again: of those, the one seen last is the file.
+    for id in there {
+        sqlx::query(
+            "UPDATE media_file SET status = 'present'
+             WHERE id = ?1 AND status = 'missing' AND NOT EXISTS (
+                 SELECT 1 FROM media_file other
+                 WHERE other.root_id = media_file.root_id AND other.status = 'present'
+                   AND other.relative_path = media_file.relative_path)",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query(
         "UPDATE sidecar SET relative_path = ?3 || substr(relative_path, length(?2) + 1)
          WHERE root_id = ?1 AND location = 'root' AND substr(relative_path, 1, length(?2)) = ?2",
@@ -2385,6 +2427,35 @@ async fn rename_folder(
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// The rows below the folder `old_prefix` whose files are on disk below
+/// `new_prefix` now, the last seen first.
+async fn files_there(
+    pool: &SqlitePool,
+    root: &RootRow,
+    old_prefix: &str,
+    new_prefix: &str,
+) -> Result<Vec<i64>, OrganizeError> {
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, substr(relative_path, length(?2) + 1) FROM media_file
+         WHERE root_id = ?1 AND substr(relative_path, 1, length(?2)) = ?2 AND status <> 'removed'
+         ORDER BY last_seen DESC, id DESC",
+    )
+    .bind(root.id)
+    .bind(old_prefix)
+    .fetch_all(pool)
+    .await?;
+    let folder = Path::new(&root.path).join(new_prefix);
+    let there = tokio::task::spawn_blocking(move || {
+        rows.into_iter()
+            .filter(|(_, path)| folder.join(path).is_file())
+            .map(|(id, _)| id)
+            .collect()
+    })
+    .await
+    .map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(there)
 }
 
 /// Moves files on disk and updates their rows in place. Within a root, `from`

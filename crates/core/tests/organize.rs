@@ -1755,3 +1755,122 @@ async fn a_title_that_starts_with_a_dot_gets_a_folder_scans_find() {
     assert_eq!(location(&lib).await, "H/hack--SIGN");
     assert_eq!(scan().await, "present");
 }
+
+/// Each file's row below the folder renamed in these tests: status and path.
+async fn rows(lib: &Lib) -> Vec<(i64, String, String)> {
+    sqlx::query_as("SELECT id, status, relative_path FROM media_file ORDER BY id")
+        .fetch_all(&lib.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn renaming_a_folder_leaves_deleted_episodes_missing() {
+    let lib = Lib::new().await;
+    let first = lib.episode(1, 1).await;
+    let second = lib.episode(1, 2).await;
+    series_folder_to_rename(&lib).await;
+    let gone = lib.download("Night.Harbor.S01E02.mkv");
+    lib.import(&gone, &[second], TransferMode::Copy, false)
+        .await;
+    // Both are deleted by hand, and the first is added again by the same name.
+    let season = lib.path("adaptive/Night Harbor/Season 01");
+    for name in ["Night.Harbor.S01E01.mkv", "Night.Harbor.S01E02.mkv"] {
+        fs::remove_file(season.join(name)).unwrap();
+    }
+    // Something has to be left, or the scan takes the folder for unmounted.
+    let other = lib.download("Night.Harbor.S01E03.mkv");
+    lib.import(
+        &other,
+        &[lib.episode(1, 3).await],
+        TransferMode::Copy,
+        false,
+    )
+    .await;
+    cabinet_core::scan::scan_root(&lib.pool, lib.adaptive)
+        .await
+        .unwrap();
+    let again = lib.download("Night.Harbor.S01E01.mkv");
+    lib.import(&again, &[first], TransferMode::Copy, false)
+        .await;
+    let statuses = async || -> Vec<String> { rows(&lib).await.into_iter().map(|r| r.1).collect() };
+    let before = ["missing", "missing", "present", "present"];
+    assert_eq!(statuses().await, before);
+
+    set_layout(
+        &lib,
+        "{series} [tmdbid-{tmdb}]/Season {season:00}/{filename}",
+    )
+    .await;
+    let plan = organize::organize(&lib.pool, lib.series, false)
+        .await
+        .unwrap();
+    assert_eq!(plan.folders.len(), 1, "{:?}", plan.skipped);
+    let new = "Night Harbor [tmdbid-99010]";
+    assert_eq!(location(&lib).await, new);
+    assert_eq!(statuses().await, before);
+    assert!(rows(&lib).await.iter().all(|r| r.2.starts_with(new)));
+    assert!(!lib.path("adaptive/Night Harbor").exists());
+}
+
+#[tokio::test]
+async fn renaming_a_folder_brings_back_what_a_scan_just_missed() {
+    let lib = Lib::new().await;
+    let file = series_folder_to_rename(&lib).await;
+    // As a scan leaves it that looked between the rename and saving it, with
+    // an older row of the same path from before.
+    sqlx::query(
+        "INSERT INTO media_file (root_id, library_id, relative_path, size, mtime, status, last_seen)
+         SELECT root_id, library_id, relative_path, size, mtime, 'missing', last_seen - 1000
+         FROM media_file WHERE id = ?",
+    )
+    .bind(file)
+    .execute(&lib.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE media_file SET status = 'missing' WHERE id = ?")
+        .bind(file)
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+    let folder = organize::FolderRename {
+        root_id: lib.adaptive,
+        from: "Night Harbor".into(),
+        to: "Renamed".into(),
+    };
+    let done = organize::apply_organize(&lib.pool, &[], &[folder])
+        .await
+        .unwrap();
+    assert_eq!(done.renamed_folders.len(), 1, "{:?}", done.failed_folders);
+    let rows = rows(&lib).await;
+    assert_eq!((rows[0].0, rows[0].1.as_str()), (file, "present"));
+    assert_eq!(rows[1].1, "missing");
+}
+
+#[tokio::test]
+async fn a_folder_goes_back_when_its_new_name_cant_be_saved() {
+    let lib = Lib::new().await;
+    series_folder_to_rename(&lib).await;
+    let before = rows(&lib).await;
+    sqlx::query(
+        "CREATE TRIGGER refuse BEFORE UPDATE ON series_location
+         BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .execute(&lib.pool)
+    .await
+    .unwrap();
+    let folder = organize::FolderRename {
+        root_id: lib.adaptive,
+        from: "Night Harbor".into(),
+        to: "N/Night Harbor".into(),
+    };
+    assert!(
+        organize::apply_organize(&lib.pool, &[], &[folder])
+            .await
+            .is_err()
+    );
+    assert!(lib.path("adaptive/Night Harbor/tvshow.nfo").exists());
+    assert!(!lib.path("adaptive/N").exists());
+    assert_eq!(rows(&lib).await, before);
+    assert_eq!(location(&lib).await, "Night Harbor");
+}

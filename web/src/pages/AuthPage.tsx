@@ -193,7 +193,7 @@ export function AuthPage({ setup, options }: { setup: boolean; options?: SignInO
       {showPassword && (
         <>
           <Field
-            label="Name"
+            label="Username"
             name="username"
             value={name}
             onChange={setName}

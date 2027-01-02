@@ -64,7 +64,7 @@ function GuestAccount() {
   )
 }
 
-/** Your own name, email, password, linked accounts, devices, playback here and privacy. */
+/** Your own username, email, password, linked accounts, devices, playback here and privacy. */
 function OwnAccount() {
   const user = useUser()
   const [name, setName] = useState(user.name)
@@ -146,14 +146,14 @@ function OwnAccount() {
         )}
         <form
           className={styles.panel}
-          onSubmit={(e) => save(e, { name }, 'Name saved.')}
+          onSubmit={(e) => save(e, { name }, 'Username saved.')}
           aria-labelledby="name"
         >
-          <h2 id="name">Name</h2>
+          <h2 id="name">Username</h2>
           <div className={styles.row}>
             <input
               className={styles.input}
-              aria-label="Name"
+              aria-label="Username"
               autoComplete="username"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -334,11 +334,6 @@ function OwnAccount() {
           )}
         </section>
         <DevicePlayback />
-        {/* TODO: list them, with where each has got to. */}
-        <section className={styles.panel} aria-labelledby="requests">
-          <h2 id="requests">My requests</h2>
-          <p className={styles.muted}>Not built yet.</p>
-        </section>
         <section className={styles.panel} aria-labelledby="privacy">
           <h2 id="privacy">Privacy</h2>
           <p className={styles.muted}>

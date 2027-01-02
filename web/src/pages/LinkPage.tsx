@@ -140,7 +140,7 @@ function UseLink({ token, session }: { token: string; session: Session }) {
       )}
       {invite ? (
         <Field
-          label="Name"
+          label="Username"
           name="username"
           value={name}
           onChange={setName}

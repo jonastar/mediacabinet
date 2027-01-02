@@ -220,7 +220,7 @@ function AddUser({ onDone, onClose }: { onDone: () => void; onClose: () => void 
         }}
       >
         <label className={ui.field}>
-          Name
+          Username
           <input
             className={ui.input}
             autoComplete="off"
@@ -320,7 +320,7 @@ function Users({ users }: { users: ApiState<ManagedUser[]> }) {
           <table className={ui.table}>
             <thead>
               <tr>
-                <th scope="col">Name</th>
+                <th scope="col">Username</th>
                 <th scope="col">Role</th>
                 <th scope="col">Signs in with</th>
                 <th scope="col">

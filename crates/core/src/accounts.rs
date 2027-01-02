@@ -30,7 +30,7 @@ pub enum AccountError {
     NotFound,
     #[error("{0}")]
     Invalid(String),
-    #[error("Wrong name or password.")]
+    #[error("Wrong username or password.")]
     BadLogin,
     #[error("This account has been turned off. Ask an admin.")]
     Disabled,
@@ -160,7 +160,7 @@ fn check_name(name: &str) -> Result<String, AccountError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 64 {
         return Err(AccountError::Invalid(
-            "Choose a name of 1 to 64 characters.".into(),
+            "Choose a username of 1 to 64 characters.".into(),
         ));
     }
     Ok(name.to_string())
@@ -218,7 +218,7 @@ async fn check_name_free(
     .fetch_one(pool)
     .await?;
     if taken {
-        return Err(AccountError::Invalid("That name is taken.".into()));
+        return Err(AccountError::Invalid("That username is taken.".into()));
     }
     Ok(())
 }
@@ -242,14 +242,14 @@ pub(crate) async fn insert(
             .fetch_one(&mut *conn)
             .await?;
     if taken {
-        return Err(AccountError::Invalid("That name is taken.".into()));
+        return Err(AccountError::Invalid("That username is taken.".into()));
     }
     sqlx::query_scalar("INSERT INTO app_user (name, password_hash) VALUES (?, ?) RETURNING id")
         .bind(name)
         .bind(password_hash)
         .fetch_one(&mut *conn)
         .await
-        .map_err(unique_or("That name is taken."))
+        .map_err(unique_or("That username is taken."))
 }
 
 pub async fn user(pool: &SqlitePool, id: i64) -> Result<User, AccountError> {
@@ -289,7 +289,7 @@ pub async fn create(
     .bind(role)
     .fetch_one(pool)
     .await
-    .map_err(unique_or("That name is taken."))?;
+    .map_err(unique_or("That username is taken."))?;
     user(pool, id).await
 }
 
@@ -366,14 +366,14 @@ pub async fn change(
         .fetch_one(&mut *tx)
         .await?;
         if taken {
-            return Err(AccountError::Invalid("That name is taken.".into()));
+            return Err(AccountError::Invalid("That username is taken.".into()));
         }
         sqlx::query("UPDATE app_user SET name = ? WHERE id = ?")
             .bind(name)
             .bind(id)
             .execute(&mut *tx)
             .await
-            .map_err(unique_or("That name is taken."))?;
+            .map_err(unique_or("That username is taken."))?;
     }
     if let Some(email) = email {
         sqlx::query("UPDATE app_user SET email = ? WHERE id = ?")

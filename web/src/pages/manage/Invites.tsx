@@ -79,7 +79,7 @@ export function InvitePanel({ onMade, onClose }: { onMade: () => void; onClose: 
         }}
       >
         <label className={ui.field}>
-          Name
+          Username
           <input
             className={ui.input}
             autoComplete="off"

@@ -10,6 +10,8 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+- Account no longer has an empty My requests section; your requests are in the menu under your name.
+- What you sign in with is called Username everywhere, instead of Name.
 - The audio and subtitles you pick are remembered for the library, or only for the show or movie with the checkbox in the player's menus, and follow you between devices.
 - API: `PUT /api/sessions/{id}/tracks`. When asking for a plan, leaving out `audio_stream` or `subtitle` now gives what was last picked, and `subtitle: "off"` gives none.
 - Web player: the quality you pick is remembered in this browser, as the most to send for the next videos.

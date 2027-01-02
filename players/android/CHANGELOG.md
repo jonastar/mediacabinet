@@ -30,6 +30,8 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - An episode a tool is getting says "In progress" instead of "Downloading", unless the tool sends its own words.
 - A movie a tool is getting says so on its page, with the progress, instead of "Not in library".
 - What a tool failed to get says "Failed", without the long reason.
+- Fixed: where you were stopped being saved after the device slept or the server restarted while you watched.
+- Fixed: subtitles picked while the video is changing to another quality are kept.
 
 ## 2026.4.0 (2026-12-25)
 

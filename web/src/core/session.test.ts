@@ -6,6 +6,10 @@ type Plan = NonNullable<PlaybackSession['plan']>
 
 const calls: { name: string; at?: number; args: unknown[] }[] = []
 let failing = false
+/** The sessions the server no longer has. */
+let gone: string[] = []
+/** Answers to saved delays wait for this. */
+let holding: Promise<void> | null = null
 let nextPlan: (at: number) => Plan
 
 /** A direct-played file, so nothing but the video element is needed. */
@@ -30,16 +34,21 @@ function answer(name: string, at: number | undefined, args: unknown[]) {
   return failing ? Promise.reject(new Error('offline')) : Promise.resolve(nextPlan(at ?? 300))
 }
 
+const notFound = () => Object.assign(new Error('not found'), { status: 404 })
+
 const api: SessionApi = {
   play: (...args) => answer('play', args[3], args),
-  replan: (...args) => answer('replan', args[3], args),
+  replan: (...args) => {
+    const answered = answer('replan', args[3], args)
+    return gone.includes(args[0]) ? Promise.reject(notFound()) : answered
+  },
   saveTracks: (...args) => {
     calls.push({ name: 'saveTracks', args })
     return failing ? Promise.reject(new Error('offline')) : Promise.resolve()
   },
   saveSubtitleDelay: (...args) => {
     calls.push({ name: 'saveSubtitleDelay', args })
-    return failing ? Promise.reject(new Error('offline')) : Promise.resolve()
+    return holding ?? (failing ? Promise.reject(new Error('offline')) : Promise.resolve())
   },
   stop: (...args) => {
     calls.push({ name: 'stop', args })
@@ -47,7 +56,7 @@ const api: SessionApi = {
   },
   progress: (...args) => {
     calls.push({ name: 'progress', args })
-    return Promise.resolve()
+    return gone.includes(args[0]) ? Promise.reject(notFound()) : Promise.resolve()
   },
 }
 
@@ -79,6 +88,8 @@ beforeEach(() => {
   Object.assign(globalThis, { window: globalThis, document: { hidden: false } })
   calls.length = 0
   failing = false
+  gone = []
+  holding = null
   nextPlan = (at) => plan(at)
   video = new Video()
   session = new PlaybackSession(options())
@@ -393,4 +404,133 @@ test('a delay set right before leaving is saved, within the limit', async () => 
   session.delaySubtitles(99_999_999)
   session.destroy()
   assert.deepEqual(delays(), [{ file_id: 7, subtitle: 'stream:2', delay_ms: 600_000 }])
+})
+
+/** Plays from 300 seconds on, far enough to have started. */
+async function playing() {
+  session.start()
+  await settled()
+  video.readyState = 4
+  video.currentTime = 450
+  video.played = { length: 1, start: () => 300, end: () => 301 } as never
+  mock.timers.tick(1000)
+}
+
+const plays = () => calls.filter((c) => c.name === 'play').map((c) => c.at)
+
+test('a session the server has ended is replaced, where playback is', async () => {
+  await playing()
+  gone = ['s1']
+  nextPlan = (at) => plan(at, 's2')
+  mock.timers.tick(30000)
+  await settled()
+  assert.deepEqual(plays(), [undefined, 450])
+  mock.timers.tick(30000)
+  assert.equal(last('progress')?.args[0], 's2')
+  await settled()
+  assert.equal(plays().length, 2)
+})
+
+test('a session that ended while paused is replaced once it plays again', async () => {
+  await playing()
+  video.paused = true
+  video.dispatchEvent(new Event('pause'))
+  gone = ['s1']
+  nextPlan = (at) => plan(at, 's2')
+  mock.timers.tick(60000)
+  await settled()
+  assert.equal(plays().length, 1)
+  video.paused = false
+  video.dispatchEvent(new Event('play'))
+  await settled()
+  assert.deepEqual(plays(), [undefined, 450])
+})
+
+test('players ending each other’s sessions stop after two tries, and leaving starts none', async () => {
+  await playing()
+  let n = 1
+  gone = ['s1']
+  nextPlan = (at) => {
+    n += 1
+    gone.push(`s${n}`)
+    return plan(at, `s${n}`)
+  }
+  for (let i = 0; i < 5; i++) {
+    mock.timers.tick(30000)
+    await settled()
+    video.currentTime = 450
+  }
+  assert.equal(plays().length, 3)
+  session.destroy()
+  await settled()
+  assert.equal(plays().length, 3)
+})
+
+test('subtitles picked while a new stream is on its way are kept', async () => {
+  nextPlan = withSubtitles('stream:2')
+  session.start()
+  await settled()
+  session.choose({ ...session.choice, quality: '720p' })
+  session.choose({ ...session.choice, subtitle: 'sidecar:2' })
+  await settled()
+  assert.equal(calls.filter((c) => c.name === 'replan').length, 1)
+  assert.equal(session.choice.subtitle, 'sidecar:2')
+  session.choose({ ...session.choice, quality: '480p' })
+  session.choose({ ...session.choice, subtitle: 'off' })
+  await settled()
+  assert.equal(session.choice.subtitle, 'off')
+  // Nothing picked meanwhile: what the server says counts.
+  session.choose({ ...session.choice, quality: '720p' })
+  await settled()
+  assert.equal(session.choice.subtitle, 'stream:2')
+})
+
+test('text subtitles picked while picture ones are on their way get a stream without', async () => {
+  const pictures = [
+    { id: 'stream:2', text: true },
+    { id: 'stream:3', text: false },
+  ]
+  nextPlan = (at) => {
+    const made = withSubtitles('stream:2')(at)
+    return { ...made, version: { ...made.version, subtitles: pictures } } as Plan
+  }
+  session.start()
+  await settled()
+  session.choose({ ...session.choice, subtitle: 'stream:3' })
+  session.choose({ ...session.choice, subtitle: 'stream:2' })
+  const asked = calls.filter((c) => c.name === 'replan').map((c) => c.args[1])
+  assert.deepEqual(
+    asked.map((c) => (c as { subtitle: string }).subtitle),
+    ['stream:3', 'stream:2'],
+  )
+})
+
+test('leaving while a delay is saved asks for nothing more', async () => {
+  let saved = () => {}
+  holding = new Promise((resolve) => {
+    saved = resolve
+  })
+  nextPlan = withSubtitles('stream:3')
+  session.start()
+  await settled()
+  session.delaySubtitles(100)
+  mock.timers.tick(600)
+  calls.length = 0
+  session.destroy()
+  saved()
+  await settled()
+  assert.deepEqual(
+    calls.map((c) => c.name),
+    ['progress'],
+  )
+})
+
+test('leaving while a new plan is asked for starts no new session', async () => {
+  session.start()
+  await settled()
+  gone = ['s1']
+  session.choose({ ...session.choice, quality: '720p' })
+  session.destroy()
+  await settled()
+  assert.equal(plays().length, 1)
 })

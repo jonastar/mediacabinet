@@ -97,6 +97,9 @@ Details belong in the commit, docs or API reference.
 - Fixed: when a file can't be imported, moved or deleted because of permissions, a full disk or a read-only disk, the error says so and names the folder, instead of "internal error".
 - Integrations in Manage has tabs for apps and plugins, API keys and webhooks, with setup in side panels, and a dot on Webhooks when one is failing.
 - Home, and lists of shows, movies, gaps and requests, load much faster in large libraries.
+- Fixed: where you were stopped being saved after the computer slept or the server restarted while you watched.
+- Fixed: subtitles picked while the video changes to another quality are kept.
+- Fixed: leaving the player right after moving subtitles could stop the next video.
 
 ## 2026.3.2 (2026-12-27)
 

@@ -53,7 +53,9 @@ function sessionGone(err: unknown): boolean {
 /**
  * A plan for `itemId`: a new plan for the session in `current` when it plays
  * the same item, else a new session. A session the server no longer has (it
- * restarted, or the session went quiet) is replaced by a new one.
+ * restarted, or the session went quiet) is replaced by a new one, unless the
+ * plan isn't `wanted` any more: a new session ends the one this device has,
+ * which may be the next video's by then.
  */
 function requestPlan(
   api: SessionApi,
@@ -61,13 +63,14 @@ function requestPlan(
   current: PlayPlan | null,
   choice: PlayChoice,
   caps: ClientCaps,
-  startSeconds?: number,
+  startSeconds: number | undefined,
+  wanted: () => boolean,
 ): Promise<PlayPlan> {
   if (!current || current.context.item_id !== itemId) {
     return api.play(itemId, choice, caps, startSeconds)
   }
   return api.replan(current.session_id, choice, caps, startSeconds).catch((err: unknown) => {
-    if (sessionGone(err)) {
+    if (sessionGone(err) && wanted()) {
       return api.play(itemId, choice, caps, startSeconds)
     }
     throw err
@@ -309,7 +312,12 @@ export class PlaybackSession {
   /** Changes the version, quality, audio or subtitles, restarting only if it has to. */
   choose(next: PlayChoice) {
     this.saveDelay()
-    const restart = !this.plan || needsNewStream(this.plan, this.choice, next)
+    // Pictures on their way would be part of the video, whatever is picked now.
+    const pictures =
+      this.requesting &&
+      next.subtitle !== this.choice.subtitle &&
+      this.plan?.version.subtitles.some((t) => t.id === this.choice.subtitle && !t.text)
+    const restart = !this.plan || pictures || needsNewStream(this.plan, this.choice, next)
     if (next.quality && next.quality !== this.choice.quality) {
       this.options.rememberQuality?.(next.quality)
     }
@@ -381,11 +389,52 @@ export class PlaybackSession {
   report(state: PlayerState = this.paused() ? 'paused' : 'playing') {
     if (this.plan) {
       const { api } = this.options
+      const { session_id } = this.plan
       this.reported = state
       api
-        .progress(this.plan.session_id, this.position(), this.duration() || null, state)
-        .catch(() => undefined)
+        .progress(session_id, this.position(), this.duration() || null, state)
+        .catch((err: unknown) => {
+          if (sessionGone(err) && state !== 'stopped') {
+            this.renewSession(session_id)
+          }
+        })
     }
+  }
+
+  /**
+   * Goes on in a new session when the server has ended this one, as after the
+   * computer slept: without one, nothing more is saved. Not while paused, as a
+   * new stream starts playing; playing again reports, and gets here.
+   */
+  private renewSession(gone: string) {
+    const playingIt =
+      this.plan?.session_id === gone &&
+      !this.requesting &&
+      this.seekTarget === null &&
+      !this.error &&
+      !this.paused()
+    if (playingIt && this.mayRetry()) {
+      this.load(this.position())
+    }
+  }
+
+  /**
+   * Counts a restart after the connection or the session was lost, and says
+   * whether there have been too many. They're forgiven by a quiet spell, not by
+   * starting to play: a stream that plays briefly and breaks each time, or two
+   * players ending each other's sessions, would otherwise restart forever.
+   */
+  private mayRetry(): boolean {
+    const now = Date.now()
+    if (now - this.lastRetryAt > RETRIES_FORGIVEN_AFTER_MS) {
+      this.retries = 0
+    }
+    if (this.retries >= NETWORK_RETRIES) {
+      return false
+    }
+    this.retries += 1
+    this.lastRetryAt = now
+    return true
   }
 
   /**
@@ -428,11 +477,16 @@ export class PlaybackSession {
     if (this.options.qualityLimit) {
       choice.quality_limit = this.options.qualityLimit
     }
-    const ask = () => requestPlan(api, itemId, this.plan, choice, this.caps, at)
-    const asking = this.savingDelay ? this.savingDelay.then(ask) : ask()
+    const wanted = () => request === this.request
+    const ask = () => requestPlan(api, itemId, this.plan, choice, this.caps, at, wanted)
+    // Left, or overtaken, while the delay was saved: there's nothing to ask for.
+    const asking = this.savingDelay ? this.savingDelay.then(() => (wanted() ? ask() : null)) : ask()
     asking.then(
       (plan) => {
-        if (request !== this.request) {
+        if (!plan) {
+          return
+        }
+        if (!wanted()) {
           // Overtaken by a later request. A new plan of the same session is
           // the server's to replace; a new session is ours to end.
           if (plan.session_id !== this.plan?.session_id) {
@@ -440,10 +494,10 @@ export class PlaybackSession {
           }
           return
         }
-        this.attach(plan)
+        this.attach(plan, choice)
       },
       (err: Error) => {
-        if (request === this.request) {
+        if (wanted()) {
           this.requesting = false
           this.loading = false
           this.seekTarget = null
@@ -455,7 +509,24 @@ export class PlaybackSession {
     )
   }
 
-  private attach(plan: PlayPlan) {
+  /**
+   * The subtitles to show with `plan`: its own, unless others were picked while
+   * it was on its way. Picking text ones, or none, doesn't ask for another plan.
+   */
+  private subtitleFor(plan: PlayPlan, asked: PlayChoice): string {
+    const picked = this.choice.subtitle
+    const here =
+      picked === NO_SUBTITLES ||
+      (plan.version.file_id === this.plan?.version.file_id &&
+        plan.subtitles.some((s) => s.id === picked))
+    if (picked && picked !== asked.subtitle && here) {
+      return picked
+    }
+    return plan.subtitle ?? NO_SUBTITLES
+  }
+
+  /** Plays `plan`, the answer to asking for `asked`. */
+  private attach(plan: PlayPlan, asked: PlayChoice) {
     const { video, loadHls, hlsConfig, onPlayer, fileUrl, playlistUrl, onChange } = this.options
     this.options.onStep?.('planned')
     this.unwatch()
@@ -468,12 +539,13 @@ export class PlaybackSession {
     if (this.plan?.session_id !== plan.session_id) {
       this.forTitle = plan.tracks_for_title
     }
+    const subtitle = this.subtitleFor(plan, asked)
     this.plan = plan
     this.choice = {
       ...this.choice,
       file_id: plan.version.file_id,
       audio_stream: plan.audio_stream,
-      subtitle: plan.subtitle ?? NO_SUBTITLES,
+      subtitle,
     }
     this.lastPosition = plan.start_seconds
     this.seekTarget = null
@@ -508,16 +580,8 @@ export class PlaybackSession {
       this.onDecodeFailed(message)
       return
     }
-    // Retries are forgiven by a quiet spell, not by starting to play: a stream
-    // that plays briefly and breaks each time would otherwise restart forever.
-    const now = Date.now()
-    if (now - this.lastRetryAt > RETRIES_FORGIVEN_AFTER_MS) {
-      this.retries = 0
-    }
-    if (this.retries < NETWORK_RETRIES) {
+    if (this.mayRetry()) {
       // A stream that ended on the server (idle too long) restarts where it was.
-      this.retries += 1
-      this.lastRetryAt = now
       this.load(this.position())
     } else {
       this.giveUp(message)

@@ -357,7 +357,10 @@ class PlaybackSession internal constructor(
     fun choose(next: Choice) {
         saveDelay()
         val current = state.value
-        val restart = current.plan == null || needsNewStream(current.plan, current.choice, next)
+        // Pictures on their way would be part of the video, whatever is picked now.
+        val pictures = request?.isActive == true && next.subtitle != current.choice.subtitle &&
+            current.plan?.version?.subtitles.orEmpty().any { it.id == current.choice.subtitle && !it.text }
+        val restart = current.plan == null || pictures || needsNewStream(current.plan, current.choice, next)
         next.quality?.takeIf { it != current.choice.quality }?.let(caps::rememberQuality)
         val picked = pickedTracks(current.choice, next, current.forTitle)
         if (current.plan != null && picked != null) {
@@ -437,8 +440,51 @@ class PlaybackSession internal constructor(
         val session = state.value.plan?.sessionId ?: return
         reported = playerState
         leaving.launch {
-            runCatching { api.progress(session, position, duration, playerState) }
+            val gone = try {
+                api.progress(session, position, duration, playerState)
+                false
+            } catch (e: ApiException) {
+                e.status == 404
+            } catch (_: Exception) {
+                false
+            }
+            if (gone && playerState != PlayerState.Stopped) {
+                scope.launch { renewSession(session) }
+            }
         }
+    }
+
+    /**
+     * Goes on in a new session when the server has ended this one, as after the
+     * device slept: without one, nothing more is saved. Not while paused, as a
+     * new stream starts playing; playing again reports, and gets here.
+     */
+    private fun renewSession(gone: String) {
+        val current = state.value
+        val playingIt = current.plan?.sessionId == gone && request?.isActive != true && seekTarget == null &&
+            current.error == null && !current.ended && playerState() == PlayerState.Playing
+        if (playingIt && mayRetry()) {
+            load(position())
+        }
+    }
+
+    /**
+     * Counts a restart after the connection or the session was lost, and says
+     * whether there have been too many. They're forgiven by a quiet spell, not
+     * by starting to play: a stream that plays briefly and breaks each time, or
+     * two players ending each other's sessions, would otherwise restart forever.
+     */
+    private fun mayRetry(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastRetryAt > RETRIES_FORGIVEN_AFTER_MS) {
+            retries = 0
+        }
+        if (retries >= NETWORK_RETRIES) {
+            return false
+        }
+        retries += 1
+        lastRetryAt = now
+        return true
     }
 
     /** Buffering still counts as playing. */
@@ -480,9 +526,10 @@ class PlaybackSession internal constructor(
         seekJob?.cancel()
         mutableState.update { it.copy(loading = true) }
         request = scope.launch {
+            savingDelay?.join()
+            val asked = state.value.choice
             val plan = try {
-                savingDelay?.join()
-                requestPlan(at)
+                requestPlan(asked, at)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -490,7 +537,7 @@ class PlaybackSession internal constructor(
                 mutableState.update { it.copy(loading = false, error = e.message ?: "The server couldn't be reached") }
                 return@launch
             }
-            attach(plan)
+            attach(plan, asked)
         }
     }
 
@@ -499,9 +546,9 @@ class PlaybackSession internal constructor(
      * session the server no longer has (it restarted, or the session went
      * quiet) is replaced by a new one.
      */
-    private suspend fun requestPlan(at: Double?): PlayPlan {
+    private suspend fun requestPlan(asked: Choice, at: Double?): PlayPlan {
         val current = state.value.plan
-        val choice = state.value.choice.copy(qualityLimit = qualityLimit)
+        val choice = asked.copy(qualityLimit = qualityLimit)
         if (current == null || current.context.itemId != itemId) {
             return newSession(choice, at)
         }
@@ -532,7 +579,24 @@ class PlaybackSession internal constructor(
         }
     }
 
-    private fun attach(plan: PlayPlan) {
+    /**
+     * The subtitles to show with `plan`: its own, unless others were picked while
+     * it was on its way. Picking text ones, or none, doesn't ask for another plan.
+     */
+    private fun subtitleFor(plan: PlayPlan, asked: Choice): String {
+        val current = state.value
+        val picked = current.choice.subtitle
+        val here = picked == NO_SUBTITLES ||
+            (plan.version.fileId == current.plan?.version?.fileId && plan.subtitles.any { it.id == picked })
+        if (picked != null && picked != asked.subtitle && here) {
+            return picked
+        }
+        return plan.subtitle ?: NO_SUBTITLES
+    }
+
+    /** Plays `plan`, the answer to asking for `asked`. */
+    private fun attach(plan: PlayPlan, asked: Choice) {
+        val subtitle = subtitleFor(plan, asked)
         val old = state.value.plan
         if (old != null && old.sessionId != plan.sessionId) {
             stopServerSide(old)
@@ -570,7 +634,7 @@ class PlaybackSession internal constructor(
             val choice = it.choice.copy(
                 fileId = plan.version.fileId,
                 audioStream = plan.audioStream,
-                subtitle = plan.subtitle ?: NO_SUBTITLES,
+                subtitle = subtitle,
             )
             it.copy(
                 plan = plan,
@@ -641,16 +705,8 @@ class PlaybackSession internal constructor(
             onDecodeFailed(message)
             return
         }
-        // Retries are forgiven by a quiet spell, not by starting to play: a stream
-        // that plays briefly and breaks each time would otherwise restart forever.
-        val now = System.currentTimeMillis()
-        if (now - lastRetryAt > RETRIES_FORGIVEN_AFTER_MS) {
-            retries = 0
-        }
-        if (retries < NETWORK_RETRIES) {
+        if (mayRetry()) {
             // A stream that ended on the server (idle too long) restarts where it was.
-            retries += 1
-            lastRetryAt = now
             load(position())
         } else {
             giveUp(message)

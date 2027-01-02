@@ -25,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import tv.mediacabinet.core.api.ApiException
 import tv.mediacabinet.core.api.AudioQuality
 import tv.mediacabinet.core.api.Choice
 import tv.mediacabinet.core.api.ClientCaps
@@ -37,6 +38,7 @@ import tv.mediacabinet.core.api.PlaybackApi
 import tv.mediacabinet.core.api.PlayerState
 import tv.mediacabinet.core.api.SubtitleDelay
 import tv.mediacabinet.core.api.SubtitleSource
+import tv.mediacabinet.core.api.SubtitleTrack
 import tv.mediacabinet.core.api.Version
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -355,6 +357,91 @@ class PlaybackSessionTest {
         assertEquals(1100L, session.state.value.subtitleDelay)
     }
 
+    /** Plays from 300 seconds on, and is at 450 by now. */
+    private fun TestScope.playing() {
+        session.start()
+        screen.isPlaying = true
+        screen.position += 1000
+        wait(1000)
+        screen.position = 450_000
+    }
+
+    @Test
+    fun `a session the server has ended is replaced, where playback is`() = test {
+        playing()
+        server.gone += "s1"
+        server.plan = { at -> direct(at).copy(sessionId = "s2") }
+        wait(30_000)
+        assertEquals(listOf(null, 450.0), server.plays)
+        wait(30_000)
+        assertEquals("s2", server.reports.last().session)
+        assertEquals(2, server.plays.size)
+    }
+
+    @Test
+    fun `a session that ended while paused is replaced once it plays again`() = test {
+        playing()
+        session.togglePause()
+        server.gone += "s1"
+        server.plan = { at -> direct(at).copy(sessionId = "s2") }
+        wait(60_000)
+        assertEquals(1, server.plays.size)
+        session.togglePause()
+        assertEquals(listOf(null, 450.0), server.plays)
+    }
+
+    @Test
+    fun `players ending each other's sessions stop after two tries, and leaving starts none`() = test {
+        playing()
+        var n = 1
+        server.gone += "s1"
+        server.plan = { at ->
+            n += 1
+            server.gone += "s$n"
+            direct(at).copy(sessionId = "s$n")
+        }
+        wait(150_000)
+        assertEquals(3, server.plays.size)
+        session.release()
+        assertEquals(3, server.plays.size)
+    }
+
+    @Test
+    fun `subtitles picked while a new stream is on its way are kept`() = test {
+        server.plan = withSubtitles("stream:2")
+        session.start()
+        val choice = { session.state.value.choice }
+        val pick = { subtitle: String, quality: String ->
+            val hold = CompletableDeferred<Unit>()
+            server.hold = hold
+            session.choose(choice().copy(quality = quality))
+            session.choose(choice().copy(subtitle = subtitle))
+            hold.complete(Unit)
+        }
+        pick("sidecar:2", "720p")
+        assertEquals(1, server.replans.size)
+        assertEquals("sidecar:2", choice().subtitle)
+        pick(NO_SUBTITLES, "480p")
+        assertEquals(NO_SUBTITLES, choice().subtitle)
+        // Nothing picked meanwhile: what the server says counts.
+        session.choose(choice().copy(quality = "720p"))
+        assertEquals("stream:2", choice().subtitle)
+    }
+
+    @Test
+    fun `text subtitles picked while picture ones are on their way get a stream without`() = test {
+        val tracks = listOf(
+            SubtitleTrack(id = "stream:2", text = true),
+            SubtitleTrack(id = "stream:3", text = false),
+        )
+        server.plan = { at -> withSubtitles("stream:2")(at).let { it.copy(version = it.version.copy(subtitles = tracks)) } }
+        session.start()
+        server.hold = CompletableDeferred()
+        session.choose(session.state.value.choice.copy(subtitle = "stream:3"))
+        session.choose(session.state.value.choice.copy(subtitle = "stream:2"))
+        assertEquals(listOf("stream:3", "stream:2"), server.choices.drop(1).map { it.subtitle })
+    }
+
     private companion object {
         const val ITEM = 5L
 
@@ -378,6 +465,8 @@ class PlaybackSessionTest {
 
     private class FakeApi : PlaybackApi {
         var failing = false
+        /** The sessions the server no longer has. */
+        val gone = mutableSetOf<String>()
         /** Answers wait for this. */
         var hold: CompletableDeferred<Unit>? = null
         var plan: (Double) -> PlayPlan = ::direct
@@ -413,6 +502,9 @@ class PlaybackSessionTest {
             replans += startSeconds
             order += "replan"
             choices += choice
+            if (sessionId in gone) {
+                throw ApiException(404, "not found")
+            }
             return answer(caps, startSeconds)
         }
 
@@ -434,6 +526,9 @@ class PlaybackSessionTest {
 
         override suspend fun progress(sessionId: String, position: Double, duration: Double?, state: PlayerState?) {
             reports += Report(sessionId, position, duration, state)
+            if (sessionId in gone) {
+                throw ApiException(404, "not found")
+            }
         }
 
         override fun url(path: String): HttpUrl = "http://cabinet.test$path".toHttpUrl()

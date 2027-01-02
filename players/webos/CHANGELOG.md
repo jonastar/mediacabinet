@@ -40,6 +40,8 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - Coming back to the app updates what's showing, with what you've watched on other devices.
 - A movie a tool is getting says so on its page, with the progress, instead of "Not in library".
 - What a tool failed to get says "Failed", without the long reason.
+- Fixed: where you were stopped being saved after the TV slept or the server restarted while you watched.
+- Fixed: subtitles picked while the video is changing to another quality are kept.
 
 ## 2026.1.0 (2026-12-13)
 

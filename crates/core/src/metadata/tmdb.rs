@@ -171,6 +171,7 @@ impl Tmdb {
     }
 
     pub async fn series(&self, id: &str) -> Result<SeriesData, MetadataError> {
+        check_id(id)?;
         let show: RawShow = self
             .get(
                 &format!("/tv/{id}"),
@@ -218,6 +219,7 @@ impl Tmdb {
     }
 
     pub async fn movie(&self, id: &str) -> Result<MovieData, MetadataError> {
+        check_id(id)?;
         let movie: RawMovie = self
             .get(
                 &format!("/movie/{id}"),
@@ -231,6 +233,7 @@ impl Tmdb {
     }
 
     pub async fn person(&self, id: &str) -> Result<PersonData, MetadataError> {
+        check_id(id)?;
         let p: RawPersonDetail = self.get(&format!("/person/{id}"), &[]).await?;
         Ok(PersonData {
             id: p.id.to_string(),
@@ -242,6 +245,15 @@ impl Tmdb {
             deathday: non_empty(p.deathday),
             birthplace: non_empty(p.place_of_birth),
         })
+    }
+}
+
+/// IDs come from users and go into the address, so only a number as TMDB writes
+/// it: another spelling of one would also count as another title.
+fn check_id(id: &str) -> Result<(), MetadataError> {
+    match id.parse::<u64>() {
+        Ok(n) if n.to_string() == id => Ok(()),
+        _ => Err(MetadataError::NotFound),
     }
 }
 
@@ -905,6 +917,23 @@ mod tests {
 
     fn parse<T: DeserializeOwned>(json: &str) -> T {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn ids_are_plain_numbers() {
+        assert!(check_id("1399").is_ok());
+        for id in [
+            "",
+            "01399",
+            "+1399",
+            " 1399",
+            "1399?a=b",
+            "1399/season/1",
+            "../movie/1",
+            "tt1",
+        ] {
+            assert!(check_id(id).is_err(), "{id}");
+        }
     }
 
     #[test]

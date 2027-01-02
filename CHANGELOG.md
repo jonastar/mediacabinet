@@ -112,6 +112,7 @@ Details belong in the commit, docs or API reference.
 - Fixed: closing the dialog right after "Add and search" left the title out of Wanted.
 - Security: someone who is signed out, turned off or no longer an admin stops getting live updates within a minute, also where a page was still open. Live updates no longer tell other users who reported a problem.
 - Fixed: two admins removing each other at the same moment could leave the server without one.
+- Fixed: a request with a made-up ID could get past the check for titles already asked for.
 
 ## 2026.3.2 (2026-12-27)
 

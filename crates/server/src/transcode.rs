@@ -23,7 +23,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use cabinet_core::hls::{self, Layout, Variant};
 use cabinet_core::playback::{
@@ -74,14 +74,58 @@ struct Full {
     /// The first run's first segment: its init segment is the one served.
     first: usize,
     variant: Variant,
-    /// The segment the run going now started at.
-    run_start: usize,
+    /// What the run going now has made.
+    made: Made,
     /// The last segment request.
     asked_at: Instant,
     /// ffmpeg was stopped for being idle.
     idle: bool,
-    /// The first segment from `run_start` on that isn't there yet.
+}
+
+/// The segments an ffmpeg run has made, in order from where it started. Ones
+/// earlier runs left in its way don't count: it makes those again, and would
+/// seem far ahead when it only reached them.
+struct Made {
+    /// The segment the run started at.
+    start: usize,
+    /// The first segment from `start` on that it hasn't made yet.
     next: usize,
+    /// When segments that were there before it were written.
+    earlier: HashMap<usize, SystemTime>,
+}
+
+impl Made {
+    /// A run about to start at segment `k`.
+    fn starting(dir: &Path, k: usize) -> Made {
+        let earlier = segments(dir)
+            .into_iter()
+            .filter(|(n, _)| *n >= k)
+            .filter_map(|(n, _)| Some((n, written_at(dir, n)?)))
+            .collect();
+        Made {
+            start: k,
+            next: k,
+            earlier,
+        }
+    }
+
+    /// Moves `next` past the segments made since, of `count` in all.
+    fn advance(&mut self, dir: &Path, count: usize) {
+        while self.next < count {
+            let at = written_at(dir, self.next);
+            if at.is_none() || at.as_ref() == self.earlier.get(&self.next) {
+                return;
+            }
+            self.next += 1;
+        }
+    }
+}
+
+fn written_at(dir: &Path, n: usize) -> Option<SystemTime> {
+    std::fs::metadata(dir.join(hls::segment_name(n)))
+        .ok()?
+        .modified()
+        .ok()
 }
 
 impl Full {
@@ -91,19 +135,17 @@ impl Full {
         !(self.version.open_gop && matches!(self.decision.video, VideoPlan::Copy))
     }
 
-    /// Moves `next` past the segments that are there.
+    /// Takes in what the run going now has made since.
     fn advance(&mut self, dir: &Path) {
-        while self.next < self.layout.len() && dir.join(hls::segment_name(self.next)).exists() {
-            self.next += 1;
-        }
+        self.made.advance(dir, self.layout.len());
     }
 
     /// How far into the file the run going now has made segments.
     fn converted_until(&self) -> f64 {
-        if self.next > self.run_start {
-            self.layout.end(self.next - 1)
+        if self.made.next > self.made.start {
+            self.layout.end(self.made.next - 1)
         } else {
-            self.layout.start(self.run_start)
+            self.layout.start(self.made.start)
         }
     }
 }
@@ -840,8 +882,12 @@ impl Transcoder {
                             accel: accel.clone(),
                             start,
                             first: k,
-                            run_start: k,
-                            next: k,
+                            // Its folder was empty.
+                            made: Made {
+                                start: k,
+                                next: k,
+                                earlier: HashMap::new(),
+                            },
                             asked_at: Instant::now(),
                             idle: false,
                         };
@@ -959,9 +1005,9 @@ impl Transcoder {
         full.advance(&job.dir);
         let exited = job.child.try_wait().ok().flatten();
         let speed = job.progress.lock().unwrap().speed.unwrap_or(1.0).max(0.1);
-        let behind = k < full.run_start;
+        let behind = k < full.made.start;
         let far = (full.layout.start(k) - full.converted_until()) / speed > RESTART_AFTER;
-        let ended = exited.is_some() && k >= full.next;
+        let ended = exited.is_some() && k >= full.made.next;
         if !(behind || far || ended || full.idle) {
             if job.paused {
                 resume(&job.child);
@@ -973,10 +1019,10 @@ impl Transcoder {
             _ if full.idle => {}
             // A run that started right here ended without it: the file ends
             // before the playlist does, or ffmpeg can't convert this part.
-            Some(status) if full.run_start == k && status.success() => {
+            Some(status) if full.made.start == k && status.success() => {
                 return Err(Unserved::NotFound);
             }
-            Some(_) if full.run_start == k => {
+            Some(_) if full.made.start == k => {
                 let log = std::fs::read_to_string(job.dir.join("ffmpeg.log")).unwrap_or_default();
                 let last = log.trim().lines().last().unwrap_or("").to_string();
                 return Err(Unserved::Unavailable(format!(
@@ -993,6 +1039,7 @@ impl Transcoder {
             &full.accel,
         );
         let split = splitting(&full.layout, k, &full.version, &full.decision);
+        let made = Made::starting(&job.dir, k);
         let run = self
             .spawn(args, &job.dir, split)
             .map_err(Unserved::Unavailable)?;
@@ -1007,8 +1054,7 @@ impl Transcoder {
         job.command = run.command;
         job.progress = run.progress;
         job.started = Instant::now();
-        full.run_start = k;
-        full.next = k;
+        full.made = made;
         full.idle = false;
         Ok(())
     }
@@ -1090,7 +1136,7 @@ impl Transcoder {
                         }
                         Some(full) => {
                             full.advance(&job.dir);
-                            full.next
+                            full.made.next
                         }
                         None => segments_written(&job.dir),
                     };
@@ -1277,6 +1323,34 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         panic!("the job's folder is still there");
+    }
+
+    /// Skip ahead, then back: ffmpeg reaches what it made ahead the first time.
+    #[test]
+    fn segments_of_earlier_runs_are_not_this_runs_progress() {
+        use std::time::{Duration, SystemTime};
+
+        use cabinet_core::hls::segment_name;
+
+        let dir = tempfile::tempdir().unwrap();
+        let write = |n: usize, at: u64| {
+            let file = std::fs::File::create(dir.path().join(segment_name(n))).unwrap();
+            file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(at))
+                .unwrap();
+        };
+        (5..9).for_each(|n| write(n, 100));
+        let mut run = super::Made::starting(dir.path(), 3);
+        run.advance(dir.path(), 20);
+        assert_eq!(run.next, 3);
+        (3..5).for_each(|n| write(n, 200));
+        run.advance(dir.path(), 20);
+        assert_eq!(run.next, 5, "5 to 8 are the earlier run's");
+        (5..7).for_each(|n| write(n, 201));
+        run.advance(dir.path(), 20);
+        assert_eq!(run.next, 7);
+        (7..20).for_each(|n| write(n, 202));
+        run.advance(dir.path(), 20);
+        assert_eq!(run.next, 20);
     }
 
     #[test]

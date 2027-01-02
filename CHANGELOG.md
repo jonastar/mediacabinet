@@ -100,6 +100,7 @@ Details belong in the commit, docs or API reference.
 - Fixed: where you were stopped being saved after the computer slept or the server restarted while you watched.
 - Fixed: subtitles picked while the video changes to another quality are kept.
 - Fixed: leaving the player right after moving subtitles could stop the next video.
+- Fixed: skipping ahead and then back in a converted video could stall it later on.
 
 ## 2026.3.2 (2026-12-27)
 

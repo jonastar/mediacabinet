@@ -362,6 +362,17 @@ fn sidecars_of(video: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Whether a video other than `except` has `video`'s name with another
+/// extension, and so its sidecars too.
+fn shares_name(video: &Path, except: Option<&Path>) -> bool {
+    let Some(Ok(entries)) = video.parent().map(std::fs::read_dir) else {
+        return false;
+    };
+    entries.filter_map(|e| e.ok().map(|e| e.path())).any(|p| {
+        p != video && Some(p.as_path()) != except && scan::is_video(&p) && same_name(&p, video)
+    })
+}
+
 /// Where a sidecar goes when its video moves from `old_video` to `new_video`.
 fn sidecar_destination(sidecar: &Path, old_video: &Path, new_video: &Path) -> Option<PathBuf> {
     let old_stem = old_video.file_stem()?.to_str()?;
@@ -965,8 +976,8 @@ pub async fn prefer(db: &mut SqliteConnection, file: i64, item: i64) -> Result<b
     Ok(done.rows_affected() > 0)
 }
 
-/// Deletes a file from the disk, with its subtitles and other sidecars. Every
-/// item in it loses it.
+/// Deletes a file from the disk, with its subtitles and other sidecars unless
+/// another video has the same name. Every item in it loses it.
 pub async fn delete_file(pool: &SqlitePool, file: i64) -> Result<(), OrganizeError> {
     let row: Option<(String, String, bool, bool)> = sqlx::query_as(
         "SELECT r.path, f.relative_path, r.read_only, r.offline_since IS NOT NULL
@@ -990,7 +1001,11 @@ pub async fn delete_file(pool: &SqlitePool, file: i64) -> Result<(), OrganizeErr
         )));
     }
     tokio::task::spawn_blocking(move || -> Result<(), FileError> {
-        let sidecars = sidecars_of(&full);
+        let sidecars = if shares_name(&full, None) {
+            Vec::new()
+        } else {
+            sidecars_of(&full)
+        };
         std::fs::remove_file(&full).map_err(|e| FileError::remove(&full, e))?;
         for s in sidecars {
             if let Err(error) = std::fs::remove_file(&s) {
@@ -1409,6 +1424,9 @@ pub async fn import_file(
                 result.existing.push(shown(f));
                 continue;
             }
+        }
+        if shares_name(&f.full, Some(&destination)) {
+            continue;
         }
         for (_, s) in old_sidecars.iter().filter(|(id, _)| *id == f.id) {
             if !sidecar_moves.iter().any(|(_, to)| to == s) {

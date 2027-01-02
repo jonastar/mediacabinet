@@ -558,6 +558,28 @@ async fn deleting_a_file_leaves_the_others_subtitles() {
 }
 
 #[tokio::test]
+async fn subtitles_stay_while_a_video_has_their_name() {
+    let (lib, _) = Lib::new("tv", SERIES).await;
+    let first = lib.episode(1).await;
+    let mkv = lib.keep("nh.s01e01.mkv", &[first]).await.unwrap();
+    let folder = lib.path("media").join(&mkv.path);
+    let folder = folder.parent().unwrap().to_path_buf();
+    fs::write(folder.join("nh.s01e01.mp4"), "the other version").unwrap();
+    fs::write(folder.join("nh.s01e01.en.srt"), "both's").unwrap();
+
+    organize::delete_file(&lib.pool, mkv.file_id).await.unwrap();
+    assert!(!folder.join("nh.s01e01.mkv").exists());
+    assert!(folder.join("nh.s01e01.en.srt").exists());
+
+    // The same when an import replaces one of them.
+    let mkv = lib.keep("nh.s01e01.mkv", &[first]).await.unwrap();
+    let new = lib.import("nh.s01e01.1080p.mkv", &[first]).await;
+    assert_eq!(new.replaced.len(), 1);
+    assert!(!lib.path("media").join(&mkv.path).exists());
+    assert!(folder.join("nh.s01e01.en.srt").exists());
+}
+
+#[tokio::test]
 async fn files_in_a_read_only_folder_are_never_deleted() {
     let (lib, _) = Lib::new("tv", SERIES).await;
     let root = lib.root("archive", true).await;

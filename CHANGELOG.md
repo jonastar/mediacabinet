@@ -104,6 +104,7 @@ Details belong in the commit, docs or API reference.
 - Fixed: `.idx` subtitles were offered as text and never loaded, and were picked over ones that work.
 - Fixed: a subtitle file could rarely show another file's subtitles.
 - Fixed: in TV mode, the next episode no longer starts after you go back from the end of one.
+- Fixed: deleting or replacing one version of a file also deleted the subtitles of another with the same name, such as `Film.mp4` next to `Film.mkv`.
 
 ## 2026.3.2 (2026-12-27)
 

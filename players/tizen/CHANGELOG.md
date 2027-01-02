@@ -46,3 +46,4 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 - What a tool failed to get says "Failed", without the long reason.
 - Fixed: where you were stopped being saved after the TV slept or the server restarted while you watched.
 - Fixed: subtitles picked while the video is changing to another quality are kept.
+- Fixed: the next episode no longer starts after you go back from the end of one.

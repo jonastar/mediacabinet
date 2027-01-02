@@ -4,6 +4,7 @@ import { chapterAt, chapterName, nextChapter, previousChapter } from '@core/chap
 import { episodeLine } from '@core/episode'
 import { clock, resolution } from '@core/labels'
 import { PlaybackSession } from '@core/session'
+import { startPlaying } from '@core/stream'
 import { parseVtt, textAt, type Cue } from '@core/subtitles'
 import { audioLabel, qualityLabel, subtitlesLabel } from '@core/trackLabels'
 import { NO_SUBTITLES, subtitleUrl, type PlayChoice } from '@core/tracks'
@@ -325,6 +326,12 @@ export function Player({
     }
   }, [ended, upNext, countdown, onLeave, playNext])
 
+  /** It's not over after all: no next episode until it ends again. */
+  const goOn = () => {
+    setEnded(false)
+    setCountdown(COUNTDOWN_SECONDS)
+  }
+
   const placeSeek = useCallback((to: number | null) => {
     seekAtRef.current = to
     setSeekAt(to)
@@ -549,6 +556,15 @@ export function Player({
         onClick={onVideoClick}
         onLoadedData={() => setStarted(true)}
         onError={() => playback?.videoFailed()}
+        onPlay={goOn}
+        onSeeking={() => {
+          // To somewhere before the end: plays from there. At the very end,
+          // playing would start over from the beginning.
+          if (ended && video && !video.ended) {
+            goOn()
+            startPlaying(video)
+          }
+        }}
         onEnded={() => {
           playback?.report()
           setEnded(true)

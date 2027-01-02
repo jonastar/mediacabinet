@@ -52,7 +52,7 @@ them for you:
 
 ## Releasing
 
-`scripts/release.sh <app>` does it all, without pushing:
+`scripts/release.sh <app>` does it all, and pushes only with `--push`:
 
 1. Sets the release version, which is this year's next release (from the tags)
    on `main` or the patch being worked on on a release branch, and replaces the
@@ -61,7 +61,11 @@ them for you:
 3. Sets the next `-dev` version, adds its "(unreleased)" heading to the
    changelog and commits "Start <app> <version>".
 
-Then push the branch and the tag. `scripts/set-version.sh <app>` shows an app's
+With `--push` it first checks that the branch has everything on `origin`, and
+ends by pushing the branch and the tag together, which starts the build of a
+draft release. Without, it prints the command to push with.
+
+`scripts/set-version.sh <app>` shows an app's
 version, and `scripts/set-version.sh <app> <version>` sets it everywhere.
 
 ## What CI builds

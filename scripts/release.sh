@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Releases an app (see docs/releasing.md): a commit that drops -dev and dates the
 # changelog, tagged <app>/vYYYY.N.P, then a commit starting the next -dev version.
-# Nothing is pushed.
+# Nothing is pushed without --push.
 #
 #   scripts/release.sh server               release what's being worked on
+#   scripts/release.sh server --push        and push it, so CI builds a draft
 #   scripts/release.sh server --patch 2026.2
 #                                           start release/server/2026.2 from
 #                                           server/v2026.2.0, for patches
@@ -13,7 +14,7 @@
 # as the first of a new year.
 set -euo pipefail
 
-usage="usage: scripts/release.sh server|android|apple|tizen|webos [--patch YYYY.N]"
+usage="usage: scripts/release.sh server|android|apple|tizen|webos [--push | --patch YYYY.N]"
 app=${1:?$usage}
 root=$(git rev-parse --show-toplevel)
 cd "$root"
@@ -24,6 +25,22 @@ server)
     ;;
 android | apple | tizen | webos)
     changelog=players/$app/CHANGELOG.md
+    ;;
+*)
+    echo "$usage" >&2
+    exit 1
+    ;;
+esac
+
+push=
+case ${2:-} in
+'')
+    ;;
+--push)
+    push=1
+    ;;
+--patch)
+    line=${3:?$usage}
     ;;
 *)
     echo "$usage" >&2
@@ -42,7 +59,6 @@ start_section() {
 }
 
 if [[ ${2:-} == --patch ]]; then
-    line=${3:?$usage}
     git switch -c "release/$app/$line" "$app/v$line.0"
     scripts/set-version.sh "$app" "$line.1-dev"
     start_section "$line.1"
@@ -53,6 +69,16 @@ fi
 
 current=$(scripts/set-version.sh "$app")
 branch=$(git branch --show-current)
+if [[ $push ]]; then
+    # Before anything is committed: a push that's refused would leave a release
+    # to undo. The tags also say which version is next.
+    git fetch -q --tags origin
+    if git rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null &&
+        ! git merge-base --is-ancestor "origin/$branch" HEAD; then
+        echo "release: origin/$branch has commits you don't; pull them first" >&2
+        exit 1
+    fi
+fi
 if [[ $branch == release/$app/* ]]; then
     release=${current%-dev}
     IFS=. read -r year minor patch <<<"$release"
@@ -93,4 +119,13 @@ scripts/set-version.sh "$app" "$next"
 start_section "${next%-dev}"
 git commit -qam "Start $app $next"
 
-echo "Tagged $app/v$release. Push with: git push origin $branch $app/v$release"
+# Both or neither, so a tag never goes out without its branch.
+publish=(git push --atomic origin "$branch" "$app/v$release")
+if [[ ! $push ]]; then
+    echo "Tagged $app/v$release. Push with: ${publish[*]}"
+elif "${publish[@]}"; then
+    echo "Pushed $app/v$release. Publish the draft release once CI has made it."
+else
+    echo "release: $app/v$release is tagged but not pushed. Try again with: ${publish[*]}" >&2
+    exit 1
+fi

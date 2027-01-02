@@ -24,10 +24,21 @@ impl Default for Prober {
     }
 }
 
+/// The longest a file can claim to be and be believed, in seconds: a week.
+/// A damaged one can claim thousands of years, and preview frames and playlists
+/// are laid out from this.
+pub const LONGEST_DURATION: f64 = 7.0 * 24.0 * 3600.0;
+
+/// A duration a file can have; None for anything else, as if it gave none.
+pub fn known_duration(seconds: f64) -> Option<f64> {
+    (seconds > 0.0 && seconds <= LONGEST_DURATION).then_some(seconds)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Probe {
     /// ffprobe's format name, e.g. `matroska,webm` or `mov,mp4,m4a,3gp,3g2,mj2`.
     pub container: Option<String>,
+    /// None when the file gives none, or one it can't have.
     pub duration_seconds: Option<f64>,
     /// Where the file's timestamps start; ffmpeg's `-ss` counts from here.
     pub start_seconds: Option<f64>,
@@ -116,7 +127,10 @@ pub fn parse(json: &[u8]) -> Result<Probe, serde_json::Error> {
     let format = raw.format.unwrap_or_default();
     Ok(Probe {
         container: format.format_name,
-        duration_seconds: format.duration.and_then(|d| d.parse().ok()),
+        duration_seconds: format
+            .duration
+            .and_then(|d| d.parse().ok())
+            .and_then(known_duration),
         start_seconds: format.start_time.and_then(|d| d.parse().ok()),
         streams: raw.streams.into_iter().filter_map(stream).collect(),
         chapters: chapters(raw.chapters),
@@ -268,6 +282,20 @@ struct RawStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_duration_no_file_can_have_is_unknown() {
+        let duration = |d: &str| {
+            let json = format!(r#"{{"streams": [], "format": {{"duration": "{d}"}}}}"#);
+            parse(json.as_bytes()).unwrap().duration_seconds
+        };
+        assert_eq!(duration("86400.5"), Some(86400.5));
+        // A damaged MKV: 12 seconds with one bit flipped.
+        assert_eq!(duration("51539607552.000000"), None);
+        for d in ["0.000000", "-5", "inf", "NaN", "N/A"] {
+            assert_eq!(duration(d), None, "{d}");
+        }
+    }
 
     #[test]
     fn parses_streams_and_skips_cover_art() {

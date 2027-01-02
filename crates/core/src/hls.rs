@@ -7,6 +7,7 @@
 use std::fmt::Write;
 
 use crate::playback::{INITIAL_SEGMENT_SECONDS, SEGMENT_SECONDS};
+use crate::scan::known_duration;
 
 /// A last segment shorter than this is folded into the one before, in case
 /// the file's duration runs a little past its last frame.
@@ -34,11 +35,10 @@ pub fn boundary(k: usize) -> f64 {
 }
 
 impl Layout {
-    /// None without a duration to lay out.
+    /// None without a duration to lay out. One from before the probe checked
+    /// them may be far too long, hence `known_duration`.
     pub fn new(duration: f64) -> Option<Layout> {
-        if !duration.is_finite() || duration <= 0.0 {
-            return None;
-        }
+        let duration = known_duration(duration)?;
         let mut starts: Vec<f64> = (0..).map(boundary).take_while(|s| *s < duration).collect();
         if starts.len() > 1 && duration - starts[starts.len() - 1] < SHORTEST_LAST {
             starts.pop();
@@ -50,9 +50,7 @@ impl Layout {
     /// file, in order) at or after each of encoded video's cuts. Keyframes
     /// are stored rounded down to the millisecond, hence the slack.
     pub fn from_keyframes(keyframes: &[f64], duration: f64) -> Option<Layout> {
-        if !duration.is_finite() || duration <= 0.0 {
-            return None;
-        }
+        let duration = known_duration(duration)?;
         let mut starts = vec![0.0];
         let mut next = keyframes.iter().copied().peekable();
         for cut in (1..).map(boundary).take_while(|s| *s < duration) {
@@ -258,6 +256,9 @@ mod tests {
         assert_eq!((layout.len(), layout.end(0)), (1, 0.3));
         assert_eq!(Layout::new(0.0), None);
         assert_eq!(Layout::new(f64::NAN), None);
+        // As a damaged file can claim.
+        assert_eq!(Layout::new(5e10), None);
+        assert_eq!(Layout::from_keyframes(&[0.0, 4.0], 5e10), None);
     }
 
     #[test]

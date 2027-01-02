@@ -26,7 +26,7 @@ use crate::events;
 use plan::{Existing, MatchKind, Plan};
 
 pub use hash::partial_hash;
-pub use probe::{Chapter, Probe, ProbeError, Prober, Stream};
+pub use probe::{Chapter, LONGEST_DURATION, Probe, ProbeError, Prober, Stream, known_duration};
 pub use service::{Phase, ScanProgress, ScanService};
 
 /// What the probe reads. Raising it probes every file again at the next scan:

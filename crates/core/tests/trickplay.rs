@@ -238,6 +238,49 @@ async fn makes_sheets_once_and_again_when_the_file_changes() {
 }
 
 #[tokio::test]
+async fn a_damaged_duration_is_not_believed() {
+    if !has_ffmpeg() {
+        eprintln!("skipping: ffmpeg not installed");
+        return;
+    }
+    let f = Fixture::new().await;
+    let clip = f.media.join("clip.mkv");
+    make_clip(&clip);
+    // The Duration element: its ID, its length (8 bytes), and milliseconds as a
+    // float. Damaged, it can say anything: here, over a million years.
+    let mut bytes = fs::read(&clip).unwrap();
+    let id = [0x44, 0x89, 0x88];
+    let at = bytes.windows(3).position(|w| w == id).unwrap() + id.len();
+    bytes[at..at + 8].copy_from_slice(&5e16_f64.to_be_bytes());
+    fs::write(&clip, bytes).unwrap();
+
+    f.scan().await;
+    let file = f.file_id("clip.mkv").await;
+    let duration: Option<f64> =
+        sqlx::query_scalar("SELECT duration_seconds FROM media_file WHERE id = ?")
+            .bind(file)
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(duration, None);
+    f.run(Trigger::Added).await;
+    let made = trickplay::for_file(&f.pool, file).await.unwrap().unwrap();
+    assert_eq!(made.frames, 4);
+
+    // One stored before the probe checked them.
+    sqlx::query("UPDATE media_file SET duration_seconds = 5e13, mtime = mtime + 1 WHERE id = ?")
+        .bind(file)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    f.run(Trigger::Added).await;
+    let (state, _, error) = f.last().await;
+    assert_eq!((state.as_str(), error), ("ok", None));
+    let made = trickplay::for_file(&f.pool, file).await.unwrap().unwrap();
+    assert_eq!(made.frames, 4);
+}
+
+#[tokio::test]
 async fn keeps_the_keyframes_of_files_without_an_index() {
     if !has_ffmpeg() {
         eprintln!("skipping: ffmpeg not installed");

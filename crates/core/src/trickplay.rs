@@ -22,6 +22,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use utoipa::ToSchema;
 
+use crate::scan::{LONGEST_DURATION, known_duration};
 use crate::tasks::{Ended, Finished, Handle, Kind, Scope, Tasks, Trigger};
 
 /// A frame every this many milliseconds.
@@ -187,6 +188,8 @@ pub(crate) struct Picker<F> {
     interval: f64,
     /// How many slots there are; when unknown, until the last frame.
     slots: Option<usize>,
+    /// How many there can be at most: a damaged file's frames may be anywhere.
+    most: usize,
     next: usize,
     previous: Option<(f64, F)>,
 }
@@ -197,6 +200,7 @@ impl<F: Clone> Picker<F> {
             start,
             interval,
             slots,
+            most: (LONGEST_DURATION / interval) as usize + 1,
             next: 0,
             previous: None,
         }
@@ -207,7 +211,7 @@ impl<F: Clone> Picker<F> {
     }
 
     fn open(&self) -> bool {
-        self.slots.is_none_or(|n| self.next < n)
+        self.next < self.slots.unwrap_or(self.most)
     }
 
     /// Takes the next frame; gives back the frames for the slots it settles.
@@ -242,7 +246,7 @@ impl<F: Clone> Picker<F> {
             }
             // The slot just after the last frame, if that's the nearest one to it.
             None => {
-                if self.target() - last < self.interval / 2.0 {
+                if self.open() && self.target() - last < self.interval / 2.0 {
                     out.push(frame);
                 }
             }
@@ -297,7 +301,7 @@ fn filters(hdr: bool) -> String {
 
 /// How many slots a file has: up to its end, when that's known.
 fn slots(duration: Option<f64>) -> Option<usize> {
-    let duration = duration.filter(|d| d.is_finite() && *d > 0.0)?;
+    let duration = duration.and_then(known_duration)?;
     Some((duration * 1000.0 / INTERVAL_MS as f64) as usize + 1)
 }
 
@@ -854,6 +858,12 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_far_past_the_end_fills_a_weeks_slots_at_most() {
+        let picked = picks(0.0, None, &[0.0, 10.0, 1e15]);
+        assert_eq!(picked.len(), 60_481);
+    }
+
+    #[test]
     fn slots_start_where_the_players_timeline_does() {
         // A file whose timestamps start at 1.4 s.
         assert_eq!(
@@ -920,5 +930,7 @@ mod tests {
         assert_eq!(slots(Some(10.0)), Some(2));
         assert_eq!(slots(None), None);
         assert_eq!(slots(Some(0.0)), None);
+        // As a damaged file can claim.
+        assert_eq!(slots(Some(5e10)), None);
     }
 }

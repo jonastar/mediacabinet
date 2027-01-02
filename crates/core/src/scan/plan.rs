@@ -5,6 +5,8 @@
 //!
 //! 1. Same device and inode, with the same size and mtime: the same file, possibly
 //!    renamed. Inode goes before path so that two swapped files keep their links.
+//!    Rows can share an inode, from hard links or when a new file got a deleted
+//!    one's, so those still at their path go first.
 //! 2. Same path: the same file. If size or mtime changed, its content changed,
 //!    unless it hashes the same as before (only touched).
 //! 3. Same content hash as a row that wasn't found: moved, e.g. copied across
@@ -12,6 +14,7 @@
 //!
 //! Anything left over is new. Known files that weren't found become missing.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
@@ -29,6 +32,16 @@ pub struct Existing {
     pub content_hash: Option<String>,
     /// `present`, `missing` or `ignored`. Removed rows are not loaded.
     pub status: String,
+}
+
+impl Existing {
+    /// Whether it's `found` by inode, and unchanged.
+    fn is_file(&self, found: &Found) -> bool {
+        self.device_id.is_some()
+            && self.inode.is_some()
+            && (self.device_id, self.inode) == (found.device_id, found.inode)
+            && (self.size, self.mtime) == (found.size, found.mtime)
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -93,23 +106,43 @@ pub fn plan(
         .filter(|row| !walk.is_unreadable(&row.relative_path))
         .map(|row| (row.id, row))
         .collect();
-    let by_inode: HashMap<(i64, i64), i64> = unclaimed
-        .values()
-        .filter_map(|row| Some(((row.device_id?, row.inode?), row.id)))
-        .collect();
-    let by_path: HashMap<String, i64> = unclaimed
-        .values()
-        .map(|row| (row.relative_path.clone(), row.id))
-        .collect();
+    // Rows that were there go before missing ones, then the newest.
+    let mut rows: Vec<&Existing> = unclaimed.values().collect();
+    rows.sort_by_key(|row| (row.status == "missing", Reverse(row.id)));
+    let mut by_inode: HashMap<(i64, i64), Vec<i64>> = HashMap::new();
+    let mut by_path: HashMap<String, i64> = HashMap::new();
+    for row in rows {
+        if let Some(key) = row.device_id.zip(row.inode) {
+            by_inode.entry(key).or_default().push(row.id);
+        }
+        by_path.entry(row.relative_path.clone()).or_insert(row.id);
+    }
 
-    // 1. Inode.
-    let mut rest = Vec::new();
+    // 1. Inode, and the path too.
+    let mut moved = Vec::new();
     for found in walk.files {
-        let key = found.device_id.zip(found.inode);
-        let row = key
-            .and_then(|k| by_inode.get(&k))
+        let at_path = by_path
+            .get(&found.relative_path)
             .and_then(|id| unclaimed.get(id))
-            .filter(|row| row.size == found.size && row.mtime == found.mtime);
+            .filter(|row| row.is_file(&found))
+            .map(|row| row.id);
+        match at_path {
+            Some(id) => claim(&mut plan, &mut unclaimed, id, found, MatchKind::Same),
+            None => moved.push(found),
+        }
+    }
+
+    // Inode, somewhere else.
+    let mut rest = Vec::new();
+    for found in moved {
+        let row = found
+            .device_id
+            .zip(found.inode)
+            .and_then(|key| by_inode.get(&key))
+            .into_iter()
+            .flatten()
+            .filter_map(|id| unclaimed.get(id))
+            .find(|row| row.is_file(&found));
         match row {
             Some(row) => {
                 let id = row.id;
@@ -275,6 +308,58 @@ mod tests {
             "e02.mkv"
         );
         assert!(plan.added.is_empty() && plan.missing.is_empty());
+    }
+
+    /// Many times, as what's picked mustn't depend on the order of a map.
+    #[test]
+    fn files_that_share_an_inode_keep_their_rows() {
+        for _ in 0..50 {
+            // e02 was deleted, and e03 got its inode before a scan noticed.
+            let existing = vec![row(2, "e02.mkv", 20, 5, "b"), row(3, "e03.mkv", 20, 5, "c")];
+            let plan = plan(
+                existing,
+                walk(vec![found("e03.mkv", 20, 5)]),
+                Path::new("/"),
+                hash_by_name,
+                |_, _| (),
+            );
+            assert_eq!(kind_of(&plan, 3), &MatchKind::Same);
+            assert_eq!(plan.missing, [(2, "e02.mkv".to_string())]);
+        }
+        for _ in 0..50 {
+            // Hard links to one file, the first of them new.
+            let existing = vec![row(1, "b.mkv", 10, 5, "b"), row(2, "c.mkv", 10, 5, "b")];
+            let files = ["a.mkv", "b.mkv", "c.mkv"];
+            let plan = plan(
+                existing,
+                walk(files.map(|f| found(f, 10, 5)).into()),
+                Path::new("/"),
+                hash_by_name,
+                |_, _| (),
+            );
+            assert_eq!(kind_of(&plan, 1), &MatchKind::Same);
+            assert_eq!(kind_of(&plan, 2), &MatchKind::Same);
+            assert_eq!(plan.added[0].0.relative_path, "a.mkv");
+        }
+    }
+
+    #[test]
+    fn a_path_is_its_present_rows() {
+        for _ in 0..50 {
+            let gone = Existing {
+                status: "missing".into(),
+                ..row(1, "e01.mkv", 10, 5, "a")
+            };
+            let plan = plan(
+                vec![gone, row(4, "e01.mkv", 11, 6, "b")],
+                walk(vec![found("e01.mkv", 12, 7)]),
+                Path::new("/"),
+                hash_by_name,
+                |_, _| (),
+            );
+            assert!(matches!(kind_of(&plan, 4), MatchKind::Changed { .. }));
+            assert!(plan.missing.is_empty());
+        }
     }
 
     #[test]

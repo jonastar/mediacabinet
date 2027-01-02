@@ -647,10 +647,11 @@ async fn external_ids(pool: &SqlitePool, id: i64) -> Result<Vec<(String, String)
 }
 
 /// Language codes as files have them (`eng`), each once. One we don't know stays
-/// if it looks like a code, such as `pt-BR`. None if there are none.
+/// if it looks like a code, such as `pt-BR`. None if there are none. What's past
+/// the first [`LANGUAGES_MAX`] isn't looked at.
 fn tidy_languages(given: Option<Vec<String>>) -> Option<Vec<String>> {
     let mut codes: Vec<String> = Vec::new();
-    for language in given? {
+    for language in given?.into_iter().take(LANGUAGES_MAX) {
         let language = language.trim().to_ascii_lowercase();
         let is_code = (2..=20).contains(&language.len())
             && language != "und"
@@ -662,7 +663,6 @@ fn tidy_languages(given: Option<Vec<String>>) -> Option<Vec<String>> {
             codes.push(code);
         }
     }
-    codes.truncate(LANGUAGES_MAX);
     (!codes.is_empty()).then_some(codes)
 }
 

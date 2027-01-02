@@ -230,6 +230,9 @@ fn results_languages_become_the_codes_files_have() {
     for nothing in [json!(null), json!([]), json!(["und"])] {
         assert_eq!(tidy(nothing), None);
     }
+    // A plugin gone wrong doesn't keep the server busy.
+    let many: Vec<String> = (0..200_000).map(|n| format!("x-{n}")).collect();
+    assert_eq!(tidy(json!(many)).unwrap().len(), 100);
 }
 
 #[test]

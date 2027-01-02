@@ -1520,9 +1520,9 @@ pub struct PlannedMove {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct MovePlan {
     pub moves: Vec<PlannedMove>,
-    /// Files left where they are, and why.
     /// Series folders Organise renames, after `moves`.
     pub folders: Vec<FolderRename>,
+    /// Files left where they are, and why.
     pub skipped: Vec<String>,
     pub applied: bool,
 }
@@ -1843,7 +1843,7 @@ pub async fn organize(
         plan.skipped.extend(g.skipped);
     }
     if !dry_run {
-        apply_moves(pool, &plan.moves, None).await?;
+        apply_plan(pool, &mut plan, None).await?;
         for f in std::mem::take(&mut plan.folders) {
             let r = root(pool, f.root_id).await?;
             match rename_folder(pool, top, &r, &f.from, &f.to).await {
@@ -2026,8 +2026,11 @@ pub async fn apply_organize(
                 series_folder(pool, series, r).await?;
             }
         }
-        match apply_moves(pool, std::slice::from_ref(m), None).await {
-            Ok(()) => done.moved.push(m.clone()),
+        match apply_move(pool, m, None).await {
+            Ok(problems) => {
+                done.moved.push(m.clone());
+                done.failed.extend(problems.into_iter().map(fail));
+            }
             Err(OrganizeError::Db(e)) => return Err(e.into()),
             Err(e) => {
                 tracing::warn!(path = %m.from, error = ?e, "couldn't move a file");
@@ -2172,7 +2175,7 @@ pub async fn move_series(
         });
     }
     if !dry_run {
-        apply_moves(pool, &plan.moves, Some(&target)).await?;
+        apply_plan(pool, &mut plan, Some(&target)).await?;
         // The new folder is the primary location; old ones with no files left go.
         let mut tx = crate::db::begin_write(pool).await?;
         sqlx::query("UPDATE series_location SET is_primary = 0 WHERE series_item_id = ?")
@@ -2503,92 +2506,167 @@ async fn files_there(
     Ok(there)
 }
 
-/// Moves files on disk and updates their rows in place. Within a root, `from`
-/// and `to` are relative to it; with `target`, `from` is absolute and `to` is
-/// relative to the target root.
-async fn apply_moves(
+/// Moves a file on disk, with its sidecars, and updates its rows in place.
+/// Within a root, `from` and `to` are relative to it; with `target`, `from` is
+/// absolute and `to` is relative to the target root.
+///
+/// Answers why any sidecars stayed behind: the video has moved all the same.
+async fn apply_move(
     pool: &SqlitePool,
-    moves: &[PlannedMove],
+    m: &PlannedMove,
     target: Option<&RootRow>,
-) -> Result<(), OrganizeError> {
-    for m in moves {
-        let (root_id, root_path): (i64, String) = sqlx::query_as(
-            "SELECT r.id, r.path FROM media_file f JOIN library_root r ON r.id = f.root_id WHERE f.id = ?",
-        )
-        .bind(m.file_id)
-        .fetch_one(pool)
-        .await?;
-        let from = match target {
-            Some(_) => PathBuf::from(&m.from),
-            None => Path::new(&root_path).join(&m.from),
-        };
-        let (dest_root_id, dest_root_path) = match target {
-            Some(t) => (t.id, t.path.clone()),
-            None => (root_id, root_path.clone()),
-        };
-        let to = Path::new(&dest_root_path).join(&m.to);
+) -> Result<Vec<String>, OrganizeError> {
+    let (root_id, root_path): (i64, String) = sqlx::query_as(
+        "SELECT r.id, r.path FROM media_file f JOIN library_root r ON r.id = f.root_id WHERE f.id = ?",
+    )
+    .bind(m.file_id)
+    .fetch_one(pool)
+    .await?;
+    let from = match target {
+        Some(_) => PathBuf::from(&m.from),
+        None => Path::new(&root_path).join(&m.from),
+    };
+    let (dest_root_id, dest_root_path) = match target {
+        Some(t) => (t.id, t.path.clone()),
+        None => (root_id, root_path.clone()),
+    };
+    let (base, dest_base) = (PathBuf::from(root_path), PathBuf::from(dest_root_path));
+    let to = dest_base.join(&m.to);
+    let (old_base, new_base) = (base.clone(), dest_base.clone());
+    let to_stat = to.clone();
+    // The sidecars that moved, as paths below their roots, and what didn't.
+    type Moved = (Vec<(String, String)>, Vec<String>);
+    let (sidecars, problems) = tokio::task::spawn_blocking(move || -> Result<Moved, FileError> {
         let sidecars: Vec<(PathBuf, PathBuf)> = sidecars_of(&from)
             .into_iter()
             .filter_map(|s| sidecar_destination(&s, &from, &to).map(|d| (s, d)))
             .collect();
-        let (f2, t2) = (from.clone(), to.clone());
-        tokio::task::spawn_blocking(move || -> Result<(), FileError> {
-            transfer(&f2, &t2, TransferMode::Move)?;
-            for (s, d) in &sidecars {
-                if !d.exists() {
-                    transfer(s, d, TransferMode::Move)?;
-                }
+        transfer(&from, &to, TransferMode::Move)?;
+        let (mut moved, mut problems) = (Vec::new(), Vec::new());
+        for (s, d) in &sidecars {
+            if d.exists() {
+                continue;
             }
-            if let Some(dir) = f2.parent() {
-                prune_empty(dir, Path::new(&root_path));
+            if let Err(error) = transfer(s, d, TransferMode::Move) {
+                tracing::warn!(path = %s.display(), %error, "couldn't move a sidecar");
+                problems.push(error.to_string());
+                continue;
             }
-            Ok(())
-        })
-        .await
-        .map_err(|e| io::Error::other(e.to_string()))??;
+            if let (Some(old), Some(new)) = (
+                scan::relative_path(&old_base, s),
+                scan::relative_path(&new_base, d),
+            ) {
+                moved.push((old, new));
+            }
+        }
+        if let Some(dir) = from.parent() {
+            prune_empty(dir, &old_base);
+        }
+        Ok((moved, problems))
+    })
+    .await
+    .map_err(|e| io::Error::other(e.to_string()))??;
 
-        let found =
-            scan::stat(Path::new(&dest_root_path), &to).map_err(|e| FileError::read(&to, e))?;
-        let mut tx = crate::db::begin_write(pool).await?;
-        // Sidecar rows are rebuilt by the next scan; drop the stale ones now, before
-        // the file's root changes under them.
-        sqlx::query("DELETE FROM sidecar WHERE file_id = ?")
+    let found = scan::stat(&dest_base, &to_stat).map_err(|e| FileError::read(&to_stat, e))?;
+    let mut tx = crate::db::begin_write(pool).await?;
+    // A sidecar's row names its file's root too, so they change together.
+    sqlx::query("PRAGMA defer_foreign_keys = ON")
+        .execute(&mut *tx)
+        .await?;
+    // The same rows, not new ones: what users have saved for a subtitle file
+    // belongs to its row.
+    for (old, new) in &sidecars {
+        let row: Option<i64> = sqlx::query_scalar(
+            "SELECT id FROM sidecar WHERE root_id = ? AND location = 'root' AND relative_path = ?",
+        )
+        .bind(root_id)
+        .bind(old)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(row) = row else {
+            continue;
+        };
+        sqlx::query(
+            "DELETE FROM sidecar WHERE root_id = ? AND location = 'root' AND relative_path = ?",
+        )
+        .bind(dest_root_id)
+        .bind(new)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE sidecar SET file_id = ?, root_id = ?, relative_path = ? WHERE id = ?")
             .bind(m.file_id)
+            .bind(dest_root_id)
+            .bind(new)
+            .bind(row)
             .execute(&mut *tx)
             .await?;
-        // A scan may have looked between the move and now: it saw the file gone
-        // from the old place, or new in this one.
-        sqlx::query(
-            "UPDATE media_file SET status = 'removed'
-             WHERE root_id = ? AND relative_path = ? AND id <> ? AND status <> 'removed'",
-        )
-        .bind(dest_root_id)
-        .bind(&m.to)
-        .bind(m.file_id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            "UPDATE media_file SET root_id = ?, relative_path = ?, device_id = ?, inode = ?, mtime = ?,
-                 status = CASE status WHEN 'missing' THEN 'present' ELSE status END,
-                 last_seen = unixepoch() WHERE id = ?",
-        )
-        .bind(dest_root_id)
-        .bind(&m.to)
-        .bind(found.device_id)
-        .bind(found.inode)
-        .bind(found.mtime)
-        .bind(m.file_id)
-        .execute(&mut *tx)
-        .await?;
-        events::emit(
-            &mut tx,
-            events::FILE_MOVED,
-            json!({ "file_id": m.file_id, "root_id": dest_root_id, "path": m.to, "from": m.from }),
-        )
-        .await?;
-        tx.commit().await?;
     }
-    Ok(())
+    // Ones that stayed on another root aren't this file's any more.
+    sqlx::query("DELETE FROM sidecar WHERE file_id = ? AND root_id <> ?")
+        .bind(m.file_id)
+        .bind(dest_root_id)
+        .execute(&mut *tx)
+        .await?;
+    // A scan may have looked between the move and now: it saw the file gone
+    // from the old place, or new in this one.
+    sqlx::query(
+        "UPDATE media_file SET status = 'removed'
+         WHERE root_id = ? AND relative_path = ? AND id <> ? AND status <> 'removed'",
+    )
+    .bind(dest_root_id)
+    .bind(&m.to)
+    .bind(m.file_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE media_file SET root_id = ?, relative_path = ?, device_id = ?, inode = ?, mtime = ?,
+             status = CASE status WHEN 'missing' THEN 'present' ELSE status END,
+             last_seen = unixepoch() WHERE id = ?",
+    )
+    .bind(dest_root_id)
+    .bind(&m.to)
+    .bind(found.device_id)
+    .bind(found.inode)
+    .bind(found.mtime)
+    .bind(m.file_id)
+    .execute(&mut *tx)
+    .await?;
+    events::emit(
+        &mut tx,
+        events::FILE_MOVED,
+        json!({ "file_id": m.file_id, "root_id": dest_root_id, "path": m.to, "from": m.from }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(problems)
+}
+
+/// Applies a plan's moves one by one. What can't be moved goes from its moves to
+/// `skipped`, with the reason, and the rest go on. An error if nothing moved.
+async fn apply_plan(
+    pool: &SqlitePool,
+    plan: &mut MovePlan,
+    target: Option<&RootRow>,
+) -> Result<(), OrganizeError> {
+    let mut first_error = None;
+    for m in std::mem::take(&mut plan.moves) {
+        match apply_move(pool, &m, target).await {
+            Ok(problems) => {
+                plan.skipped.extend(problems);
+                plan.moves.push(m);
+            }
+            Err(OrganizeError::Db(e)) => return Err(e.into()),
+            Err(e) => {
+                tracing::warn!(path = %m.from, error = ?e, "couldn't move a file");
+                plan.skipped.push(format!("{}: {e}", m.from));
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    match first_error {
+        Some(e) if plan.moves.is_empty() => Err(e),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

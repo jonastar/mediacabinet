@@ -5287,12 +5287,10 @@ export interface components {
         };
         MovePlan: {
             applied: boolean;
-            /**
-             * @description Files left where they are, and why.
-             *     Series folders Organise renames, after `moves`.
-             */
+            /** @description Series folders Organise renames, after `moves`. */
             folders: components["schemas"]["FolderRename"][];
             moves: components["schemas"]["PlannedMove"][];
+            /** @description Files left where they are, and why. */
             skipped: string[];
         };
         MoveSeries: {

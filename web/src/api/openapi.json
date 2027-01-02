@@ -14816,7 +14816,7 @@
             "items": {
               "$ref": "#/components/schemas/FolderRename"
             },
-            "description": "Files left where they are, and why.\nSeries folders Organise renames, after `moves`."
+            "description": "Series folders Organise renames, after `moves`."
           },
           "moves": {
             "type": "array",
@@ -14828,7 +14828,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Files left where they are, and why."
           }
         }
       },

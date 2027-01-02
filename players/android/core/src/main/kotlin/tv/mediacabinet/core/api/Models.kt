@@ -2107,12 +2107,10 @@ data class MotdView(
 @Serializable
 data class MovePlan(
     val applied: Boolean = false,
-    /**
-     * Files left where they are, and why.
-     * Series folders Organise renames, after `moves`.
-     */
+    /** Series folders Organise renames, after `moves`. */
     val folders: List<FolderRename> = emptyList(),
     val moves: List<PlannedMove> = emptyList(),
+    /** Files left where they are, and why. */
     val skipped: List<String> = emptyList(),
 )
 

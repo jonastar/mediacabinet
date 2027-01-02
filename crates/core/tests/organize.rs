@@ -439,6 +439,154 @@ async fn moving_a_series_to_another_root() {
 }
 
 #[tokio::test]
+async fn subtitles_keep_their_saved_delay_when_moved() {
+    use cabinet_core::subtitle_delay;
+
+    let lib = Lib::new().await;
+    fs::create_dir_all(lib.path("downloads")).unwrap();
+    fs::write(lib.path("downloads/nh.s01e01.en.srt"), "1").unwrap();
+    let r = lib
+        .import(
+            &lib.download("nh.s01e01.mkv"),
+            &[lib.episode(1, 1).await],
+            TransferMode::Copy,
+            false,
+        )
+        .await;
+    let sidecar = async || -> (i64, i64, String) {
+        sqlx::query_as("SELECT id, root_id, relative_path FROM sidecar WHERE file_id = ?")
+            .bind(r.file_id)
+            .fetch_one(&lib.pool)
+            .await
+            .unwrap()
+    };
+    let (id, _, _) = sidecar().await;
+    sqlx::query("INSERT INTO app_user (id, name, role) VALUES (50, 'someone', 'user')")
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO subtitle_delay (user_id, file_id, sidecar_id, delay_ms) VALUES (50, ?, ?, 700)",
+    )
+    .bind(r.file_id)
+    .bind(id)
+    .execute(&lib.pool)
+    .await
+    .unwrap();
+    let delays = async || {
+        subtitle_delay::of_file(&lib.pool, 50, r.file_id)
+            .await
+            .unwrap()
+            .len()
+    };
+    assert_eq!(delays().await, 1);
+
+    // Renamed within its folder, then moved to another.
+    lib.name_files_on_adaptive().await;
+    organize::organize(&lib.pool, lib.series, false)
+        .await
+        .unwrap();
+    let name = "Night Harbor/Season 01/Night Harbor - S01E01 - Pilot.en.srt";
+    assert_eq!(sidecar().await, (id, lib.adaptive, name.to_string()));
+    assert_eq!(delays().await, 1);
+    organize::move_series(&lib.pool, lib.series, lib.managed, false)
+        .await
+        .unwrap();
+    assert_eq!(sidecar().await, (id, lib.managed, name.to_string()));
+    assert!(lib.path("managed").join(name).exists());
+
+    // A scan finds it where it's stored.
+    for root in [lib.adaptive, lib.managed] {
+        cabinet_core::scan::scan_root(&lib.pool, root)
+            .await
+            .unwrap();
+    }
+    assert_eq!(sidecar().await.0, id);
+    assert_eq!(delays().await, 1);
+}
+
+#[tokio::test]
+async fn a_file_that_cant_be_moved_doesnt_stop_the_rest() {
+    let lib = Lib::new().await;
+    let mut files = Vec::new();
+    for n in 1..=3 {
+        let source = lib.download(&format!("nh.s01e0{n}.mkv"));
+        let r = lib
+            .import(
+                &source,
+                &[lib.episode(1, n).await],
+                TransferMode::Move,
+                false,
+            )
+            .await;
+        files.push(r);
+    }
+    // The first is gone since the last scan.
+    fs::remove_file(lib.path("adaptive").join(&files[0].path)).unwrap();
+    let plan = organize::move_series(&lib.pool, lib.series, lib.managed, false)
+        .await
+        .unwrap();
+    assert_eq!(plan.moves.len(), 2, "{:?}", plan.skipped);
+    assert_eq!(plan.skipped.len(), 1);
+    assert!(plan.skipped[0].contains("nh.s01e01.mkv"));
+    for file in &files[1..] {
+        assert!(lib.path("managed").join(&file.path).exists());
+        let root: i64 = sqlx::query_scalar("SELECT root_id FROM media_file WHERE id = ?")
+            .bind(file.file_id)
+            .fetch_one(&lib.pool)
+            .await
+            .unwrap();
+        assert_eq!(root, lib.managed);
+    }
+
+    // Nothing could be moved: that's an error, and the folder stays the series'.
+    for file in &files[1..] {
+        fs::remove_file(lib.path("managed").join(&file.path)).unwrap();
+    }
+    let none = organize::move_series(&lib.pool, lib.series, lib.adaptive, false).await;
+    assert!(none.is_err());
+    let primary: i64 = sqlx::query_scalar(
+        "SELECT root_id FROM series_location WHERE series_item_id = ? AND is_primary",
+    )
+    .bind(lib.series)
+    .fetch_one(&lib.pool)
+    .await
+    .unwrap();
+    assert_eq!(primary, lib.managed);
+}
+
+/// A subtitle whose new name would be too long stays, and the video's row
+/// follows the video all the same.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_video_moves_without_subtitles_that_cant() {
+    let lib = Lib::new().await;
+    let source = lib.download("nh.s01e01.mkv");
+    let pilot = lib.episode(1, 1).await;
+    let r = lib
+        .import(&source, &[pilot], TransferMode::Copy, false)
+        .await;
+    let long = format!("nh.s01e01.{}.srt", "x".repeat(235));
+    let subtitle = lib.path("adaptive/Night Harbor/Season 01").join(long);
+    fs::write(&subtitle, "1").unwrap();
+
+    lib.name_files_on_adaptive().await;
+    let plan = organize::organize(&lib.pool, lib.series, false)
+        .await
+        .unwrap();
+    assert_eq!(plan.moves.len(), 1);
+    assert_eq!(plan.skipped.len(), 1, "{:?}", plan.skipped);
+    assert!(subtitle.exists());
+    let path: String = sqlx::query_scalar("SELECT relative_path FROM media_file WHERE id = ?")
+        .bind(r.file_id)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    assert_eq!(path, plan.moves[0].to);
+    assert!(lib.path("adaptive").join(path).exists());
+}
+
+#[tokio::test]
 async fn fixes_a_wrong_id_in_a_series_folder_name() {
     let lib = Lib::new().await;
     let source = lib.download("Night.Harbor.S01E01.mkv");

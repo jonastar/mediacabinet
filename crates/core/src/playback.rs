@@ -82,6 +82,10 @@ pub struct Choice {
     pub quality: Option<String>,
     /// Older clients' quality choice, e.g. 720: the best preset at or under it.
     pub max_height: Option<i64>,
+    /// The quality last picked on this device, as in `quality`: the most to
+    /// send when this request picks none. The server may still send less when it
+    /// can't keep up. One it doesn't know is ignored.
+    pub quality_limit: Option<String>,
     /// One of `PlayPlan.audio_qualities`; none for what suits the video's
     /// quality. One the track doesn't have counts as `original`.
     pub audio_quality: Option<AudioQuality>,
@@ -128,6 +132,38 @@ impl Choice {
             })),
         }
     }
+
+    /// Whether a quality was picked for this video, the original included.
+    fn picks_quality(&self) -> bool {
+        self.quality.is_some() || self.max_height.is_some()
+    }
+
+    /// The most to send when no quality was picked; none for no limit.
+    pub fn limit(&self) -> Option<&'static Preset> {
+        if self.picks_quality() {
+            return None;
+        }
+        let id = self.quality_limit.as_deref()?;
+        PRESETS.iter().find(|p| p.id == id)
+    }
+}
+
+/// Which of an item's versions (as `versions` sorts them) to play when none was
+/// picked. Within a limit, that's the smallest file that still fills it, so a
+/// 1080p file plays rather than a 4K one converted to 1080p. A file marked as
+/// preferred always wins.
+pub fn default_version(versions: Vec<Version>, limit: Option<&'static Preset>) -> Option<Version> {
+    let at = limit
+        .filter(|_| versions.first().is_some_and(|v| !v.preferred))
+        .and_then(|limit| {
+            let fills = |v: &Version| v.own_preset().height >= limit.height;
+            versions
+                .iter()
+                .position(|v| fills(v) && !v.reduced_by(limit))
+                .or_else(|| versions.iter().rposition(fills))
+        })
+        .unwrap_or(0);
+    versions.into_iter().nth(at)
 }
 
 /// A quality the server converts to: the video fits in `width` × `height`
@@ -354,6 +390,9 @@ pub struct Version {
     pub chapters: Vec<Chapter>,
     /// Preview frames for scrubbing; none until they're made.
     pub trickplay: Option<crate::trickplay::Trickplay>,
+    /// The admin marked it as the one to play.
+    #[serde(skip)]
+    pub preferred: bool,
     #[serde(skip)]
     pub path: PathBuf,
     /// The video's frames per second.
@@ -535,11 +574,13 @@ pub async fn versions(pool: &SqlitePool, item: i64) -> Result<Vec<Version>, sqlx
             .await?;
     let mut out = Vec::new();
     for file in files {
-        out.push(version(pool, file).await?);
+        let mut version = version(pool, file).await?;
+        version.preferred = Some(version.file_id) == preferred;
+        out.push(version);
     }
     out.sort_by_key(|v| {
         (
-            Some(v.file_id) != preferred,
+            !v.preferred,
             std::cmp::Reverse(v.height.unwrap_or(0)),
             std::cmp::Reverse(v.size),
         )
@@ -677,6 +718,7 @@ async fn version(pool: &SqlitePool, file: FileRow) -> Result<Version, sqlx::Erro
             file.duration_seconds,
         ),
         trickplay: crate::trickplay::for_file(pool, file.id).await?,
+        preferred: false,
         path: Path::new(&file.root_path).join(&file.relative_path),
         frame_rate: video.and_then(|v| v.frame_rate),
         start_seconds: file.start_seconds.unwrap_or(0.0),
@@ -974,8 +1016,7 @@ pub fn decide_within(
     let VideoPlan::Encode { preset, .. } = decision.video else {
         return decision;
     };
-    let picked = choice.quality.is_some() || choice.max_height.is_some();
-    if picked || speeds.sustains(version, preset) {
+    if choice.picks_quality() || speeds.sustains(version, preset) {
         return decision;
     }
     let lower = PRESETS
@@ -1067,6 +1108,7 @@ fn decide_once(
         .preset()
         .ok()
         .flatten()
+        .or(choice.limit())
         .filter(|p| version.reduced_by(p));
     let chosen_preset = step.or(picked_preset);
     if let Some(p) = chosen_preset {
@@ -2186,6 +2228,7 @@ mod tests {
 
     fn version(container: &str, video: &str, audio: &[&str]) -> Version {
         Version {
+            preferred: false,
             file_id: 1,
             file_name: "f".into(),
             size: 1,
@@ -2765,6 +2808,65 @@ mod tests {
         assert_eq!(d.quality, None);
         let out = stream_output(&hevc, &d, &HwAccel::Software.into());
         assert_eq!((out.height, out.max_bitrate_kbps), (Some(480), Some(1_500)));
+    }
+
+    #[test]
+    fn a_limit_is_the_most_to_send() {
+        let limited = |id: &str| Choice {
+            quality_limit: Some(id.into()),
+            ..Default::default()
+        };
+        let caps = chrome();
+        let file = sized(3840, 2160, 60.0);
+        let quality = |v: &Version, c: &Choice| decide(v, c, &caps).quality.map(|p| p.id);
+        assert_eq!(quality(&file, &limited("1080p")), Some("1080p"));
+        assert_eq!(quality(&file, &limited("original")), None);
+        // One from a newer server, say.
+        assert_eq!(quality(&file, &limited("8k")), None);
+        // Already within it: played as it is.
+        assert_eq!(quality(&sized(1280, 720, 3.0), &limited("1080p")), None);
+        // What's picked for this video wins.
+        let picked = Choice {
+            quality: Some("original".into()),
+            ..limited("720p")
+        };
+        assert_eq!(quality(&file, &picked), None);
+        // Unlike a picked quality, the server steps down from it.
+        let (file, mut speeds) = slow_server();
+        speeds.insert("2160p_hdr", "1080p", 0.8);
+        let d = decide_within(&file, &limited("1080p"), &caps, &speeds);
+        assert_eq!(d.quality.map(|p| p.id), Some("720p"));
+    }
+
+    #[test]
+    fn a_limit_picks_the_file_that_fills_it() {
+        let files = [
+            sized(3840, 2160, 60.0),
+            sized(1920, 1080, 20.0),
+            sized(1920, 1080, 6.0),
+            sized(1280, 720, 3.0),
+        ];
+        let pick = |files: &[Version], id: &str| {
+            let limit = PRESETS.iter().find(|p| p.id == id);
+            let v = default_version(files.to_vec(), limit).unwrap();
+            (v.height.unwrap(), v.size / 7_500_000)
+        };
+        assert_eq!(pick(&files, "original"), (2160, 60));
+        assert_eq!(pick(&files, "1080p"), (1080, 6));
+        assert_eq!(pick(&files, "720p"), (720, 3));
+        // Nothing is within it: the closest is converted.
+        assert_eq!(pick(&files[..2], "1080p"), (1080, 20));
+        // A 720p file doesn't stand in for 1080p, which the 4K one can give.
+        assert_eq!(
+            pick(&[files[0].clone(), files[3].clone()], "1080p"),
+            (2160, 60)
+        );
+        // Everything is smaller than the limit: the best.
+        assert_eq!(pick(&files[3..], "1080p"), (720, 3));
+        let mut marked = files.clone();
+        marked[0].preferred = true;
+        assert_eq!(pick(&marked, "1080p"), (2160, 60));
+        assert!(default_version(Vec::new(), None).is_none());
     }
 
     #[test]

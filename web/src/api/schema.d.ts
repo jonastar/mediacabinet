@@ -3731,6 +3731,12 @@ export interface components {
              *     over `max_height`.
              */
             quality?: string | null;
+            /**
+             * @description The quality last picked on this device, as in `quality`: the most to
+             *     send when this request picks none. The server may still send less when it
+             *     can't keep up. One it doesn't know is ignored.
+             */
+            quality_limit?: string | null;
             /** @description `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
             subtitle?: string | null;
         };

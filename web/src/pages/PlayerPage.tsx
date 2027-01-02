@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { api, type PlayChoice, type PlayPlan } from '../api/client'
 import { useApi } from '../api/useApi'
 import { ReportDialog } from '../components/ReportProblem'
-import { playbackCaps, rememberFailures } from '../core/caps'
+import { playbackCaps, rememberedQuality, rememberFailures, rememberQuality } from '../core/caps'
 import { chapterAt, chapterName, nextChapter, previousChapter } from '../core/chapters'
 import { sheetUrls } from '../core/trickplay'
 import { clock } from '../core/labels'
@@ -118,6 +118,8 @@ export function PlayerPage({ id }: { id: number }) {
       caps: playbackCaps(),
       choice: { file_id: fileParam ? Number(fileParam) : undefined },
       remember: rememberFailures,
+      qualityLimit: rememberedQuality(),
+      rememberQuality,
       loadHls,
       onPlayer: (player, Hls) => meter.attach(player, Hls.Events),
       onStep: (step) => {

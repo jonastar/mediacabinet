@@ -127,6 +127,25 @@ export function saveDeviceSettings(settings: DeviceSettings) {
   }
 }
 
+const QUALITY_KEY = 'mc-playback-quality'
+
+/** The quality last picked here, if any: the most to ask for in the next video. */
+export function rememberedQuality(): string | null {
+  try {
+    return localStorage.getItem(QUALITY_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function rememberQuality(id: string) {
+  try {
+    localStorage.setItem(QUALITY_KEY, id)
+  } catch {
+    // Without storage, it's picked again for each video.
+  }
+}
+
 /**
  * What to ask the server for: what this browser says, less what's failed here
  * and what's been turned off.

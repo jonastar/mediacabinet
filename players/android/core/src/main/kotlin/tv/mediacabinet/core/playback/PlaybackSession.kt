@@ -74,6 +74,12 @@ interface PlaybackCaps {
 
     /** Keeps what didn't play here for next time. */
     fun remember(failures: List<Failure>)
+
+    /** The quality last picked on this device, if any: the most to ask for until one is picked. */
+    fun qualityLimit(): String?
+
+    /** Keeps the id of a quality that was picked. */
+    fun rememberQuality(id: String)
 }
 
 /**
@@ -105,6 +111,7 @@ class PlaybackSession internal constructor(
     val state: StateFlow<PlaybackState> = mutableState.asStateFlow()
 
     private var asking: ClientCaps = caps.forPlayback()
+    private val qualityLimit = caps.qualityLimit()
     private var unproven = mutableListOf<Failure>()
     private var started = false
     private var failedThisStream = false
@@ -294,6 +301,7 @@ class PlaybackSession internal constructor(
     fun choose(next: Choice) {
         val current = state.value
         val restart = current.plan == null || needsNewStream(current.plan, current.choice, next)
+        next.quality?.takeIf { it != current.choice.quality }?.let(caps::rememberQuality)
         mutableState.update { it.copy(choice = next) }
         if (restart) {
             load(resumeAt())
@@ -406,7 +414,7 @@ class PlaybackSession internal constructor(
      */
     private suspend fun requestPlan(at: Double?): PlayPlan {
         val current = state.value.plan
-        val choice = state.value.choice
+        val choice = state.value.choice.copy(qualityLimit = qualityLimit)
         if (current == null || current.context.itemId != itemId) {
             return newSession(choice, at)
         }

@@ -128,9 +128,7 @@ async fn choose(
             .into_iter()
             .find(|v| v.file_id == file)
             .ok_or(ApiError::NotFound)?,
-        None => versions
-            .into_iter()
-            .next()
+        None => playback::default_version(versions, body.choice.limit())
             .ok_or_else(|| ApiError::Conflict("There's no file to play.".into()))?,
     };
     let context = catalog::play_context(&state.db, item, Some(user), catalog::now()).await?;

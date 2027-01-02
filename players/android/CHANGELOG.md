@@ -8,6 +8,7 @@ Keep entries brief: one line each, saying what changed for the user, not how.
 
 ## 2026.5.0 (unreleased)
 
+- The quality you pick is remembered on this device, as the most to send for the next videos.
 - Titles without any files yet are grey in the library.
 - Each library's row on the home screen starts with what was added last.
 - Pausing and playing show right away in what's playing now on the server.

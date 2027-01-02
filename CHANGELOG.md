@@ -10,6 +10,9 @@ Details belong in the commit, docs or API reference.
 
 ## 2026.4.0 (unreleased)
 
+- Web player: the quality you pick is remembered in this browser, as the most to send for the next videos.
+- With several files, a lower quality plays the file that fits it instead of converting the best one.
+- API: `quality_limit` when asking for a plan.
 - Invite people with a link that works once, from Manage → Users: they choose a password or use one of your sign-in providers, and don't wait for approval. You can add a message for them to the invite.
 - Admins can make a link for someone to choose a new password themselves, under ⋯ in Manage → Users.
 - API: `/api/invites`, `POST /api/users/{id}/password-link`, `POST /api/auth/link`, `POST /api/auth/link/accept` and `POST /api/auth/oidc/{key}/invite`.

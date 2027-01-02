@@ -63,6 +63,12 @@ class Caps(private val context: Context) : PlaybackCaps {
         }
     }
 
+    override fun qualityLimit(): String? = prefs.getString(QUALITY, null)
+
+    override fun rememberQuality(id: String) {
+        prefs.edit().putString(QUALITY, id).apply()
+    }
+
     fun forget() {
         prefs.edit().remove(FAILURES).apply()
     }
@@ -133,6 +139,7 @@ class Caps(private val context: Context) : PlaybackCaps {
     private companion object {
         const val FAILURES = "failures"
         const val SETTINGS = "settings"
+        const val QUALITY = "quality"
         const val H264 = "video/avc"
         const val HEVC = "video/hevc"
         const val DOLBY_VISION = "video/dolby-vision"

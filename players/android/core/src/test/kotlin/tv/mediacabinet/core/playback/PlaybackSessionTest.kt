@@ -45,11 +45,18 @@ class PlaybackSessionTest {
     private val server = FakeApi()
     private val screen = FakePlayer()
     private val remembered = mutableListOf<Failure>()
+    private val picked = mutableListOf<String>()
     private val caps = object : PlaybackCaps {
         override fun forPlayback() = ClientCaps(containers = listOf("mkv", "mp4"))
 
         override fun remember(failures: List<Failure>) {
             remembered += failures
+        }
+
+        override fun qualityLimit() = "1080p"
+
+        override fun rememberQuality(id: String) {
+            picked += id
         }
     }
     private lateinit var session: PlaybackSession
@@ -117,6 +124,17 @@ class PlaybackSessionTest {
         assertEquals(listOf(null, null), server.plays)
         assertNull(session.state.value.error)
         assertEquals(300.0, session.position(), 0.0)
+    }
+
+    @Test
+    fun `the quality last picked is the limit, and only a new pick is remembered`() = test {
+        session.start()
+        assertEquals(Choice(qualityLimit = "1080p"), server.choices.last())
+        session.choose(session.state.value.choice.copy(quality = "720p"))
+        session.choose(Choice(fileId = 8, quality = "720p"))
+        session.choose(session.state.value.choice.copy(subtitle = "stream:3"))
+        assertEquals(listOf("720p"), picked)
+        assertEquals(Choice(fileId = 8, quality = "720p", qualityLimit = "1080p"), server.choices.last())
     }
 
     @Test
@@ -288,6 +306,7 @@ class PlaybackSessionTest {
         val plays = mutableListOf<Double?>()
         val replans = mutableListOf<Double?>()
         val asked = mutableListOf<ClientCaps>()
+        val choices = mutableListOf<Choice>()
         val stopped = mutableListOf<String>()
         val reports = mutableListOf<Report>()
 
@@ -303,11 +322,13 @@ class PlaybackSessionTest {
 
         override suspend fun play(itemId: Long, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan {
             plays += startSeconds
+            choices += choice
             return answer(caps, startSeconds)
         }
 
         override suspend fun replan(sessionId: String, choice: Choice, caps: ClientCaps, startSeconds: Double?): PlayPlan {
             replans += startSeconds
+            choices += choice
             return answer(caps, startSeconds)
         }
 

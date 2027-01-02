@@ -104,6 +104,24 @@ test('trying again after a failed start still continues where the viewer left of
   assert.equal(session.position(), 300)
 })
 
+test('the quality last picked is the limit, and only a new pick is remembered', async () => {
+  const picked: string[] = []
+  session = new PlaybackSession({
+    ...options(),
+    qualityLimit: '1080p',
+    rememberQuality: (id) => picked.push(id),
+  })
+  session.start()
+  await settled()
+  const asked = () => calls.findLast((c) => c.name === 'play' || c.name === 'replan')?.args[1]
+  assert.deepEqual(asked(), { quality_limit: '1080p' })
+  session.choose({ ...session.choice, quality: '720p' })
+  session.choose({ file_id: 8, quality: '720p' })
+  session.choose({ ...session.choice, subtitle: 'stream:3' })
+  assert.deepEqual(picked, ['720p'])
+  assert.deepEqual(asked(), { file_id: 8, quality: '720p', quality_limit: '1080p' })
+})
+
 test('trying again keeps the start that was asked for', async () => {
   failing = true
   session.start(0)

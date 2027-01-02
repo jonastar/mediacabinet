@@ -75,6 +75,10 @@ export interface SessionOptions extends Pick<
   choice?: PlayChoice
   /** Called with what turned out not to play, once something else did. */
   remember: (failures: Failure[]) => void
+  /** The quality last picked on this device: the most to ask for until one is picked here. */
+  qualityLimit?: string | null
+  /** Called with a quality's id when one is picked. */
+  rememberQuality?: (id: string) => void
   /** Called when a stream is asked for, and when its plan is in place. */
   onStep?: (step: 'asked' | 'planned') => void
   /** Called whenever there's something new to show. */
@@ -217,6 +221,9 @@ export class PlaybackSession {
   /** Changes the version, quality, audio or subtitles, restarting only if it has to. */
   choose(next: PlayChoice) {
     const restart = !this.plan || needsNewStream(this.plan, this.choice, next)
+    if (next.quality && next.quality !== this.choice.quality) {
+      this.options.rememberQuality?.(next.quality)
+    }
     this.choice = next
     if (restart) {
       this.load(this.resumeAt())
@@ -294,7 +301,11 @@ export class PlaybackSession {
     this.options.onStep?.('asked')
     this.loading = true
     onChange()
-    requestPlan(api, itemId, this.plan, this.choice, this.caps, at).then(
+    const choice = { ...this.choice }
+    if (this.options.qualityLimit) {
+      choice.quality_limit = this.options.qualityLimit
+    }
+    requestPlan(api, itemId, this.plan, choice, this.caps, at).then(
       (plan) => {
         if (request !== this.request) {
           // Overtaken by a later request. A new plan of the same session is

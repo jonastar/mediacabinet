@@ -382,6 +382,12 @@ data class Choice(
      * over `max_height`.
      */
     val quality: String? = null,
+    /**
+     * The quality last picked on this device, as in `quality`: the most to
+     * send when this request picks none. The server may still send less when it
+     * can't keep up. One it doesn't know is ignored.
+     */
+    @SerialName("quality_limit") val qualityLimit: String? = null,
     /** `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
     val subtitle: String? = null,
 )
@@ -2761,6 +2767,12 @@ data class PlayRequest(
      * over `max_height`.
      */
     val quality: String? = null,
+    /**
+     * The quality last picked on this device, as in `quality`: the most to
+     * send when this request picks none. The server may still send less when it
+     * can't keep up. One it doesn't know is ignored.
+     */
+    @SerialName("quality_limit") val qualityLimit: String? = null,
     /** `stream:<index>` or `sidecar:<id>`; none for no subtitles. */
     val subtitle: String? = null,
     val caps: ClientCaps? = null,

@@ -151,6 +151,7 @@ class Api(val server: HttpUrl, private val http: OkHttpClient) : PlaybackApi {
         fileId = choice.fileId,
         maxHeight = choice.maxHeight,
         quality = choice.quality,
+        qualityLimit = choice.qualityLimit,
         subtitle = choice.subtitle,
         caps = caps,
         startSeconds = startSeconds,

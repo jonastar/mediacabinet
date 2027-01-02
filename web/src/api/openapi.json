@@ -10440,6 +10440,13 @@
             ],
             "description": "A quality preset's id (see `PlayPlan.qualities`), or `original`. Wins\nover `max_height`."
           },
+          "quality_limit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The quality last picked on this device, as in `quality`: the most to\nsend when this request picks none. The server may still send less when it\ncan't keep up. One it doesn't know is ignored."
+          },
           "subtitle": {
             "type": [
               "string",

@@ -1235,6 +1235,7 @@ mod tests {
             jobs: Arc::default(),
         };
         let version = Version {
+            preferred: false,
             file_id: 1,
             file_name: "a.mkv".into(),
             size: 1,

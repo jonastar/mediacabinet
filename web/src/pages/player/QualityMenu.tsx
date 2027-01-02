@@ -135,7 +135,7 @@ export function QualityMenu({
               onSelect={() =>
                 onChange({
                   file_id: option.file_id,
-                  quality: plan.quality,
+                  quality: choice.quality,
                   audio_quality: choice.audio_quality,
                 })
               }

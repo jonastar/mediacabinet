@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { rememberFailures } from '@core/caps'
+import { rememberedQuality, rememberFailures, rememberQuality } from '@core/caps'
 import { chapterAt, chapterName, nextChapter, previousChapter } from '@core/chapters'
 import { episodeLine } from '@core/episode'
 import { clock, resolution } from '@core/labels'
@@ -210,6 +210,8 @@ export function Player({
       api: sessionApi,
       caps: platform.caps(),
       remember: rememberFailures,
+      qualityLimit: rememberedQuality(),
+      rememberQuality,
       onChange: redraw,
       loadHls,
       hlsConfig: {

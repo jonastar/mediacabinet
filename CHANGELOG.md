@@ -105,6 +105,7 @@ Details belong in the commit, docs or API reference.
 - Fixed: a subtitle file could rarely show another file's subtitles.
 - Fixed: in TV mode, the next episode no longer starts after you go back from the end of one.
 - Fixed: deleting or replacing one version of a file also deleted the subtitles of another with the same name, such as `Film.mp4` next to `Film.mkv`.
+- Fixed: importing a file over one that had just been deleted from disk failed halfway, and it didn't show up until the next scan.
 
 ## 2026.3.2 (2026-12-27)
 

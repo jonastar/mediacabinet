@@ -1361,6 +1361,8 @@ pub async fn import_file(
         .await?;
     }
     scan::add_sidecars(&mut tx, dest_root.id, file_id, &relative, &result.sidecars).await?;
+    // One that was gone from the disk already, and whose place this file took.
+    let gone = old.into_iter().find(|f| f.full == destination);
     // Looked up again: another import may have finished since.
     let (old, kept) = older_files(&mut tx, items, part, replace, Some(file_id)).await?;
     result.replaced = old.iter().map(shown).collect();
@@ -1398,7 +1400,7 @@ pub async fn import_file(
             }
         }
     }
-    if !old.is_empty() {
+    if !old.is_empty() || gone.is_some() {
         events::emit(
             &mut tx,
             events::FILE_UPGRADED,
@@ -1435,13 +1437,22 @@ pub async fn import_file(
         }
     }
 
+    if let Some(f) = gone {
+        for (_, s) in old_sidecars.iter().filter(|(id, _)| *id == f.id) {
+            if !sidecar_moves.iter().any(|(_, to)| to == s) && !shares_name(&destination, None) {
+                let _ = std::fs::remove_file(s);
+            }
+        }
+    }
+
     // Its streams, now that the file is in place.
     let _ = scan::probe_root(pool, dest_root.id, prober).await;
     result.file_id = file_id;
     Ok(result)
 }
 
-/// Records one new file on a root without a full scan; returns its ID.
+/// Records one new file on a root without a full scan; returns its ID. A file
+/// that was there before is gone, though no scan has noticed yet.
 async fn record_file(
     pool: &SqlitePool,
     root_id: i64,
@@ -1456,6 +1467,22 @@ async fn record_file(
         scan::stat(Path::new(&root_path), &full).map_err(|e| FileError::read(&full, e))?;
     let hash = scan::partial_hash(&full).map_err(|e| FileError::read(&full, e))?;
     let mut tx = crate::db::begin_write(pool).await?;
+    let gone: Option<i64> = sqlx::query_scalar(
+        "UPDATE media_file SET status = 'removed'
+         WHERE root_id = ? AND relative_path = ? AND status = 'present' RETURNING id",
+    )
+    .bind(root_id)
+    .bind(relative)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(gone) = gone {
+        events::emit(
+            &mut tx,
+            events::FILE_REMOVED,
+            json!({ "file_id": gone, "path": relative }),
+        )
+        .await?;
+    }
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO media_file
              (root_id, library_id, relative_path, size, mtime, device_id, inode, content_hash)

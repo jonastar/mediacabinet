@@ -486,6 +486,29 @@ async fn a_file_replaced_by_one_of_the_same_name_goes() {
 }
 
 #[tokio::test]
+async fn a_file_can_take_the_place_of_one_just_gone() {
+    let (lib, _) = Lib::new("tv", SERIES).await;
+    let first = lib.episode(1).await;
+    lib.write("downloads/nh.s01e01.en.srt", "old");
+    let old = lib.import("nh.s01e01.mkv", &[first]).await;
+    let path = lib.path("media").join(&old.path);
+    // No scan has looked since.
+    fs::remove_file(&path).unwrap();
+    fs::remove_file(lib.path("downloads/nh.s01e01.en.srt")).unwrap();
+    lib.write("downloads/nh.s01e01.mkv", "a better one");
+
+    let new = lib.import("nh.s01e01.mkv", &[first]).await;
+    assert_eq!(new.path, old.path);
+    assert_eq!(fs::read(&path).unwrap(), b"a better one");
+    assert_eq!(lib.versions(first).await, [new.file_id]);
+    assert_eq!(lib.status(old.file_id).await, "removed");
+    assert!(
+        !path.with_extension("en.srt").exists(),
+        "the old one's subtitles"
+    );
+}
+
+#[tokio::test]
 async fn a_name_taken_by_something_else_is_still_refused() {
     let (lib, _) = Lib::new("tv", SERIES).await;
     let first = lib.episode(1).await;

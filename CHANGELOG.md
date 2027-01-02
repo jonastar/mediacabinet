@@ -108,6 +108,7 @@ Details belong in the commit, docs or API reference.
 - Fixed: importing a file over one that had just been deleted from disk failed halfway, and it didn't show up until the next scan.
 - Fixed: Organize and moving a series forgot how much earlier or later you had moved the subtitles in separate files.
 - Fixed: one file that couldn't be moved stopped the rest when moving or organizing a series. The others are moved now, and you see which weren't and why.
+- Two shows with the same title no longer share a folder: the second gets its year in the name, and its ID if that's taken too.
 
 ## 2026.3.2 (2026-12-27)
 

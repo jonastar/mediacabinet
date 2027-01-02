@@ -668,18 +668,69 @@ async fn stored_series_folder(
     .await
 }
 
-/// The folder the root's layout makes for a series.
+/// The folder the root's layout makes for a title with these values.
+fn layout_folder(
+    root: &RootRow,
+    values: HashMap<&'static str, String>,
+) -> Result<String, OrganizeError> {
+    let template = root.template()?;
+    Ok(template
+        .render_segments(0..template.item_index + 1, &with_letter(values))
+        .map_err(|e| OrganizeError::Invalid(e.0))?
+        .join("/"))
+}
+
+/// The folder the root's layout makes for a series. When another series of the
+/// same name has it, the year tells them apart, and the ID if that's not enough.
 async fn new_series_folder(
     pool: &SqlitePool,
     series: i64,
     root: &RootRow,
 ) -> Result<String, OrganizeError> {
-    let template = root.template()?;
-    let values = with_letter(values(pool, series).await?);
-    Ok(template
-        .render_segments(0..template.item_index + 1, &values)
-        .map_err(|e| OrganizeError::Invalid(e.0))?
-        .join("/"))
+    let values = values(pool, series).await?;
+    let plain = layout_folder(root, values.clone())?;
+    Ok(own_folder(pool, Some(series), root, plain, &values).await?)
+}
+
+/// `plain`, or that with a year or ID added if it's another series' folder.
+async fn own_folder(
+    pool: &SqlitePool,
+    series: Option<i64>,
+    root: &RootRow,
+    plain: String,
+    values: &HashMap<&'static str, String>,
+) -> Result<String, sqlx::Error> {
+    let mut names = vec![plain.clone()];
+    if let Some(year) = values.get("year")
+        && !plain.contains(year.as_str())
+    {
+        names.push(format!("{plain} ({year})"));
+    }
+    if let Some((token, id)) = layout::ID_TOKENS
+        .iter()
+        .find_map(|token| Some((token, values.get(token)?)))
+    {
+        let longest = names.last().expect("it has the plain one");
+        names.push(format!("{longest} [{token}-{id}]"));
+    }
+    for name in names {
+        // Without regard to case, as Windows and macOS see it.
+        let taken: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM series_location
+                            WHERE root_id = ? AND path = ? COLLATE NOCASE
+                              AND series_item_id IS NOT ?)",
+        )
+        .bind(root.id)
+        .bind(&name)
+        .bind(series)
+        .fetch_one(pool)
+        .await?;
+        if !taken {
+            return Ok(name);
+        }
+    }
+    // Nothing tells them apart, so they share it.
+    Ok(plain)
 }
 
 /// A series' folder on a root, resolved and stored once if it has none there.
@@ -737,12 +788,7 @@ pub async fn item_destination(pool: &SqlitePool, item: i64) -> Result<String, Or
             return Ok(join_path(&root, folder));
         }
         let root = import_target(pool, library).await?;
-        let template = root.template()?;
-        let values = with_letter(values(pool, item).await?);
-        let folder = template
-            .render_segments(0..template.item_index + 1, &values)
-            .map_err(|e| OrganizeError::Invalid(e.0))?
-            .join("/");
+        let folder = layout_folder(&root, values(pool, item).await?)?;
         return Ok(join_path(&root.path, &folder));
     }
     let primary: Option<i64> = sqlx::query_scalar(
@@ -772,7 +818,6 @@ pub async fn new_title_destination(
     ids: &[(String, String)],
 ) -> Result<String, OrganizeError> {
     let root = import_target(pool, library).await?;
-    let template = root.template()?;
     let mut values = HashMap::new();
     values.insert(kind.item_token(), title.to_string());
     if let Some(year) = year {
@@ -782,10 +827,10 @@ pub async fn new_title_destination(
         values.insert("genre", genre.to_string());
     }
     insert_ids(&mut values, ids);
-    let folder = template
-        .render_segments(0..template.item_index + 1, &with_letter(values))
-        .map_err(|e| OrganizeError::Invalid(e.0))?
-        .join("/");
+    let mut folder = layout_folder(&root, values.clone())?;
+    if kind == LibraryKind::Tv {
+        folder = own_folder(pool, None, &root, folder, &values).await?;
+    }
     Ok(join_path(&root.path, &folder))
 }
 
@@ -1801,6 +1846,10 @@ async fn plan_folder(
     let Some(from) = stored_series_folder(pool, series, root.id).await? else {
         return Ok(None);
     };
+    // Two series that share a folder already stay there.
+    if layout_folder(root, values(pool, series).await?).is_ok_and(|plain| plain == from) {
+        return Ok(None);
+    }
     let to = match new_series_folder(pool, series, root).await {
         Ok(to) => to,
         Err(OrganizeError::Invalid(e)) => {

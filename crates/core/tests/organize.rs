@@ -587,6 +587,70 @@ async fn a_video_moves_without_subtitles_that_cant() {
 }
 
 #[tokio::test]
+async fn series_of_the_same_name_get_folders_of_their_own() {
+    let lib = Lib::new().await;
+    lib.import(
+        &lib.download("nh.s01e01.mkv"),
+        &[lib.episode(1, 1).await],
+        TransferMode::Copy,
+        false,
+    )
+    .await;
+    let provider = Provider::Fake(Arc::new(
+        Catalog::from_json(include_str!("data/catalog.json")).unwrap(),
+    ));
+    // Night Harbor too, from 2004.
+    let other = cabinet_core::items::add(&lib.pool, &provider, "series", "99011", None, true, None)
+        .await
+        .unwrap()
+        .item_id;
+    let destination = async || {
+        let folder = organize::item_destination(&lib.pool, other).await.unwrap();
+        PathBuf::from(folder)
+    };
+    assert_eq!(
+        destination().await,
+        lib.path("adaptive/Night Harbor (2004)")
+    );
+
+    // The year is taken as well.
+    sqlx::query("UPDATE series_location SET path = 'night harbor (2004)'")
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+    assert_eq!(destination().await, lib.path("adaptive/Night Harbor"));
+    sqlx::query(
+        "INSERT INTO series_location (series_item_id, root_id, library_id, path)
+         SELECT series_item_id, root_id, library_id, 'Night Harbor' FROM series_location",
+    )
+    .execute(&lib.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        destination().await,
+        lib.path("adaptive/Night Harbor (2004) [tmdb-99011]")
+    );
+    sqlx::query("DELETE FROM series_location WHERE path <> 'Night Harbor'")
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+
+    let episode: i64 = sqlx::query_scalar("SELECT min(id) FROM item WHERE parent_id = ?")
+        .bind(other)
+        .fetch_one(&lib.pool)
+        .await
+        .unwrap();
+    let source = lib.download("nh.2004.s01e01.mkv");
+    let r = lib
+        .import(&source, &[episode], TransferMode::Copy, false)
+        .await;
+    assert!(r.path.starts_with("Night Harbor (2004)/"), "{}", r.path);
+    // Organise doesn't want the plain name for it.
+    let plan = organize::organize(&lib.pool, other, true).await.unwrap();
+    assert!(plan.folders.is_empty() && plan.skipped.is_empty());
+}
+
+#[tokio::test]
 async fn fixes_a_wrong_id_in_a_series_folder_name() {
     let lib = Lib::new().await;
     let source = lib.download("Night.Harbor.S01E01.mkv");

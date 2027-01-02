@@ -1717,3 +1717,41 @@ async fn files_in_a_library_are_not_imported() {
     }
     assert!(kept.exists());
 }
+
+#[tokio::test]
+async fn a_title_that_starts_with_a_dot_gets_a_folder_scans_find() {
+    let lib = Lib::new().await;
+    sqlx::query("UPDATE item SET title = '.hack//SIGN' WHERE id = ?")
+        .bind(lib.series)
+        .execute(&lib.pool)
+        .await
+        .unwrap();
+    let scan = async || {
+        cabinet_core::scan::scan_root(&lib.pool, lib.adaptive)
+            .await
+            .unwrap();
+        let status: String = sqlx::query_scalar("SELECT status FROM media_file")
+            .fetch_one(&lib.pool)
+            .await
+            .unwrap();
+        status
+    };
+    // Imported, and then renamed from a folder with another name.
+    let r = lib
+        .import(
+            &lib.download("hack.S01E01.mkv"),
+            &[lib.episode(1, 1).await],
+            TransferMode::Copy,
+            false,
+        )
+        .await;
+    assert_eq!(r.path, "hack--SIGN/Season 01/hack.S01E01.mkv");
+    assert_eq!(scan().await, "present");
+
+    set_layout(&lib, "{letter}/{series}/Season {season:00}/{filename}").await;
+    organize::organize(&lib.pool, lib.series, false)
+        .await
+        .unwrap();
+    assert_eq!(location(&lib).await, "H/hack--SIGN");
+    assert_eq!(scan().await, "present");
+}

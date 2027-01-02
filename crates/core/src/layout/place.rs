@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::template::{Template, TemplateError};
+use super::template::{Template, TemplateError, visible};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WritePolicy {
@@ -70,6 +70,7 @@ pub fn place(
     incoming: &Incoming,
 ) -> Result<Placement, TemplateError> {
     let values = token_values(incoming);
+    let filename = visible(incoming.filename);
     let folder = match location {
         Some(location) => location.to_string(),
         None => item_folder(template, &values)?,
@@ -89,13 +90,13 @@ pub fn place(
         WritePolicy::Adaptive => {
             if let Some(sibling) = sibling_folder {
                 return Ok(Placement {
-                    path: Some(format!("{sibling}/{}", incoming.filename)),
+                    path: Some(format!("{sibling}/{filename}")),
                     note: "Kept as the downloader named it, next to the existing files of that season.".into(),
                 });
             }
             let mut parts = vec![folder];
             parts.extend(below_folders(template, &values)?);
-            parts.push(incoming.filename.to_string());
+            parts.push(filename.to_string());
             Ok(Placement {
                 path: Some(parts.join("/")),
                 note: format!("Kept as the downloader named it, in a folder made by the template; the series folder is {stored}."),
@@ -108,7 +109,7 @@ pub fn place(
                 let last = template.segments.len() - 1;
                 template.render_segments(last..last + 1, &values)?.remove(0)
             } else {
-                incoming.filename.to_string()
+                filename.to_string()
             };
             parts.push(name);
             Ok(Placement {

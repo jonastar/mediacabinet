@@ -249,6 +249,11 @@ impl Template {
             if raw.trim().is_empty() {
                 return err("The template has an empty folder level (two slashes in a row).");
             }
+            if raw.trim_start().starts_with('.') {
+                return err(
+                    "A folder or file name can't start with a dot: scans skip hidden ones.",
+                );
+            }
             let segment = parse_segment(raw)?;
             segment.check_id_tags()?;
             segments.push(segment);
@@ -407,13 +412,28 @@ impl Template {
                     return err(format!("No value for {{{name}}}."));
                 }
             }
-            out.push(s);
+            let name = visible(&s);
+            if name.is_empty() {
+                return err(format!("{} gives an empty name.", segment.text()));
+            }
+            out.push(name.to_string());
         }
         Ok(out)
     }
 }
 
-/// Makes a value safe as one path component.
+/// `name` without the dots it starts with, as in `.hack//SIGN`: scans skip
+/// hidden files and folders. `.` and `..` leave nothing.
+pub(crate) fn visible(name: &str) -> &str {
+    if name.starts_with('.') {
+        name.trim_start_matches(|c: char| c == '.' || c.is_whitespace())
+    } else {
+        name
+    }
+}
+
+/// Makes a value safe as part of a path component. One with nothing left, such
+/// as the title `...`, is `_`.
 fn sanitize(value: &str) -> String {
     let cleaned: String = value
         .chars()
@@ -423,7 +443,10 @@ fn sanitize(value: &str) -> String {
             c => c,
         })
         .collect();
-    cleaned.trim().trim_end_matches('.').to_string()
+    match cleaned.trim().trim_end_matches('.') {
+        "" => "_".into(),
+        cleaned => cleaned.to_string(),
+    }
 }
 
 /// Whether `text`, after a `{`, starts an ID tag in braces: `{tmdb-{tmdb}}`.
@@ -528,9 +551,40 @@ mod tests {
         assert!(message("Season {season}/{series}/{filename}").contains("in or below"));
         assert!(message("{series}/{genre}/{filename}").contains("above or in"));
         assert!(message("{series}//{filename}").contains("empty folder level"));
+        for hidden in [
+            "../{series}/{filename}",
+            "./{series}",
+            ".tv/{series}",
+            "{series}/.{title}",
+        ] {
+            assert!(message(hidden).contains("start with a dot"), "{hidden}");
+        }
         assert!(message("{series}/Season {season:xx}").contains("padding"));
         assert!(message("{series/{filename}").contains("Unclosed"));
         assert!(message("{movie}/{filename}").contains("doesn't belong"));
+    }
+
+    #[test]
+    fn names_are_never_hidden_or_empty() {
+        let t = tv("{series}/Season {season}/{title}.{ext}").unwrap();
+        let render = |series: &str, title: &str| {
+            let values = HashMap::from([
+                ("series", series.to_string()),
+                ("season", "1".to_string()),
+                ("title", title.to_string()),
+                ("ext", "mkv".to_string()),
+            ]);
+            t.render_segments(0..3, &values).unwrap().join("/")
+        };
+        assert_eq!(
+            render(".hack//SIGN", "...And Justice for All"),
+            "hack--SIGN/Season 1/And Justice for All.mkv"
+        );
+        assert_eq!(render("...", " . "), "_/Season 1/_.mkv");
+        assert_eq!(
+            render("S.W.A.T.", "One... Two"),
+            "S.W.A.T/Season 1/One... Two.mkv"
+        );
     }
 
     #[test]

@@ -13,6 +13,7 @@ Details belong in the commit, docs or API reference.
 - Security: fixed a way to crash the server without signing in. Update if others can reach yours.
 - Changing your password leaves your TVs and apps signed in, unless you tick "Also sign out TVs and apps". Other browsers are always signed out. On a password link from an admin, it's ticked from the start.
 - Account shows the address each TV and app was last used from, and can sign them all out at once.
+- Fixed: shows and movies whose title starts with a dot, such as ".hack//SIGN", got a hidden folder that scans skip. Layouts that start a name with a dot are refused.
 - Security: a pairing or account link that was started before your password changed can't be finished after.
 - API: `DELETE /api/me/devices`, `last_address` on `/api/me/devices`, and `sign_out_devices` on `PATCH /api/me` and `POST /api/auth/link/accept`.
 - Fixed: a damaged video that claims to be thousands of years long could crash the server while making preview frames or playing.

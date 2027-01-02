@@ -110,6 +110,8 @@ Details belong in the commit, docs or API reference.
 - Fixed: one file that couldn't be moved stopped the rest when moving or organizing a series. The others are moved now, and you see which weren't and why.
 - Two shows with the same title no longer share a folder: the second gets its year in the name, and its ID if that's taken too.
 - Fixed: closing the dialog right after "Add and search" left the title out of Wanted.
+- Security: someone who is signed out, turned off or no longer an admin stops getting live updates within a minute, also where a page was still open. Live updates no longer tell other users who reported a problem.
+- Fixed: two admins removing each other at the same moment could leave the server without one.
 
 ## 2026.3.2 (2026-12-27)
 

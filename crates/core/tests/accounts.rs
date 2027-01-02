@@ -36,6 +36,42 @@ async fn setup_happens_once() {
 }
 
 #[tokio::test]
+async fn admins_removing_each_other_leave_one() {
+    let (_dir, pool) = db().await;
+    accounts::setup(&pool, "jo", "long enough").await.unwrap();
+    let (admin, active) = (Role::Admin, UserStatus::Active);
+    for round in 0..10 {
+        let first = accounts::list(&pool).await.unwrap()[0].id;
+        let name = format!("sam{round}");
+        let second = accounts::create_external(&pool, &name, None, true, active)
+            .await
+            .unwrap()
+            .id;
+        if round % 2 == 0 {
+            let _ = tokio::join!(
+                accounts::delete(&pool, first),
+                accounts::delete(&pool, second)
+            );
+        } else {
+            let _ = tokio::join!(
+                accounts::set_admin(&pool, first, false),
+                accounts::set_admin(&pool, second, false)
+            );
+        }
+        let users = accounts::list(&pool).await.unwrap();
+        let left: Vec<i64> = users
+            .iter()
+            .filter(|u| u.role == admin)
+            .map(|u| u.id)
+            .collect();
+        assert_eq!(left.len(), 1, "round {round}");
+        for user in users.iter().filter(|u| u.role != admin) {
+            accounts::delete(&pool, user.id).await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
 async fn logins_open_sessions() {
     let (_dir, pool) = db().await;
     accounts::setup(&pool, "Jo", "long enough").await.unwrap();

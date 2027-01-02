@@ -686,6 +686,9 @@ export interface paths {
          * @description Only admins (and API keys) get whole events. Other users get each event's
          *     type and the IDs in it, enough to know what to reload: payloads can name
          *     files and folders on the server, and what admins did in Manage.
+         *
+         *     A stream ends within a minute of its user being signed out, turned off or
+         *     given another role; connecting again tells which.
          */
         get: operations["events"];
         put?: never;

@@ -1,7 +1,7 @@
 //! The event stream and webhook subscriptions.
 
 use std::convert::Infallible;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
@@ -10,13 +10,14 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use cabinet_core::events::{self, EventRecord};
 use cabinet_core::webhooks::{self, NewWebhook, Webhook, WebhookError, WebhookInput};
-use futures::StreamExt;
+use futures::{Stream, StreamExt};
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 use utoipa::{IntoParams, ToSchema};
 
 use super::ApiError;
 use super::activity::config_changed;
-use super::auth::{ActingUser, Actor};
+use super::auth::{Access, ActingUser, Actor};
 use super::error::ErrorBody;
 use crate::AppState;
 
@@ -80,6 +81,9 @@ pub async fn item_events(
 /// Only admins (and API keys) get whole events. Other users get each event's
 /// type and the IDs in it, enough to know what to reload: payloads can name
 /// files and folders on the server, and what admins did in Manage.
+///
+/// A stream ends within a minute of its user being signed out, turned off or
+/// given another role; connecting again tells which.
 #[utoipa::path(
     get,
     path = "/events",
@@ -90,6 +94,7 @@ pub async fn item_events(
 pub async fn events(
     State(state): State<AppState>,
     Actor(actor): Actor,
+    access: Access,
     headers: HeaderMap,
     Query(q): Query<EventsQuery>,
 ) -> Result<Response, ApiError> {
@@ -119,24 +124,13 @@ pub async fn events(
         .is_some_and(|a| a.contains("text/event-stream"));
 
     if wants_stream {
-        let pool = state.db.clone();
-        let stream = futures::stream::unfold(
-            (pool, cursor, types),
-            move |(pool, cursor, types)| async move {
-                loop {
-                    match events::since(&pool, cursor, limit, &types).await {
-                        Ok(batch) if !batch.is_empty() => {
-                            let next = batch.last().map(|e| e.id).unwrap_or(cursor);
-                            return Some((batch, (pool, next, types)));
-                        }
-                        Ok(_) => tokio::time::sleep(Duration::from_millis(500)).await,
-                        Err(e) => {
-                            tracing::warn!(error = %e, "event stream query failed");
-                            tokio::time::sleep(Duration::from_secs(2)).await;
-                        }
-                    }
-                }
-            },
+        let stream = batches(
+            state.db.clone(),
+            cursor,
+            limit,
+            types,
+            access,
+            CHECK_ACCESS_EVERY,
         )
         .flat_map(futures::stream::iter)
         .map(move |e| for_viewer(e, admin))
@@ -171,6 +165,45 @@ pub async fn events(
     }
 }
 
+/// How often an open stream looks whether its caller may still have it.
+const CHECK_ACCESS_EVERY: Duration = Duration::from_secs(60);
+
+/// The events after `cursor` as they come, until the caller's access changes.
+fn batches(
+    pool: SqlitePool,
+    cursor: i64,
+    limit: i64,
+    types: Vec<String>,
+    access: Access,
+    check_every: Duration,
+) -> impl Stream<Item = Vec<EventRecord>> {
+    let start = (cursor, Instant::now());
+    futures::stream::unfold(start, move |(cursor, mut checked)| {
+        let (pool, types, access) = (pool.clone(), types.clone(), access.clone());
+        async move {
+            loop {
+                if checked.elapsed() >= check_every {
+                    if !access.unchanged(&pool).await {
+                        return None;
+                    }
+                    checked = Instant::now();
+                }
+                match events::since(&pool, cursor, limit, &types).await {
+                    Ok(batch) if !batch.is_empty() => {
+                        let next = batch.last().map(|e| e.id).unwrap_or(cursor);
+                        return Some((batch, (next, checked)));
+                    }
+                    Ok(_) => tokio::time::sleep(Duration::from_millis(500)).await,
+                    Err(e) => {
+                        tracing::warn!(error = %e, "event stream query failed");
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                }
+            }
+        }
+    })
+}
+
 /// The event as `admin` may see it: whole, or its IDs only.
 fn for_viewer(mut event: EventRecord, admin: bool) -> EventRecord {
     if admin {
@@ -179,7 +212,10 @@ fn for_viewer(mut event: EventRecord, admin: bool) -> EventRecord {
     let ids = match event.payload {
         serde_json::Value::Object(fields) => fields
             .into_iter()
-            .filter(|(key, value)| (key == "id" || key.ends_with("_id")) && value.is_i64())
+            // Not whose it is: who reported a problem is for admins.
+            .filter(|(key, value)| {
+                (key == "id" || key.ends_with("_id")) && key != "user_id" && value.is_i64()
+            })
             .collect(),
         _ => serde_json::Map::new(),
     };
@@ -313,7 +349,56 @@ pub async fn test_webhook(
 
 #[cfg(test)]
 mod tests {
+    use cabinet_core::accounts::{self, Role, UserStatus};
+
     use super::*;
+
+    #[tokio::test]
+    async fn a_stream_ends_when_its_users_access_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = cabinet_core::db::open(&dir.path().join("cabinet.db"))
+            .await
+            .unwrap();
+        accounts::setup(&db, "jo", "long enough").await.unwrap();
+        let sam = accounts::create(&db, "sam", "long enough", Role::Admin)
+            .await
+            .unwrap();
+        let ended = async |access: Access| {
+            let mut stream = Box::pin(batches(
+                db.clone(),
+                i64::MAX,
+                10,
+                Vec::new(),
+                access,
+                Duration::ZERO,
+            ));
+            tokio::time::timeout(Duration::from_millis(50), stream.next())
+                .await
+                .is_ok_and(|next| next.is_none())
+        };
+        let signed_in = async || {
+            let (user, token) = accounts::login(&db, "sam", "long enough").await.unwrap();
+            (Access::session(&user, &token), token)
+        };
+
+        let (access, _) = signed_in().await;
+        assert!(!ended(access.clone()).await);
+        accounts::update(&db, sam.id, None, None, Some(Role::User))
+            .await
+            .unwrap();
+        assert!(ended(access).await, "no admin any more");
+
+        let (access, token) = signed_in().await;
+        assert!(!ended(access.clone()).await);
+        accounts::logout(&db, &token).await.unwrap();
+        assert!(ended(access).await, "signed out");
+
+        let (access, _) = signed_in().await;
+        accounts::set_status(&db, sam.id, UserStatus::Disabled)
+            .await
+            .unwrap();
+        assert!(ended(access).await, "turned off");
+    }
 
     #[test]
     fn only_admins_see_whole_events() {
@@ -323,6 +408,7 @@ mod tests {
             payload: serde_json::json!({
                 "file_id": 3,
                 "item_id": 4,
+                "user_id": 5,
                 "from": "Show/S01/a.mkv",
                 "path": "Show/S01/b.mkv",
                 "detail": { "root_id": 1 },

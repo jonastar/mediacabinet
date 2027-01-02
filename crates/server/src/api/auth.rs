@@ -349,6 +349,65 @@ impl FromRequestParts<AppState> for Actor {
     }
 }
 
+/// What a caller had when they asked, for a response that stays open to look
+/// whether they still do.
+#[derive(Clone)]
+pub struct Access {
+    /// The session's user and whether they're an admin, with its token.
+    session: Option<(i64, bool, String)>,
+    /// Otherwise it was this API key.
+    key: Option<String>,
+}
+
+impl Access {
+    pub fn session(user: &User, token: &str) -> Access {
+        Access {
+            session: Some((user.id, user.is_admin(), token.into())),
+            key: None,
+        }
+    }
+
+    /// False once they're signed out, turned off or have another role, or the
+    /// key is gone. A database that can't answer changes nothing.
+    pub async fn unchanged(&self, db: &sqlx::SqlitePool) -> bool {
+        let unchanged = match (&self.session, &self.key) {
+            (Some((id, admin, token)), _) => cabinet_core::accounts::peek_session(db, token)
+                .await
+                .map(|user| {
+                    user.is_some_and(|u| {
+                        u.id == *id && u.is_admin() == *admin && u.status == UserStatus::Active
+                    })
+                }),
+            (None, Some(key)) => cabinet_core::apikeys::verify(db, key)
+                .await
+                .map(|key| key.is_some()),
+            (None, None) => Ok(false),
+        };
+        unchanged.unwrap_or(true)
+    }
+}
+
+impl FromRequestParts<AppState> for Access {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        match caller(parts)? {
+            Caller::User(user) => {
+                let token = session_token(&parts.headers).unwrap_or_default();
+                Ok(Access::session(&user, &token))
+            }
+            Caller::Key => Ok(Access {
+                session: None,
+                key: api_key(&parts.headers, &parts.uri),
+            }),
+            Caller::Plugin(_) => Err(ApiError::ForbiddenBecause(NOT_FOR_PLUGINS.into())),
+        }
+    }
+}
+
 /// Whether the caller may see absolute paths on the server, for endpoints that
 /// plugins may use too: admins, API keys and plugins do.
 pub struct SeesServerPaths(pub bool);

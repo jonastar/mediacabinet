@@ -255,11 +255,16 @@ pub(crate) async fn insert(
 }
 
 pub async fn user(pool: &SqlitePool, id: i64) -> Result<User, AccountError> {
+    user_in(&mut *pool.acquire().await?, id).await
+}
+
+/// [`user`] as part of a larger change.
+async fn user_in(conn: &mut SqliteConnection, id: i64) -> Result<User, AccountError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {USER_COLUMNS} FROM app_user WHERE id = ?"
     )))
     .bind(id)
-    .fetch_optional(pool)
+    .fetch_optional(conn)
     .await?
     .ok_or(AccountError::NotFound)
 }
@@ -331,30 +336,17 @@ pub async fn change(
     };
 
     let mut tx = crate::db::begin_write(pool).await?;
-    let current: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {USER_COLUMNS} FROM app_user WHERE id = ?"
-    )))
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AccountError::NotFound)?;
+    let current = user_in(&mut tx, id).await?;
     if role.is_some() && current.is_guest() {
         return Err(AccountError::Invalid(
             "A guest account can't be given a role.".into(),
         ));
     }
     let admin = role.map_or(current.is_admin(), |r| r == Role::Admin);
-    if current.is_admin() && !admin {
-        let admins: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM app_user WHERE role = 'admin' AND status = 'active'",
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        if admins <= 1 {
-            return Err(AccountError::Invalid(
-                "There must be at least one admin.".into(),
-            ));
-        }
+    if current.is_admin() && !admin && admins(&mut tx).await? <= 1 {
+        return Err(AccountError::Invalid(
+            "There must be at least one admin.".into(),
+        ));
     }
     if changes.status == Some(UserStatus::Disabled) && admin {
         return Err(AccountError::Invalid(
@@ -470,23 +462,27 @@ pub async fn set_incognito(pool: &SqlitePool, id: i64, on: bool) -> Result<User,
     change(pool, id, changes).await
 }
 
-async fn admins(pool: &SqlitePool) -> Result<i64, sqlx::Error> {
+/// How many admins can sign in. Counted in the transaction that takes one away,
+/// or two at once could leave none.
+async fn admins(tx: &mut SqliteConnection) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar("SELECT count(*) FROM app_user WHERE role = 'admin' AND status = 'active'")
-        .fetch_one(pool)
+        .fetch_one(tx)
         .await
 }
 
 pub async fn delete(pool: &SqlitePool, id: i64) -> Result<(), AccountError> {
-    let current = user(pool, id).await?;
-    if current.is_admin() && admins(pool).await? <= 1 {
+    let mut tx = crate::db::begin_write(pool).await?;
+    let current = user_in(&mut tx, id).await?;
+    if current.is_admin() && admins(&mut tx).await? <= 1 {
         return Err(AccountError::Invalid(
             "There must be at least one admin.".into(),
         ));
     }
     sqlx::query("DELETE FROM app_user WHERE id = ?")
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -669,6 +665,20 @@ pub async fn session_user_at(
         .await?;
     }
     allowed_user(pool, id).await
+}
+
+/// The user a session token belongs to, without that counting as using it.
+pub async fn peek_session(pool: &SqlitePool, token: &str) -> Result<Option<User>, sqlx::Error> {
+    let id: Option<i64> = sqlx::query_scalar(
+        "SELECT user_id FROM session WHERE token_hash = ? AND expires_at > unixepoch()",
+    )
+    .bind(hash_secret(token))
+    .fetch_optional(pool)
+    .await?;
+    match id {
+        Some(id) => allowed_user(pool, id).await,
+        None => Ok(None),
+    }
 }
 
 /// The user, unless they're gone or turned off.
@@ -865,18 +875,20 @@ pub async fn set_status(
 /// Makes a user an admin or not without the checks of [`update`], apart from
 /// keeping one admin. Returns false if that rule kept them an admin.
 pub async fn set_admin(pool: &SqlitePool, id: i64, admin: bool) -> Result<bool, AccountError> {
-    let current = user(pool, id).await?;
+    let mut tx = crate::db::begin_write(pool).await?;
+    let current = user_in(&mut tx, id).await?;
     if current.is_admin() == admin || current.is_guest() {
         return Ok(true);
     }
-    if !admin && current.status == UserStatus::Active && admins(pool).await? <= 1 {
+    if !admin && current.status == UserStatus::Active && admins(&mut tx).await? <= 1 {
         return Ok(false);
     }
     sqlx::query("UPDATE app_user SET role = ? WHERE id = ?")
         .bind(Role::admin_if(admin))
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(true)
 }
 
